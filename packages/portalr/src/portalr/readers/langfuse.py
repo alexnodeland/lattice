@@ -410,7 +410,7 @@ class Langfuse:
         commas, and an ``arrayOptions`` value its values joined by pipes, each with backslashes and
         pipes escaped, and then the whole value percent-encoded, so a comma or a semicolon in a
         tenant's id can't split it. Here it is the traces' ``traceTags`` ``any of`` the tenant's
-        tag. That is the format of Langfuse 4.46.0's ``filterQueryEncoding.ts``, which this was
+        tag. That is the format of Langfuse 4.101.0's ``filterQueryEncoding.ts``, which this was
         checked against, and a test decodes it as that file does; it was not driven in a live UI.
         """
         # A value has its backslashes and pipes escaped, as Langfuse does before it joins several.

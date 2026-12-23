@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.11.0...portalr-v0.12.0) (2026-12-23)
+
+
+### Features
+
+* **portalr:** portalr's provider, a tenant's commands checked as its routes check them (ADR-0097) ([#1395](https://github.com/alexnodeland/lattice/issues/1395)) ([101cc89](https://github.com/alexnodeland/lattice/commit/101cc899de8c948c930881e235d472aabdd66e40))
+
+
+### Bug Fixes
+
+* **portalr:** creating a tenant asks its caller's confirmation, as RFC-0014 lists it ([#1415](https://github.com/alexnodeland/lattice/issues/1415)) ([8f7d89d](https://github.com/alexnodeland/lattice/commit/8f7d89dcb3e537b97c19b9e8c9a17e6c7e7648dc))
+
 ## [0.11.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.10.0...portalr-v0.11.0) (2026-11-02)
 
 

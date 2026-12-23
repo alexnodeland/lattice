@@ -72,7 +72,7 @@ Do each task in a worktree of its own, not in the main checkout, which stays on 
 
 - Branch from `main`; keep PRs small and short-lived. A change that spans packages lands in one PR.
 - Commits and PR titles are [Conventional Commits](https://www.conventionalcommits.org/): `feat(core): ...`, `fix(gateway): ...`, `docs(adr): ...`. Scopes are a package's module or area names.
-- PRs are squash-merged through Mergify's queue (the `queue` label). Don't push to `main`.
+- PRs are squash-merged through Mergify's queue (the `queue` label), which also runs the jobs that build images or start containers. Label a PR that only they test `full-ci` and re-run CI ([ADR-0045](docs/adr/0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md)). Don't push to `main`.
 - Definition of done: tests cover the change, `make check` passes, public API is documented, architecture docs match, new decisions have an ADR.
 
 ## Safety

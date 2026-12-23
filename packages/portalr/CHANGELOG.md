@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/alexnodeland/lattice/compare/portalr-v0.12.0...portalr-v0.12.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **clickhouse:** run ClickHouse 26.12, where a deletion needs a grant ([#1456](https://github.com/alexnodeland/lattice/issues/1456)) ([e988f31](https://github.com/alexnodeland/lattice/commit/e988f3152cc1715fd8d8c8763c0f46926eead60e))
+
 ## [0.12.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.11.0...portalr-v0.12.0) (2026-12-23)
 
 

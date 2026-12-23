@@ -39,7 +39,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0033](0033-the-combined-system-proved-in-ci.md) | The combined system, proved in CI | Accepted |
 | [0034](0034-the-stack-on-aws.md) | The stack on AWS | Accepted, amended by [0035](0035-the-thin-images.md) |
 | [0035](0035-the-thin-images.md) | The thin images | Accepted |
-| [0036](0036-tier-2-against-floci.md) | Tier 2, against Floci | Accepted, amended by [0037](0037-the-state-hosts-clickhouse-backups.md) |
+| [0036](0036-tier-2-against-floci.md) | Tier 2, against Floci | Accepted, amended by [0037](0037-the-state-hosts-clickhouse-backups.md) and [lattice ADR-0045](../../adr/0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md) |
 | [0037](0037-the-state-hosts-clickhouse-backups.md) | The state host's ClickHouse backups | Accepted |
 | [0038](0038-portalr-in-the-template.md) | portalr in the template | Accepted, amended by [0042](0042-a-generated-application-as-a-local-product.md) |
 | [0039](0039-the-task-trackers-recipes-checker-and-question.md) | The task trackers' recipes, their checker, and the template's question | Accepted |

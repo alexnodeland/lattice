@@ -66,6 +66,7 @@ nav:
       - adr/0042-parity-every-operation-names-its-command-and-one-test-holds-the-catalogs-to-grantr.md
       - adr/0043-portr-a-package-of-its-own-on-lattice-core-reaching-commands-only-through-the-registry.md
       - adr/0044-tenant-wide-commands-called-with-no-workspace-and-checked-on-the-tenant.md
+      - adr/0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md
       - Template: adr/template.md
   - Brand: assets/brand/README.md
   - artifactr: artifactr

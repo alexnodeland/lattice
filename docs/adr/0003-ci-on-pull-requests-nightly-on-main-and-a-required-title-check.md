@@ -1,6 +1,6 @@
 # ADR-0003: CI on pull requests, Nightly on main, and a required Title check
 
-**Status:** Accepted, amended by [ADR-0012](0012-title-checks-the-breaks-in-the-public-apis.md), [ADR-0016](0016-a-merge-queue-on-mergify.md) and [ADR-0017](0017-ci-installs-its-toolchain-from-a-cache-with-retries.md), and amended 2026-10-24 (see Amendment)
+**Status:** Accepted, amended by [ADR-0012](0012-title-checks-the-breaks-in-the-public-apis.md), [ADR-0016](0016-a-merge-queue-on-mergify.md), [ADR-0017](0017-ci-installs-its-toolchain-from-a-cache-with-retries.md) and [ADR-0045](0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md), and amended 2026-10-24 (see Amendment)
 **Date:** 2026-09-30
 **Deciders:** Alex Nodeland
 

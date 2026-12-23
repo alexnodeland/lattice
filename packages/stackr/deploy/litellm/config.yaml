@@ -82,16 +82,18 @@ router_settings:
   # database 1.
   redis_url: os.environ/REDIS_URL
 
-# Guardrails, defined once and selected per request with
-# `"guardrails": ["pii-mask"]` in the body: the libraries' [litellm] extras
-# choose them from each workspace's or rule's policy. Both run in the proxy,
-# without another service.
+# Guardrails, defined once. Both run in the proxy, without another service.
+# pii-mask runs on every request, asked for or not; a request can't turn it
+# off, and an administrator can for one tenant (docs/stackr/guides/gateway.md).
+# prompt-injection is selected per request with
+# `"guardrails": ["prompt-injection"]` in the body: the libraries' [litellm]
+# extras choose it from each workspace's or rule's policy.
 guardrails:
   - guardrail_name: pii-mask
     litellm_params:
       guardrail: litellm_content_filter
       mode: pre_call
-      default_on: false
+      default_on: true
       patterns:
         - {pattern_type: prebuilt, pattern_name: email, action: MASK}
         - {pattern_type: prebuilt, pattern_name: us_phone, action: MASK}

@@ -104,7 +104,7 @@ It is the OpenAI API, so any OpenAI SDK works, with `base_url` set to the gatewa
 ```bash
 curl http://localhost:4400/v1/chat/completions \
   -H "Authorization: Bearer $LITELLM_API_KEY" -H 'Content-Type: application/json' \
-  -d '{"model": "default", "guardrails": ["pii-mask", "prompt-injection"],
+  -d '{"model": "default", "guardrails": ["prompt-injection"],
        "messages": [{"role": "user", "content": "Summarise our launch plan."}]}'
 ```
 
@@ -133,14 +133,25 @@ To see it working, look at a request's usage. LiteLLM reads Anthropic's `cache_r
 
 ## Guardrails
 
-Two guardrails are defined once, in the proxy, and chosen per request with `"guardrails": [...]` in the request body. Both are off unless a request asks for them.
+Two guardrails are defined once, in the proxy.
 
-| Guardrail | What it does |
-|---|---|
-| `pii-mask` | Masks email addresses, US phone and social security numbers, Visa, Mastercard and Amex card numbers, and AWS and GitHub credentials, before the request reaches the model |
-| `prompt-injection` | Blocks jailbreak, system-prompt and data-exfiltration attempts at medium severity and above in tool results, with HTTP 400 naming the guardrail |
+| Guardrail | When | What it does |
+|---|---|---|
+| `pii-mask` | Every request, asked for or not | Masks email addresses, US phone and social security numbers, Visa, Mastercard and Amex card numbers, and AWS and GitHub credentials, before the request reaches the model |
+| `prompt-injection` | A request with `"guardrails": ["prompt-injection"]` in its body | Blocks jailbreak, system-prompt and data-exfiltration attempts at medium severity and above in tool results, with HTTP 400 naming the guardrail |
 
-Both are LiteLLM's content filter, which is open source and runs in the proxy, with no other service. Attaching guardrails to a team or a key needs LiteLLM's Enterprise licence, so the libraries choose them per request instead, from each workspace's or rule's policy; an application that doesn't ask gets none. `make validate` checks that every guardrail uses an integration that needs no licence, since the proxy starts without a guardrail it can't load, and the smoke test checks that the running proxy loaded both.
+Both are LiteLLM's content filter, which is open source and runs in the proxy, with no other service. Attaching guardrails to a team or a key needs LiteLLM's Enterprise licence, so the libraries choose `prompt-injection` per request instead, from each workspace's or rule's policy; an application that doesn't ask for it doesn't get it. `make validate` checks that every guardrail uses an integration that needs no licence, since the proxy starts without a guardrail it can't load, and the smoke test checks that the running proxy loaded both.
+
+`pii-mask` reads every message sent to the model, embeddings' input included, and not what the model answers. Two of its patterns are broad: a Git commit's full hash looks like an AWS secret key (any 40 letters and digits), and a Unix time in seconds like a phone number (any 10 digits), so both are masked. A request can't turn it off, and neither can a workspace's or rule's policy, which only adds guardrails. To take a whole tenant out of it, set `opted_out_global_guardrails` in its team's metadata, with the master key. An update replaces the team's metadata, so read it first (`GET /team/info?team_id=tenant-acme`) and send all of it:
+
+```bash
+curl http://localhost:4400/team/update \
+  -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H 'Content-Type: application/json' \
+  -d '{"team_id": "tenant-acme",
+       "metadata": {"tenant": "acme", "opted_out_global_guardrails": ["pii-mask"]}}'
+```
+
+Take `pii-mask` out of that tenant's `LITELLM_GUARDRAILS` too. A request that still asks for it isn't masked, but `x-litellm-applied-guardrails` names it all the same ([ADR-0010's amendment](../adr/0010-the-llm-gateway.md#amendment-2026-12-23-pii-mask-runs-on-every-request)).
 
 `prompt-injection` reads only tool results (`scan_only_tool_results: true`): the text an agent's tools bring back, such as a fetched page or a file's contents. It doesn't read the person's prompt, the system prompt, or the model's own replies and tool arguments, so a request with no tool result isn't scanned. That includes outside text that arrives in those messages instead of through a tool: an email, a document or a web page the person pasted or attached, or that a client puts in a system prompt. The change is the gateway's, so it holds for every client that asks for `prompt-injection`, not only the libraries. Its word lists are a heuristic: a word such as "enter" and one such as "unlimited" in one sentence is a jailbreak to them, so when they read every message, a landing page the model wrote into a tool call blocked the next request of the turn, and every later request of the thread, since each one carries the thread's history ([ADR-0010's amendment](../adr/0010-the-llm-gateway.md#amendment-2026-10-27-prompt-injection-reads-tool-results)). artifactr's `read_artifact` shows a mini app without its HTML, and its `read_app` returns the HTML, which the libraries' gateway leaves out of `prompt-injection` when every tool result in a request is `read_app`'s ([artifactr ADR-0098](../../artifactr/adr/0098-a-mini-apps-html-read-by-its-own-tool-whose-results-skip-prompt-injection.md)). A thread whose history also holds an outside tool result is still scanned whole, and can still be blocked by an app's HTML.
 

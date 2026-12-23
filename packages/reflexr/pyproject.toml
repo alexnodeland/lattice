@@ -46,7 +46,7 @@ langfuse = [
 ]
 litellm = ["lattice-core-ai[litellm]>=0.1.0"]
 # The SDK's setup is lattice-core's; this package imports the SDK for its own views.
-otel = ["lattice-core-ai[otel]>=0.1.0", "opentelemetry-sdk>=1.45"]
+otel = ["lattice-core-ai[otel]>=0.1.0", "opentelemetry-sdk>=1.46"]
 
 [project.urls]
 Homepage = "https://lattice.alexnodeland.com/reflexr/"
@@ -64,7 +64,7 @@ test = [
     "hypothesis>=6.168",
     "aiosqlite>=0.22",
     "asyncpg>=0.31",
-    "opentelemetry-sdk>=1.45",
+    "opentelemetry-sdk>=1.46",
     "httpx>=0.28",
     "fastapi>=0.141",
     "mcp>=2.2",

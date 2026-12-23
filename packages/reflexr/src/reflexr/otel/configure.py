@@ -9,7 +9,7 @@ or SQLAlchemy does not need them installed.
 from collections.abc import Collection, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Final
 
-from opentelemetry.sdk._logs.export import LogRecordExporter
+from opentelemetry.sdk.logs.export import LogRecordExporter
 from opentelemetry.sdk.metrics.export import MetricReader
 from opentelemetry.sdk.metrics.view import View
 from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor

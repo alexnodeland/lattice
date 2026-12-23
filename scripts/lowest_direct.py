@@ -49,10 +49,11 @@ EXPECTED: dict[str, tuple[str, str]] = {
         "No module named 'lattice_core.commands'",
     ),
     "portalr": (
-        "its catalog of commands imports lattice_core.capabilities and lattice_core.commands,"
-        " which lattice-core-ai 0.2.0, the newest on PyPI, lacks: its floor rises to the first"
-        " release with both, once that is published",
-        "No module named 'lattice_core.capabilities'",
+        "its provider imports grantr.grants.calls, which grantr 0.2.1, the newest on PyPI, lacks,"
+        " and its catalog of commands lattice_core.capabilities and lattice_core.commands, which"
+        " lattice-core-ai 0.2.0, the newest there, lacks: each floor rises to the first release"
+        " with what portalr imports, once that is published",
+        "No module named 'grantr.grants.calls'",
     ),
     "portr": (
         "its core imports lattice_core.capabilities and lattice_core.commands, which"

@@ -201,7 +201,7 @@ A change to evalr runs the checks of evalr and of every project above it; a chan
 
 ## Hooks
 
-prek runs the hooks in `.pre-commit-config.yaml`, and `make install` installs them. The Python tools run from `uv.lock` through `uv run`, and Biome from `bun.lock` through `bun x`, so the hooks run the versions CI does.
+prek runs the hooks in `.pre-commit-config.yaml`, and `make install` installs them, once for the repository: every worktree shares them, and each commit runs the prek of the checkout it is made in, so removing the worktree that installed them breaks nothing. The Python tools run from `uv.lock` through `uv run`, and Biome from `bun.lock` through `bun x`, so the hooks run the versions CI does.
 
 - The hygiene hooks, leaving each `CHANGELOG.md` exactly as release-please writes it, and `uv.lock` and `bun.lock` out of the large-file check; JSON, shebangs and private keys, for every file.
 - Conventional Commits, at `commit-msg`.

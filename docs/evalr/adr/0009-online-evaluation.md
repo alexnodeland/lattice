@@ -1,6 +1,6 @@
 # ADR-0009: Online evaluation: sampling by key, soft budgets, and events as log records
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-23 (see Amendment)
 **Date:** 2026-09-28
 **Deciders:** Alex Nodeland
 

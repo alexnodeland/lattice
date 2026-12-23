@@ -1,6 +1,6 @@
 # ADR-0008: One resolution, with litellm held at 1.83.0
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-23 (see Amendment)
 **Date:** 2026-09-30
 **Deciders:** Alex Nodeland
 
@@ -31,3 +31,7 @@ That version has 13 advisories, all in litellm's proxy server. lattice never run
 - Easier: one environment holds every package with every extra, as the docs build and CI need, and the scans stay clean without hiding anything unexplained.
 - Harder: this is one resolution's drawback, as RFC-0003 foresaw: one package's dependency holds everyone's litellm back.
 - Harder: the ignores lapse on 2026-12-31, and a scan then fails until someone reviews them.
+
+## Amendment (2026-12-23): the hold is lifted
+
+DSPy 3.5 made litellm an optional extra and dropped orjson, the second of the two events this decision waited for. evalr's judges need neither: DSPy calls the providers with a client of its own. So the lock holds no litellm and no orjson, and `osv-scanner.toml` no longer records litellm's advisories. diskcache's stays, since DSPy still depends on it and no fixed version exists. One resolution stands, now with no hold.

@@ -73,8 +73,9 @@ async def test_without_its_own_model_the_judge_uses_dspys() -> None:
 
 
 async def test_reasoning_uses_chain_of_thought() -> None:
+    # DSPy asks a model with no reasoning of its own for a short plan, in a field of that name.
     judge = DspyJudge(
-        Helpfulness, inputs=Thread, reasoning=True, lm=lm({**ANSWER, "reasoning": "Refunded."})
+        Helpfulness, inputs=Thread, reasoning=True, lm=lm({**ANSWER, "plan": "Refunded."})
     )
     assert isinstance(judge.program, dspy.ChainOfThought)
     assert (await judge.evaluate(THREAD)).value.rating == 4

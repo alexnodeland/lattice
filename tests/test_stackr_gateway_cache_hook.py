@@ -1,39 +1,44 @@
 """LiteLLM's hook places the Anthropic groups' prompt-cache breakpoints (ADR-0054) where the
-gateway guide says, on an agent loop's messages. It runs the LiteLLM importable here (the
-libraries' client pin), so it is skipped where LiteLLM isn't installed.
+gateway guide says, on an agent loop's messages. It runs the version compose.yaml pins, the one
+the gateway runs, in an environment of its own: lattice's lock holds no LiteLLM (ADR-0008).
 """
 
+import json
+import re
+import subprocess
 from pathlib import Path
+from typing import Any
 
-import pytest
 import yaml
 
-pytest.importorskip("litellm")
-
+STACKR = Path(__file__).parent.parent / "packages/stackr"
+PROVIDERS = STACKR / "deploy/litellm/groups/providers.yaml"
+HOOK = """
+import json, sys
 from litellm.integrations.anthropic_cache_control_hook import AnthropicCacheControlHook
-from litellm.types.integrations.anthropic_cache_control_hook import (
-    CacheControlMessageInjectionPoint,
+
+given = json.load(sys.stdin)
+_, messages, _ = AnthropicCacheControlHook().get_chat_completion_prompt(
+    model=given["model"],
+    messages=given["messages"],
+    non_default_params={"cache_control_injection_points": given["points"]},
+    prompt_id=None,
+    prompt_variables=None,
+    dynamic_callback_params={},
 )
-from litellm.types.llms.openai import AllMessageValues
-
-PROVIDERS = Path(__file__).parent.parent / "packages/stackr/deploy/litellm/groups/providers.yaml"
-
-
-# The points as LiteLLM types them: the groups' (asserted equal below).
-POINTS = [
-    CacheControlMessageInjectionPoint(location="message", role="system", index=None, control=None),
-    CacheControlMessageInjectionPoint(location="message", role=None, index=-1, control=None),
-]
+json.dump(messages, sys.stdout)
+"""
 
 
-def test_the_typed_points_are_the_groups() -> None:
-    given = [{key: value for key, value in point.items() if value is not None} for point in POINTS]
-    groups = yaml.safe_load(PROVIDERS.read_text())["model_list"]
-    for entry in groups:
-        assert given == entry["litellm_params"]["cache_control_injection_points"]
+def deployed() -> str:
+    """The LiteLLM version of the gateway's image."""
+    image = yaml.safe_load((STACKR / "compose.yaml").read_text())["services"]["litellm"]["image"]
+    version = re.search(r":v(\d+\.\d+\.\d+)@", image)
+    assert version, image
+    return version[1]
 
 
-def tool_loop() -> list[AllMessageValues]:
+def tool_loop() -> list[dict[str, Any]]:
     """An agent loop's messages as pydantic-ai's OpenAI model sends them, mid tool call."""
     return [
         {"role": "system", "content": "You are a helpful agent."},
@@ -54,19 +59,32 @@ def tool_loop() -> list[AllMessageValues]:
     ]
 
 
-def marked(messages: list[AllMessageValues]) -> list[int]:
-    """The indexes of the messages a breakpoint landed on, inserted by the importable LiteLLM's
-    hook, point by point (the client's pin; the proxy's 1.103.0 places them the same way, skips a
-    message the client marked, and stops at Anthropic's four)."""
-    for point in POINTS:
-        messages = AnthropicCacheControlHook._process_message_injection(point, messages)
+def marked(messages: list[dict[str, Any]]) -> list[int]:
+    """The indexes of the messages a breakpoint landed on, with the first group's own points
+    (every group's are the same: test_stackr_gateway_cache.py)."""
+    group = yaml.safe_load(PROVIDERS.read_text())["model_list"][0]["litellm_params"]
+    given = {
+        "model": group["model"],
+        "messages": messages,
+        "points": group["cache_control_injection_points"],
+    }
+    run = ["uv", "run", "--quiet", "--isolated", "--no-project", "--python", "3.12"]
+    done = subprocess.run(
+        [*run, "--with", f"litellm=={deployed()}", "python", "-c", HOOK],
+        input=json.dumps(given),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return [i for i, message in enumerate(json.loads(done.stdout)) if has_breakpoint(message)]
 
-    def has(message: AllMessageValues) -> bool:
-        content = message.get("content")
-        last: object = content[-1] if isinstance(content, list) and content else {}
-        return "cache_control" in message or (isinstance(last, dict) and "cache_control" in last)
 
-    return [index for index, message in enumerate(messages) if has(message)]
+def has_breakpoint(message: dict[str, Any]) -> bool:
+    content = message.get("content")
+    return "cache_control" in message or (
+        isinstance(content, list) and "cache_control" in content[-1]
+    )
 
 
 def test_the_breakpoints_land_on_the_system_prompt_and_the_last_message() -> None:

@@ -13,7 +13,6 @@ dependencies = []
 # every project's tests run in this one environment. griffe finds the breaks in the packages'
 # public APIs. pytest-xdist runs the largest projects' tests on every core.
 dev = [
-    "actionlint-py>=1.7.12",
     "deptry>=0.25",
     "griffelib>=2.3",
     "prek>=0.5.4",
@@ -25,6 +24,12 @@ dev = [
     "pyyaml>=6.0.3",
     "ruff>=0.16",
     "zizmor>=1.30",
+]
+# actionlint, in a group of its own: installing it downloads its binary from GitHub, which refuses a
+# runner now and then, so CI leaves it out of its installs (`--no-group workflows`) and only the
+# task that runs it, `lattice:workflows`, installs it (lattice ADR-0017).
+workflows = [
+    "actionlint-py>=1.7.12",
 ]
 # The acceptance tests' fuzzer: Schemathesis, over each REST surface's committed OpenAPI document,
 # against its reference application (the `api` tasks).

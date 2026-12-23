@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository] actionlint rejects `$/`
       # mkdocstrings reads every package from the workspace's environment.
-      - run: uv sync --locked --all-packages --all-groups --all-extras
+      - run: uv sync --locked --all-packages --all-groups --no-group workflows --all-extras
       - run: moon run lattice:docs
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

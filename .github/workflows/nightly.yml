@@ -89,7 +89,7 @@ jobs:
         env:
           PGPASSWORD: lattice
         run: psql -h localhost -U postgres -c 'CREATE DATABASE artifactr' -c 'CREATE DATABASE reflexr' -c 'CREATE DATABASE grantr' -c 'CREATE DATABASE relayr'
-      - run: uv sync --locked --all-packages --all-groups --all-extras
+      - run: uv sync --locked --all-packages --all-groups --no-group workflows --all-extras
       - run: bun install --frozen-lockfile
       - run: bun x --bun --no-install playwright install --with-deps --only-shell chromium
         working-directory: packages/portalr/web/ui
@@ -134,7 +134,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository] actionlint rejects `$/`
-      - run: uv sync --locked --all-packages --all-groups --all-extras
+      - run: uv sync --locked --all-packages --all-groups --no-group workflows --all-extras
       # The X11 and GL libraries Blender's tarball links, as its worker's image installs them
       # (stackr's copier.yml): without libEGL it starts, reads a scene and dies drawing it (#783).
       - name: Blender's libraries

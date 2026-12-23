@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -2215,7 +2215,6 @@ acceptance = [
     { name = "schemathesis" },
 ]
 dev = [
-    { name = "actionlint-py" },
     { name = "deptry" },
     { name = "griffelib" },
     { name = "prek" },
@@ -2234,13 +2233,15 @@ docs = [
     { name = "mkdocstrings-python" },
     { name = "zensical" },
 ]
+workflows = [
+    { name = "actionlint-py" },
+]
 
 [package.metadata]
 
 [package.metadata.requires-dev]
 acceptance = [{ name = "schemathesis", specifier = ">=4.29" }]
 dev = [
-    { name = "actionlint-py", specifier = ">=1.7.12" },
     { name = "deptry", specifier = ">=0.25" },
     { name = "griffelib", specifier = ">=2.3" },
     { name = "prek", specifier = ">=0.5.4" },
@@ -2259,6 +2260,7 @@ docs = [
     { name = "mkdocstrings-python", specifier = ">=2.0.9" },
     { name = "zensical", specifier = ">=0.0.66" },
 ]
+workflows = [{ name = "actionlint-py", specifier = ">=1.7.12" }]
 
 [[package]]
 name = "lattice-core-ai"

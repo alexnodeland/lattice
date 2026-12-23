@@ -103,7 +103,10 @@ if [[ ! -f $asset ]]; then
   part=$(mktemp "$asset.XXXXXX")
   got=""
   for url in "${urls[@]}"; do
+    # A site that goes quiet is given up on, as one that refuses is: without a limit of its own,
+    # curl waits on it for ever.
     if curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+      --connect-timeout 20 --speed-limit 50000 --speed-time 30 \
       --output "$part" "$url" && verified "$part"; then
       got=$url
       break

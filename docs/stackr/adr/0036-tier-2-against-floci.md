@@ -1,6 +1,6 @@
 # ADR-0036: Tier 2, against Floci
 
-**Status:** Accepted, amended by [ADR-0037](0037-the-state-hosts-clickhouse-backups.md), and 2026-10-17 (see the [Amendment](#amendment-2026-10-17-the-manual-apply-comes-after-v01))
+**Status:** Accepted, amended by [ADR-0037](0037-the-state-hosts-clickhouse-backups.md) and [lattice ADR-0045](../../adr/0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md), and 2026-10-17 (see the [Amendment](#amendment-2026-10-17-the-manual-apply-comes-after-v01))
 **Date:** 2026-10-13
 **Deciders:** Alex Nodeland
 

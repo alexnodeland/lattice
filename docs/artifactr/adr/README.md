@@ -71,7 +71,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0065](0065-run-started-names-its-messages.md) | `run_started` names its messages | Accepted |
 | [0066](0066-row-level-security-under-the-scoping.md) | Row-level security under the scoping | Accepted |
 | [0067](0067-a-failed-turns-series-starts-at-zero.md) | A turn's failed series starts at zero | Accepted |
-| [0068](0068-an-access-token-redacted-from-span-urls.md) | An access token redacted from the spans' URLs | Accepted, amended by [lattice ADR-0018](../../adr/0018-lattice-core-what-the-libraries-share.md) |
+| [0068](0068-an-access-token-redacted-from-span-urls.md) | An access token redacted from the spans' URLs | Accepted, amended by [lattice ADR-0018](../../adr/0018-lattice-core-what-the-libraries-share.md), and amended 2026-12-23 |
 | [0069](0069-a-claim-fences-the-writes-that-consume.md) | A claim fences the writes that consume | Accepted |
 | [0070](0070-a-runner-looks-again-for-what-a-dead-holder-was-asked.md) | A runner looks again for what a dead holder was asked | Accepted |
 | [0071](0071-a-lease-on-an-artifact.md) | A lease on an artifact | Accepted |
@@ -107,5 +107,6 @@ Each record captures one decision: the context that forced it, the options consi
 | [0101](0101-a-run-paused-on-an-enforcers-approval-names-it-and-is-answered-in-its-store.md) | A run paused on an enforcer's approval names it, and is answered in its store | Accepted |
 | [0102](0102-an-approval-a-run-asked-is-withdrawn-when-the-run-ends-before-it-pauses-on-it.md) | An approval a run asked is withdrawn when the run ends before it pauses on it | Accepted |
 | [0103](0103-artifactrs-catalog-bound-to-its-workspaces-and-runner-every-command-a-client-may-call.md) | artifactr's catalog bound to its workspaces and runner: every command a client may call | Accepted |
+| [0104](0104-native-files-commands-a-provider-of-the-files-extras-own.md) | Native files' commands, a provider of the files extra's own | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

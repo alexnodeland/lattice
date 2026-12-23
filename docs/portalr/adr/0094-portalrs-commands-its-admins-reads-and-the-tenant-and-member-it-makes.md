@@ -1,6 +1,6 @@
 # ADR-0094: portalr's commands: its admin's reads, and the tenant and member it makes
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-23 (see Amendment)
 **Date:** 2026-11-01
 **Deciders:** Alex Nodeland
 **Implements:** lattice [RFC-0014](../../rfcs/0014-portr-the-command-catalog-and-the-mcp-acp-gateway.md)'s portalr catalog (phase 1, #916); on lattice [ADR-0041](../../adr/0041-the-command-declaration-a-capability-with-its-toolset-exposure-route-and-surfaces-in-a-static-catalog.md)
@@ -60,3 +60,7 @@ portalr also creates a tenant and invites a member through Supabase Auth, after 
 1. [x] `portalr.commands` and its schema, tested against portalr's actions and routes.
 2. [ ] `x-lattice-command` on every operation, and the UI's own routes marked so (the parity test, #916).
 3. [ ] The bound provider, with portr (#917).
+
+## Amendment (2026-12-23)
+
+`portalr.create_tenant` is `admin_high`, as RFC-0014 lists it. This ADR left the class out, and no test held portalr's catalog to that list. So a call of it asks the caller's own confirmation on portalr's confirm page, and a key never makes a tenant on its own word (lattice [ADR-0038](../../adr/0038-approval-asked-by-tiers-a-union-resolved-setting-names-and-admin-high-confirmed-by-its-caller.md)). Nothing could call it without one before: no provider offers it. Its route in the admin UI, which an operator uses signed in, doesn't change.

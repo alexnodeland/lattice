@@ -16,7 +16,7 @@ it at its composition root, as portr does (lattice ADR-0041).
   the names of people and the models a turn may use are portalr's UI's own, gated by no action.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Annotated, Any, Final
@@ -34,7 +34,15 @@ from portalr.readers.query import Window
 from portalr.readers.tempo import TraceQuery
 from portalr.readers.usage import UsageQuery
 
-__all__ = ["CATALOG", "LISTED", "VERSION", "PortalrCommands"]
+__all__ = [
+    "ADD_MEMBER",
+    "ARGUMENTS",
+    "CATALOG",
+    "CREATE_TENANT",
+    "LISTED",
+    "VERSION",
+    "PortalrCommands",
+]
 
 VERSION: Final = "1.0.0"
 """Each command's version."""
@@ -109,10 +117,17 @@ class _Spec:
     tier: Tier = "read"
     reversibility: Reversibility = "none"
     effects: frozenset[Effect] = frozenset({"reads_private"})
+    admin_high: bool = False
 
 
 def _write(
-    name: str, description: str, action: str, arguments: type[BaseModel], route: str
+    name: str,
+    description: str,
+    action: str,
+    arguments: type[BaseModel],
+    route: str,
+    *,
+    admin_high: bool = False,
 ) -> _Spec:
     return _Spec(
         name,
@@ -123,6 +138,7 @@ def _write(
         tier="write",
         reversibility="compensable",
         effects=frozenset({"sends_out"}),
+        admin_high=admin_high,
     )
 
 
@@ -218,6 +234,7 @@ _SPECS: Final[tuple[_Spec, ...]] = (
         CREATE_TENANT,
         _NewTenant,
         f"{DEPLOYMENT}/tenants",
+        admin_high=True,
     ),
     _write(
         "portalr.invite_member",
@@ -248,6 +265,7 @@ def _command(spec: _Spec) -> Command:
             "tier": spec.tier,
             "effects": spec.effects,
             "reversibility": spec.reversibility,
+            "risk_class": "admin_high" if spec.admin_high else None,
             "gate": Gate(integration=None, action=spec.action),
         }
     )
@@ -270,3 +288,8 @@ class PortalrCommands:
 
 CATALOG: Final = PortalrCommands()
 """portalr's catalog, unbound: what an application binds at its composition root."""
+
+ARGUMENTS: Final[Mapping[str, type[BaseModel]]] = MappingProxyType(
+    {spec.name: spec.arguments for spec in _SPECS}
+)
+"""Each command's arguments, by its name: the model a bound provider validates a call with."""

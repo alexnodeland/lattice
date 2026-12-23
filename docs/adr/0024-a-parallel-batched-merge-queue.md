@@ -1,6 +1,6 @@
 # ADR-0024: A parallel, batched merge queue
 
-**Status:** Accepted, amended 2026-10-16, 2026-10-24 and 2026-10-30 (see Amendments)
+**Status:** Accepted, amended by [ADR-0045](0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md), and 2026-10-16, 2026-10-24 and 2026-10-30 (see Amendments)
 **Date:** 2026-10-16
 **Deciders:** Alex Nodeland
 

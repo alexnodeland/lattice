@@ -4,15 +4,18 @@
 #
 # - Up to two checks run at once (`max_parallel_checks`), and a batch holds one to five pull
 #   requests (`batch_size`), waiting at most three minutes for a batch to fill
-#   (`batch_max_wait_time`). A `CI` run is up to 41 jobs and the runners are 20 at once, so three
-#   drafts of one pull request each starve one another. Mergify keeps batches at the minimum
+#   (`batch_max_wait_time`). A batch's `CI` run is about 40 jobs and 40 is the most seen running
+#   at once (ADR-0045), so three drafts of one pull request each starve one another. Mergify keeps batches at the minimum
 #   while the parallel checks can drain the queue, and grows them toward the maximum when it
 #   backs up, which is when sharing a draft saves the most. A lone pull request meets the minimum
 #   of one, so it is expected not to wait for the window. A minimum of two would make a burst one
 #   draft sooner, but the docs don't say what a lone pull request does below it: try it after
 #   watching real batches. To roll back, restore `batch_size.min`, `batch_max_wait_time` and
 #   `max_parallel_checks` to 1, 30 seconds and 3 (ADR-0024).
-# - What a batch must pass is `CI`, on its draft pull request (`merge_conditions`). The ruleset's
+# - What a batch must pass is `CI` and `Full CI`, on its draft pull request (`merge_conditions`).
+#   A pull request's own `CI` leaves out the jobs that build images or start containers, which run
+#   on the batch; `Full CI` exists only there, and passes only when they ran, so a batch checked in
+#   place, on its pull request's own `CI`, waits rather than merges (ADR-0045). The ruleset's
 #   required checks, `CI` and `Title`, are also required of each pull request itself to enter the
 #   queue. `Title` runs on the draft pull requests too, and concludes success without checking
 #   them, whose titles are Mergify's own (title.yml); the squash commit's title and body come from
@@ -74,6 +77,7 @@ queue_rules:
       - -draft
     merge_conditions:
       - check-success = CI
+      - check-success = Full CI
 
 priority_rules:
   - name: release pull requests first

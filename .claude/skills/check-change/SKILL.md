@@ -27,6 +27,6 @@ CI runs each task in every project a change touches, and in every project that d
    For each, read its architecture doc's section for what changed. Many changes alter nothing it describes; update it only where it is now wrong, and say which you checked.
 6. **Docs changed?** `moon run lattice:docs` (strict, and it checks that lists rendered).
 
-What `check` doesn't run locally needs Docker and runs in CI's Acceptance and Images jobs: `<pkg>:test-pg`, `<pkg>:api`, `app:bdd`, `<example>:image`. Run one only when the change is in what it covers, and say which you ran.
+What `check` doesn't run locally needs Docker and runs in CI's Acceptance and Images jobs, in the merge queue or on a pull request labelled `full-ci` (lattice ADR-0045): `<pkg>:test-pg`, `<pkg>:api`, `app:bdd`, `<example>:image`. Run one only when the change is in what it covers, and say which you ran.
 
 Report what ran and what failed, with the output. A failing test that only fails in some orders is reproduced with `uv run pytest --randomly-seed=N` (the seed is printed at the top of the run).

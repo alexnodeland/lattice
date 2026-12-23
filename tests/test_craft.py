@@ -19,8 +19,11 @@ PINS = ROOT / "scripts" / "crafts"
 
 CURL = """#!/usr/bin/env bash
 # Writes $FAKE_DOWNLOAD's file to --output, slowly, so two runs' downloads overlap, and the URL
-# it was asked for beside it.
+# it was asked for beside it. A URL that starts with one of $FAKE_REFUSED is a 403, and one that
+# starts with $FAKE_TAMPERED gives other bytes.
 echo "${@: -1}" >"$FAKE_DOWNLOAD.url"
+for site in ${FAKE_REFUSED:-}; do [[ ${@: -1} == "$site"* ]] && exit 22; done
+[[ -n ${FAKE_TAMPERED:-} && ${@: -1} == "$FAKE_TAMPERED"* ]] && FAKE_DOWNLOAD=/etc/hosts
 while [[ $# -gt 0 ]]; do [[ $1 == --output ]] && out=$2; shift; done
 head -c 5 "$FAKE_DOWNLOAD" >"$out"
 sleep 0.3
@@ -255,6 +258,48 @@ def test_blenders_cli_is_its_tarballs_blender_from_its_own_site(blender: Path) -
         ["blender-9.9.9-linux-x64", "copyright.txt"],
         ["license", "license.md"],
     ]
+
+
+OWN, CLARKSON, DOTSRC = (
+    "https://download.blender.org/",
+    "https://mirror.clarkson.edu/blender/",
+    "https://mirrors.dotsrc.org/blender/",
+)
+
+
+@pytest.mark.parametrize(
+    ("refused", "tampered", "taken"),
+    [((OWN,), "", CLARKSON), ((OWN, CLARKSON), "", DOTSRC), ((OWN,), CLARKSON, DOTSRC)],
+)
+def test_blender_comes_from_a_mirror_when_its_site_refuses_and_only_the_pinned_bytes(
+    blender: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    refused: tuple[str, ...],
+    tampered: str,
+    taken: str,
+) -> None:
+    monkeypatch.setenv("FAKE_REFUSED", " ".join(refused))
+    monkeypatch.setenv("FAKE_TAMPERED", tampered)
+    code, out, err = finished(
+        craft(blender, "cli", BLENDER, app="blender", machine=("Linux", "x86_64"))
+    )
+    assert code == 0, err
+    assert out.strip().endswith("blender-9.9.9-linux-x64/blender")
+    url = (blender.parent / f"download-{hashlib.sha256(BLENDER).hexdigest()}.url").read_text()
+    assert url.strip() == f"{taken}release/Blender9.9/blender-9.9.9-linux-x64.tar.xz"
+    assert f"no blender-9.9.9-linux-x64.tar.xz from {OWN}" in err
+
+
+def test_blender_from_nowhere_fails_and_leaves_no_asset(
+    blender: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_REFUSED", " ".join((OWN, CLARKSON, DOTSRC)))
+    code, out, err = finished(
+        craft(blender, "cli", BLENDER, app="blender", machine=("Linux", "x86_64"))
+    )
+    assert (code, out) == (1, "")
+    assert err.count("craft: no blender-9.9.9-linux-x64.tar.xz from ") == 3
+    assert list((blender.parent / "cache").iterdir()) == []
 
 
 @pytest.mark.parametrize(

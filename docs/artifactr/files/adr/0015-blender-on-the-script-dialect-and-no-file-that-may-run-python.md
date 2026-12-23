@@ -120,3 +120,7 @@ A block-level scan is Blender-specific code that FreeCAD's XML allowlist didn't 
 ## Amendment (2026-10-30): Nightly installs the libraries, and a crash says how it ended
 
 Nightly's Blender runs did need those libraries (#783). On GitHub's `ubuntu-latest`, now Ubuntu 26.04, Blender 5.2.2 started, applied every command, saved and read back the scene, and died as it drew it: `Couldn't open libEGL.so.1`. The same version on macOS draws it. The crash's message kept only the last 500 characters of what Blender printed, and its last lines were the read, so the cause was cut off. Nightly's fidelity job now installs the packages the worker image installs (stackr's `copier.yml`), and lattice's tests keep the two lists the same. A script that writes no result is now `crashed` with its exit status, or the signal that ended it, and the start and end of what it printed, up to 4,000 characters. The live test of a blank file built its worker with the default limits, which Blender's 4 GiB refuses. It now raises them as the template does.
+
+## Amendment (2026-12-23): a mirror when Blender's own site refuses
+
+download.blender.org has answered GitHub's runners with a 403, which fails Nightly's Blender run though nothing of ours has changed. `scripts/craft` now asks Blender's site first, then two of the mirrors Blender lists, mirror.clarkson.edu and mirrors.dotsrc.org. The pin is the tarball's SHA-256, checked on whatever site gave it, so a mirror that gives other bytes is passed over like one that gives none. The source offer still names Blender's own address.

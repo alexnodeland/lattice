@@ -97,11 +97,11 @@ class App:
         """The SQLAlchemy instrumentation's connection pool metric, by state."""
         data = self.reader.get_metrics_data()
         return {
-            str(dict(point.attributes or {})["state"]): point.value
+            str(dict(point.attributes or {})["db.client.connection.state"]): point.value
             for resource in (data.resource_metrics if data else ())
             for scope in resource.scope_metrics
             for metric in scope.metrics
-            if metric.name == "db.client.connections.usage"
+            if metric.name == "db.client.connection.count"
             for point in metric.data.data_points
             if isinstance(point, NumberDataPoint)
         }

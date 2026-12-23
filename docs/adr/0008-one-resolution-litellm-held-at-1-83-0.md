@@ -1,6 +1,6 @@
 # ADR-0008: One resolution, with litellm held at 1.83.0
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-23 (see Amendment)
 **Date:** 2026-09-30
 **Deciders:** Alex Nodeland
 

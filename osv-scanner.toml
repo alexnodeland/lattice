@@ -6,8 +6,8 @@
 
 [[IgnoredVulns]]
 id = "GHSA-w8v5-vhqr-4h9v"
-ignoreUntil = 2026-12-31
-reason = "diskcache 5.6.3 unpickles what its cache directory holds, and no fixed version exists. lattice's cache directories are written only by the process that reads them."
+ignoreUntil = 2027-03-31
+reason = "diskcache 5.6.3 unpickles what its cache directory holds, and no fixed version exists: 5.6.4 changes only the version number. lattice's cache directories are written only by the process that reads them."
 
 # lattice's oncall is examples/oncall, a workspace member installed from this repository; an
 # unrelated package on PyPI has the same name.

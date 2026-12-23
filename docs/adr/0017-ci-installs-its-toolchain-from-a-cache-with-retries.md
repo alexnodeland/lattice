@@ -46,3 +46,7 @@ Every job that runs moon, uv or Bun installed them through `moonrepo/setup-toolc
 ## Amendment (2026-10-24)
 
 Nightly's `toolchain` job, for each architecture, saves `~/.proto` on every run, in place of the check job (amd64) and the thin images' arm64 job, which ran only on a schedule or a push that a push no longer starts for them. The rule is unchanged: only Nightly, on `main`, saves it, after `proto clean`, when its key is new. The OpenTofu providers' cache, the other one pull requests share, is likewise restored by pull requests and saved by Nightly (`AWS (tier 1)` for x64, `AWS (tier 2)` for arm64): saved from every pull request's ref, its 135 MB evicted main's caches.
+
+## Amendment (2026-12-23)
+
+One tool still came from GitHub in every job: actionlint, whose Python package downloads its binary while it builds. Some thirty jobs of a merge-queue batch installed it with the rest of the environment, one task ran it, and a refused download (HTTP 403) failed whichever job met it. It is now in a dependency group of its own, `workflows`, which CI's installs leave out (`--no-group workflows`) and `lattice:workflows` installs when it runs, retried twice. `tests/test_workflow_installs.py` holds the installs to it. `make install` still installs every group.

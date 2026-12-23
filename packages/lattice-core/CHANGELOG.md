@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.12.1...lattice-core-v0.12.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **otel:** hide an access token in the spans FastAPI makes itself ([#1419](https://github.com/alexnodeland/lattice/issues/1419)) ([f030ac7](https://github.com/alexnodeland/lattice/commit/f030ac7fd225e403e9ff5ae895e461b9a3538c51))
+
 ## [0.12.1](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.12.0...lattice-core-v0.12.1) (2026-12-23)
 
 

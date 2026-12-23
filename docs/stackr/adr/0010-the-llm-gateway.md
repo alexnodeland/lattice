@@ -1,6 +1,6 @@
 # ADR-0010: The LLM gateway
 
-**Status:** Accepted, amended by [ADR-0047](0047-an-upstream-gateway-for-the-model-groups.md) and on 2026-10-27 and 2026-10-31 (below)
+**Status:** Accepted, amended by [ADR-0047](0047-an-upstream-gateway-for-the-model-groups.md) and on 2026-10-27, 2026-10-31 and 2026-12-23 (below)
 **Date:** 2026-09-28
 **Deciders:** Alex Nodeland
 
@@ -85,3 +85,16 @@ The 2026-10-27 amendment's "still possible" case, and its "revisit", are settled
 - **artifactr's `read_artifact` shows a mini app without its HTML.** Its `read_app` returns the HTML alone, which only an agent writes.
 - **artifactr's `LiteLLMGateway` leaves `prompt-injection` out of a request whose every tool result came from `read_app`.** It reads every tool result in the request, the history's too, not only the newest, so one from any other tool keeps the guardrail for the whole request.
 - **Still possible:** a thread whose history also holds an outside tool result, such as a fetched page, is scanned whole, and an app's HTML in it can still block it. Taint tracking ([#903](https://github.com/alexnodeland/lattice/issues/903)) is the lasting answer.
+
+## Amendment (2026-12-23): `pii-mask` runs on every request
+
+`pii-mask` ran only on a request that asked for it. The libraries ask on every request, but a tenant's key used by anything else got no masking, which the consequences above name: "an application that forgets to ask gets none". It now has `default_on: true` ([#1062](https://github.com/alexnodeland/lattice/issues/1062)). `prompt-injection` is still chosen per request, since it is about tool results.
+
+What follows was seen on the gateway's image, LiteLLM v1.103.0 with no licence, in front of a stand-in for a provider that recorded what reached it:
+
+- **Every kind of request is masked:** chat completions, `/v1/responses`, `/v1/messages` and embeddings, with no `guardrails` field, with an empty one, and with one that names only `prompt-injection`. As before, that is every message sent to the model, the conversation's earlier replies and tool arguments among them, and not what the model answers.
+- **A request can't turn it off.** LiteLLM reads its opt-outs only from what an administrator set on the key or team; the same fields in a request's body, metadata or headers are ignored or refused, also when they are wrapped as LiteLLM wraps an administrator's settings (`user_api_key_team_metadata`): 540 such requests, on the four routes, and none reached the provider unmasked. A tenant's key can't change its team or key either.
+- **An administrator can, for one tenant.** `opted_out_global_guardrails: ["pii-mask"]` in the team's metadata does it, and needs no licence. The team-wide `disable_global_guardrails` is refused without one.
+- **A workspace's or rule's policy can't turn it off any more.** Leaving `pii-mask` out of `LITELLM_GUARDRAILS`, or of what a `GuardrailPolicy` returns, no longer stops it: those now only add guardrails. An opt-out per workspace waits for [#1058](https://github.com/alexnodeland/lattice/issues/1058).
+- **The header can mislead.** For a tenant that opted out, a request that still asks for `pii-mask` isn't masked, though `x-litellm-applied-guardrails` names it. The header is evidence only for a guardrail the request didn't ask for, so the smoke test's request no longer asks.
+- **Harder: two of its patterns are broad.** `aws_secret_key` is any 40 letters, digits, `/`, `+` or `=`, so a Git commit's full hash is masked, and `us_phone` is any 10 digits, so a Unix time in seconds is. The libraries' requests were already masked this way. A tenant whose requests carry code or logs may need the opt-out until #1058 narrows them.

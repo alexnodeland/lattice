@@ -40,13 +40,13 @@ A model whose key is empty in `.env` fails, and its group falls back. LM Studio 
 
 ## Guardrails
 
-Requests choose guardrails with `"guardrails": [...]` in their body.
+A guardrail that is on by default runs on every request; a request chooses the others with `"guardrails": [...]` in its body.
 
 <!-- generated: litellm-guardrails -->
 
 | Guardrail | Integration | Mode | On by default | Reads | Checks |
 |---|---|---|---|---|---|
-| `pii-mask` | `litellm_content_filter` | `pre_call` | no | every message | email (mask), us_phone (mask), us_ssn (mask), visa (mask), mastercard (mask), amex (mask), aws_access_key (mask), aws_secret_key (mask), github_token (mask) |
+| `pii-mask` | `litellm_content_filter` | `pre_call` | yes | every message | email (mask), us_phone (mask), us_ssn (mask), visa (mask), mastercard (mask), amex (mask), aws_access_key (mask), aws_secret_key (mask), github_token (mask) |
 | `prompt-injection` | `litellm_content_filter` | `pre_call` | no | tool results | prompt_injection_jailbreak (block at medium), prompt_injection_system_prompt (block at medium), prompt_injection_data_exfiltration (block at medium) |
 
 <!-- end generated -->

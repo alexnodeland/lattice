@@ -58,7 +58,7 @@ It generates an application on artifactr, reflexr or both: FastAPI with each lib
 ## What you get
 
 - **Profiles as adapter sets.** `observability`, `langfuse` and `gateway`, started together or one at a time, with local Supabase or plain PostgreSQL as the database behind one setting.
-- **An LLM gateway.** Model groups with fallbacks across providers, a team and a budget per tenant, and guardrails chosen per request.
+- **An LLM gateway.** Model groups with fallbacks across providers, a team and a budget per tenant, personal data masked in every request, and a prompt-injection check chosen per request.
 - **One route for telemetry.** The Collector sends traces to Tempo and Langfuse, metrics to Prometheus and logs to Loki, and Grafana links them to each other and to Pyroscope's profiles, with the libraries' dashboards from the same checkout.
 - **Checked every way it can be.** `make validate` checks every configuration with each service's own validator, and the smoke tests start the stack and follow telemetry, a gateway request and an application's agents to where they land, on every pull request that changes stackr.
 - **Local by default.** Secrets generated into a gitignored `.env`, and every published port bound to `127.0.0.1`.

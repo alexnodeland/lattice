@@ -259,6 +259,40 @@ def test_the_older_conventions_url_is_redacted_too(handle: TelemetryHandle) -> N
     _redact_request(trace.INVALID_SPAN, {})  # a span that isn't recorded has nothing to hide
 
 
+def test_an_app_nothing_instruments_is_traced_without_its_access_tokens(
+    handle: TelemetryHandle, captured: Captured
+) -> None:
+    app = FastAPI(telemetry={"tracer_provider": handle.tracer_provider})  # as the global one is
+
+    @app.get("/items")
+    async def items() -> list[str]:
+        return []
+
+    with TestClient(app) as client:
+        client.get(f"/items?{QUERY}")
+    handle.tracer_provider.force_flush()
+    [query] = [
+        (span.attributes or {})["url.query"]
+        for span in captured.spans.get_finished_spans()
+        if "url.query" in (span.attributes or {})
+    ]
+    assert query == "tenant=acme&access_token=REDACTED"
+
+
+def test_a_span_that_starts_with_a_url_starts_without_its_access_token(
+    handle: TelemetryHandle, captured: Captured
+) -> None:
+    tracer = handle.tracer_provider.get_tracer("test")
+    with tracer.start_as_current_span("GET", attributes={"url.query": QUERY, "url.path": "/items"}):
+        pass
+    handle.tracer_provider.force_flush()
+    [span] = captured.spans.get_finished_spans()
+    assert dict(span.attributes or {}) == {
+        "url.query": "tenant=acme&access_token=REDACTED",
+        "url.path": "/items",
+    }
+
+
 async def test_sqlalchemy_engines_are_traced(
     handle: TelemetryHandle, captured: Captured, tmp_path: Any
 ) -> None:

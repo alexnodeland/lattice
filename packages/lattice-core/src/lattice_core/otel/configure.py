@@ -297,6 +297,8 @@ def configure_telemetry(
       environment variables name (a local Collector by default)
     - every contribution's views, which apply each library's metric cardinality policy at
       ``metrics_detail``
+    - a processor that hides an ``access_token`` in the URL a span starts with, as in the spans
+      FastAPI makes itself for an application nothing instruments
     - a baggage processor that copies the session in baggage onto every span in it
     - the open instrumentations the contributions advise (FastAPI, SQLAlchemy, httpx and
       httpx2), or those ``instrument`` names, with the stable HTTP semantic conventions
@@ -359,6 +361,7 @@ def configure_telemetry(
     headers = dict(otlp_headers or {})
 
     tracer_provider = TracerProvider(resource=resource)
+    tracer_provider.add_span_processor(_TokenRedaction())
     tracer_provider.add_span_processor(BaggageSpanProcessor(lambda key: key in BAGGAGE_KEYS))
     tenancy = _Tenancy(frozenset(each.name + TENANT_SUFFIX for each in chosen))
     tracer_provider.add_span_processor(tenancy)
@@ -523,9 +526,28 @@ def _redacted_pair(pair: re.Match[str]) -> str:
 
 
 def _redact_request(span: trace.Span, _scope: Mapping[str, Any]) -> None:
-    """Hide an access token in a server span's URL attributes, which are set before this runs."""
+    """Hide an access token in a server span's URL attributes, which are set before this runs.
+
+    The ASGI instrumentation sets them again after its span starts, past ``_TokenRedaction``.
+    """
+    _redact_urls(span)
+
+
+def _redact_urls(span: trace.Span) -> None:
     attributes = (span.attributes if isinstance(span, ReadableSpan) else None) or {}
     for key in URL_ATTRIBUTES:
         value = attributes.get(key)
         if isinstance(value, str) and (redacted := redact_access_token(value)) != value:
             span.set_attribute(key, redacted)
+
+
+class _TokenRedaction(SpanProcessor):
+    """Hides an access token in the URL attributes a span starts with.
+
+    FastAPI traces an application itself when a tracer provider is global and nothing instruments
+    the application, and records the whole query, so a hook of the instrumentation's isn't enough.
+    """
+
+    def on_start(self, span: trace.Span, parent_context: context.Context | None = None) -> None:
+        del parent_context
+        _redact_urls(span)

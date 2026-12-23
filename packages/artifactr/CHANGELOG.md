@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.10.1...artifactr-v0.11.0) (2026-12-23)
+
+
+### Features
+
+* **artifactr:** native files' commands, a provider of the files extra's own (ADR-0104) ([#1390](https://github.com/alexnodeland/lattice/issues/1390)) ([3270e57](https://github.com/alexnodeland/lattice/commit/3270e57ba182efaf0de3c50d9ef352046d6f3609))
+
 ## [0.10.1](https://github.com/alexnodeland/lattice/compare/artifactr-v0.10.0...artifactr-v0.10.1) (2026-12-23)
 
 

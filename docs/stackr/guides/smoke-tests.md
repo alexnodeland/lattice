@@ -44,7 +44,7 @@ ClickHouse runs without Langfuse's containers when `langfuse` isn't chosen, and 
 ### `gateway`
 
 - The proxy loaded both guardrails, `pii-mask` and `prompt-injection`, and serves both model groups, `default` and `fast`.
-- On a new key of the `stackr-smoke` tenant (the team `tenant-stackr-smoke`, the only one allowed mocked replies), a mocked request with a `traceparent` must be routed to `default`, masked by `pii-mask` and priced, and the key's spend must be recorded.
+- On a new key of the `stackr-smoke` tenant (the team `tenant-stackr-smoke`, the only one allowed mocked replies), a mocked request with a `traceparent`, which asks for no guardrail, must be routed to `default`, masked by `pii-mask` and priced, and the key's spend must be recorded.
 - `prompt-injection` must block an injection attempt with HTTP 400.
 - With `observability`, the proxy's spans must continue the caller's trace in Tempo, and with `langfuse`, the trace must be in Langfuse.
 

@@ -401,7 +401,7 @@ services:
       retries: 30
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.9.20.23@sha256:83243a0057e4c78fa019f5b59d0082f2f9844986b57a598a6d9b012221f90ba2
+    image: clickhouse/clickhouse-server:26.12.5.12@sha256:30aaf1793584875cc525690af0bb7c8efe96523fc1346e03a29fd9345e1a292d
     # Its own profile, which Langfuse's and portalr's analytics both pull in (ADR-0044), and
     # clickhouse-init's, which `make up` runs after it.
     profiles: [clickhouse, langfuse, analytics, analytics-init]
@@ -442,7 +442,7 @@ services:
   # once ClickHouse is up, with `docker compose run`, so `up --wait` waits on no container that
   # exits; its profile is never started on its own.
   clickhouse-init:
-    image: clickhouse/clickhouse-server:26.9.20.23@sha256:83243a0057e4c78fa019f5b59d0082f2f9844986b57a598a6d9b012221f90ba2
+    image: clickhouse/clickhouse-server:26.12.5.12@sha256:30aaf1793584875cc525690af0bb7c8efe96523fc1346e03a29fd9345e1a292d
     profiles: [analytics-init]
     restart: "no"
     network_mode: service:clickhouse

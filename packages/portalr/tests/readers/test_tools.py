@@ -538,7 +538,7 @@ def test_a_tenants_links_name_the_tenant_as_each_tool_reads_it() -> None:
 
 
 def _langfuse_decoded(link: str) -> list[dict[str, str | list[str]]]:
-    """A Langfuse traces link's ``filter``, decoded as Langfuse 4.46.0's ``filterQueryEncoding.ts``
+    """A Langfuse traces link's ``filter``, decoded as Langfuse 4.101.0's ``filterQueryEncoding.ts``
     does: split on commas, then semicolons, percent-decode each part, then split an array's value
     on the pipes that aren't escaped and unescape each."""
     from urllib.parse import unquote

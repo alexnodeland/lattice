@@ -46,3 +46,7 @@ RFC-0001 asks for helpers to run evaluators on live traffic "with a sampling rat
 ## Action items
 
 1. [x] Implement `OnlineEvaluation`, `Budget` and `OtelEventSink` (RFC-0001 phase 5).
+
+## Amendment (2026-12-23): the logs API lost its underscore
+
+OpenTelemetry 1.46 made the logs API public as `opentelemetry.logs` and deprecated `opentelemetry._logs`, the move the "Revisit" note above waited for. `OtelEventSink` imports the public module, so evalr's floor for `opentelemetry-api` is 1.46. The decision is unchanged: events are still log records with the judged span as context, and need only the API.

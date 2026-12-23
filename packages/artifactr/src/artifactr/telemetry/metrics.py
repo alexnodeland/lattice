@@ -289,7 +289,7 @@ EXTERNAL_METRICS: Mapping[str, Metric] = MappingProxyType(
                 scope="opentelemetry.instrumentation.httpx",
             ),
             Metric(
-                "db.client.connections.usage",
+                "db.client.connection.count",
                 "up_down_counter",
                 "{connection}",
                 "Database connections in the pool, by state.",

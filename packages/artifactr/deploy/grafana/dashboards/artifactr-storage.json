@@ -228,8 +228,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (state) (db_client_connections_usage{job=~\"$job\"})",
-          "legendFormat": "{{state}}",
+          "expr": "sum by (db_client_connection_state) (db_client_connection_count{job=~\"$job\"})",
+          "legendFormat": "{{db_client_connection_state}}",
           "interval": "1m",
           "exemplar": false,
           "datasource": {

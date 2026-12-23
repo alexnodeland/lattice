@@ -9,13 +9,14 @@ One gateway, per deployment, that serves all of lattice to outside clients: Clau
 
 !!! note "Being built"
 
-    portr's first release holds `portr.core`, which makes what a client is offered. The MCP server on Streamable HTTP, OAuth with Supabase Auth, connections, limits per connection, and approvals by elicitation follow ([#917](https://github.com/alexnodeland/lattice/issues/917), [#918](https://github.com/alexnodeland/lattice/issues/918)).
+    portr holds `portr.core`, which makes what a client is offered, and `portr.mcp`, which serves it over MCP's Streamable HTTP. OAuth with Supabase Auth, limits per connection, and approvals by elicitation follow ([#917](https://github.com/alexnodeland/lattice/issues/917), [#918](https://github.com/alexnodeland/lattice/issues/918)).
 
 ## What it holds
 
 | Module | What |
 |---|---|
 | [`portr.core`](reference.md#portrcore) | `offered(commands, toolsets=)`: the tools and resource templates a connection with those toolsets is offered, `core` always among them; each tool named `<package>_<name>`, with annotations from its command's tier, reversibility and effects. `tiers(commands)`: each toolset's tiers, for the consent page |
+| [`portr.mcp`](reference.md#portrmcp) (the `mcp` extra) | `PortrMcp`: those tools over stateless Streamable HTTP, each request's token and connection read first, each call through the enforcer ([portr ADR-0001](adr/0001-the-mcp-server-stateless-streamable-http-a-verified-token-and-a-live-connection-on-every-request.md)) |
 
 ## Where it sits
 

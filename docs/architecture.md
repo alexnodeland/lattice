@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** lattice has held the packages since 2026-09-30, as [stackr RFC-0003](stackr/rfcs/0003-one-repository-lattice.md) designed; its phases 1 and 2 are done. This document is evergreen: it describes lattice as it is, and is updated in the same pull request as what it describes. lattice's decisions are recorded in [`adr/`](adr/README.md), and each package's in its own section. RFC-0003 is the design, and its [Tracking section](stackr/rfcs/0003-one-repository-lattice.md#tracking) lists where lattice departed from it.
+> **Status:** lattice has held the packages since 2026-09-30, as [stackr RFC-0003](stackr/rfcs/0003-one-repository-lattice.md) designed; its phases 1 to 5 are done. This document is evergreen: it describes lattice as it is, and is updated in the same pull request as what it describes. lattice's decisions are recorded in [`adr/`](adr/README.md), and each package's in its own section. RFC-0003 is the design, and its [Tracking section](stackr/rfcs/0003-one-repository-lattice.md#tracking) lists where lattice departed from it.
 
 ## What lattice is
 
@@ -15,7 +15,7 @@ lattice is one repository: nine packages, two reference implementations, and one
 
 ### Non-goals (for now)
 
-- Publishing to PyPI ([#7](https://github.com/alexnodeland/lattice/issues/7)). *Every library has been on PyPI since 2026-10-17 ([Releases](#releases)).*
+- Publishing to PyPI ([#7](https://github.com/alexnodeland/lattice/issues/7)). *Every library but portr has been on PyPI since 2026-10-17 ([Releases](#releases)).*
 
 ## Layout
 
@@ -245,4 +245,4 @@ Every decision of lattice's own is an ADR in [`adr/`](adr/README.md), whose inde
 
 ## What comes next
 
-What remains of the move is RFC-0003's [phases](stackr/rfcs/0003-one-repository-lattice.md#phases) 4 to 7, which [#22](https://github.com/alexnodeland/lattice/issues/22) tracks.
+What remains of the move is RFC-0003's [phases](stackr/rfcs/0003-one-repository-lattice.md#phases) 6 and 7, which [#22](https://github.com/alexnodeland/lattice/issues/22) tracks.

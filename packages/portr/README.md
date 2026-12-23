@@ -4,7 +4,7 @@ One gateway that serves lattice's commands to outside clients: Claude Desktop, c
 
 portr reaches the libraries' commands only through lattice-core's registry. It imports none of artifactr, reflexr, evalr or relayr.
 
-🚧 **Being built.** This release holds `portr.core`, which turns the composed commands into the tools and resource templates a client is offered, for the toolsets its connection may use. The MCP server, OAuth with Supabase Auth, connections, limits and approvals by elicitation follow ([#917](https://github.com/alexnodeland/lattice/issues/917), [#918](https://github.com/alexnodeland/lattice/issues/918)).
+🚧 **Being built.** It holds `portr.core`, which turns the composed commands into the tools and resource templates a client is offered, for the toolsets its connection may use, and `portr.mcp`, which serves the tools over MCP's Streamable HTTP. OAuth with Supabase Auth, limits and approvals by elicitation follow ([#917](https://github.com/alexnodeland/lattice/issues/917), [#918](https://github.com/alexnodeland/lattice/issues/918)).
 
 ```bash
 uv add portr-ai      # imported as portr

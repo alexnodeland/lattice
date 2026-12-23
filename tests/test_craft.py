@@ -8,7 +8,11 @@ import shutil
 import stat
 import subprocess
 import tarfile
+import threading
 import zipfile
+from collections.abc import Generator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Literal
 
@@ -287,6 +291,80 @@ def test_blender_comes_from_a_mirror_when_its_site_refuses_and_only_the_pinned_b
     assert out.strip().endswith("blender-9.9.9-linux-x64/blender")
     url = (blender.parent / f"download-{hashlib.sha256(BLENDER).hexdigest()}.url").read_text()
     assert url.strip() == f"{taken}release/Blender9.9/blender-9.9.9-linux-x64.tar.xz"
+    assert f"no blender-9.9.9-linux-x64.tar.xz from {OWN}" in err
+
+
+REAL_CURL = """#!/usr/bin/env bash
+# The real curl, sent to $QUIET for Blender's own site and to $SERVES for the first mirror, with
+# scripts/craft's limits, but a second long and without its retries.
+args=()
+for arg in "$@"; do
+  arg=${arg/#https:\\/\\/download.blender.org/$QUIET}
+  args+=("${arg/#https:\\/\\/mirror.clarkson.edu\\/blender/$SERVES}")
+done
+for i in "${!args[@]}"; do
+  case ${args[i]} in --speed-time) args[i + 1]=1 ;; --retry) args[i + 1]=0 ;; esac
+done
+exec "$CURL" "${args[@]}"
+"""
+
+
+class Quiet(BaseHTTPRequestHandler):
+    """Answers with the first bytes of a download, and then nothing more until the test ends."""
+
+    done = threading.Event()
+
+    def do_GET(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Length", "1000000")
+        self.end_headers()
+        self.wfile.write(b"the first bytes")
+        self.wfile.flush()
+        self.done.wait(30)
+
+    def log_message(self, format: str, *args: object) -> None: ...
+
+
+class Serves(BaseHTTPRequestHandler):
+    """Answers with Blender's tarball."""
+
+    def do_GET(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(BLENDER)))
+        self.end_headers()
+        self.wfile.write(BLENDER)
+
+    def log_message(self, format: str, *args: object) -> None: ...
+
+
+@contextmanager
+def serving(handler: type[BaseHTTPRequestHandler]) -> Generator[str]:
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            Quiet.done.set()
+            server.shutdown()
+            thread.join()
+
+
+def test_a_site_that_goes_quiet_is_given_up_on_for_the_next(
+    blender: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    curl = shutil.which("curl")
+    assert curl is not None
+    monkeypatch.setenv("CURL", curl)
+    (blender.parent / "bin" / "curl").write_text(REAL_CURL)
+    with serving(Quiet) as quiet, serving(Serves) as serves:
+        monkeypatch.setenv("QUIET", quiet)
+        monkeypatch.setenv("SERVES", serves)
+        code, out, err = finished(
+            craft(blender, "cli", BLENDER, app="blender", machine=("Linux", "x86_64"))
+        )
+    assert code == 0, err
+    assert out.strip().endswith("blender-9.9.9-linux-x64/blender")
     assert f"no blender-9.9.9-linux-x64.tar.xz from {OWN}" in err
 
 

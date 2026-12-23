@@ -2,7 +2,7 @@
 
 import logging
 
-from opentelemetry._logs import LoggerProvider
+from opentelemetry.logs import LoggerProvider
 
 class LoggingHandler(logging.Handler):
     def __init__(

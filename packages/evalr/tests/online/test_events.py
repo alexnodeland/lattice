@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from opentelemetry import trace
-from opentelemetry.sdk._logs import ReadableLogRecord
+from opentelemetry.sdk.logs import ReadableLogRecord
 
 from evalr.contracts import check_score_sink
 from evalr.core import Score, Verdict, scores

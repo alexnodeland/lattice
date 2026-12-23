@@ -27,14 +27,14 @@ dependencies = [
 [project.optional-dependencies]
 sql = ["sqlalchemy[asyncio]>=2.1"]
 otel = [
-    "opentelemetry-exporter-otlp-proto-http>=1.45",
-    "opentelemetry-instrumentation-asyncpg>=0.66b0",
-    "opentelemetry-instrumentation-fastapi>=0.66b0",
-    "opentelemetry-instrumentation-httpx>=0.66b0",
-    "opentelemetry-instrumentation-logging>=0.66b0",
-    "opentelemetry-instrumentation-sqlalchemy>=0.66b0",
-    "opentelemetry-processor-baggage>=0.66b0",
-    "opentelemetry-sdk>=1.45",
+    "opentelemetry-exporter-otlp-proto-http>=1.46",
+    "opentelemetry-instrumentation-asyncpg>=0.67b0",
+    "opentelemetry-instrumentation-fastapi>=0.67b0",
+    "opentelemetry-instrumentation-httpx>=0.67b0",
+    "opentelemetry-instrumentation-logging>=0.67b0",
+    "opentelemetry-instrumentation-sqlalchemy>=0.67b0",
+    "opentelemetry-processor-baggage>=0.67b0",
+    "opentelemetry-sdk>=1.46",
     "pydantic-ai-slim>=2.51",
 ]
 # The litellm extra reads Langfuse 4's propagated tags from OpenTelemetry's context by their

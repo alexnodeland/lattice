@@ -364,14 +364,16 @@ smoke_gateway() {
   trace_id=$(random_hex 16)
   log "gateway: a mocked request through a stackr-smoke team key, in trace $trace_id"
   local headers
+  # It asks for no guardrail, so the header names pii-mask only if it ran. (It
+  # would name one that was asked for whether or not it ran.)
   headers=$(gateway_call "$gateway_key" /v1/chat/completions -o /dev/null -D - \
     -H 'Content-Type: application/json' -H "traceparent: 00-$trace_id-$(random_hex 8)-01" \
-    --data '{"model": "default", "mock_response": "stackr smoke ok", "guardrails": ["pii-mask"],
+    --data '{"model": "default", "mock_response": "stackr smoke ok",
       "messages": [{"role": "user", "content": "Reply to jane@example.com"}]}')
   if grep -qi '^x-litellm-model-group: default' <<<"$headers" &&
     grep -qi '^x-litellm-applied-guardrails: .*pii-mask' <<<"$headers" &&
     grep -Eqi '^x-litellm-response-cost: (0\.0*[1-9]|[1-9])' <<<"$headers"; then
-    log "ok: the request was routed to default, masked by pii-mask and priced"
+    log "ok: the request was routed to default, masked by pii-mask unasked, and priced"
   else
     log "FAIL: the request's routing, guardrail or price: $headers"
     status=1

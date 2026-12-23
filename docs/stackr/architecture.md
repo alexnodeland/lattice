@@ -159,14 +159,14 @@ The LiteLLM proxy is the LLM gateway port: an OpenAI-compatible API at <http://l
 
 - **Provider keys** (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`) go in `.env`. A missing one fails only the requests that need it, and the router falls back.
 - **Tenants:** each tenant is a team, `tenant-<name>`, with a budget per period (calendar-aligned: `30d` resets on the 1st) and optional rate limits and model list. `make tenant NAME=acme` (or `scripts/create-tenant acme --max-budget 20 --rpm-limit 60`) creates the team and a key, and prints the settings an application reads: `LITELLM_BASE_URL` and `LITELLM_API_KEY`. Running it again keeps the team and creates a key only for a new `--key-alias`. The master key (`LITELLM_MASTER_KEY`) only administers the proxy; the admin UI is at <http://localhost:4400/ui>, as `admin` with the master key.
-- **Guardrails,** chosen per request with `"guardrails": ["pii-mask"]` in the request body:
+- **Guardrails,** `pii-mask` on every request, and `prompt-injection` on those with `"guardrails": ["prompt-injection"]` in the request body:
 
   | Name | What it does |
   |---|---|
   | `pii-mask` | Masks email addresses, US phone and social security numbers, card numbers, and AWS and GitHub credentials before the request reaches the model |
   | `prompt-injection` | Blocks jailbreak, system-prompt and data-exfiltration attempts, with HTTP 400 naming the guardrail |
 
-  The response header `x-litellm-applied-guardrails` lists the guardrails that ran. Attaching guardrails to a team or key needs an Enterprise licence, so the libraries choose them per request, from each workspace's or rule's policy.
+  The response header `x-litellm-applied-guardrails` lists the guardrails that ran and those the request asked for. Attaching guardrails to a team or key needs an Enterprise licence, so the libraries choose `prompt-injection` per request, from each workspace's or rule's policy. An administrator can take a tenant out of `pii-mask` ([the gateway guide](guides/gateway.md#guardrails)).
 
 - **Telemetry:** the proxy continues the caller's trace from its `traceparent` header, so one trace runs from the application through the proxy to the model call, in Tempo and Langfuse. Prompts and responses are not put on spans. Its metrics carry the tenant's team, not per-key ids. Both are on when the `observability` profile runs.
 - **State:** its database `litellm` on the database adapter, created by `db-init`; routing state and a 10-minute response cache in database 1 of the shared Valkey.

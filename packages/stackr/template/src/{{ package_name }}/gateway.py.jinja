@@ -180,9 +180,9 @@ class TenantKeys:
 class Guardrails:
     """The gateway's guardrails requests ask for: the same everywhere, from ``LITELLM_GUARDRAILS``.
 
-    stackr's gateway defines ``pii-mask`` (masks personal data before it reaches a model) and
-    ``prompt-injection`` (blocks jailbreaks with HTTP 400, which fails the run). Choose them per
-    workspace or rule here, by returning different names.
+    stackr's gateway defines ``pii-mask`` (masks personal data before it reaches a model), which it
+    runs on every request, asked for or not, and ``prompt-injection`` (blocks jailbreaks with HTTP
+    400, which fails the run). Choose per workspace or rule here, by returning different names.
     """
 
     names: tuple[str, ...]

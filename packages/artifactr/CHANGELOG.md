@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.1](https://github.com/alexnodeland/lattice/compare/artifactr-v0.10.0...artifactr-v0.10.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **otel:** run on OpenTelemetry 1.46, whose logs API is public and passes shutdown a timeout ([#1408](https://github.com/alexnodeland/lattice/issues/1408)) ([3316a06](https://github.com/alexnodeland/lattice/commit/3316a06fcf150e850e54c406c919a75874d7a5b9))
+
 ## [0.10.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.9.0...artifactr-v0.10.0) (2026-11-02)
 
 

@@ -270,7 +270,7 @@ wheels = [
 
 [[package]]
 name = "artifactr-ai"
-version = "0.10.0"
+version = "0.10.1"
 source = { editable = "packages/artifactr" }
 dependencies = [
     { name = "jsonpatch" },
@@ -1192,7 +1192,7 @@ wheels = [
 
 [[package]]
 name = "evalr"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "packages/evalr" }
 dependencies = [
     { name = "annotated-types" },
@@ -2327,7 +2327,7 @@ docs = [
 
 [[package]]
 name = "lattice-core-ai"
-version = "0.12.0"
+version = "0.12.1"
 source = { editable = "packages/lattice-core" }
 dependencies = [
     { name = "pydantic" },
@@ -4238,7 +4238,7 @@ wheels = [
 
 [[package]]
 name = "reflexr"
-version = "0.6.0"
+version = "0.6.1"
 source = { editable = "packages/reflexr" }
 dependencies = [
     { name = "cronsim" },

@@ -3324,7 +3324,7 @@ wheels = [
 
 [[package]]
 name = "portalr"
-version = "0.12.0"
+version = "0.12.1"
 source = { editable = "packages/portalr" }
 dependencies = [
     { name = "fastapi" },

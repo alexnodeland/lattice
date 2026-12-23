@@ -1,8 +1,15 @@
 # lattice's CI, on every pull request (stackr's RFC-0003, CI and tooling). Each job runs its task
 # in every project the pull request affects, and in every project that depends on one, all the way
 # down (scripts/affected.py), except on a release-please pull request whose diff is only a
-# release's (Release pull request, below), which skips them. nightly.yml runs everything on main.
-# CI, the last job, and Title (title.yml) are the required checks.
+# release's (Release pull request, below), which skips them.
+#
+# It runs in two steps (ADR-0045). A pull request runs the checks: lint, types, tests, the specs,
+# the floors and tier 1. The full jobs, which build images or start containers, run on the merge
+# queue's batch, before anything it holds is on main; or on a pull request labelled `full-ci`,
+# read as the run starts, so label it and re-run CI. Affected decides, in its output `full`.
+#
+# CI and Title (title.yml) are the ruleset's required checks. Full CI is what the queue merges on:
+# it exists only on a batch, so a run that skipped the full jobs can't merge one.
 
 name: CI
 
@@ -73,49 +80,14 @@ jobs:
             fi
           fi
 
-  # Whether a pull request changes tier 2's inputs: the recipe, the images' files, or the template
-  # it generates the application from. Asked on a small runner, so an unaffected pull request
-  # starts no arm64 one. Listed first, which in practice starts it earlier when runners are scarce: it
-  # gates the longest job after Check.
-  aws-tier2-affected:
-    name: AWS (tier 2) affected
-    needs: release-pr
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' }}
-    runs-on: ubuntu-latest
-    # 20: the checkout alone stalled for 15 minutes in one run, and a timed-out job is a failed
-    # `CI`, which dequeues the batch.
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    outputs:
-      affected: ${{ steps.affected.outputs.affected }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository] actionlint rejects `$/`
-      - id: affected
-        shell: bash
-        run: |
-          # moon's answer first, on its own: if moon fails, so does this, rather than skipping.
-          echo "Comparing $MOON_HEAD with $MOON_BASE: $(git diff --name-only "$MOON_BASE...$MOON_HEAD" | wc -l) files changed"
-          affected=$(moon query tasks --affected --id aws-tier2)
-          # An answer of moon's shape, or fail: a malformed one isn't "not affected".
-          jq --exit-status '.tasks | type == "object"' <<<"$affected" >/dev/null
-          if jq --exit-status '.tasks.stackr["aws-tier2"]' <<<"$affected" >/dev/null; then
-            echo "affected=true" >>"$GITHUB_OUTPUT"
-            echo "stackr:aws-tier2 is affected"
-          else
-            echo "stackr:aws-tier2 isn't affected"
-          fi
-
   # Whether the change reaches any project but the root, lattice, whose docs and own tests Check
   # runs: by moon's answer, as scripts/affected.py reads it, dependents included. A pull request
   # that changes only lattice's docs or root files no task of a package reads starts none of the
   # heavy jobs below, each of which would otherwise take a runner, install the toolchain and find
   # nothing to do (#785). A merge queue's batch is asked by its whole diff, so one code change in
-  # it starts them all.
+  # it starts them all. Whether the full jobs run at all is `full`, above; and `tier2` is whether
+  # the change reaches tier 2's inputs: the recipe, the images' files, or the template it
+  # generates the application from.
   affected:
     name: Affected
     needs: release-pr
@@ -124,8 +96,11 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      pull-requests: read # the full-ci label
     outputs:
       packages: ${{ steps.affected.outputs.packages }}
+      full: ${{ steps.full.outputs.full }}
+      tier2: ${{ steps.tier2.outputs.affected }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -144,7 +119,50 @@ jobs:
           elif ! jq --exit-status 'type == "array"' <<<"$affected" >/dev/null; then
             exit 1
           else
+            echo "packages=false" >>"$GITHUB_OUTPUT"
             echo "No project but lattice is affected: the heavy jobs are skipped"
+          fi
+      # The label is read now, not from the event, so a re-run sees one added since.
+      - id: full
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGES: ${{ steps.affected.outputs.packages }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          QUEUE_BATCH: >-
+            ${{ github.event.pull_request.user.login == 'mergify[bot]'
+            && github.event.pull_request.head.repo.full_name == github.repository
+            && startsWith(github.head_ref, 'mergify/merge-queue/') }}
+        run: |
+          full=false
+          if [ "$PACKAGES" != true ]; then
+            echo "Nothing for the full jobs to do"
+          elif [ "$QUEUE_BATCH" = true ]; then
+            full=true
+            echo "A merge queue's batch: the full jobs run"
+          else
+            labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PULL_REQUEST/labels" --jq '.[].name')
+            if grep -qxF full-ci <<<"$labels"; then
+              full=true
+              echo "Labelled full-ci: the full jobs run"
+            else
+              echo "The full jobs run in the merge queue. To run them here, label this full-ci and re-run CI"
+            fi
+          fi
+          echo "full=$full" >>"$GITHUB_OUTPUT"
+      - id: tier2
+        if: steps.full.outputs.full == 'true'
+        shell: bash
+        run: |
+          # moon's answer first, on its own: if moon fails, so does this, rather than skipping.
+          affected=$(moon query tasks --affected --id aws-tier2)
+          # An answer of moon's shape, or fail: a malformed one isn't "not affected".
+          jq --exit-status '.tasks | type == "object"' <<<"$affected" >/dev/null
+          if jq --exit-status '.tasks.stackr["aws-tier2"]' <<<"$affected" >/dev/null; then
+            echo "affected=true" >>"$GITHUB_OUTPUT"
+            echo "stackr:aws-tier2 is affected"
+          else
+            echo "stackr:aws-tier2 isn't affected"
           fi
 
   check:
@@ -261,8 +279,8 @@ jobs:
   # docplan's and oncall's images, each built from the root and started on PostgreSQL.
   images:
     name: Images
-    needs: [release-pr, affected]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.affected.outputs.packages == 'true' }}
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.full == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -280,8 +298,8 @@ jobs:
   # include its spec in docs/<package>/spec/. Nightly runs them deeper.
   specs:
     name: Specs
-    needs: [release-pr, affected]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.affected.outputs.packages == 'true' }}
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.packages == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -304,8 +322,8 @@ jobs:
   # and come off the list as each package's release raises its floors.
   floors:
     name: Floors (lowest direct)
-    needs: [release-pr, affected]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.affected.outputs.packages == 'true' }}
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.packages == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -362,8 +380,8 @@ jobs:
   # Nothing is published: the release does that.
   thin-images:
     name: Thin images (${{ matrix.arch }})
-    needs: [release-pr, affected]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.affected.outputs.packages == 'true' }}
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.full == 'true' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
@@ -390,8 +408,8 @@ jobs:
   # the pull request's merge commit, as the smoke test's does.
   files:
     name: Native files (${{ matrix.arch }})
-    needs: [release-pr, affected]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.affected.outputs.packages == 'true' }}
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.full == 'true' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
@@ -417,8 +435,8 @@ jobs:
   # recordings are deleted and nothing else, it is bounded and idempotent, and it fails loudly.
   umami-retention:
     name: Umami retention
-    needs: [release-pr, affected]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.affected.outputs.packages == 'true' }}
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.full == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -436,8 +454,8 @@ jobs:
   # as release.yml builds them. They are kept a week.
   release-images:
     name: Release images (${{ matrix.arch }})
-    needs: [release-pr, affected]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.affected.outputs.packages == 'true' }}
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.full == 'true' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
@@ -486,7 +504,7 @@ jobs:
   release-images-publish:
     name: Release images (published to a registry of its own)
     needs: release-images
-    if: needs.release-images.outputs.built == 'true'
+    if: ${{ !cancelled() && needs.release-images.result == 'success' && needs.release-images.outputs.built == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -532,8 +550,8 @@ jobs:
   # stops it. It runs when the library, its application or the tools change.
   acceptance:
     name: Acceptance
-    needs: [release-pr, affected]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.affected.outputs.packages == 'true' }}
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.full == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -574,8 +592,8 @@ jobs:
   # tests against a mocked AWS. Never AWS, and no Floci: tier 2 starts Floci.
   aws:
     name: AWS (tier 1)
-    needs: [release-pr, affected]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.affected.outputs.packages == 'true' }}
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.packages == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -601,12 +619,14 @@ jobs:
 
   # stackr's AWS recipe, tier 2 (stackr RFC-0004, ADR-0036): envs/floci applied against Floci,
   # with the thin images and an application from the template, smoked and destroyed, when
-  # `aws-tier2-affected` finds its inputs changed. On arm64, as Fargate runs the tasks. What it
+  # Affected finds its inputs changed. On arm64, as Fargate runs the tasks. What it
   # starts is published on the runner's 127.0.0.1 alone, and it never reaches AWS.
   aws-tier2:
     name: AWS (tier 2)
-    needs: aws-tier2-affected
-    if: needs.aws-tier2-affected.outputs.affected == 'true'
+    needs: affected
+    # `!cancelled()` as everywhere below release-pr: without a status function, a job is skipped
+    # when any job above it was, and release-pr is on every pull request but a release's.
+    if: ${{ !cancelled() && needs.affected.outputs.full == 'true' && needs.affected.outputs.tier2 == 'true' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     permissions:
@@ -634,8 +654,8 @@ jobs:
   # matrix values aren't the task's inputs: moon counts a variable that is set as a change.
   template:
     name: Template (${{ matrix.libraries }}${{ matrix.evals && ', evals' || '' }}${{ matrix.access == 'none' && ', no access' || '' }}${{ matrix.bridge == 'false' && ', no bridge' || '' }}${{ matrix.portal == 'false' && ', no portal' || '' }}${{ matrix.ui == 'false' && ', no ui' || '' }}${{ matrix.files == 'false' && ', no native files' || '' }}${{ matrix.diagrams == 'false' && ', no diagrams' || '' }}${{ matrix.tracker && matrix.tracker != 'none' && format(', {0}', matrix.tracker) || '' }}, Python ${{ matrix.python }})
-    needs: [release-pr, affected]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.affected.outputs.packages == 'true' }}
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.full == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -722,8 +742,8 @@ jobs:
   # request's libraries, from its merge commit.
   smoke:
     name: Smoke (${{ matrix.name }})
-    needs: [release-pr, affected]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.affected.outputs.packages == 'true' }}
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.full == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -908,21 +928,52 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [release-pr, affected, check, check-web, tests, images, specs, floors, thin-images, files, umami-retention, gotrue, release-images, release-images-publish, acceptance, aws, aws-tier2-affected, aws-tier2, template, smoke, dependency-review, osv]
+    needs: [release-pr, affected, check, check-web, tests, images, specs, floors, thin-images, files, umami-retention, gotrue, release-images, release-images-publish, acceptance, aws, aws-tier2, template, smoke, dependency-review, osv]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
-          # Each runs only when its inputs changed, or, the last two, not on a merge queue's batch;
-          # Release pull request only on release-please's, and on those whose diff it found to be
-          # a release's, every job it skips; and Affected, when no project but lattice is
-          # affected, the heavy jobs it gates.
+          # A job may be skipped only for the reason it has to be, so one skipped by mistake fails
+          # CI (tests/test_ci.py). In order: not release-please's pull request; a merge queue's
+          # batch; a release's diff alone; no project but lattice; not a batch, nor labelled
+          # full-ci; tier 2's inputs unchanged; and the release's images unchanged.
           allowed-skips: >-
+            release-pr
+            ${{ github.event.pull_request.user.login == 'mergify[bot]'
+            && ', dependency-review, osv' || '' }}
             ${{ needs.release-pr.outputs.light == 'true'
-            && 'aws-tier2-affected, affected, check, check-web, tests, images, specs, floors, gotrue, thin-images, files, umami-retention, release-images, release-images-publish, acceptance, aws, aws-tier2, template, smoke'
-            || needs.affected.outputs.packages != 'true'
-            && 'release-pr, release-images-publish, aws-tier2, dependency-review, osv, images, specs, floors, thin-images, files, umami-retention, release-images, acceptance, aws, template, smoke'
-            || 'release-pr, release-images-publish, aws-tier2, dependency-review, osv' }}
+            && ', affected, check, check-web, tests, gotrue' || '' }}
+            ${{ needs.affected.outputs.packages != 'true'
+            && ', specs, floors, aws' || '' }}
+            ${{ needs.affected.outputs.full != 'true'
+            && ', images, thin-images, files, umami-retention, release-images, acceptance, template, smoke' || '' }}
+            ${{ needs.affected.outputs.tier2 != 'true'
+            && ', aws-tier2' || '' }}
+            ${{ needs.release-images.outputs.built != 'true'
+            && ', release-images-publish' || '' }}
           jobs: ${{ toJSON(needs) }}
+
+  # What the queue merges on (.mergify.yml): CI passed on a batch, and ran the full jobs if the
+  # batch reaches a package. Skipped everywhere else, which Mergify doesn't take for a success.
+  full-ci:
+    name: Full CI
+    needs: [affected, ci]
+    if: >-
+      always()
+      && github.event.pull_request.user.login == 'mergify[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && startsWith(github.head_ref, 'mergify/merge-queue/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - shell: bash
+        env:
+          CI: ${{ needs.ci.result }}
+          PACKAGES: ${{ needs.affected.outputs.packages }}
+          FULL: ${{ needs.affected.outputs.full }}
+        run: |
+          echo "CI: $CI; reaches a package: $PACKAGES; ran the full jobs: $FULL"
+          [[ $CI == success && $PACKAGES =~ ^(true|false)$ && $FULL == "$PACKAGES" ]]

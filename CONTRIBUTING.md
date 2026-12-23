@@ -99,7 +99,7 @@ The dev container (`.devcontainer/`) has uv, Bun, moon and Docker, so everything
 
 1. Branch from the latest `main`. Keep branches short-lived: hours to a day or two, not weeks.
 2. Keep pull requests small and focused on one change. Split large work into a sequence of PRs that each leave `main` green.
-3. CI must pass before merging: its two required checks are `CI`, which passes only when every job does, and `Title`.
+3. CI must pass before merging: its two required checks are `CI` and `Title`. A pull request's `CI` runs lint, types, tests and the specs. The jobs that build images or start containers run in the merge queue ([lattice ADR-0045][lattice-adr-0045]); to run them on a pull request, label it `full-ci` and re-run CI.
 4. Pull requests are squash-merged through the merge queue: once a pull request is reviewed and green, label it `queue` (or comment `@mergifyio queue`), and Mergify tests it with the others waiting and merges it ([lattice ADR-0016][lattice-adr-0016], [ADR-0024][lattice-adr-0024]; see [Merging](#merging)). The PR title becomes the commit on `main`. Write it as a [Conventional Commit](https://www.conventionalcommits.org/).
 5. Delete the branch after merging. Don't stack branches on unmerged branches.
 
@@ -107,11 +107,11 @@ A change that spans packages lands in one pull request, so the packages never di
 
 ### Merging
 
-The queue is Mergify's, configured in `.mergify.yml` ([ADR-0024][lattice-adr-0024]). It tests the pull requests waiting together, in temporary draft pull requests (`mergify/merge-queue/...`) that hold a batch of one or two on top of `main`, two batches at a time, and squash-merges each pull request when its batch passes `CI`.
+The queue is Mergify's, configured in `.mergify.yml` ([ADR-0024][lattice-adr-0024]). It tests the pull requests waiting together, in temporary draft pull requests (`mergify/merge-queue/...`) that hold a batch of one to five on top of `main`, two batches at a time, and squash-merges each pull request when its batch passes `Full CI`: every job, the ones a pull request leaves out included. Merge through the queue, not with GitHub's button, which skips them.
 
-- **Queue a pull request** when it is reviewed, green and ready: add the `queue` label, or comment `@mergifyio queue`. Take it out with `@mergifyio dequeue`, or by removing the `queue` label, which dequeues it too. The median from the label to the merge was about eleven minutes in the last 40 merges (one `CI` run), and longer behind others.
+- **Queue a pull request** when it is reviewed, green and ready: add the `queue` label, or comment `@mergifyio queue`. Take it out with `@mergifyio dequeue`, or by removing the `queue` label, which dequeues it too. A batch takes about twenty minutes, and longer behind others.
 - **Behind** (GitHub's "BEHIND") means the branch lacks the latest `main`. GitHub shows it only where the ruleset requires up-to-date branches, which it no longer does; the batch is tested on top of `main`, so you don't need to update the branch. If a pull request shows BEHIND and the queue refuses it, say so: the ruleset's requirement may have been turned back on.
-- **A failed batch is bisected:** split in two and tested again until the pull request that broke it is found. That one is taken out of the queue with a comment from Mergify; fix it, push, and queue it again. The others merge. If yours is removed and its own `CI` was green, the failure was in how it combines with what was ahead of it: read the draft pull request's `CI` run, linked from Mergify's comment. Two pull requests that conflict in one batch are both taken out with a comment, not bisected.
+- **A failed batch is bisected:** split in two and tested again until the pull request that broke it is found. That one is taken out of the queue with a comment from Mergify; fix it, push, and queue it again. The others merge. If yours is removed and its own `CI` was green, the failure was in a job only the batch runs, or in how it combines with what was ahead of it: read the draft pull request's `CI` run, linked from Mergify's comment. Two pull requests that conflict in one batch are both taken out with a comment, not bisected.
 - **Requeue after a flake with `@mergifyio requeue`, not the label.** A pull request taken out for a failed check keeps that failure in Mergify's memory: removing and re-adding `queue` takes it straight back out. Comment `@mergifyio requeue` (as on #1180; or tick "Requeue this pull request" in Mergify's comment), which resets its state and tests it again. `.mergify.yml` can't do this when the label is re-added: a rule could only post the same command as Mergify's own comment, and the docs don't say that Mergify acts on its own comments. The queue already retries a failed check once (`max_checks_retries: 1` in `.mergify.yml`): Mergify recreates the draft and runs `CI` again before it dequeues anything, so a single flake no longer needs a requeue; a pull request that fails twice is dequeued, and this note applies to it. A real failure costs one extra run, the price the owner chose.
 - **Group related work into one pull request,** with a commit for each step. The queue's cost is per pull request, not per line, and a follow-up that touches the same files as an open pull request belongs in it (a docs cleanup, a rename's fallout, a config change and the docs that describe it). Keep the number of open pull requests low; split only what could be reverted or reviewed on its own.
 
@@ -202,6 +202,7 @@ By contributing, you agree that your contributions are licensed under the [MIT L
 [lattice-adr-0012]: docs/adr/0012-title-checks-the-breaks-in-the-public-apis.md
 [lattice-adr-0016]: docs/adr/0016-a-merge-queue-on-mergify.md
 [lattice-adr-0024]: docs/adr/0024-a-parallel-batched-merge-queue.md
+[lattice-adr-0045]: docs/adr/0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md
 [lattice-adr-0028]: docs/adr/0028-a-stuck-test-fails-by-a-signal-and-its-worker-carries-on.md
 [license]: LICENSE
 [security]: SECURITY.md

@@ -903,7 +903,12 @@ def storage() -> dict[str, Any]:
     series(
         layout,
         "Database connections",
-        [(f"sum by (state) (db_client_connections_usage{{{JOB}}})", "{{state}}")],
+        [
+            (
+                f"sum by (db_client_connection_state) (db_client_connection_count{{{JOB}}})",
+                "{{db_client_connection_state}}",
+            )
+        ],
         unit="short",
         description="SQLAlchemy's pool: connections in use and idle.",
     )

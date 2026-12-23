@@ -14,7 +14,8 @@
 # Blender, the Blender Foundation's, is pinned by its Linux x86_64 tarball alone, the line of its
 # release's own blender-X.Y.Z.sha256 on download.blender.org; Blender releases no Linux aarch64
 # build, and its macOS one is a disk image, so it has no CLI there, and no browser build. Its
-# notices are its tarball's license/ folder and copyright.txt (native files ADR-0015).
+# notices are its tarball's license/ folder and copyright.txt (native files ADR-0015). When its own
+# site gives no tarball, a mirror's is taken: the checksum, not the site, says it is Blender's.
 #
 # Each asset is the storytold/APP release's, with the SHA-256 the pin records, which is the
 # release's own SHA256SUMS.txt line; upstream signs nothing, so the checksum is the pin (RFC-0003's
@@ -72,9 +73,14 @@ read -r SHA256 NAME <<<"$pinned"
 VERSION=$(grep -oE "$release" <<<"$NAME")
 readonly SHA256 NAME VERSION
 if [[ $app == blender ]]; then
-  readonly URL="https://download.blender.org/release/Blender${VERSION%.*}/$NAME"
+  # Its own site, which has refused GitHub's runners (403), then two of the mirrors it lists.
+  urls=()
+  for site in https://download.blender.org https://mirror.clarkson.edu/blender \
+    https://mirrors.dotsrc.org/blender; do
+    urls+=("$site/release/Blender${VERSION%.*}/$NAME")
+  done
 else
-  readonly URL="https://github.com/$repository/releases/download/$tag$VERSION/$NAME"
+  urls=("https://github.com/$repository/releases/download/$tag$VERSION/$NAME")
 fi
 
 cache=${CRAFT_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/lattice-craft}
@@ -95,8 +101,16 @@ verified() {
 
 if [[ ! -f $asset ]]; then
   part=$(mktemp "$asset.XXXXXX")
-  curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "$part" "$URL"
-  verified "$part"
+  got=""
+  for url in "${urls[@]}"; do
+    if curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+      --output "$part" "$url" && verified "$part"; then
+      got=$url
+      break
+    fi
+    echo "craft: no $NAME from $url" >&2
+  done
+  [[ -n $got ]] || exit 1
   mv -f "$part" "$asset"
   part=""
 fi

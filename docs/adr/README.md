@@ -22,7 +22,7 @@ Outside its own series, a record is named with its package, as in "reflexr ADR-0
 | [0014](0014-portalrs-and-grantrs-marks.md) | portalr's and grantr's marks | Accepted |
 | [0015](0015-acceptance-tests-against-the-reference-applications.md) | Acceptance tests against the reference applications | Accepted, amended by artifactr 0061 and 0063, and reflexr 0060 and 0061 |
 | [0016](0016-a-merge-queue-on-mergify.md) | A merge queue on Mergify | Accepted, amended by [0024](0024-a-parallel-batched-merge-queue.md) |
-| [0017](0017-ci-installs-its-toolchain-from-a-cache-with-retries.md) | CI installs its toolchain from a cache, with retries | Accepted |
+| [0017](0017-ci-installs-its-toolchain-from-a-cache-with-retries.md) | CI installs its toolchain from a cache, with retries | Accepted, amended 2026-12-23 |
 | [0018](0018-lattice-core-what-the-libraries-share.md) | lattice-core, what the libraries share | Accepted, amended by [0020](0020-the-telemetry-contract-needs-no-extra.md) and [0021](0021-the-refusal-schema-needs-no-extra.md) |
 | [0019](0019-a-tag-for-each-tenants-workspace.md) | A tag for each tenant's workspace | Accepted |
 | [0020](0020-the-telemetry-contract-needs-no-extra.md) | The telemetry contract needs no extra | Accepted |
@@ -50,6 +50,6 @@ Outside its own series, a record is named with its package, as in "reflexr ADR-0
 | [0042](0042-parity-every-operation-names-its-command-and-one-test-holds-the-catalogs-to-grantr.md) | Parity: every operation names its command, and one test holds the catalogs to grantr | Accepted |
 | [0043](0043-portr-a-package-of-its-own-on-lattice-core-reaching-commands-only-through-the-registry.md) | portr, a package of its own on lattice-core, reaching commands only through the registry | Accepted |
 | [0044](0044-tenant-wide-commands-called-with-no-workspace-and-checked-on-the-tenant.md) | Tenant-wide commands, called with no workspace and checked on the tenant | Accepted |
-| [0045](0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md) | Pull requests run the checks, and the merge queue runs the jobs that build and start | Accepted |
+| [0045](0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md) | Pull requests run the checks, and the merge queue runs the jobs that build and start | Accepted, amended 2026-12-23 |
 
 To add a record, copy [`template.md`](template.md) to the next number and add a row above. Each package's series uses the same template.

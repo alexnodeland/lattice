@@ -1,6 +1,6 @@
 # ADR-0017: CI installs its toolchain from a cache, with retries
 
-**Status:** Accepted, amended 2026-10-24 (see Amendment)
+**Status:** Accepted, amended 2026-10-24 and 2026-12-23 (see Amendments)
 **Date:** 2026-10-13
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0003](0003-ci-on-pull-requests-nightly-on-main-and-a-required-title-check.md): how every job installs its tools

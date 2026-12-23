@@ -1,6 +1,6 @@
 # ADR-0045: Pull requests run the checks, and the merge queue runs the jobs that build and start
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-23 (see Amendment)
 **Date:** 2026-12-23
 **Deciders:** Alex Nodeland
 
@@ -44,3 +44,9 @@ Runners of our own were ruled out: the repository is public, and a fork's pull r
 - Harder: **the merge button skips the full jobs.** The ruleset requires `CI` and `Title`, and a pull request's `CI` no longer includes them. Nightly doesn't run Native files, Umami retention, Acceptance, Template or Smoke either, so what merges that way is tested by them in the next batch. The queue is how pull requests merge ([CONTRIBUTING.md](https://github.com/alexnodeland/lattice/blob/main/CONTRIBUTING.md#merging)). A ruleset that lets only Mergify update `main` would close this; that is the owner's setting.
 - Revisit: measure the same figures after 40 merges. If batches no longer wait for runners, raise `max_parallel_checks`.
 - Rollback: revert the pull request. `ci.yml` and `.mergify.yml` go back together, since the queue would otherwise wait for a check that no longer exists.
+
+## Amendment (2026-12-23)
+
+**Only the queue updates `main`.** Once this had merged and one full batch had passed ([#1432](https://github.com/alexnodeland/lattice/pull/1432), 38 jobs and `Full CI`), the owner had a ruleset added, `main: only the merge queue`: it restricts updates of `main`, and Mergify's app is the only actor that may bypass it. The merge button therefore no longer skips the full jobs, because it no longer merges. It is a ruleset of its own, beside `main`'s, so the exemption covers that restriction alone: `CI`, `Title`, squash merges and a linear history still bind Mergify.
+
+Harder: when Mergify is down, nothing merges until an administrator turns the ruleset off. [ADR-0016](0016-a-merge-queue-on-mergify.md) counted on merging by hand then; that now takes this step first.

@@ -205,7 +205,7 @@ jobs:
         env:
           PGPASSWORD: lattice
         run: psql -h localhost -U postgres -c 'CREATE DATABASE artifactr' -c 'CREATE DATABASE reflexr' -c 'CREATE DATABASE grantr' -c 'CREATE DATABASE relayr'
-      - run: uv sync --locked --all-packages --all-groups --all-extras
+      - run: uv sync --locked --all-packages --all-groups --no-group workflows --all-extras
       # portalr's checks build the web packages into its wheel.
       - run: bun install --frozen-lockfile
       - run: uv run --no-project python scripts/affected.py check --except-language typescript
@@ -226,7 +226,7 @@ jobs:
           fetch-depth: 0 # moon compares with main to find what a change affects
           persist-credentials: false
       - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository] actionlint rejects `$/`
-      - run: uv sync --locked --all-packages --all-groups --all-extras
+      - run: uv sync --locked --all-packages --all-groups --no-group workflows --all-extras
       - run: bun install --frozen-lockfile
       # ui's tests run in Chromium, through Vitest's browser mode; ui holds Playwright.
       - run: bun x --bun --no-install playwright install --with-deps --only-shell chromium
@@ -271,7 +271,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository] actionlint rejects `$/`
-      - run: uv sync --locked --all-packages --all-groups --all-extras
+      - run: uv sync --locked --all-packages --all-groups --no-group workflows --all-extras
       # The Python projects only: the web packages' tests don't depend on the interpreter, and ran
       # in Check, which also installs their packages and Chromium. No Python test needs either.
       - run: uv run --no-project python scripts/affected.py test --language python
@@ -371,7 +371,7 @@ jobs:
       - if: steps.changed.outputs.changed == 'true'
         uses: ./.github/actions/toolchain # zizmor: ignore[self-repository] actionlint rejects `$/`
       - if: steps.changed.outputs.changed == 'true'
-        run: uv sync --locked --all-packages --all-groups
+        run: uv sync --locked --all-packages --all-groups --no-group workflows
       - if: steps.changed.outputs.changed == 'true'
         run: moon run stackr:gotrue
 
@@ -734,7 +734,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository] actionlint rejects `$/`
-      - run: uv sync --locked --all-packages --all-groups --all-extras
+      - run: uv sync --locked --all-packages --all-groups --no-group workflows --all-extras
       - run: uv run --no-project python scripts/affected.py template
 
   # The stack, started with each set of profiles, and telemetry sent through it, when stackr or a
@@ -805,7 +805,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository] actionlint rejects `$/`
       - uses: ./.github/actions/disk # zizmor: ignore[self-repository] actionlint rejects `$/`
-      - run: uv sync --locked --all-packages --all-groups --all-extras
+      - run: uv sync --locked --all-packages --all-groups --no-group workflows --all-extras
       - name: Read versions.env
         run: grep -E '^[A-Z_]+=' packages/stackr/versions.env >> "$GITHUB_ENV"
       # The scenarios' packages and Chromium, installed before the Supabase CLI's step: after that

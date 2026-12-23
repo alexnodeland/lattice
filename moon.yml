@@ -91,7 +91,9 @@ tasks:
 
   workflows:
     description: 'Lint the workflows and actions with actionlint and zizmor'
-    script: 'uv run actionlint && uv run zizmor --quiet .github'
+    script: 'uv run --group workflows actionlint && uv run zizmor --quiet .github'
+    options:
+      retryCount: 2 # actionlint's install downloads its binary, which GitHub sometimes refuses
     inputs:
       - '.github/workflows/**/*'
       - '.github/actions/**/*'

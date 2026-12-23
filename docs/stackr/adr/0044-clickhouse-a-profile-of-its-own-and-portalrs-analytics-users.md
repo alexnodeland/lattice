@@ -1,6 +1,6 @@
 # ADR-0044: ClickHouse, a profile of its own, and portalr's analytics users
 
-**Status:** Accepted, amended by [ADR-0048](0048-grafanas-clickhouse-data-source-and-the-adoption-dashboard.md)
+**Status:** Accepted, amended by [ADR-0048](0048-grafanas-clickhouse-data-source-and-the-adoption-dashboard.md) and on 2026-12-23 (below)
 **Date:** 2026-10-22
 **Deciders:** Alex Nodeland
 
@@ -74,3 +74,13 @@ The owner decided on 2026-10-22 that ClickHouse gets a profile of its own, pulle
   - **The AWS recipe's state host doesn't run analytics yet.** Its ClickHouse leaves out the two users and the settings, which `scripts/check-config` names, and its backups are unchanged.
 - **With the relay** (lattice RFC-0008's relay slice), the writer may also delete (`GRANT ALTER DELETE ON analytics.events`), for a person's deletion when they take back their yes. That grant lets it delete any row of `analytics.events`, in any tenant: portalr deletes only by a person's hash, but a compromised writer could delete every tenant's events, though never read them. Langfuse's user sees only `default`'s rows of `system.mutations`, since that mutation names the person's hash.
 - **Deletions owed, in the background.** The template's portal settles the deletions owed in a background pass about every five minutes, from its start, as `portalr_analytics_writer`: each replica does, so a person's events may be deleted twice, which is harmless; and a person who says yes and sends events while their old deletion runs loses those events (lattice RFC-0008, the relay's slice).
+
+## Amendment (2026-12-23): ClickHouse 26.12, and what the writer is granted
+
+ClickHouse 26.12 refuses a deletion, `DELETE FROM` and `ALTER TABLE ... DELETE` alike, to a user without `SELECT` on the columns its `WHERE` names. With the grants above, portalr could no longer delete the events of a person who takes back their yes.
+
+- **The writer is granted `SELECT(distinct_id, tenant_id, ts)`** on `analytics.events`: the columns portalr's two deletions name, and no other.
+- **It still sees no row.** A row policy of its own, `<filter>0</filter>`, keeps every row from its reads. ClickHouse doesn't apply it to deletions: on 26.9.20.23 and on 26.12.5.12, both of portalr's deletions removed exactly their rows with it, and the writer counted none. The smoke test checks both, so a ClickHouse that changes either fails there.
+- **What a compromised writer can do** is a little less than before, and more than this record said. It could delete every tenant's events. It sees none of them, but it could learn whether a value is there, one guess at a time, from a deletion written to fail if it is (`WHERE throwIf(tenant_id = 'acme')`), and the row policy doesn't stop that. On 26.9.20.23 it could ask this of any column. On 26.12.5.12 it can ask it only of the three it is granted: a tenant's id, a person's hash and a time, and not what the event was.
+- **An existing installation upgrades in place.** A throwaway copy of the stack, with Langfuse's traces and scores and portalr's events written on 26.9.20.23, was moved to 26.12.5.12 on the same volumes: everything was there, new traces arrived, and both deletions removed exactly their rows.
+- **The image is the `-ubuntu` one.** The default image no longer has the shell and `wget` that the health check, `clickhouse-init` and the smoke test run.

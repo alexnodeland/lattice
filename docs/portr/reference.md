@@ -8,3 +8,12 @@ The reference is generated from portr's docstrings and type annotations. It docu
     options:
       show_root_heading: false
       show_root_toc_entry: false
+
+## portr.mcp
+
+Behind the `mcp` extra.
+
+::: portr.mcp
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false

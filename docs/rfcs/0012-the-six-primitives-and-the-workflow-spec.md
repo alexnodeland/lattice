@@ -543,7 +543,7 @@ As of 2026-10-31, W1 to W11 and Q1 to Q4 are decided ([Decisions](#decisions)); 
 
 ## Tracking
 
-- [ ] lattice-core and grantr: `covers` and the `Coverage` port, built under RFC-0011's O11 (#941); reflexr's `Coverage` answer with plan approval (#969)
+- [ ] lattice-core and grantr: `covers` and the `Coverage` port, built under RFC-0011's O11 (#941); reflexr's `Coverage` answer with plan approval (#969). lattice-core's half landed in [#1258](https://github.com/alexnodeland/lattice/pull/1258), [#1267](https://github.com/alexnodeland/lattice/pull/1267); reflexr's answer remains
 - [ ] reflexr: `core.workflows` with `agent_task`, `holds`, `to_field`, `check_workflow`, `reflexr.workflows.v1.json` (#966's JSON Schema)
 - [ ] reflexr: run causes, the migration, `start_run`, `waiting`, `resume_run` and their facts, REST, MCP and WebSocket (#968)
 - [ ] reflexr: the executor for `agent_task`, deferred approvals, budgets, `then` as a workflow or the shorthand (#968)

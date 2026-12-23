@@ -475,7 +475,7 @@ Each is settled in phase 5 or 6, and recorded as a fixture.
 - [ ] reflexr: `trust` and `origin` on envelopes, the two filters, fixtures and schema (#841)
 - [ ] reflexr: `reflexr.sources`, the intake, followers, storage, dead letters, quotas, statuses and the webhook route (#841)
 - [ ] reflexr: the TLA+ spec of followers and its tests (ADR-0025)
-- [ ] lattice-core and grantr: `lattice_core.bindings`, grantr's store and commands (D8, RFC-0011's O13), `source:*` integrations (#841)
+- [ ] lattice-core and grantr: `lattice_core.bindings`, grantr's store and commands (D8, RFC-0011's O13), `source:*` integrations (#841). The bindings and their store landed in [#1308](https://github.com/alexnodeland/lattice/pull/1308), [#1315](https://github.com/alexnodeland/lattice/pull/1315); the integrations remain, each declared by its source
 - [ ] stackr: `TRACKER_BINDINGS` read as the operator's bindings
 - [ ] relayr: the bridges and trackers as sources (#841, #930)
 - [ ] stackr and reflexr: Alertmanager, the source, oncall on real alerts (#846, #931)

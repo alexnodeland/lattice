@@ -1,6 +1,6 @@
 # ADR-0005: Renovate runs in lattice's own Actions
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-23 (see Amendment)
 **Date:** 2026-09-30
 **Deciders:** Alex Nodeland
 
@@ -28,3 +28,15 @@
 - Easier: nothing outside GitHub holds access to lattice, and Renovate's runs and logs are Actions runs, beside the rest.
 - Harder: Renovate runs once a day, not on Mend's schedule or its webhooks; anything asked of it waits for the next run, or a run by hand.
 - Harder: a failed run is lattice's to notice, among its own Actions runs, where Mend's app would have reported on it.
+
+## Amendment (2026-12-23)
+
+**Routine updates come in weekly groups, and majors wait to be asked for.** Renovate holds at most ten pull requests open at once by default, and opens no more while they stay open. Ten did: updates from October that nobody had queued. So 135 updates waited on the Dependency Dashboard. Had they opened, each would have come alone, and each merge would have put the others that move `uv.lock` or `bun.lock` in conflict.
+
+- **One pull request a week for each ecosystem,** on Mondays: the Python packages in `uv.lock`, the web packages, the GitHub Actions (each minor and patch versions, and the actions' digests), and the container images' patches and digests. They are opened before any other (`prPriority`).
+- **A major version waits on the Dependency Dashboard** until it is ticked there, since it needs work and would hold a place until someone does it.
+- **What needs reading on its own still comes alone:** every minor version of an image, since a service can change what it stores, and the groups `renovate.json` already had (Langfuse, Playwright, TanStack Router, Bun), with Plane's images now one of them.
+- **Security updates are in no group and wait for no Monday:** Renovate opens them at once.
+- **Twenty open at once** (`prConcurrentLimit`), and no limit per hour (`prHourlyLimit: 0`): Renovate runs once a day here, so its default of two an hour would open two of a Monday's four groups.
+
+The limits only help if what is open gets merged: a routine update that is green is queued the week it comes. When one update breaks a group, hold it back with a rule of its own (`allowedVersions`, with the reason in its `description`) or give it a group of its own, and the rest go on. If that happens most weeks, split the group.

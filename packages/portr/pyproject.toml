@@ -1,6 +1,6 @@
 [project]
 name = "portr-ai"
-version = "0.1.0"
+version = "0.2.0"
 description = "One gateway that serves lattice's commands to outside clients over MCP and ACP, each call through the enforcer."
 readme = "README.md"
 license = "MIT"
@@ -24,6 +24,10 @@ dependencies = [
     "lattice-core-ai>=0.2.0",
     "pydantic>=2.13",
 ]
+
+[project.optional-dependencies]
+# portr.mcp: the Streamable HTTP server, on the MCP SDK and the Starlette it serves with.
+mcp = ["mcp>=2.2", "starlette>=0.27"]
 
 [project.urls]
 Homepage = "https://lattice.alexnodeland.com/portr/"

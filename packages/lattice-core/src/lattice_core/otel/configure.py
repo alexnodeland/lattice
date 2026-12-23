@@ -13,17 +13,17 @@ import re
 import warnings
 from collections.abc import Callable, Collection, Mapping, MutableMapping, Sequence
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Final, Literal, Self, cast
+from typing import TYPE_CHECKING, Any, Final, Literal, Never, Self, cast
 from urllib.parse import unquote_plus
 
 from opentelemetry import context, metrics, trace
-from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.logging.handler import LoggingHandler
 from opentelemetry.processor.baggage import BaggageSpanProcessor
-from opentelemetry.sdk._logs import LoggerProvider, LogRecordProcessor, ReadWriteLogRecord
-from opentelemetry.sdk._logs.export import BatchLogRecordProcessor, LogRecordExporter
+from opentelemetry.sdk.logs import LoggerProvider, LogRecordProcessor, ReadWriteLogRecord
+from opentelemetry.sdk.logs.export import BatchLogRecordProcessor, LogRecordExporter
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import MetricReader, PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
@@ -488,8 +488,9 @@ class _TenancyLogs(LogRecordProcessor):
         for name, value in self._tenancy.of(trace.get_current_span()).items():
             attributes.setdefault(name, value)
 
-    def shutdown(self) -> None:
+    def shutdown(self, timeout_millis: float = 30000, **_kwargs: Never) -> None:
         """Nothing to release."""
+        del timeout_millis
 
     def force_flush(self, timeout_millis: int = 30000) -> bool:
         """Nothing is buffered."""

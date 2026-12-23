@@ -37,7 +37,7 @@ postgres = ["artifactr-ai[sql]", "asyncpg>=0.31"]
 fastapi = ["fastapi>=0.141", "starlette>=0.46.0"]
 mcp = ["mcp>=2.2", "starlette>=0.27"]
 # The SDK's setup is lattice-core's; this package imports the SDK for its own views.
-otel = ["lattice-core-ai[otel]>=0.2.0", "opentelemetry-sdk>=1.45"]
+otel = ["lattice-core-ai[otel]>=0.2.0", "opentelemetry-sdk>=1.46"]
 langfuse = [
     "lattice-core-ai[langfuse]>=0.2.0",
     "langfuse>=4.15,<5",
@@ -90,7 +90,7 @@ test = [
     "httpx>=0.28",
     "aiosqlite>=0.22",
     "asyncpg>=0.31",
-    "opentelemetry-sdk>=1.28",
+    "opentelemetry-sdk>=1.46",
 ]
 lint = ["ruff>=0.16", "pyright>=1.1.414"]
 dev = [

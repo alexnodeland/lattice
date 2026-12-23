@@ -259,24 +259,41 @@ def test_the_older_conventions_url_is_redacted_too(handle: TelemetryHandle) -> N
     _redact_request(trace.INVALID_SPAN, {})  # a span that isn't recorded has nothing to hide
 
 
+@pytest.mark.parametrize("mounted", [False, True], ids=["alone", "mounted"])
 def test_an_app_nothing_instruments_is_traced_without_its_access_tokens(
-    handle: TelemetryHandle, captured: Captured
+    handle: TelemetryHandle, captured: Captured, mounted: bool
 ) -> None:
-    app = FastAPI(telemetry={"tracer_provider": handle.tracer_provider})  # as the global one is
+    # FastAPI traces it itself, with the global provider's or, as here, the one it is given.
+    app = FastAPI(telemetry={"tracer_provider": handle.tracer_provider})
 
     @app.get("/items")
     async def items() -> list[str]:
         return []
 
-    with TestClient(app) as client:
-        client.get(f"/items?{QUERY}")
+    @app.websocket("/stream")
+    async def stream(websocket: WebSocket) -> None:
+        await websocket.accept()
+        await websocket.close()
+
+    served = app
+    if mounted:  # in an app that is instrumented, whose hook doesn't hear of this one's spans
+        served = FastAPI()
+        served.mount("/sub", app)
+        handle.instrument_app(served)
+    base = "/sub" if mounted else ""
+    with TestClient(served) as client:
+        assert client.get(f"{base}/items?{QUERY}").status_code == 200
+        with client.websocket_connect(f"{base}/stream?{QUERY}"):
+            pass
     handle.tracer_provider.force_flush()
-    [query] = [
-        (span.attributes or {})["url.query"]
-        for span in captured.spans.get_finished_spans()
-        if "url.query" in (span.attributes or {})
-    ]
-    assert query == "tenant=acme&access_token=REDACTED"
+    spans = captured.spans.get_finished_spans()
+    assert any(
+        span.instrumentation_scope is not None and span.instrumentation_scope.name == "fastapi"
+        for span in spans
+    ), "FastAPI's own"
+    values = [str(value) for span in spans for value in (span.attributes or {}).values()]
+    assert "tenant=acme&access_token=REDACTED" in values
+    assert not [value for value in values if "s3cret" in value]
 
 
 def test_a_span_that_starts_with_a_url_starts_without_its_access_token(

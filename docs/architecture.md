@@ -117,7 +117,7 @@ The root `pyproject.toml` is a virtual project (`package = false`) whose members
 | pytest and coverage | Per project, since neither tool reads a parent directory's configuration |
 | The quality test | One, at the root ([`tests/test_quality.py`](https://github.com/alexnodeland/lattice/blob/main/tests/test_quality.py)), over every package, `examples/` and the root's Python, and portalr's TypeScript: no inline suppressions anywhere |
 
-One resolution means every package agrees on every third-party version. Today that costs one hold: litellm stays at 1.83.0, and `osv-scanner.toml` records the advisories that don't apply ([ADR-0008](adr/0008-one-resolution-litellm-held-at-1-83-0.md)).
+One resolution means every package agrees on every third-party version. When two packages' ranges can't meet, one dependency is held back, and `osv-scanner.toml` records the advisories that don't apply; nothing is held today ([ADR-0008](adr/0008-one-resolution-litellm-held-at-1-83-0.md)).
 
 ### Standalone packages
 

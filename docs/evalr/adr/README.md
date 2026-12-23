@@ -12,7 +12,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0006](0006-ports-and-adapters.md) | Ports and adapters | Accepted, amended by 0011 |
 | [0007](0007-trained-judges-saved-as-json-files.md) | Trained judges saved as JSON files | Accepted |
 | [0008](0008-decision-only-views-and-hand-off-by-composition.md) | Decision-only views, and hand-off by composition | Accepted |
-| [0009](0009-online-evaluation.md) | Online evaluation: sampling by key, soft budgets, and events as log records | Accepted |
+| [0009](0009-online-evaluation.md) | Online evaluation: sampling by key, soft budgets, and events as log records | Accepted, amended 2026-12-23 |
 | [0010](0010-documentation-site.md) | The documentation site, and publishing it from main | Accepted, amended by 0013 and 0015 |
 | [0011](0011-scores-shared-with-the-libraries.md) | Scores shared with the libraries | Accepted, partly superseded by 0012, and amended by 0014 |
 | [0012](0012-langfuse-score-adapters-in-evalr.md) | Langfuse score adapters in evalr | Accepted |

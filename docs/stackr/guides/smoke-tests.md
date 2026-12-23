@@ -39,7 +39,7 @@ It sends a trace with a known id to the Collector's HTTP port, and finds it in L
 
 ### `analytics`
 
-ClickHouse runs without Langfuse's containers when `langfuse` isn't chosen, and `clickhouse-init` has made `analytics.events`. Its writer inserts two tenants' events and is refused a read; its reader sees only the tenant its `SQL_portalr_tenant` setting names, fails without it, and is refused an insert and turning query logging on. Langfuse's user is refused `analytics`, and an empty password. portalr's own reader and writer (`packages/portalr/scripts/smoke_analytics.py`) record events in two new tenants and read each back alone. Last, `system.query_log`, which Langfuse's user reads, holds no analytics query ([ADR-0044](../adr/0044-clickhouse-a-profile-of-its-own-and-portalrs-analytics-users.md)).
+ClickHouse runs without Langfuse's containers when `langfuse` isn't chosen, and `clickhouse-init` has made `analytics.events`. Its writer inserts two tenants' events, is refused a read, and sees no row of the columns its deletions name; its reader sees only the tenant its `SQL_portalr_tenant` setting names, fails without it, and is refused an insert and turning query logging on. Langfuse's user is refused `analytics`, and an empty password. portalr's own reader and writer (`packages/portalr/scripts/smoke_analytics.py`) record events in two new tenants and read each back alone. Last, `system.query_log`, which Langfuse's user reads, holds no analytics query ([ADR-0044](../adr/0044-clickhouse-a-profile-of-its-own-and-portalrs-analytics-users.md)).
 
 ### `gateway`
 

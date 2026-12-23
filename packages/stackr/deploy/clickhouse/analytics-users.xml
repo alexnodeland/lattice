@@ -25,7 +25,17 @@
         <query>GRANT INSERT ON analytics.events</query>
         <!-- A person's events are deleted when they take back their yes (lattice RFC-0008, P5). -->
         <query>GRANT ALTER DELETE ON analytics.events</query>
+        <!-- ClickHouse 26.12 asks for SELECT on the columns a deletion's WHERE names. The filter
+             below keeps every row from the writer's reads, and from no deletion. -->
+        <query>GRANT SELECT(distinct_id, tenant_id, ts) ON analytics.events</query>
       </grants>
+      <databases>
+        <analytics>
+          <events>
+            <filter>0</filter>
+          </events>
+        </analytics>
+      </databases>
     </portalr_analytics_writer>
     <portalr_analytics>
       <password from_env="CLICKHOUSE_ANALYTICS_PASSWORD" hide_in_preprocessed="true"/>

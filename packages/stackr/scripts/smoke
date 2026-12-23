@@ -632,8 +632,17 @@ smoke_analytics() {
     analytics_as writer "INSERT INTO analytics.events FORMAT JSONEachRow" >/dev/null ||
     { log "FAIL: analytics' writer can't insert"; return 1; }
   log "ok: analytics' writer inserts two tenants' events"
-  expect_code "$(analytics_as writer "SELECT count() FROM analytics.events" </dev/null || true)" 497 \
+  expect_code "$(analytics_as writer "SELECT event FROM analytics.events" </dev/null || true)" 497 \
     "analytics' writer is refused a read"
+  # Of the columns its deletions name, which ClickHouse has it granted, it sees no row.
+  said=$(analytics_as writer "SELECT count(), uniq(distinct_id), uniq(tenant_id), uniq(ts)
+    FROM analytics.events" </dev/null || true)
+  if [[ $said == $'0\t0\t0\t0' ]]; then
+    log "ok: analytics' writer sees no row"
+  else
+    log "FAIL: analytics' writer read: $said"
+    status=1
+  fi
   said=$(analytics_as reader "SELECT tenant_id FROM analytics.events WHERE tenant_id IN ('$a', '$b')
     GROUP BY tenant_id SETTINGS SQL_portalr_tenant = '$a'" </dev/null || true)
   if [[ $said == "$a" ]]; then

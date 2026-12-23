@@ -28,3 +28,14 @@
 - Easier: nothing outside GitHub holds access to lattice, and Renovate's runs and logs are Actions runs, beside the rest.
 - Harder: Renovate runs once a day, not on Mend's schedule or its webhooks; anything asked of it waits for the next run, or a run by hand.
 - Harder: a failed run is lattice's to notice, among its own Actions runs, where Mend's app would have reported on it.
+
+## Amendment (2026-12-23)
+
+**Routine updates come in weekly groups.** Renovate opens at most two pull requests an hour by default, and here it runs once a day, so it opened two a day while new versions came faster: 135 updates waited behind that limit. Each came alone, and each one merged put the others that move `uv.lock` or `bun.lock` in conflict.
+
+- **One pull request a week for each ecosystem,** on Mondays: the Python packages in `uv.lock`, the web packages, the GitHub Actions (each minor and patch versions, and the actions' digests), and the container images' patches and digests.
+- **What needs reading on its own still comes alone:** every major version, every minor version of an image, since a service can change what it stores, and the groups `renovate.json` already had (Langfuse, Playwright, TanStack Router, Bun).
+- **Security updates are in no group and wait for no Monday:** Renovate opens them at once.
+- **No limit per hour** (`prHourlyLimit: 0`); Renovate's limit of ten open at a time still holds.
+
+When one update breaks a group, hold it back with a rule of its own (`allowedVersions`, with the reason in its `description`) or give it a group of its own, and the rest go on. If that happens most weeks, split the group.

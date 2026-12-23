@@ -2,6 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:best-practices"],
   "ignorePaths": ["**/node_modules/**", "**/__fixtures__/**"],
+  "prHourlyLimit": 0,
   "pre-commit": {
     "enabled": true
   },
@@ -48,6 +49,36 @@
     }
   ],
   "packageRules": [
+    {
+      "description": "Routine updates come together, one pull request a week for each ecosystem (lattice ADR-0005): one by one they waited on each other's lockfile. The rules below take some out into groups of their own; majors, and security updates, which Renovate opens at once, are never in these. This one is uv.lock's.",
+      "matchManagers": ["pep621"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Python packages",
+      "schedule": ["* * * * 1"]
+    },
+    {
+      "description": "The web packages' routine updates, weekly.",
+      "matchManagers": ["bun", "npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "web packages",
+      "schedule": ["* * * * 1"]
+    },
+    {
+      "description": "The actions' routine updates, weekly.",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "GitHub Actions",
+      "schedule": ["* * * * 1"]
+    },
+    {
+      "description": "The images' patches and rebuilds, weekly. A minor version of a service comes alone: it can change what the service stores. MinIO's digest has a schedule of its own, below.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["!cgr.dev/chainguard/minio"],
+      "matchUpdateTypes": ["patch", "digest"],
+      "groupName": "container images",
+      "schedule": ["* * * * 1"]
+    },
     {
       "description": "Python ranges stay as written: the lockfile moves, and the packages' floors move by hand, with the code that needs them.",
       "matchManagers": ["pep621"],

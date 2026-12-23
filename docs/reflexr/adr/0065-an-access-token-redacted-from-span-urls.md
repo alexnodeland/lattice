@@ -1,6 +1,6 @@
 # ADR-0065: An access token redacted from the spans' URLs
 
-**Status:** Accepted, amended by [lattice ADR-0018](../../adr/0018-lattice-core-what-the-libraries-share.md)
+**Status:** Accepted, amended by [lattice ADR-0018](../../adr/0018-lattice-core-what-the-libraries-share.md), and amended 2026-12-23 (see Amendment)
 **Date:** 2026-10-13
 **Deciders:** Alex Nodeland
 **Amends:** [lattice RFC-0002](../../rfcs/0002-portalr-the-portal.md)'s "The token stays out of logs": the spans' half moves from the template to the libraries
@@ -32,3 +32,7 @@ Lattice RFC-0002 has the template redact it. A span processor can't: the ASGI in
 
 - Easier: no application records a token passed in a URL on its spans, however it was built.
 - Harder: an application that wants the token on its spans can't have it.
+
+## Amendment (2026-12-23)
+
+`configure_telemetry`'s tracer provider also redacts the URL attributes a span starts with, for the spans FastAPI makes itself: [artifactr ADR-0068](../../artifactr/adr/0068-an-access-token-redacted-from-span-urls.md)'s amendment of the same day says why.

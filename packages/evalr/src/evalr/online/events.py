@@ -11,8 +11,8 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from opentelemetry import trace
-from opentelemetry._logs import LoggerProvider, get_logger
 from opentelemetry.context import Context
+from opentelemetry.logs import LoggerProvider, get_logger
 from opentelemetry.util.types import AttributeValue
 
 from evalr.core import SCOPE, Score

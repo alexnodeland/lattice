@@ -66,7 +66,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0062](0062-row-level-security-under-the-scoping.md) | Row-level security under the scoping | Accepted |
 | [0063](0063-a-stored-rules-history.md) | A stored rule's history, read by its name | Accepted |
 | [0064](0064-the-protocol-schema-names-reflexrs-own-events.md) | The protocol schema names reflexr's own events | Accepted |
-| [0065](0065-an-access-token-redacted-from-span-urls.md) | An access token redacted from the spans' URLs | Accepted, amended by [lattice ADR-0018](../../adr/0018-lattice-core-what-the-libraries-share.md) |
+| [0065](0065-an-access-token-redacted-from-span-urls.md) | An access token redacted from the spans' URLs | Accepted, amended by [lattice ADR-0018](../../adr/0018-lattice-core-what-the-libraries-share.md), and amended 2026-12-23 |
 | [0066](0066-an-epoch-fences-each-attempt.md) | An epoch fences each attempt | Accepted |
 | [0067](0067-reflexrs-commands-every-action-a-command-or-listed-with-its-reason.md) | reflexr's commands: every action a command, or listed with its reason | Accepted |
 | [0068](0068-reflexrs-provider-each-call-in-its-workspace-as-its-actor.md) | reflexr's provider: each call in its workspace, as its actor | Accepted |

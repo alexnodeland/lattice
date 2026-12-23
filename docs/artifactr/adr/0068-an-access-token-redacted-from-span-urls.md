@@ -1,6 +1,6 @@
 # ADR-0068: An access token redacted from the spans' URLs
 
-**Status:** Accepted, amended by [lattice ADR-0018](../../adr/0018-lattice-core-what-the-libraries-share.md)
+**Status:** Accepted, amended by [lattice ADR-0018](../../adr/0018-lattice-core-what-the-libraries-share.md), and amended 2026-12-23 (see Amendment)
 **Date:** 2026-10-13
 **Deciders:** Alex Nodeland
 **Amends:** [lattice RFC-0002](../../rfcs/0002-portalr-the-portal.md)'s "The token stays out of logs": the spans' half moves from the template to the libraries
@@ -32,3 +32,10 @@ Lattice RFC-0002 has the template redact it. A span processor can't: the ASGI in
 
 - Easier: no application records a token passed in a URL on its spans, however it was built.
 - Harder: an application that wants the token on its spans can't have it.
+
+## Amendment (2026-12-23)
+
+The Context's "a span processor can't" holds for the ASGI instrumentation, which sets the URL again after its span starts. It doesn't for the spans FastAPI now makes itself: when a tracer provider is global and nothing instruments an application, FastAPI traces it, and starts the span with the whole query. `server_request_hook` never runs there, so an application that configured the telemetry and didn't call `instrument_app` recorded the token, and so did a FastAPI application mounted in one that did.
+
+- **`configure_telemetry`'s tracer provider also redacts the URL attributes a span starts with,** in a span processor placed before the exporter's, with the same `redact_access_token` and `URL_ATTRIBUTES`. The hook stays, for the attributes the ASGI instrumentation sets again.
+- **An attribute set after a span starts, by anything but the ASGI instrumentation, isn't covered.** lattice sets none that holds a URL.

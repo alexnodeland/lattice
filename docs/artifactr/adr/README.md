@@ -71,7 +71,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0065](0065-run-started-names-its-messages.md) | `run_started` names its messages | Accepted |
 | [0066](0066-row-level-security-under-the-scoping.md) | Row-level security under the scoping | Accepted |
 | [0067](0067-a-failed-turns-series-starts-at-zero.md) | A turn's failed series starts at zero | Accepted |
-| [0068](0068-an-access-token-redacted-from-span-urls.md) | An access token redacted from the spans' URLs | Accepted, amended by [lattice ADR-0018](../../adr/0018-lattice-core-what-the-libraries-share.md) |
+| [0068](0068-an-access-token-redacted-from-span-urls.md) | An access token redacted from the spans' URLs | Accepted, amended by [lattice ADR-0018](../../adr/0018-lattice-core-what-the-libraries-share.md), and amended 2026-12-23 |
 | [0069](0069-a-claim-fences-the-writes-that-consume.md) | A claim fences the writes that consume | Accepted |
 | [0070](0070-a-runner-looks-again-for-what-a-dead-holder-was-asked.md) | A runner looks again for what a dead holder was asked | Accepted |
 | [0071](0071-a-lease-on-an-artifact.md) | A lease on an artifact | Accepted |

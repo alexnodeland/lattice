@@ -3,6 +3,11 @@
   "extends": ["config:best-practices"],
   "ignorePaths": ["**/node_modules/**", "**/__fixtures__/**"],
   "prHourlyLimit": 0,
+  "prConcurrentLimit": 20,
+  "major": {
+    "description": "A major version waits on the Dependency Dashboard until it is ticked: it needs work, and an open pull request nobody is working on takes one of the twenty places (lattice ADR-0005).",
+    "dependencyDashboardApproval": true
+  },
   "pre-commit": {
     "enabled": true
   },
@@ -50,10 +55,11 @@
   ],
   "packageRules": [
     {
-      "description": "Routine updates come together, one pull request a week for each ecosystem (lattice ADR-0005): one by one they waited on each other's lockfile. The rules below take some out into groups of their own; majors, and security updates, which Renovate opens at once, are never in these. This one is uv.lock's.",
+      "description": "Routine updates come together, one pull request a week for each ecosystem (lattice ADR-0005): one by one they waited on each other's lockfile. The rules below take some out into groups of their own; majors, and security updates, which Renovate opens at once, are never in these. They come first when places are short (prPriority). This one is uv.lock's.",
       "matchManagers": ["pep621"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "Python packages",
+      "prPriority": 10,
       "schedule": ["* * * * 1"]
     },
     {
@@ -61,6 +67,7 @@
       "matchManagers": ["bun", "npm"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "web packages",
+      "prPriority": 10,
       "schedule": ["* * * * 1"]
     },
     {
@@ -69,6 +76,7 @@
       "matchDepTypes": ["action"],
       "matchUpdateTypes": ["minor", "patch", "digest"],
       "groupName": "GitHub Actions",
+      "prPriority": 10,
       "schedule": ["* * * * 1"]
     },
     {
@@ -77,6 +85,7 @@
       "matchPackageNames": ["!cgr.dev/chainguard/minio"],
       "matchUpdateTypes": ["patch", "digest"],
       "groupName": "container images",
+      "prPriority": 10,
       "schedule": ["* * * * 1"]
     },
     {
@@ -144,6 +153,12 @@
       "matchDatasources": ["docker"],
       "matchPackageNames": ["langfuse/langfuse", "langfuse/langfuse-worker"],
       "groupName": "Langfuse"
+    },
+    {
+      "description": "Plane's images are one release of it and move together (stackr ADR-0039).",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["makeplane/**"],
+      "groupName": "Plane"
     },
     {
       "description": "A Grafana plugin's new version is listed on the Dependency Dashboard and waits there: a pull request only when it is ticked, and then it moves the version alone, so it fails the sha256 check until both architectures' digests are moved by hand, from grafana.com's list and checked against the downloads (stackr ADR-0048).",

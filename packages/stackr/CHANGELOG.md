@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.7.1...stackr-v0.8.0) (2026-12-23)
+
+
+### Features
+
+* **gateway:** mask personal data in every request, asked for or not ([#1452](https://github.com/alexnodeland/lattice/issues/1452)) ([cf26806](https://github.com/alexnodeland/lattice/commit/cf268063333ca9c2fe2335f2863e42394f4fa6e3))
+
+
+### Bug Fixes
+
+* **files:** give up on a download that goes quiet ([#1460](https://github.com/alexnodeland/lattice/issues/1460)) ([297af08](https://github.com/alexnodeland/lattice/commit/297af08f8df8e3bb82f97af4e18612a808dc5d7d))
+
 ## [0.7.1](https://github.com/alexnodeland/lattice/compare/stackr-v0.7.0...stackr-v0.7.1) (2026-12-23)
 
 

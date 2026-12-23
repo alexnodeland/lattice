@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.12.0...lattice-core-v0.12.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **otel:** run on OpenTelemetry 1.46, whose logs API is public and passes shutdown a timeout ([#1408](https://github.com/alexnodeland/lattice/issues/1408)) ([3316a06](https://github.com/alexnodeland/lattice/commit/3316a06fcf150e850e54c406c919a75874d7a5b9))
+
 ## [0.12.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.11.0...lattice-core-v0.12.0) (2026-11-02)
 
 

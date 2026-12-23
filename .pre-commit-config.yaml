@@ -69,7 +69,7 @@ repos:
         files: ^(packages/stackr/|scripts/(api|dev|check-dev|bun-install)$)
       - id: actionlint
         name: actionlint
-        entry: uv run actionlint
+        entry: uv run --group workflows actionlint
         language: system
         files: ^\.github/workflows/
       - id: zizmor

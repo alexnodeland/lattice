@@ -4970,7 +4970,7 @@ wheels = [
 
 [[package]]
 name = "stackr"
-version = "0.7.0"
+version = "0.7.1"
 source = { virtual = "packages/stackr" }
 
 [package.dev-dependencies]

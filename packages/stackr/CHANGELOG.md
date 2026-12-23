@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1](https://github.com/alexnodeland/lattice/compare/stackr-v0.7.0...stackr-v0.7.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **files:** fetch Blender from a mirror when its own site refuses ([#1447](https://github.com/alexnodeland/lattice/issues/1447)) ([25c6b2f](https://github.com/alexnodeland/lattice/commit/25c6b2f725e2a3e0b5d437f715269eb109c31041))
+
 ## [0.7.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.6.0...stackr-v0.7.0) (2026-11-02)
 
 

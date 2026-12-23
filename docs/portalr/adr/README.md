@@ -99,7 +99,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0091](0091-a-native-files-proposal-opens-on-its-first-changed-page.md) | A native file's proposal opens on its first changed page | Accepted |
 | [0092](0092-a-thread-uses-its-height-one-tray-for-what-waits-one-strip-for-a-turn.md) | A thread uses its height: one tray for what waits, one strip for a turn | Accepted |
 | [0093](0093-approvals-on-their-own-page-and-a-confirmation-on-admins-confirm-page-alone.md) | Approvals on their own page, and a confirmation on admin's confirm page alone | Accepted |
-| [0094](0094-portalrs-commands-its-admins-reads-and-the-tenant-and-member-it-makes.md) | portalr's commands: its admin's reads, and the tenant and member it makes | Accepted |
+| [0094](0094-portalrs-commands-its-admins-reads-and-the-tenant-and-member-it-makes.md) | portalr's commands: its admin's reads, and the tenant and member it makes | Accepted, amended 2026-12-23 |
 | [0095](0095-a-threads-approval-card-links-its-approvals-page-which-says-who-may-answer-it.md) | A thread's approval card links its approval's page, which says who may answer it | Accepted |
 | [0096](0096-every-request-portalrs-client-sends-names-its-command.md) | Every request portalr's client sends names its command | Accepted |
 | [0097](0097-portalrs-provider-a-tenants-commands-checked-as-its-routes-check-them.md) | portalr's provider: a tenant's commands, checked as its routes check them | Accepted |

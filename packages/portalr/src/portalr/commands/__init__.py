@@ -117,10 +117,17 @@ class _Spec:
     tier: Tier = "read"
     reversibility: Reversibility = "none"
     effects: frozenset[Effect] = frozenset({"reads_private"})
+    admin_high: bool = False
 
 
 def _write(
-    name: str, description: str, action: str, arguments: type[BaseModel], route: str
+    name: str,
+    description: str,
+    action: str,
+    arguments: type[BaseModel],
+    route: str,
+    *,
+    admin_high: bool = False,
 ) -> _Spec:
     return _Spec(
         name,
@@ -131,6 +138,7 @@ def _write(
         tier="write",
         reversibility="compensable",
         effects=frozenset({"sends_out"}),
+        admin_high=admin_high,
     )
 
 
@@ -226,6 +234,7 @@ _SPECS: Final[tuple[_Spec, ...]] = (
         CREATE_TENANT,
         _NewTenant,
         f"{DEPLOYMENT}/tenants",
+        admin_high=True,
     ),
     _write(
         "portalr.invite_member",
@@ -256,6 +265,7 @@ def _command(spec: _Spec) -> Command:
             "tier": spec.tier,
             "effects": spec.effects,
             "reversibility": spec.reversibility,
+            "risk_class": "admin_high" if spec.admin_high else None,
             "gate": Gate(integration=None, action=spec.action),
         }
     )

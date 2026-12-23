@@ -38,7 +38,7 @@
         "output_schema": null,
         "provider": "command",
         "reversibility": "compensable",
-        "risk_class": null,
+        "risk_class": "admin_high",
         "tier": "write",
         "version": "1.0.0"
       },

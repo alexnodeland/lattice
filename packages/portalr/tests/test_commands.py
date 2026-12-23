@@ -46,6 +46,11 @@ def test_each_is_an_admin_tool_and_what_emails_someone_sends_out() -> None:
     assert all(COMMANDS[n].capability.effects == {"reads_private"} for n in reads)
 
 
+def test_making_a_tenant_is_confirmed_as_rfc_0014_lists_it() -> None:
+    confirmed = {n for n, c in COMMANDS.items() if c.capability.risk_class == "admin_high"}
+    assert confirmed == {"portalr.create_tenant"}
+
+
 def test_every_one_is_tenant_wide() -> None:
     assert all(command.tenant_wide for command in COMMANDS.values())
 

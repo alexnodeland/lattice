@@ -16,7 +16,7 @@ install: ## Install every package, group and extra, the web packages and their t
 	$(UV) sync --all-packages --all-groups --all-extras
 	BUN=$(BUN) scripts/bun-install
 	cd packages/portalr/web/ui && $(BUN) x --bun --no-install playwright install --only-shell chromium
-	$(UV) run prek install
+	$(UV) run prek install --scope repo --hook-command '$(UV) run prek'
 	git config blame.ignoreRevsFile .git-blame-ignore-revs
 
 check: ## Run every project's checks, as CI does

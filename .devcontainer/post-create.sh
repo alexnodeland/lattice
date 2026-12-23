@@ -12,4 +12,4 @@ uv python install 3.12 3.13 3.14
 uv sync --all-packages --all-groups --all-extras
 scripts/bun-install
 (cd packages/portalr/web/ui && bun x --bun --no-install playwright install --with-deps --only-shell chromium)
-uv run prek install
+uv run prek install --scope repo --hook-command 'uv run prek'

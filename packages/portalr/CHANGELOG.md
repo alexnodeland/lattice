@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/alexnodeland/lattice/compare/portalr-v0.12.1...portalr-v0.12.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** require the reflexr and grantr that relayr and portalr import ([#1509](https://github.com/alexnodeland/lattice/issues/1509)) ([305221c](https://github.com/alexnodeland/lattice/commit/305221c4b00bf7502cb2fa8430a7cbf7b279e5d2))
+
 ## [0.12.1](https://github.com/alexnodeland/lattice/compare/portalr-v0.12.0...portalr-v0.12.1) (2026-12-23)
 
 

@@ -64,6 +64,11 @@ def image(name: str, kind: str) -> dict[str, str]:
     return {"manager": "docker-compose", "datasource": "docker", "name": name, "type": kind}
 
 
+def tool(name: str, kind: str) -> dict[str, str]:
+    update = {"manager": "proto", "datasource": "github-releases", "file": ".prototools"}
+    return {**update, "name": name, "type": kind}
+
+
 def action(name: str, kind: str) -> dict[str, str]:
     update = {"manager": "github-actions", "datasource": "github-tags", "dep_type": "action"}
     return {**update, "name": name, "type": kind}
@@ -79,6 +84,9 @@ def action(name: str, kind: str) -> dict[str, str]:
         (action("actions/checkout", "digest"), "GitHub Actions"),
         (image("caddy", "patch"), "container images"),
         (image("moby/buildkit", "digest"), "container images"),
+        (image("curlimages/curl", "minor"), "container images"),
+        (tool("moon", "minor"), "tools"),
+        (tool("uv", "patch"), "tools"),
     ],
 )
 def test_a_routine_update_is_queued(update: dict[str, str], group: str) -> None:
@@ -97,7 +105,10 @@ def test_a_routine_update_is_queued(update: dict[str, str], group: str) -> None:
         web("bun", "patch"),
         action("actions/checkout", "major"),
         action("pypa/gh-action-pypi-publish", "patch"),
-        image("caddy", "minor"),
+        image("caddy", "major"),
+        image("python", "minor"),
+        image("oven/bun", "minor"),
+        image("grafana/tempo", "minor"),
         image("postgres", "digest"),
         image("clickhouse/clickhouse-server", "patch"),
         image("grafana/grafana", "patch"),
@@ -105,7 +116,9 @@ def test_a_routine_update_is_queued(update: dict[str, str], group: str) -> None:
         image("makeplane/plane-backend", "patch"),
         image("cgr.dev/chainguard/minio", "digest"),
         image("an/image-nobody-has-sorted", "patch"),
-        {"manager": "proto", "datasource": "github-releases", "name": "proto", "type": "patch"},
+        tool("proto", "patch"),
+        tool("tofu", "patch"),
+        tool("uv", "major"),
     ],
 )
 def test_what_a_check_cant_vouch_for_waits(update: dict[str, str]) -> None:
@@ -126,6 +139,7 @@ def test_no_group_holds_both() -> None:
         *(image(name, kind) for name in named["docker"] for kind in ("minor", "patch", "digest")),
         *(action(name, kind) for name in named["github-tags"] for kind in ("minor", "digest")),
         *(web(name, kind) for name in pages for kind in ("minor", "patch")),
+        *(tool(name, "minor") for name in ("bun", "moon", "proto", "tflint", "tofu", "uv")),
         python("fastapi", "minor"),
     ]
     queued: dict[str | None, set[bool]] = {}

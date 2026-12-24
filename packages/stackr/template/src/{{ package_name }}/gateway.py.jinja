@@ -13,7 +13,7 @@ list of models both read.
 {%- endif %}
 """
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import {% if use_artifactr %}Awaitable, Callable, {% endif %}Mapping, Sequence
 from dataclasses import dataclass{% if use_artifactr %}, replace{% endif %}
 {%- if use_artifactr %}
 from typing import Final

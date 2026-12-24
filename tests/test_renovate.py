@@ -11,9 +11,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).parent.parent
 RULES: list[dict[str, Any]] = json.loads((ROOT / "renovate.json").read_text())["packageRules"]
+
 USES = re.compile(r"^\s*(?:- )?uses: ([\w.-]+/[\w.-]+)[\w./-]*@", re.MULTILINE)
 MATCHERS = {
     "matchManagers": "manager",
@@ -129,18 +131,41 @@ def test_no_group_holds_both() -> None:
     assert [group for group, both in queued.items() if len(both) > 1] == []
 
 
-def test_an_action_no_pull_request_runs_waits_for_a_person() -> None:
-    """Its checks would pass whatever the update does, and a release would be its first run."""
-    checked: set[str] = set()
-    unchecked: set[str] = set()
-    for path in [
-        *(ROOT / ".github/workflows").glob("*.yml"),
-        *(ROOT / ".github/actions").glob("*/action.yml"),
+def jobs_on_every_pull_request(workflow: dict[str, Any]) -> list[dict[str, Any]]:
+    """The jobs a pull request that touches `.github/` alone runs, as an actions update's does.
+
+    CI skips a job that asks whether a package is affected, and one that needs a job so skipped.
+    """
+    skipped = ["affected.outputs"]
+    jobs: dict[str, dict[str, Any]] = workflow["jobs"]
+    while more := [
+        name
+        for name, job in jobs.items()
+        if f"{name}.result" not in skipped
+        and any(f"needs.{reason}" in str(job.get("if", "")) for reason in skipped)
     ]:
+        skipped += [f"{name}.result" for name in more]
+    return [job for name, job in jobs.items() if f"{name}.result" not in skipped]
+
+
+def test_an_action_no_passing_check_runs_waits_for_a_person() -> None:
+    """Its checks would pass whatever the update does, and a release could be its first run."""
+    used: set[str] = set()
+    checked: set[str] = set()
+    for path in (ROOT / ".github").rglob("*.yml"):
         text = path.read_text()
-        run = path.name == "action.yml" or re.search(r"^  pull_request:", text, re.MULTILINE)
-        (checked if run else unchecked).update(USES.findall(text))
-    assert checked
+        used |= set(USES.findall(text))
+        if path.name == "action.yml":
+            checked |= set(USES.findall(text))
+        elif re.search(r"^  pull_request:", text, re.MULTILINE):
+            for job in jobs_on_every_pull_request(yaml.safe_load(text)):
+                steps = [job, *job.get("steps", [])]
+                ran = [step for step in steps if "failure()" not in str(step.get("if", ""))]
+                names = [
+                    re.match(r"[\w.-]+/[\w.-]+", step["uses"]) for step in ran if "uses" in step
+                ]
+                checked |= {name[0] for name in names if name}
+    assert "actions/checkout" in checked
     (rule,) = [rule for rule in RULES if rule.get("groupName") == "unchecked actions"]
-    assert rule["matchPackageNames"] == sorted(unchecked - checked)
+    assert rule["matchPackageNames"] == sorted(used - checked)
     assert rule["labels"] == []

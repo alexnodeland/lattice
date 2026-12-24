@@ -105,9 +105,9 @@
       "labels": ["queue"]
     },
     {
-      "description": "Actions that no pull request's checks run: a release, the docs' deployment, a nightly job or Renovate itself is their first run, and some hold a token that can publish. A person reads these and queues them (lattice ADR-0005); tests/test_renovate.py holds the list to the workflows.",
+      "description": "Actions that no passing check runs on an update to the actions alone. CI skips the jobs that build images and test packages then, since no package changed, and other actions run only in a release, the docs' deployment, a nightly job or Renovate itself, some with a token that can publish. A person reads these and queues them (lattice ADR-0005); tests/test_renovate.py holds the list to the workflows.",
       "matchManagers": ["github-actions"],
-      "matchPackageNames": ["actions/attest", "actions/configure-pages", "actions/create-github-app-token", "actions/deploy-pages", "actions/upload-pages-artifact", "googleapis/release-please-action", "lycheeverse/lychee-action", "ossf/scorecard-action", "pypa/gh-action-pypi-publish", "renovatebot/github-action"],
+      "matchPackageNames": ["actions/attest", "actions/configure-pages", "actions/create-github-app-token", "actions/deploy-pages", "actions/download-artifact", "actions/setup-java", "actions/upload-artifact", "actions/upload-pages-artifact", "googleapis/release-please-action", "lycheeverse/lychee-action", "ossf/scorecard-action", "pypa/gh-action-pypi-publish", "renovatebot/github-action", "supabase/setup-cli"],
       "matchUpdateTypes": ["minor", "patch", "digest"],
       "groupName": "unchecked actions",
       "labels": []

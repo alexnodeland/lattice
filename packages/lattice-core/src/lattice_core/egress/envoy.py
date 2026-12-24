@@ -110,7 +110,7 @@ def _listener(
         tunnel: Json = {"upgrade_configs": [{"upgrade_type": "CONNECT", "connect_config": {}}]}
         routes.insert(0, route({"connect_matcher": {}}, action | tunnel | {"timeout": "0s"}))
     manager: Json = {
-        "@type": f"{_TYPE}.network.http_connection_manager.v3.HttpConnectionManager",
+        "@type": f"{_TYPE}.filters.network.http_connection_manager.v3.HttpConnectionManager",
         "stat_prefix": f"egress_{port}",
         "http_protocol_options": {"allow_absolute_url": True},
         "http2_protocol_options": {"allow_connect": True},

@@ -16,7 +16,7 @@ turns the one into the other's reply.
 - **Bodies, and request headers, are never in the answer's metadata.**
 """
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -134,6 +134,7 @@ def authorize(
     allowed: Iterable[str],
     taint: Taint,
     /,
+    credentials: Collection[str] = (),
     credential: Credential | None = None,
 ) -> Authorization:
     """Answer whether a request may go out, and how.
@@ -146,7 +147,10 @@ def authorize(
         allowed: The host patterns allowed where the call is made: the purpose's hosts, as the
             tenant's and workspace's settings narrow them.
         taint: The caller's taint.
-        credential: The credential to inject, if the purpose carries one.
+        credentials: The keys of the purposes that carry credentials, the same ones
+            :func:`lattice_core.egress.envoy.render` is given: Envoy opens TLS for those alone.
+        credential: The credential to inject, which a purpose in ``credentials`` needs and no
+            other may have.
 
     Returns:
         Allow, with the checked address in :data:`UPSTREAM_HEADER`, or a refusal.
@@ -163,6 +167,15 @@ def authorize(
         return Authorization(
             allowed=False, reason=f"{call.purpose} isn't a purpose", status=403, metadata=metadata
         )
+    if (credential is not None) != (call.purpose in credentials):
+        # Envoy opens TLS only for the purposes that carry credentials: one injected for any
+        # other would leave unencrypted.
+        reason = (
+            f"{call.purpose} carries a credential, and there is none"
+            if credential is None
+            else f"{call.purpose} doesn't carry a credential, and there is one"
+        )
+        return Authorization(allowed=False, reason=reason, status=403, metadata=metadata)
     destination = Destination(
         host=call.host,
         port=call.port,

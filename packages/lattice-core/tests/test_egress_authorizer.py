@@ -36,13 +36,36 @@ def ask(
     *addresses: str,
     host: str = "api.github.com",
     credential: Credential | None = None,
+    credentials: tuple[str, ...] | None = None,
     allowed: tuple[str, ...] = ("api.github.com",),
     **changes: object,
 ) -> Authorization:
     call = Call.model_validate(
         {"purpose": GITHUB.key, "host": host, "port": 443, "tenant": "t1"} | changes
     )
-    return authorize(call, PURPOSES, answers(*addresses), allowed, Clean(), credential=credential)
+    if credentials is None:
+        credentials = () if credential is None else (GITHUB.key,)
+    return authorize(
+        call,
+        PURPOSES,
+        answers(*addresses),
+        allowed,
+        Clean(),
+        credentials=credentials,
+        credential=credential,
+    )
+
+
+def test_a_credential_goes_only_where_envoy_opens_tls() -> None:
+    answer = ask(PUBLIC, credential=Credential(header="authorization", value="s3"), credentials=())
+    assert (answer.allowed, answer.status, answer.headers) == (False, 403, {})
+    assert "doesn't carry a credential" in answer.reason
+
+
+def test_a_purpose_that_carries_a_credential_is_refused_without_one() -> None:
+    answer = ask(PUBLIC, credentials=(GITHUB.key,))
+    assert (answer.allowed, answer.status, answer.headers) == (False, 403, {})
+    assert "there is none" in answer.reason
 
 
 def test_an_allowed_call_is_answered_the_one_checked_address_and_port() -> None:

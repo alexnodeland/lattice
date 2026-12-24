@@ -45,7 +45,8 @@
 "registry" = "Holds the images in the AWS recipe's tests (deploy/aws/tier2). No deployment runs it."
 
 # A flaw that an image doesn't have, though its advisory gives a range the check reads as having
-# it, or can't read. After its date the check fails on it again, so that somebody looks.
+# it, or can't read. After its date the check fails on it again, so that somebody looks. With
+# `fixed`, the first version of each line that has the fix, an older version still fails.
 [[ignored]]
 id = "GHSA-47cw-3xjw-5wgj"
 image = "amazon/aws-cli"
@@ -73,6 +74,7 @@ reason = "CVE-2022-23552, fixed in 8.5.16, 9.2.10 and 9.3.4. The advisory gives 
 [[ignored]]
 id = "GHSA-6fj7-xgpg-mj6f"
 image = "makeplane/plane-frontend"
+fixed = "1.5.3"
 until = 2027-06-30
 reason = "CVE-2025-62716. 1.5.3 takes only a path of its own site as next_path. The advisory names 1.17 and 1.18.0, which Plane never released."
 
@@ -91,30 +93,35 @@ reason = "Fixed in the Prometheus module at 0.311.3, which is numbered apart fro
 [[ignored]]
 id = "GHSA-3w5p-w7w2-4553"
 image = "valkey/valkey"
+fixed = "7.2.17, 9.1.5"
 until = 2027-06-30
 reason = "CVE-2026-125945, fixed in 7.2.17 and 9.1.5. The advisory names no fixed version."
 
 [[ignored]]
 id = "GHSA-qmf5-f772-56r5"
 image = "valkey/valkey"
+fixed = "7.2.17, 9.1.5"
 until = 2027-06-30
 reason = "CVE-2026-125944, fixed in 7.2.17 and 9.1.5. The advisory names no fixed version."
 
 [[ignored]]
 id = "GHSA-p238-8569-w725"
 image = "valkey/valkey"
+fixed = "7.2.17, 9.1.5"
 until = 2027-06-30
 reason = "CVE-2026-125939, among 7.2.17's and 9.1.5's security fixes. The advisory says only 9.1 and later can be reached by it, but gives a range from 7.2.4."
 
 [[ignored]]
 id = "GHSA-fq2f-crmw-q97r"
 image = "valkey/valkey"
+fixed = "7.2.0, 9.1.2"
 until = 2027-06-30
 reason = "Only in 9.0 and later, and fixed in 9.1.2. The advisory's range has no lower end."
 
 [[ignored]]
 id = "GHSA-jcj7-v34w-v9vv"
 image = "valkey/valkey"
+fixed = "7.2.0, 9.1.2"
 until = 2027-06-30
 reason = "Only in 8.0 and later, and fixed in 9.1.2. The advisory's range has no lower end."
 

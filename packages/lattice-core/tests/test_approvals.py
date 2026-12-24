@@ -589,3 +589,26 @@ def test_the_contracts_schema_names_its_version_and_holds_an_approval_and_an_ans
 def test_a_via_is_carried_on_the_request() -> None:
     via = Via(connection_id="conn_1", client_name="Alex via Claude", surface="mcp")
     assert request(via=via).via == via
+
+
+# ─── An approval stored before a run named its rule ───────────────────────────
+
+
+def test_an_approval_stored_before_runs_named_their_rule_reads_and_writes_as_it_was() -> None:
+    stored = {
+        "scope": {"tenant_id": "acme", "workspace_id": "docs"},
+        "capability": "artifactr.send_report",
+        "version": "1.2.0",
+        "rendering": Rendering(title="Send", arguments=ARGUMENTS).model_dump(mode="json"),
+        "arguments_digest": DIGEST,
+        "asked_by": {"kind": "run", "id": "run_1", "agent": "reporter", "on_behalf_of": "alex"},
+        "via": None,
+        "answerers": Answerers(subjects=frozenset({"sam"})).model_dump(mode="json"),
+        "deadline": (NOW + timedelta(hours=8)).isoformat().replace("+00:00", "Z"),
+        "id": "apr_1",
+        "asked_at": NOW.isoformat().replace("+00:00", "Z"),
+        "state": "pending",
+    }
+    approval = Approval.model_validate(stored)
+    assert approval.model_dump(mode="json")["asked_by"] == stored["asked_by"]
+    assert approval.asked_by == RunCaller(id="run_1", agent="reporter", on_behalf_of="alex")

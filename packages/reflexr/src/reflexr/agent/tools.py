@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Final
 
 from pydantic import ValidationError
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext
@@ -10,6 +10,20 @@ from pydantic_ai import FunctionToolset, ModelRetry, RunContext
 from reflexr.agent.render import envelope_text
 from reflexr.core import Event, Rejection
 from reflexr.workspace import Reaction
+
+EVENT_TOOLS: Final = {
+    "read_events": "reflexr.read_events",
+    "emit_event": "reflexr.publish_event",
+}
+"""The capability each tool of ``event_tools`` is, for lattice-core's ``Enforced``.
+
+Both are reflexr's own commands (:mod:`reflexr.commands`), so a registry with reflexr's
+provider offers them: ``read_events`` is tier ``read`` and reads private words, and
+``emit_event`` is the command that publishes, gated by ``reflexr:publish``. Neither reads
+untrusted content as a tool result's own: what a log's event says is untrusted only when its
+publisher is, which :func:`~reflexr.agent.reaction_taint` decides for the events that fired the
+run. A log read later by ``read_events`` doesn't taint yet, as saved content doesn't
+(lattice ADR-0050)."""
 
 _DEFAULT_READ = 20
 """How many envelopes ``read_events`` returns when the model gives neither ``limit`` nor

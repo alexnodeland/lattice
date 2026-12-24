@@ -147,7 +147,8 @@ export function said(event: AuditEvent, names: Names = shortId): string {
     case "capability_called": {
       const where = calledIn(event.workspace, event.tenant);
       const through = event.client ? ` through ${event.client}` : "";
-      return `called ${event.capability} in ${where}, as ${event.caller}${through}: ${event.outcome}`;
+      const rule = event.rule ? ` for the rule ${event.rule}` : "";
+      return `called ${event.capability} in ${where}, as ${event.caller}${rule}${through}: ${event.outcome}`;
     }
     default: {
       // Every type is read above: a new type of grantr's fails to typecheck here.

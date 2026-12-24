@@ -12,7 +12,7 @@ import copy
 import dataclasses
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, Final
 
 from pydantic import Field, JsonValue
@@ -25,7 +25,7 @@ from pydantic_ai import (
     ToolDefinition,
 )
 
-from artifactr.agent import Session, describe_outcome, follow
+from artifactr.agent import Session, describe_outcome, follow, own_capability
 from artifactr.core import (
     AlreadyExists,
     ArtifactId,
@@ -42,6 +42,65 @@ from artifactr.files.manifest import NativeFile
 from artifactr.files.native import Busy, NativeFiles, Paced
 from artifactr.telemetry import annotate, attribution, outcome_attributes
 from artifactr.workspace import ArtifactBusy, Workspace
+
+NATIVE_FILE_TOOLS: Final[Mapping[str, str]] = {
+    "create_native_file": "artifactr.create_native_file",
+    "read_native": "artifactr.read_native",
+    "read_review": "artifactr.read_review",
+    "find_commands": "artifactr.find_commands",
+    "edit_native": "artifactr.edit_native",
+    "view_page": "artifactr.view_page",
+}
+"""Each of :func:`native_file_tools`' tools, named as the capability it is, for lattice-core's
+``Enforced``; :data:`NATIVE_FILE_CAPABILITIES` declares them."""
+
+NATIVE_FILE_CAPABILITIES: Final = (
+    own_capability(
+        "artifactr.create_native_file",
+        "Create an empty native file of a type, named by its title.",
+        tier="write",
+        action="artifactr:create_native_file",
+        reversibility="compensable",
+    ),
+    own_capability(
+        "artifactr.read_native",
+        "Read a native file's words, as plain text.",
+        tier="read",
+        action="artifactr:read_artifacts",
+        effects=frozenset({"reads_private"}),
+    ),
+    own_capability(
+        "artifactr.read_review",
+        "Read a native file's comments and tracked changes.",
+        tier="read",
+        action="artifactr:read_artifacts",
+        effects=frozenset({"reads_private"}),
+    ),
+    own_capability(
+        "artifactr.find_commands",
+        "Find the commands of a native file's app that edit it.",
+        tier="read",
+        action="artifactr:read_artifacts",
+    ),
+    own_capability(
+        "artifactr.edit_native",
+        "Edit a native file by a batch of its app's commands, run in order on its head.",
+        tier="write",
+        action="artifactr:edit_artifact",
+        reversibility="compensable",
+    ),
+    own_capability(
+        "artifactr.view_page",
+        "Look at one page of a native file, rendered as the app shows it.",
+        tier="read",
+        action="artifactr:read_artifacts",
+        effects=frozenset({"reads_private"}),
+    ),
+)
+"""The capabilities :data:`NATIVE_FILE_TOOLS` are, for lattice-core's ``OwnTools``. A file's app
+is one of several, each its own integration, so none is gated by one here: ``NativeFiles``
+refuses a file whose app is off, whatever calls it. The apps run in the deployment's own worker.
+``find_commands`` lists the app's commands and reads nothing of the workspace's."""
 
 TEXT_CHARS: Final = 8_000
 """The most of a file's words one `read_native` returns."""

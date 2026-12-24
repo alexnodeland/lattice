@@ -33,7 +33,7 @@ from artifactr.excalidraw.patches import element_patch, rebase, reconcile
 from artifactr.excalidraw.render import describe
 from artifactr.excalidraw.retention import thin_revisions
 from artifactr.excalidraw.sweep import SWEEPER, sweep_tombstones
-from artifactr.excalidraw.tools import diagram_tools
+from artifactr.excalidraw.tools import DIAGRAM_CAPABILITIES, DIAGRAM_TOOLS, diagram_tools
 from artifactr.excalidraw.types import (
     EXCALIDRAW_TYPES,
     Diagram,
@@ -44,6 +44,8 @@ from artifactr.excalidraw.types import (
 )
 
 __all__ = [
+    "DIAGRAM_CAPABILITIES",
+    "DIAGRAM_TOOLS",
     "EXCALIDRAW",
     "EXCALIDRAW_TYPES",
     "SWEEPER",

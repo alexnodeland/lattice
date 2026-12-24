@@ -160,12 +160,20 @@ async def test_every_call_is_audited_in_its_tenant(storage: Storage) -> None:
         called_at=AT,
     )
     await audit.record(
-        _called(on_behalf_of=None, via=CLIENT, outcome="refused", version=None, approval=None)
+        _called(
+            on_behalf_of=None,
+            via=CLIENT,
+            rule="nightly",
+            outcome="refused",
+            version=None,
+            approval=None,
+        )
     )
     entry = (await grants.audit("acme", by=ALICE, keep=CALLS))[-1]
     assert entry.by == Agent(), "an agent acting for no one"
     assert isinstance(entry.event, CapabilityCalled)
     assert (entry.event.client, entry.event.outcome) == ("Claude (conn_1)", "refused")
+    assert entry.event.rule == "nightly", "the rule whose run called"
     await audit.record(_called(scope=Scope(tenant_id="acme")))
     entry = (await grants.audit("acme", by=ALICE, keep=CALLS))[-1]
     assert isinstance(entry.event, CapabilityCalled)

@@ -71,6 +71,7 @@ nav:
       - adr/0046-stackrs-images-checked-each-night-against-the-advisories-their-projects-publish.md
       - adr/0047-published-schemas-versioned-per-contract-and-checked-against-the-last-release.md
       - adr/0048-codr-a-library-for-code-sessions-on-lattice-core-importing-no-library.md
+      - adr/0049-a-tainted-callers-calls-decided-by-three-union-resolved-settings-that-name-tiers-and-effects.md
       - Template: adr/template.md
   - Brand: assets/brand/README.md
   - artifactr: artifactr

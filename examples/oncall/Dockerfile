@@ -3,7 +3,7 @@
 # does, through reflexr's compose.yaml. Dockerfile.dockerignore, beside this file, lets
 # in what it installs.
 
-FROM ghcr.io/astral-sh/uv:0.12-python3.12-trixie-slim@sha256:c45e18882c3b26a1631ac8b64537a2213e301b752edaa2471d32226090ccaafe
+FROM ghcr.io/astral-sh/uv:0.14-python3.12-trixie-slim@sha256:fd279291e8bc9a27f105c097ecb4827625ef874b142a214bad13304dbeaaab91
 
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy

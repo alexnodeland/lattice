@@ -215,6 +215,11 @@
       "allowedVersions": "<7"
     },
     {
+      "description": ".python-version is the oldest Python lattice supports, so that development runs on it: it moves by hand, with requires-python.",
+      "matchManagers": ["pyenv"],
+      "enabled": false
+    },
+    {
       "description": "The template's files are Jinja, which Renovate can't parse; the template's pins move by hand, as its generated applications' Renovate moves theirs.",
       "matchFileNames": ["packages/stackr/template/**"],
       "enabled": false

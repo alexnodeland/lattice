@@ -69,44 +69,37 @@ graph LR
 AuthKind = Literal["none", "token", "webhook_secret", "app", "oauth2", "cloud_role", "broker"]
 ConnectionState = Literal["pending", "connected", "failing", "revoked"]
 
-
 class ConfigRef(BaseModel, frozen=True):
     """A credential the deployment's configuration holds: an environment variable or a mounted file."""
-
     env: str | None = None
     file: str | None = None
-
 
 class Health(BaseModel, frozen=True):
     checked_at: datetime
     ok: bool
     reason: Literal["unauthorized", "unreachable", "refused", "misconfigured"] | None
-    detail: str | None  # what the connector says, never a credential
-    expires_at: datetime | None  # the earliest credential expiry it knows of
-
+    detail: str | None                     # what the connector says, never a credential
+    expires_at: datetime | None            # the earliest credential expiry it knows of
 
 class Connection(BaseModel, frozen=True):
-    id: ConnectionId  # "cxn_" and 16 hex digits; never RFC-0014's "con_"
-    connector: str  # its ConnectorSpec's name: "plane", "alertmanager", "forgejo"
-    source: str | None  # the SourceSpec it feeds (RFC-0013): "tracker", "alertmanager", "forge"
-    tenant_id: str | None  # None: the deployment's own, reaching tenants only through bindings
+    id: ConnectionId                       # "cxn_" and 16 hex digits; never RFC-0014's "con_"
+    connector: str                         # its ConnectorSpec's name: "plane", "alertmanager", "forgejo"
+    source: str | None                     # the SourceSpec it feeds (RFC-0013): "tracker", "alertmanager", "forge"
+    tenant_id: str | None                  # None: the deployment's own, reaching tenants only through bindings
     layer: Literal["operator", "tenant"]
-    label: str  # what admins call it: "Acme's Plane"
-    config: JsonObject  # validated against the spec's config_schema; never a secret
-    hosts: frozenset[str]  # derived from config by the connector, for egress (below)
+    label: str                             # what admins call it: "Acme's Plane"
+    config: JsonObject                     # validated against the spec's config_schema; never a secret
+    hosts: frozenset[str]                  # derived from config by the connector, for egress (below)
     credentials: Mapping[str, SecretRef | ConfigRef]  # by role: "token", "webhook", "app_key"
     state: ConnectionState
     health: Health | None
     created_at: datetime
-    created_by: str  # the operator, or the grantr subject
+    created_by: str                        # the operator, or the grantr subject
     revoked_at: datetime | None
-
 
 class Connections(Protocol):
     async def get(self, id: ConnectionId, /) -> Connection | None: ...
-    async def for_tenant(
-        self, tenant_id: str, /, *, connector: str | None = None
-    ) -> Sequence[Connection]: ...
+    async def for_tenant(self, tenant_id: str, /, *, connector: str | None = None) -> Sequence[Connection]: ...
     async def of_deployment(self, /, *, connector: str | None = None) -> Sequence[Connection]: ...
     async def record_health(self, id: ConnectionId, health: Health, /) -> Connection: ...
 ```
@@ -176,23 +169,21 @@ stateDiagram-v2
 
 ```python
 class ConnectorSpec(BaseModel, frozen=True):
-    name: str  # "plane"; its switches are source:plane and action:plane
-    title: str  # "Plane"
-    domain: str | None  # the neutral domain its source publishes: "tracker"
-    source: str | None  # the SourceSpec it feeds (RFC-0013), None if it has no source side
-    action_namespace: str | None  # its capabilities' prefix: "tracker"; unique among providers
+    name: str                              # "plane"; its switches are source:plane and action:plane
+    title: str                             # "Plane"
+    domain: str | None                     # the neutral domain its source publishes: "tracker"
+    source: str | None                     # the SourceSpec it feeds (RFC-0013), None if it has no source side
+    action_namespace: str | None           # its capabilities' prefix: "tracker"; unique among providers
     actions: tuple[ActionSpec, ...]
     auth: frozenset[AuthKind]
-    owners: frozenset[Literal["operator", "tenant"]]  # who may hold a connection to it
+    owners: frozenset[Literal["operator", "tenant"]]   # who may hold a connection to it
     config_schema: dict[str, JsonValue]
     manage_action: str = "grantr:manage_connectors"
-    defaults: Mapping[Literal["source", "action"], bool]  # each switch's default (ADR-0027)
-    purpose: Purpose  # RFC-0011's egress purpose, key "connector:<name>"
-
+    defaults: Mapping[Literal["source", "action"], bool]   # each switch's default (ADR-0027)
+    purpose: Purpose                       # RFC-0011's egress purpose, key "connector:<name>"
 
 class Connector(Protocol):
     spec: ConnectorSpec
-
     def hosts(self, config: JsonObject, /) -> frozenset[str]: ...
     async def check(self, connection: Connection, /) -> Health: ...
 ```
@@ -206,19 +197,19 @@ Each action is declared once and becomes one [RFC-0011][rfc-0011] `Capability` o
 
 ```python
 class ActionSpec(BaseModel, frozen=True):
-    name: str  # "file_item": the capability "tracker.file_item"
-    version: str  # the action's semver; a new optional input field is minor
+    name: str                              # "file_item": the capability "tracker.file_item"
+    version: str                           # the action's semver; a new optional input field is minor
     description: str
-    input: type[BaseModel]  # its JSON Schema is the capability's input_schema
+    input: type[BaseModel]                 # its JSON Schema is the capability's input_schema
     output: type[BaseModel] | None
     tier: Literal["read", "write"]
-    effects: frozenset[Effect]  # RFC-0011's; see the rule below
+    effects: frozenset[Effect]             # RFC-0011's; see the rule below
     reversibility: Reversibility
-    action: str  # the grantr action its gate names, from its package's ACTIONS
-    bound: bool  # acts only within a binding of its connection to the caller's workspace
-    keyed: bool  # takes an idempotency key; every write is keyed
+    action: str                            # the grantr action its gate names, from its package's ACTIONS
+    bound: bool                            # acts only within a binding of its connection to the caller's workspace
+    keyed: bool                            # takes an idempotency key; every write is keyed
     different_approver: bool = False
-    limits: tuple[str, ...] = ()  # ADR-0030 keys, counted per connection
+    limits: tuple[str, ...] = ()           # ADR-0030 keys, counted per connection
 ```
 
 - **Names:** `<action_namespace>.<action>`, one dot, as [RFC-0011][rfc-0011]'s rule says (its own example `mcp.github.create_issue` has two, which its ADR should settle). A namespace is the connector's family where several share one (`tracker`), else the connector's name (`alertmanager`). relayr's outbound tools, which act in artifactr for a rule's run, take `relayr`, since `artifactr.` is artifactr's commands' prefix; the registry refuses a clash.
@@ -290,13 +281,13 @@ Each side is an [ADR-0027](../adr/0027-integrations-switched-per-workspace-throu
 
 ```python
 class Domain(BaseModel, frozen=True):
-    namespace: str  # "alert"
-    version: str  # the domain's semver, under #946's rules
+    namespace: str                         # "alert"
+    version: str                           # the domain's semver, under #946's rules
     types: tuple[type[Event], ...]
-    connector_field: str  # which field names the connector: "via", "tracker", "forge"
-    id_field: str  # the native id: "fingerprint", "item_id"
-    url_field: str | None  # the native page: "generator_url", "link"
-    actor_field: str | None = None  # who acted there, where the system says
+    connector_field: str                   # which field names the connector: "via", "tracker", "forge"
+    id_field: str                          # the native id: "fingerprint", "item_id"
+    url_field: str | None                  # the native page: "generator_url", "link"
+    actor_field: str | None = None         # who acted there, where the system says
 ```
 
 - **Roles by field name,** not fields renamed: `tracker:` shipped with `tracker`, `item_id` and `link`, and [RFC-0013][rfc-0013] decided `alert:`'s `via`, `fingerprint` and `generator_url`. A domain says which field plays each role, so portalr's "Open in <connector>" and the catalog read them one way. A new domain names them `connector`, `native_id`, `url` and `actor`.
@@ -602,20 +593,15 @@ So this is the promise, which the page where a person connects says in these ter
 class Connection(BaseModel, frozen=True):
     ...
     layer: Literal["operator", "tenant", "person"]
-    person: str | None  # a grantr user's id, set exactly when layer is "person"
-
+    person: str | None      # a grantr user's id, set exactly when layer is "person"
 
 class ConnectorSpec(BaseModel, frozen=True):
     ...
     owners: frozenset[Literal["operator", "tenant", "person"]]
 
-
 class Connections(Protocol):
     ...
-
-    async def for_person(
-        self, tenant_id: str, person: str, /, *, connector: str | None = None
-    ) -> Sequence[Connection]: ...
+    async def for_person(self, tenant_id: str, person: str, /, *, connector: str | None = None) -> Sequence[Connection]: ...
 ```
 
 - **In one tenant.** A person in two tenants connects in each, as they do for an outside client ([grantr ADR-0043](../grantr/adr/0043-connections-grantr-objects-one-tenant-each-read-on-every-call-revoked-at-once.md)). K1's rule stays: one per connector per owner.
@@ -644,8 +630,8 @@ What an agent reads goes into the thread, and a rule acts as itself, for no one 
 class Consent(BaseModel, frozen=True):
     connection: ConnectionId
     workspace_id: str
-    to: ToThread | ToRule  # a thread's id; or a rule's id, with its version and its workflow's
-    actions: frozenset[str]  # reads only, never a write
+    to: ToThread | ToRule       # a thread's id; or a rule's id, with its version and its workflow's
+    actions: frozenset[str]     # reads only, never a write
     given_at: datetime
     withdrawn_at: datetime | None
 ```

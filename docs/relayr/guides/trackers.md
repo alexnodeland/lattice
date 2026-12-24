@@ -92,14 +92,10 @@ Add `TrackerCapability` beside reflexr's `EventContext`:
 ```python
 from relayr.trackers import TrackerCapability
 
-agent = Agent(
-    model,
-    deps_type=Reaction[Deps],
-    capabilities=[
-        EventContext(),
-        TrackerCapability(trackers),
-    ],
-)
+agent = Agent(model, deps_type=Reaction[Deps], capabilities=[
+    EventContext(),
+    TrackerCapability(trackers),
+])
 ```
 
 Its tools are `file_item`, `comment_on_item`, `set_item_state` and `read_item`. The agent names each item by a key it chooses, such as `incident/<id>`: filing by a key used before finds that item. What the allowlist refuses, or the tracker refuses as invalid or missing, comes back to the model as a retry.
@@ -174,9 +170,7 @@ portalr shows, on each rule's run, the items its chain filed, with their links, 
 from relayr.fastapi import tracker_reads_router
 
 app.include_router(tracker_reads_router(trackers, workspaces, resolve_actor=resolve_reflexr_actor))
-site = Site(
-    supabase_url=..., supabase_key=..., surfaces=Surfaces(relayr="")
-)  # its paths carry /relayr/v1
+site = Site(supabase_url=..., supabase_key=..., surfaces=Surfaces(relayr=""))  # its paths carry /relayr/v1
 ```
 
 Each read asks reflexr's `authorize`: what runs filed as `reflexr:read_runs`, how the follower is doing as `reflexr:read_dead_letters` ([ADR-0039](../adr/0039-the-tracker-connectors-reads-for-the-portal.md)).

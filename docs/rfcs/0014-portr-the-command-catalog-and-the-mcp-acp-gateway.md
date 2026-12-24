@@ -67,31 +67,24 @@ Toolset = Literal["core", "automations", "research", "code", "files", "feedback"
 Exposure = Literal["tool", "resource", "both"]
 Surface = Literal["portalr", "mcp", "acp", "webmcp"]
 
-
 class NotExposed(BaseModel, frozen=True):
-    reason: str  # "approvals come from a person", "the runner's own bookkeeping"
-
+    reason: str                       # "approvals come from a person", "the runner's own bookkeeping"
 
 class Command(BaseModel, frozen=True):
-    capability: Capability  # RFC-0011's: name, version, schemas, tier, effects, reversibility, gate, limits, risk_class
+    capability: Capability            # RFC-0011's: name, version, schemas, tier, effects, reversibility, gate, limits, risk_class
     toolset: Toolset
     exposure: Exposure | NotExposed
-    route: str | None  # portalr's path for a link: "/t/{tenant}/w/{workspace}/threads/{thread_id}"
-    resource: str | None = (
-        None  # a URI template, for reads exposed as resources: "artifactr://{tenant}/{workspace}/artifacts/{artifact_id}"
-    )
+    route: str | None                 # portalr's path for a link: "/t/{tenant}/w/{workspace}/threads/{thread_id}"
+    resource: str | None = None       # a URI template, for reads exposed as resources: "artifactr://{tenant}/{workspace}/artifacts/{artifact_id}"
     surfaces: frozenset[Surface] = frozenset({"portalr", "mcp", "acp", "webmcp"})
 
-
 class Commands(Protocol):
-    def commands(self) -> Iterable[Command]: ...  # static: no I/O, no scope
-
+    def commands(self) -> Iterable[Command]: ...          # static: no I/O, no scope
 
 class ResourceChanged(BaseModel, frozen=True):
-    uri: str  # a URI its command's `resource` template makes
+    uri: str                          # a URI its command's `resource` template makes
 
-
-class Watch(Protocol):  # answered by a bound provider, never by the static catalog
+class Watch(Protocol):                # answered by a bound provider, never by the static catalog
     def changes(self, scope: Scope, /) -> AsyncIterator[ResourceChanged]: ...
 ```
 
@@ -178,11 +171,11 @@ The plan left this open (§6 Q4, §7.7); the owner decided it on 2026-10-31 (O7)
 
 ```python
 class Connection(BaseModel, frozen=True):
-    id: ConnectionId  # "con_" and 16 hex digits
-    tenant_id: str  # one tenant per connection (Decision O12)
-    subject: Subject  # the person, or the service principal for a key
-    client: ClientInfo  # OAuth client_id, its registered name ("Claude"), its URI where it has one
-    toolsets: frozenset[Toolset]  # consented; "core" always
+    id: ConnectionId                  # "con_" and 16 hex digits
+    tenant_id: str                    # one tenant per connection (Decision O12)
+    subject: Subject                  # the person, or the service principal for a key
+    client: ClientInfo                # OAuth client_id, its registered name ("Claude"), its URI where it has one
+    toolsets: frozenset[Toolset]      # consented; "core" always
     created_at: datetime
     last_used_at: datetime | None
     revoked_at: datetime | None

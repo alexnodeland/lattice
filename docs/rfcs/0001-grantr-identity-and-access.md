@@ -59,10 +59,10 @@ class Access(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    action: str  # "artifactr:edit_artifact", "reflexr:read_runs"
+    action: str                      # "artifactr:edit_artifact", "reflexr:read_runs"
     thread_id: ThreadId | None = None
     artifact_id: ArtifactId | None = None
-    rule: RuleName | None = None  # reflexr's rule commands and reads
+    rule: RuleName | None = None     # reflexr's rule commands and reads
 
 
 class Visibility(BaseModel):
@@ -153,42 +153,31 @@ grantr follows lattice's ports and adapters ([artifactr ADR-0034][a-adr-0034]): 
 
 ```python
 class Grants:
-    async def check(
-        self, tenant: TenantId, subject: Subject, action: str, on: Resource
-    ) -> bool: ...
-    async def hidden(
-        self, tenant: TenantId, subject: Subject, workspace: WorkspaceId
-    ) -> Visibility: ...
+    async def check(self, tenant: TenantId, subject: Subject, action: str, on: Resource) -> bool: ...
+    async def hidden(self, tenant: TenantId, subject: Subject, workspace: WorkspaceId) -> Visibility: ...
     async def member(self, tenant: TenantId, user: UserId) -> Membership | None: ...
     async def memberships(self, user: UserId) -> list[Membership]: ...
-    async def resources(
-        self, tenant: TenantId, subject: Subject, action: str, kind: ResourceKind
-    ) -> list[str]: ...
+    async def resources(self, tenant: TenantId, subject: Subject, action: str, kind: ResourceKind) -> list[str]: ...
 
-    def hooks(self, subject_of: SubjectOf) -> Hooks: ...  # .authorize and .hidden, for Workspaces
+    def hooks(self, subject_of: SubjectOf) -> Hooks: ...   # .authorize and .hidden, for Workspaces
 
 
 SubjectOf = Callable[[TenantId, WorkspaceId | None, Actor], Subject]
 
 type UserId = str
-type Subject = (
-    User | ServicePrincipal | RulePrincipal | Agent
-)  # frozen models, discriminated by kind
+type Subject = User | ServicePrincipal | RulePrincipal | Agent    # frozen models, discriminated by kind
 #   User(id: UserId); ServicePrincipal(id: str); RulePrincipal(workspace: WorkspaceId, rule: str); Agent()
 type ResourceKind = Literal["deployment", "tenant", "workspace", "thread", "artifact", "rule"]
 
-
-class Resource(BaseModel):  # frozen; its parent chain is implied by the fields set
+class Resource(BaseModel):          # frozen; its parent chain is implied by the fields set
     kind: ResourceKind
     workspace: WorkspaceId | None = None
-    id: str | None = None  # the thread, artifact or rule
+    id: str | None = None           # the thread, artifact or rule
 
-
-class Membership(BaseModel):  # frozen
+class Membership(BaseModel):        # frozen
     tenant: TenantId
     user: UserId
     roles: tuple[str, ...]
-
 
 class Hooks(NamedTuple):
     authorize: Authorize

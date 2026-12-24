@@ -98,9 +98,7 @@ automation = reflexr.Workspaces(
     storage,
     events=[*BRIDGED, *UI_EVENTS],
     publishers=UI_PUBLISHERS,
-    rules=[
-        reflexr.Rule(name="app:lunch", when=reflexr.on(FormSubmitted), then=reflexr.run("book"))
-    ],
+    rules=[reflexr.Rule(name="app:lunch", when=reflexr.on(FormSubmitted), then=reflexr.run("book"))],
 )
 followers = Followers(collaboration, automation, ledger, projections=Projections(**UI_PROJECTIONS))
 ```

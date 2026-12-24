@@ -205,19 +205,7 @@ from httpx import ASGITransport, AsyncClient
 
 async with AsyncClient(transport=ASGITransport(app=app), base_url="http://app") as client:
     config = (await client.get("/portalr/config.json")).json()
-    assert sorted(config) == [
-        "aliases",
-        "apps",
-        "brand",
-        "editors",
-        "links",
-        "origin",
-        "people",
-        "readers",
-        "replay",
-        "supabase",
-        "surfaces",
-    ]
+    assert sorted(config) == ["aliases", "apps", "brand", "editors", "links", "origin", "people", "readers", "replay", "supabase", "surfaces"]
     assert config["readers"]["tempo"] is False
     assert config["people"] is True
 ```

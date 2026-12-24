@@ -69,35 +69,29 @@ Tier = Literal["read", "write", "run_code", "outbound"]
 Effect = Literal["reads_private", "reads_untrusted", "sends_out"]
 Reversibility = Literal["none", "undoable", "compensable", "irreversible"]
 
-
 class Gate(BaseModel, frozen=True):
-    integration: str | None  # an ADR-0027 key, or None for always installed
-    action: str  # a grantr action, such as "artifactr:edit_artifact"
+    integration: str | None          # an ADR-0027 key, or None for always installed
+    action: str                       # a grantr action, such as "artifactr:edit_artifact"
     different_approver: bool = False  # an approval must come from someone other than the caller
 
-
 class Capability(BaseModel, frozen=True):
-    name: str  # "<provider>.<tool>", one dot: "artifactr.edit_text", "mcp.github.create_issue"
-    version: str  # the tool's own semver; a new input field is minor
+    name: str                         # "<provider>.<tool>", one dot: "artifactr.edit_text", "mcp.github.create_issue"
+    version: str                      # the tool's own semver; a new input field is minor
     description: str
     input_schema: dict[str, JsonValue]
     output_schema: dict[str, JsonValue] | None
-    provider: ProviderKind  # "command", "connector_action", "mcp_tool", "code_session", "workflow", "builtin"
+    provider: ProviderKind            # "command", "connector_action", "mcp_tool", "code_session", "workflow", "builtin"
     tier: Tier
     effects: frozenset[Effect]
     reversibility: Reversibility
     gate: Gate
-    limits: tuple[str, ...] = ()  # Setting keys (ADR-0030), such as "calls-per-hour:mcp-github"
+    limits: tuple[str, ...] = ()      # Setting keys (ADR-0030), such as "calls-per-hour:mcp-github"
     risk_class: RiskClass | None = None  # "admin_high" for #918's confirmations
-
 
 class Provider(Protocol):
     kind: ProviderKind
-
     def capabilities(self, scope: Scope, /) -> Iterable[Capability]: ...
-    async def call(
-        self, capability: Capability, arguments: JsonObject, context: CallContext, /
-    ) -> ToolResult: ...
+    async def call(self, capability: Capability, arguments: JsonObject, context: CallContext, /) -> ToolResult: ...
 ```
 
 - **One tier, not two.** The tier is what decides who may offer a tool; `effects` are what taint reads. artifactr's `Risk` maps onto them: `read` and `edit` are `read` and `write`; `code` is `run_code`; `network` is `outbound` with `sends_out`; `host` is never registered, as today. `artifactr.connect` keeps `Risk` as its vetting vocabulary and maps it when it registers (Decision T1).
@@ -146,25 +140,19 @@ artifactr = "artifactr.capabilities:provider"
 ```python
 State = Literal["pending", "approved", "denied", "expired", "withdrawn"]
 
-
 class Approval(BaseModel, frozen=True):
     id: ApprovalId
     tenant_id: str
     workspace_id: str
-    capability: str  # the capability's name and version
-    rendering: Rendering  # exactly what would happen: a title, a summary, a diff or the arguments
-    arguments_digest: str  # SHA-256 of the canonical arguments; an answer binds to it
-    asked_by: Asker  # agent, run, session, and the person on whose behalf
-    answerers: Answerers  # a grantr action, named subjects or groups, and different_approver
+    capability: str                   # the capability's name and version
+    rendering: Rendering              # exactly what would happen: a title, a summary, a diff or the arguments
+    arguments_digest: str             # SHA-256 of the canonical arguments; an answer binds to it
+    asked_by: Asker                   # agent, run, session, and the person on whose behalf
+    answerers: Answerers              # a grantr action, named subjects or groups, and different_approver
     deadline: datetime
     state: State
-    answer: (
-        Answer | None
-    )  # who, on which surface, when, approved or not, a reason, and a scope (below)
-    covers: tuple[
-        ListedAction, ...
-    ] = ()  # the listed actions a plan approval pre-approves; empty for any other
-
+    answer: Answer | None             # who, on which surface, when, approved or not, a reason, and a scope (below)
+    covers: tuple[ListedAction, ...] = ()  # the listed actions a plan approval pre-approves; empty for any other
 
 class Approvals(Protocol):
     async def ask(self, request: ApprovalRequest, /) -> Approval: ...
@@ -188,9 +176,7 @@ class Approvals(Protocol):
 ```python
 class AnswerScope(BaseModel, frozen=True):
     within: Literal["session", "run"]  # how long it stands: the code session's or the run's life
-    patterns: tuple[
-        str, ...
-    ]  # what it allows, from those the request offered, such as a command's prefix
+    patterns: tuple[str, ...]          # what it allows, from those the request offered, such as a command's prefix
     expires_at: datetime | None = None
 ```
 
@@ -229,21 +215,16 @@ What a pre-approval never covers, so the step asks:
 
 ```python
 class SecretRef(BaseModel, frozen=True):
-    id: SecretId  # opaque: "sec_" and 16 hex digits
-    owner: Owner  # tenant, optional workspace, optional connection
-    purpose: str  # "forge:token", "connector:oauth", "mcp:oauth", "litellm:key", "webhook:signing"
-
+    id: SecretId                       # opaque: "sec_" and 16 hex digits
+    owner: Owner                       # tenant, optional workspace, optional connection
+    purpose: str                       # "forge:token", "connector:oauth", "mcp:oauth", "litellm:key", "webhook:signing"
 
 class Secrets(Protocol):
-    async def put(
-        self, owner: Owner, purpose: str, value: SecretStr, *, rotate_every: timedelta | None = None
-    ) -> SecretRef: ...
+    async def put(self, owner: Owner, purpose: str, value: SecretStr, *, rotate_every: timedelta | None = None) -> SecretRef: ...
     async def read(self, ref: SecretRef, *, reader: Reader) -> SecretStr: ...
-    async def rotate(
-        self, ref: SecretRef, value: SecretStr, *, grace: timedelta
-    ) -> SecretVersion: ...
+    async def rotate(self, ref: SecretRef, value: SecretStr, *, grace: timedelta) -> SecretVersion: ...
     async def revoke(self, ref: SecretRef, *, reason: str) -> None: ...
-    async def list(self, owner: Owner) -> list[SecretMetadata]: ...  # never values
+    async def list(self, owner: Owner) -> list[SecretMetadata]: ...   # never values
     async def delete_owned_by(self, owner: Owner) -> int: ...
 ```
 
@@ -261,16 +242,11 @@ class Secrets(Protocol):
 
 ```python
 class Purpose(BaseModel, frozen=True):
-    key: str  # "sandbox:registries", "connector:github", "mcp:<server>", "litellm", "reader"
-    hosts: frozenset[HostPattern]  # the operator's universe for this purpose
-    internal: tuple[
-        InternalUpstream, ...
-    ] = ()  # operator-declared private destinations: host, port, the range it resolves into
+    key: str                           # "sandbox:registries", "connector:github", "mcp:<server>", "litellm", "reader"
+    hosts: frozenset[HostPattern]      # the operator's universe for this purpose
+    internal: tuple[InternalUpstream, ...] = ()  # operator-declared private destinations: host, port, the range it resolves into
 
-
-def decide(
-    request: Destination, purpose: Purpose, allowed: frozenset[HostPattern], taint: Taint, /
-) -> Verdict: ...
+def decide(request: Destination, purpose: Purpose, allowed: frozenset[HostPattern], taint: Taint, /) -> Verdict: ...
 ```
 
 - **Refused unless the operator declares them:** private, loopback, link-local, CGNAT and tailnet ranges, checked on every resolved address, again after each redirect, and pinned for the connection so DNS rebinding can't swap it.
@@ -331,14 +307,14 @@ A binding says which of a source's events reach which workspace. lattice RFC-001
 
 ```python
 class AdapterSpec(BaseModel, frozen=True):
-    kind: AdapterKind  # "secrets", "sandbox", "forge", "coding_agent", "ide", "connector", "search", "mcp_server"
-    name: str  # "supabase-vault", "opensandbox", "forgejo"
-    version: str  # the distribution's version
-    implements: dict[str, str]  # port name to the port versions supported: {"secrets": ">=1,<2"}
+    kind: AdapterKind                  # "secrets", "sandbox", "forge", "coding_agent", "ide", "connector", "search", "mcp_server"
+    name: str                          # "supabase-vault", "opensandbox", "forgejo"
+    version: str                       # the distribution's version
+    implements: dict[str, str]         # port name to the port versions supported: {"secrets": ">=1,<2"}
     integrations: tuple[Integration, ...]  # the ADR-0027 declarations it adds
-    settings: tuple[Setting, ...]  # the ADR-0030 settings it adds
+    settings: tuple[Setting, ...]      # the ADR-0030 settings it adds
     config_schema: dict[str, JsonValue]
-    egress: tuple[Purpose, ...]  # what it needs to reach
+    egress: tuple[Purpose, ...]        # what it needs to reach
     factory: Callable[[JsonObject], object]
 ```
 

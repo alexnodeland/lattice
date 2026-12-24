@@ -56,6 +56,7 @@ tasks:
       # The schema pairs that test_schema_breaks.py diffs.
       - 'tests/fixtures/schema_breaks/*.json'
       - 'scripts/tlc'
+      - 'scripts/tlc-fails'
       - 'scripts/tlc.sha256'
       - 'scripts/craft'
       - 'scripts/crafts/*'

@@ -4,7 +4,7 @@
 
 ## What lattice is
 
-lattice is one repository: nine packages, two reference implementations, and one set of tools that checks, releases and documents them. It holds the packages, and changes nothing about what they are downstream. Each keeps its name, `pyproject.toml`, version, dependencies, extras, tests, 100% coverage gate, ADRs, RFCs, changelog and releases, and each installs on its own.
+lattice is one repository: ten packages, two reference implementations, and one set of tools that checks, releases and documents them. It holds the packages, and changes nothing about what they are downstream. Each keeps its name, `pyproject.toml`, version, dependencies, extras, tests, 100% coverage gate, ADRs, RFCs, changelog and releases, and each installs on its own.
 
 ### Goals
 
@@ -15,7 +15,7 @@ lattice is one repository: nine packages, two reference implementations, and one
 
 ### Non-goals (for now)
 
-- Publishing to PyPI ([#7](https://github.com/alexnodeland/lattice/issues/7)). *Every library but portr has been on PyPI since 2026-10-17 ([Releases](#releases)).*
+- Publishing to PyPI ([#7](https://github.com/alexnodeland/lattice/issues/7)). *Every library but portr and codr has been on PyPI since 2026-10-17 ([Releases](#releases)).*
 
 ## Layout
 
@@ -30,6 +30,7 @@ lattice/
 │   ├── stackr/          the stack and the application template: compose.yaml, supabase/, deploy/, scripts/, template/, copier.yml, versions.env, Makefile
 │   ├── portalr/         the portal: its Python package, and web/ (client, ui, app, admin), the Bun workspace's packages
 │   ├── portr/           portr-ai: the gateway that serves lattice's commands to outside clients
+│   ├── codr/            codr-ai: code sessions, a coding agent in a sandbox on a repository's clone, behind four ports
 │   └── lattice-core/    lattice-core-ai: what the libraries share and must keep identical (ADR-0018)
 ├── examples/
 │   ├── docplan/         artifactr's reference implementation, and its image
@@ -61,7 +62,7 @@ lattice/
 
 ## The projects
 
-moon knows fifteen projects: the fourteen below, and `lattice`, the root, which holds the site and lattice's own tests and scripts.
+moon knows sixteen projects: the fifteen below, and `lattice`, the root, which holds the site and lattice's own tests and scripts.
 
 | Project | Path | What it is | Kind | Depends on |
 |---|---|---|---|---|
@@ -74,6 +75,7 @@ moon knows fifteen projects: the fourteen below, and `lattice`, the root, which 
 | stackr | `packages/stackr` | The stack the libraries run on, and the application template | Tool (shell), ships no wheel | artifactr, reflexr, evalr, grantr |
 | portalr | `packages/portalr` | The portal: the router that serves the app and admin UIs, and reads the stack's tools for one tenant ([its architecture](portalr/architecture.md)) | Library | grantr, lattice-core |
 | portr | `packages/portr` | The gateway that serves lattice's commands to outside clients over MCP and ACP, through the enforcer; distributed as `portr-ai` ([ADR-0043](adr/0043-portr-a-package-of-its-own-on-lattice-core-reaching-commands-only-through-the-registry.md)) | Library | lattice-core |
+| codr | `packages/codr` | Code sessions: a coding agent in a self-hosted sandbox on a repository's clone, behind four ports; distributed as `codr-ai`, with no functionality yet ([ADR-0048](adr/0048-codr-a-library-for-code-sessions-on-lattice-core-importing-no-library.md)) | Library | lattice-core |
 | client | `packages/portalr/web/client` | `@portalr/client`, the only code in the UIs that talks to the server | Library (TypeScript) | |
 | ui | `packages/portalr/web/ui` | `@portalr/ui`, the kit app and admin build from | Library (TypeScript) | |
 | app | `packages/portalr/web/app` | The people's UI, a single-page app | Application (TypeScript) | ui |
@@ -154,7 +156,7 @@ moon runs every task, and only those a change affects; uv and Bun manage the dep
 
 | File | Holds |
 |---|---|
-| `.moon/workspace.yml` | The fifteen projects, by path; `main` as the default branch; moon's version constraint |
+| `.moon/workspace.yml` | The sixteen projects, by path; `main` as the default branch; moon's version constraint |
 | `.moon/tasks/python.yml` | For every Python project: `lint`, `typecheck`, `test`, `format` and `check`. The root's `pyproject.toml` and `uv.lock` are inputs of every task |
 | `.moon/tasks/distribution.yml` | For every project tagged `distribution`: `build`, `standalone` and `deptry` |
 | `.moon/toolchains.yml` | JavaScript, with Bun as its package manager, Bun, and TypeScript. Every setting that would install dependencies or rewrite a `package.json` or `tsconfig.json` is off, and moon installs no Bun of its own: proto does, from `.prototools` |

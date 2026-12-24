@@ -475,6 +475,8 @@ async def test_authorize_decides_which_workspaces_a_client_may_use(
         "rule_status": {},
         "get_rule": {"rule": "app:deploys"},
         "rule_history": {"rule": "chat:deploys"},
+        "list_event_types": {},
+        "list_actions": {},
         "schedule_status": {},
         "replay_rule": {"rule": "app:deploys"},
         "install_rule": {"rule": rule},
@@ -619,3 +621,21 @@ async def test_a_nul_character_is_a_tool_error(server: Server) -> None:
     async with Client(mcp.server) as client:
         error, text = await call(client, "get_run", workspace_id="prod", run_id="\x00")
     assert (error, text.endswith("text cannot hold a NUL character")) == (True, True)
+
+
+async def test_the_catalog_tools_answer_json() -> None:
+    workspaces = Workspaces(InMemoryStorage(), events=[Deploy], rules=[deploys])
+    Reactor(workspaces, actions={"note": note})
+    mcp = ReflexrMcp(workspaces, resolve=Identity().resolve)
+    try:
+        async with Client(mcp.server) as client:
+            [event_type] = json.loads((await call(client, "list_event_types", workspace_id="p"))[1])
+            [action] = json.loads((await call(client, "list_actions", workspace_id="p"))[1])
+    finally:
+        await mcp.aclose()
+    assert (event_type["name"], event_type["emitted"]) == ("app:deploy.finished", False)
+    assert (action["name"], action["kind"], action["rules"]) == (
+        "note",
+        "function",
+        ["app:deploys"],
+    )

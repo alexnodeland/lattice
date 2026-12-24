@@ -46,10 +46,12 @@ if [[ ! -f $jar ]]; then
 fi
 verified "$jar"
 
-# TLC's states go to the run's own directory, never beside the spec.
+# TLC's states go to the run's own directory, never beside the spec. So do the standard modules it
+# unpacks from its jar, by their names, into Java's temporary directory: in one they share, runs at
+# once read each other's half-written files.
 cd "$(dirname "$spec")"
 for config in "$@"; do
   echo "tlc: $(basename "$spec") with $config"
-  java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -cleanup \
+  java -XX:+UseParallelGC -Djava.io.tmpdir="$scratch" -cp "$jar" tlc2.TLC -workers auto -cleanup \
     -metadir "$scratch/${config%.cfg}" -config "$config" "$(basename "$spec")"
 done

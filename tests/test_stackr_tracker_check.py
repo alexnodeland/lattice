@@ -89,6 +89,7 @@ class Plane:
     )
     me: str = "relayr-acme"
     elsewhere: int = 403
+    labels: Any = field(default_factory=lambda: {"results": [{"name": "lattice"}]})
 
     def routes(self) -> dict[str, Any]:
         api = "plane.test/api/v1"
@@ -99,6 +100,7 @@ class Plane:
                 {"id": BOT, "role": self.role},
             ],
             f"{api}/workspaces/acme/projects/": self.page,
+            f"{api}/workspaces/acme/projects/p-ops/labels/": self.labels,
             f"{api}/workspaces/globex/members/": status(self.elsewhere),
         }
 
@@ -115,9 +117,11 @@ class Plane:
         return httpx.Response(200, json=body)
 
 
-def plane_tenant(projects: tuple[str, ...] = ("p-ops",)) -> Any:
+def plane_tenant(
+    projects: tuple[str, ...] = ("p-ops",), labels: frozenset[str] = frozenset()
+) -> Any:
     credentials = {"base_url": "http://plane.test/", "api_key": "plane_api_k", "workspace": "acme"}
-    return script.Tenant("acme", credentials, projects, {"globex": "globex"})
+    return script.Tenant("acme", credentials, projects, {"globex": "globex"}, {"p-ops": labels})
 
 
 def check_plane(plane: Plane, tenant: Any = None, asked: list[httpx.Request] | None = None) -> Any:
@@ -177,6 +181,29 @@ def test_bound_projects_must_be_joined_and_others_not() -> None:
     assert ("missing", "relayr-acme is not a member of bound project p-ops") in found
     assert ("missing", "bound project p-gone isn't in workspace acme") in found
     assert ("isolation", "relayr-acme is a member of Other, which isn't bound") in found
+
+
+@pytest.mark.parametrize(
+    ("wanted", "finding"),
+    [
+        ({"lattice"}, ("ok", "project Ops has its binding's labels")),
+        (
+            {"run-failed", "lattice", "new"},
+            ("missing", "project Ops has no label new, run-failed: make it as the operator"),
+        ),
+    ],
+)
+def test_a_bound_project_has_its_bindings_labels(
+    wanted: set[str], finding: tuple[str, str]
+) -> None:
+    found = levels(check_plane(Plane(), plane_tenant(labels=frozenset(wanted))))
+    assert finding in found
+
+
+def test_labels_that_cannot_be_listed_are_missing() -> None:
+    plane = Plane(labels=status(403))
+    found = levels(check_plane(plane, plane_tenant(labels=frozenset({"lattice"}))))
+    assert ("missing", "the labels of project Ops: refused with 403") in found
 
 
 def test_a_tenant_with_no_binding_is_missing_one() -> None:
@@ -429,7 +456,8 @@ CREDENTIALS = {
     "initech": {"base_url": "http://vikunja.test", "api_key": "k"},
 }
 BINDINGS = {
-    "acme/main": {"project": "p-ops"},
+    "acme/main": {"project": "p-ops", "labels": ["lattice"]},
+    "acme/more": {"project": "p-ops", "labels": ["more"]},
     "acme/ops": {"project": "p-run"},
     "globex/main": {"project": "p-globex"},
 }
@@ -439,6 +467,7 @@ def test_a_tenant_is_read_from_the_applications_settings() -> None:
     env = {"TRACKER_CREDENTIALS": json.dumps(CREDENTIALS), "TRACKER_BINDINGS": json.dumps(BINDINGS)}
     tenant = script.tenant_of(env, "acme")
     assert (tenant.projects, dict(tenant.others)) == (("p-ops", "p-run"), {"globex": "globex"})
+    assert tenant.labels == {"p-ops": {"lattice", "more"}, "p-run": set()}
     assert (tenant.user, tenant.route) == ("relayr-acme", "/relayr/v1/trackers/acme/")
 
 

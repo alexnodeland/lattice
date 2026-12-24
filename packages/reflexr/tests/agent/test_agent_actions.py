@@ -15,7 +15,15 @@ from pydantic_ai.usage import UsageLimits
 from reflexr import AgentActor, F, Rule, SourceActor, by, on, run
 from reflexr.agent import AgentAction, EventContext, firing_text
 from reflexr.telemetry import attributes as a
-from reflexr.workspace import InMemoryStorage, Reaction, Reactor, Workspace, Workspaces
+from reflexr.workspace import (
+    ActionInfo,
+    InMemoryStorage,
+    Reaction,
+    Reactor,
+    Workspace,
+    Workspaces,
+)
+from reflexr.workspace.actions import describe
 from tests.agent.conftest import Script, call, say
 from tests.event_types import AppEvent, Deploy, ServiceError
 
@@ -222,3 +230,19 @@ async def test_firings_render_without_a_scope_or_description() -> None:
     [text] = captured
     assert text.startswith('Rule "app:deploys" fired. This is attempt 1.\nThe events')
     assert '{"service…</event>' in text
+
+
+def test_the_catalog_describes_an_agent_by_what_it_may_emit() -> None:
+    script = Script(say("done"))
+    emitting = AgentAction(
+        agent(script, EventContext(emit=[Escalated, Deploy])), description="Triages errors."
+    )
+    assert describe("triage", emitting) == ActionInfo(
+        name="triage",
+        kind="agent",
+        description="Triages errors.",
+        emits=["app:deploy.finished", "app:incident.escalated"],
+    )
+    reading = AgentAction(agent(script, EventContext()))
+    assert (describe("triage", reading).emits, describe("triage", reading).description) == ([], "")
+    assert describe("triage", AgentAction(agent(script))).emits == []

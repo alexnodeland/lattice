@@ -369,7 +369,8 @@ async def test_watching_an_incident_from_alert_to_resolution(
 
     status, listed = await oncall_cli(server, "runs")
     assert status == 0
-    runbook, triaged = listed.splitlines()
+    judged, runbook, triaged = listed.splitlines()
+    assert "oncall:judge-triage the workspace    succeeded" in judged
     assert "oncall:runbook  service=api      succeeded" in runbook
     assert "triage   service=api      succeeded" in triaged
     assert await oncall_cli(server, "runs", "--rule", "oncall:silence") == (0, "No runs.\n")

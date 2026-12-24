@@ -45,7 +45,8 @@
 "registry" = "Holds the images in the AWS recipe's tests (deploy/aws/tier2). No deployment runs it."
 
 # A flaw that an image doesn't have, though its advisory gives a range the check reads as having
-# it, or can't read. After its date the check fails on it again, so that somebody looks.
+# it, or can't read. After its date the check fails on it again, so that somebody looks. With
+# `fixed`, the first version of each line that has the fix, an older version still fails.
 [[ignored]]
 id = "GHSA-47cw-3xjw-5wgj"
 image = "amazon/aws-cli"
@@ -71,6 +72,13 @@ until = 2027-06-30
 reason = "CVE-2022-23552, fixed in 8.5.16, 9.2.10 and 9.3.4. The advisory gives every version from 8.1."
 
 [[ignored]]
+id = "GHSA-6fj7-xgpg-mj6f"
+image = "makeplane/plane-frontend"
+fixed = "1.5.3"
+until = 2027-06-30
+reason = "CVE-2025-62716. 1.5.3 takes only a path of its own site as next_path. The advisory names 1.17 and 1.18.0, which Plane never released."
+
+[[ignored]]
 id = "GHSA-vf52-ppm4-c35w"
 image = "otel/opentelemetry-collector-contrib"
 until = 2027-06-30
@@ -81,6 +89,41 @@ id = "GHSA-8hxm-mxr2-qf9h"
 image = "otel/opentelemetry-collector-contrib"
 until = 2027-06-30
 reason = "Fixed in the Prometheus module at 0.311.3, which is numbered apart from the collector. 0.167.0 has 0.316.0."
+
+[[ignored]]
+id = "GHSA-3w5p-w7w2-4553"
+image = "valkey/valkey"
+fixed = "7.2.17, 9.1.5"
+until = 2027-06-30
+reason = "CVE-2026-125945, fixed in 7.2.17 and 9.1.5. The advisory names no fixed version."
+
+[[ignored]]
+id = "GHSA-qmf5-f772-56r5"
+image = "valkey/valkey"
+fixed = "7.2.17, 9.1.5"
+until = 2027-06-30
+reason = "CVE-2026-125944, fixed in 7.2.17 and 9.1.5. The advisory names no fixed version."
+
+[[ignored]]
+id = "GHSA-p238-8569-w725"
+image = "valkey/valkey"
+fixed = "7.2.17, 9.1.5"
+until = 2027-06-30
+reason = "CVE-2026-125939, among 7.2.17's and 9.1.5's security fixes. The advisory says only 9.1 and later can be reached by it, but gives a range from 7.2.4."
+
+[[ignored]]
+id = "GHSA-fq2f-crmw-q97r"
+image = "valkey/valkey"
+fixed = "7.2.0, 9.1.2"
+until = 2027-06-30
+reason = "Only in 9.0 and later, and fixed in 9.1.2. The advisory's range has no lower end."
+
+[[ignored]]
+id = "GHSA-jcj7-v34w-v9vv"
+image = "valkey/valkey"
+fixed = "7.2.0, 9.1.2"
+until = 2027-06-30
+reason = "Only in 8.0 and later, and fixed in 9.1.2. The advisory's range has no lower end."
 
 # A version of an image with known flaws, while its update is prepared. It says nothing of any
 # other version, and lapses on its date.
@@ -100,26 +143,6 @@ until = 2027-01-15
 reason = "1.108.34 has the fix."
 
 [[updating]]
-image = "makeplane/plane-admin:v1.4.2"
-until = 2027-01-15
-reason = "1.5 is #1492, which moves data, so it is tested on an older version's first."
-
-[[updating]]
-image = "makeplane/plane-backend:v1.4.2"
-until = 2027-01-15
-reason = "1.5 is #1492, which moves data, so it is tested on an older version's first."
-
-[[updating]]
-image = "makeplane/plane-frontend:v1.4.2"
-until = 2027-01-15
-reason = "1.5 is #1492, which moves data, so it is tested on an older version's first."
-
-[[updating]]
-image = "makeplane/plane-proxy:v1.4.2"
-until = 2027-01-15
-reason = "1.5 is #1492, which moves data, so it is tested on an older version's first."
-
-[[updating]]
 image = "moby/buildkit:v0.33.1"
 until = 2027-01-15
 reason = "0.35.2 is #1490."
@@ -128,11 +151,6 @@ reason = "0.35.2 is #1490."
 image = "oven/bun:1.4.3"
 until = 2027-01-15
 reason = "1.5 is #1476."
-
-[[updating]]
-image = "postgres:15.7-alpine"
-until = 2027-01-15
-reason = "Plane's database, updated with Plane."
 
 [[updating]]
 image = "postgres:17.11-alpine"
@@ -145,19 +163,9 @@ until = 2027-01-15
 reason = "3.13.18 has the fix."
 
 [[updating]]
-image = "rabbitmq:4.1.4-alpine"
-until = 2027-01-15
-reason = "Plane's queue, updated with Plane."
-
-[[updating]]
 image = "supabase/gotrue:v2.197.0"
 until = 2027-01-15
 reason = "2.200.0 has the fixes, and follows the Supabase CLI's version."
-
-[[updating]]
-image = "valkey/valkey:7.2.11-alpine"
-until = 2027-01-15
-reason = "Plane's cache, updated with Plane."
 
 [[updating]]
 image = "valkey/valkey:9.1.2-alpine"

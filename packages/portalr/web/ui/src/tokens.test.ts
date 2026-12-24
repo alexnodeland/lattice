@@ -322,9 +322,37 @@ test("the status colours are told apart from each other and from the chart accen
   }
 });
 
+test("good and bad stand out from the surface and the paper, as marks", () => {
+  for (const mark of ["good", "bad"]) {
+    for (const ground of GROUNDS) {
+      expect(contrast(token(mark), token(ground)), `${mark} on ${ground}`).toBeGreaterThanOrEqual(
+        3,
+      );
+    }
+  }
+});
+
+test("good is told from bad by every reader, as a green and a red are not", () => {
+  const pair = [token("good"), token("bad")];
+  expect(closest(pair)).toBeGreaterThanOrEqual(APART);
+  for (const deficiency of DEFICIENCIES) {
+    expect(closest(pair, deficiency), deficiency).toBeGreaterThanOrEqual(APART);
+  }
+});
+
+test("good is a blue and bad an orange", () => {
+  const channels = (name: string) => (token(name).match(/\d+/g) ?? []).map(Number);
+  const [red = 0, green = 0, blue = 0] = channels("good");
+  expect(blue).toBeGreaterThan(green);
+  expect(green).toBeGreaterThan(red);
+  const [r = 0, g = 0, b = 0] = channels("bad");
+  expect(r).toBeGreaterThan(g);
+  expect(g).toBeGreaterThan(b);
+});
+
 test("colour-blind mode leaves the status colours as they are, whose floors the base tokens hold", () => {
   const screen = cvd();
-  for (const status of ["status-failed", "status-warn", "danger"]) {
+  for (const status of ["status-failed", "status-warn", "danger", "good", "bad"]) {
     expect(token(status, screen), status).toBe(token(status));
   }
 });

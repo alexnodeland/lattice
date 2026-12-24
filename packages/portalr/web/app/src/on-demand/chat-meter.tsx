@@ -140,8 +140,8 @@ export function ChatMeter({
             <div
               className={`h-full origin-left transition-transform duration-(--progress-duration) motion-reduce:transition-none forced-color-adjust-none ${
                 fraction >= NEARLY
-                  ? "bg-status-warn forced-colors:bg-system-text"
-                  : "bg-accent forced-colors:bg-system-highlight"
+                  ? "bg-bad forced-colors:bg-system-text"
+                  : "bg-good forced-colors:bg-system-highlight"
               }`}
               style={{ transform: `scaleX(${Math.min(1, fraction)})` }}
             />

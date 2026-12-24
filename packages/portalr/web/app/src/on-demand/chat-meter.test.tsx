@@ -150,7 +150,7 @@ test("a figure is its sentence, and a bar that is only its picture, which assist
   expect(screen.container.querySelector("[role], meter, [aria-live]")).toBeNull();
 });
 
-test("nearly full is another colour, and past the mark in words, and a chat over fills the bar", async () => {
+test("room is the kit's good and nearly full its bad, and a chat over fills the bar", async () => {
   const fills: string[] = [];
   for (const fraction of [0.4, 0.92, 1.4]) {
     const screen = await render(<Meter read={api(measured(fraction)).api} />);
@@ -160,8 +160,15 @@ test("nearly full is another colour, and past the mark in words, and a chat over
     expect(bar?.style.transform).toBe(`scaleX(${Math.min(1, fraction)})`);
     await screen.unmount();
   }
-  expect(fills[0]).not.toBe(fills[1]);
-  expect(fills[1]).toBe(fills[2]);
+  const drawn = (name: string) => {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = `var(--${name})`;
+    document.body.append(probe);
+    onTestFinished(() => probe.remove());
+    return getComputedStyle(probe).backgroundColor;
+  };
+  expect(fills).toEqual([drawn("good"), drawn("bad"), drawn("bad")]);
+  expect(drawn("good")).not.toBe(drawn("bad"));
 });
 
 test("a run that ends while it is shown reads it again, and one still going doesn't", async () => {

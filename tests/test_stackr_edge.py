@@ -73,10 +73,12 @@ def wait_for(container: str, port: int) -> Edge:
         try:
             root = docker("exec", container, "cat", "/data/caddy/pki/authorities/local/root.crt")
             edge = Edge(port, root)
-            if edge(APP, "/ready")[0] == 200:
+            # Caddy makes each name its own certificate, so one name's says nothing of the other's.
+            if edge(APP, "/ready")[0] == 200 and edge(AUTH, "/health")[0] == 200:
                 return edge
         except (OSError, ValueError, IndexError, subprocess.CalledProcessError):
-            time.sleep(0.5)
+            pass
+        time.sleep(0.5)
     pytest.fail("the edge did not come up")
 
 

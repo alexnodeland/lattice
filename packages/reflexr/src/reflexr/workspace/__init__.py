@@ -7,6 +7,7 @@ Rules are evaluated and runs executed by the ``Reactor``.
 """
 
 from reflexr.workspace.actions import Action, Reaction, RunContext, RunFailure, with_params
+from reflexr.workspace.catalog import ActionInfo, ActionKind, Described, EventTypeInfo
 from reflexr.workspace.memory import InMemoryStorage
 from reflexr.workspace.reactor import EVALUATION_LEASE, REACTOR, Reactor, Settled
 from reflexr.workspace.results import CommandKey, CommandResults, InMemoryCommandResults
@@ -47,11 +48,15 @@ __all__ = [
     "SCHEDULER",
     "Access",
     "Action",
+    "ActionInfo",
+    "ActionKind",
     "Authorize",
     "Clock",
     "CommandKey",
     "CommandResults",
+    "Described",
     "Entry",
+    "EventTypeInfo",
     "InMemoryCommandResults",
     "InMemoryStorage",
     "OnOpen",

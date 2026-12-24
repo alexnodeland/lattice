@@ -4,7 +4,7 @@
 
 ## What lattice is
 
-lattice is one repository: nine packages, two reference implementations, and one set of tools that checks, releases and documents them. It holds the packages, and changes nothing about what they are downstream. Each keeps its name, `pyproject.toml`, version, dependencies, extras, tests, 100% coverage gate, ADRs, RFCs, changelog and releases, and each installs on its own.
+lattice is one repository: ten packages, two reference implementations, and one set of tools that checks, releases and documents them. It holds the packages, and changes nothing about what they are downstream. Each keeps its name, `pyproject.toml`, version, dependencies, extras, tests, 100% coverage gate, ADRs, RFCs, changelog and releases, and each installs on its own.
 
 ### Goals
 
@@ -15,7 +15,7 @@ lattice is one repository: nine packages, two reference implementations, and one
 
 ### Non-goals (for now)
 
-- Publishing to PyPI ([#7](https://github.com/alexnodeland/lattice/issues/7)). *Every library but portr has been on PyPI since 2026-10-17 ([Releases](#releases)).*
+- Publishing to PyPI ([#7](https://github.com/alexnodeland/lattice/issues/7)). *Every library but portr and codr has been on PyPI since 2026-10-17 ([Releases](#releases)).*
 
 ## Layout
 
@@ -30,6 +30,7 @@ lattice/
 │   ├── stackr/          the stack and the application template: compose.yaml, supabase/, deploy/, scripts/, template/, copier.yml, versions.env, Makefile
 │   ├── portalr/         the portal: its Python package, and web/ (client, ui, app, admin), the Bun workspace's packages
 │   ├── portr/           portr-ai: the gateway that serves lattice's commands to outside clients
+│   ├── codr/            codr-ai: code sessions, a coding agent in a sandbox on a repository's clone, behind four ports
 │   └── lattice-core/    lattice-core-ai: what the libraries share and must keep identical (ADR-0018)
 ├── examples/
 │   ├── docplan/         artifactr's reference implementation, and its image
@@ -61,7 +62,7 @@ lattice/
 
 ## The projects
 
-moon knows fifteen projects: the fourteen below, and `lattice`, the root, which holds the site and lattice's own tests and scripts.
+moon knows sixteen projects: the fifteen below, and `lattice`, the root, which holds the site and lattice's own tests and scripts.
 
 | Project | Path | What it is | Kind | Depends on |
 |---|---|---|---|---|
@@ -74,6 +75,7 @@ moon knows fifteen projects: the fourteen below, and `lattice`, the root, which 
 | stackr | `packages/stackr` | The stack the libraries run on, and the application template | Tool (shell), ships no wheel | artifactr, reflexr, evalr, grantr |
 | portalr | `packages/portalr` | The portal: the router that serves the app and admin UIs, and reads the stack's tools for one tenant ([its architecture](portalr/architecture.md)) | Library | grantr, lattice-core |
 | portr | `packages/portr` | The gateway that serves lattice's commands to outside clients over MCP and ACP, through the enforcer; distributed as `portr-ai` ([ADR-0043](adr/0043-portr-a-package-of-its-own-on-lattice-core-reaching-commands-only-through-the-registry.md)) | Library | lattice-core |
+| codr | `packages/codr` | Code sessions: a coding agent in a self-hosted sandbox on a repository's clone, behind four ports; distributed as `codr-ai`, with no functionality yet ([ADR-0048](adr/0048-codr-a-library-for-code-sessions-on-lattice-core-importing-no-library.md)) | Library | lattice-core |
 | client | `packages/portalr/web/client` | `@portalr/client`, the only code in the UIs that talks to the server | Library (TypeScript) | |
 | ui | `packages/portalr/web/ui` | `@portalr/ui`, the kit app and admin build from | Library (TypeScript) | |
 | app | `packages/portalr/web/app` | The people's UI, a single-page app | Application (TypeScript) | ui |
@@ -154,7 +156,7 @@ moon runs every task, and only those a change affects; uv and Bun manage the dep
 
 | File | Holds |
 |---|---|
-| `.moon/workspace.yml` | The fifteen projects, by path; `main` as the default branch; moon's version constraint |
+| `.moon/workspace.yml` | The sixteen projects, by path; `main` as the default branch; moon's version constraint |
 | `.moon/tasks/python.yml` | For every Python project: `lint`, `typecheck`, `test`, `format` and `check`. The root's `pyproject.toml` and `uv.lock` are inputs of every task |
 | `.moon/tasks/distribution.yml` | For every project tagged `distribution`: `build`, `standalone` and `deptry` |
 | `.moon/toolchains.yml` | JavaScript, with Bun as its package manager, Bun, and TypeScript. Every setting that would install dependencies or rewrite a `package.json` or `tsconfig.json` is off, and moon installs no Bun of its own: proto does, from `.prototools` |
@@ -183,7 +185,7 @@ A change to evalr runs the checks of evalr and of every project above it; a chan
 | Workflow | Runs | Jobs |
 |---|---|---|
 | `ci.yml` | On pull requests, in two steps: the jobs marked † run on the merge queue's batches, or with the `full-ci` label, alone ([ADR-0045](adr/0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md)) | **Affected**: whether the change reaches any project but `lattice`, the root, and whether the † jobs run; if it reaches none (lattice's docs alone, say), the jobs that need a package are skipped. **Check** (Python 3.12): `check` in every affected project and its dependents but the web packages, with PostgreSQL 17 and a database per library. **Check (web)**: the web packages' `check`, ui's screenshots in Chromium among them, in a job of its own so that a failure there doesn't hold the rest. **Tests** (Python 3.13 and 3.14): `test`, the same way. **Images** †: `image`, the same way. **Acceptance** †: `api`, the same way: each library's Bruno collection and Schemathesis against its reference implementation, and portalr's client against both. **Template** †: the application template's seven variants, each generated and checked as its own CI would. **Smoke** †: the stack, started three ways, with telemetry sent through it, and in one of them an application from the template beside it. **Dependency review**. **OSV**: the advisories a change adds to `uv.lock` or `bun.lock`. **CI**: passes only when every other job does, or was skipped for its own reason. **Full CI** †: passes when CI did with every † job run |
-| `title.yml` | When a pull request is opened, edited, pushed to or reopened | **Title**: the title is a Conventional Commit, and it, or the description, marks every break the pull request adds to a package's public API against its last release ([ADR-0012](adr/0012-title-checks-the-breaks-in-the-public-apis.md)) |
+| `title.yml` | When a pull request is opened, edited, pushed to or reopened | **Title**: the title is a Conventional Commit, and it, or the description, marks every break the pull request adds to a package's public API and its published `schemas/*.json` against its last release ([ADR-0012](adr/0012-title-checks-the-breaks-in-the-public-apis.md), [ADR-0047](adr/0047-published-schemas-versioned-per-contract-and-checked-against-the-last-release.md)) |
 | `nightly.yml` | Every night and by hand; on every push to `main`, only what no pull request ran | Every project's `check`, whatever changed; the images; osv-scanner over `uv.lock` and `bun.lock`; the advisories published for stackr's images ([ADR-0046](adr/0046-stackrs-images-checked-each-night-against-the-advisories-their-projects-publish.md)); lychee over every Markdown file's links |
 | `docs.yml` | On every push to `main`, and by hand | Builds the site and deploys it to GitHub Pages |
 | `release.yml` | On every push to `main` | release-please; then each released package's wheel, built, attested and attached |

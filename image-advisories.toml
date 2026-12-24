@@ -125,6 +125,41 @@ fixed = "7.2.0, 9.1.2"
 until = 2027-06-30
 reason = "Only in 8.0 and later, and fixed in 9.1.2. The advisory's range has no lower end."
 
+[[ignored]]
+id = "GHSA-3cf8-frp8-89wv"
+image = "valkey/valkey"
+fixed = "9.1.5"
+until = 2027-06-30
+reason = "CVE-2026-125947, among 9.1.5's security fixes (its release notes). The advisory gives 9.0 and later up to 9.2.0-rc2 and names no fixed version."
+
+[[ignored]]
+id = "GHSA-5743-mfmx-4p8g"
+image = "valkey/valkey"
+fixed = "9.1.5"
+until = 2027-06-30
+reason = "CVE-2026-125946, among 9.1.5's security fixes (its release notes). The advisory gives 9.0.2 and later up to 9.2.0-rc2 and names no fixed version."
+
+[[ignored]]
+id = "GHSA-7vjv-4h8c-pg64"
+image = "valkey/valkey"
+fixed = "9.1.5"
+until = 2027-06-30
+reason = "CVE-2026-125941, among 9.1.5's security fixes (its release notes). The advisory gives 8.1 and later up to 9.2.0-rc2 and names no fixed version."
+
+[[ignored]]
+id = "GHSA-v7j2-rvg8-x4j5"
+image = "valkey/valkey"
+fixed = "9.1.5"
+until = 2027-06-30
+reason = "CVE-2026-125940, among 9.1.5's security fixes (its release notes). The advisory gives 9.0 and later up to 9.2.0-rc2 and names no fixed version."
+
+[[ignored]]
+id = "GHSA-wf58-8gqv-r8gc"
+image = "valkey/valkey"
+fixed = "9.1.5"
+until = 2027-06-30
+reason = "CVE-2026-125943, among 9.1.5's security fixes (its release notes). The advisory gives 9.1 and later up to 9.2.0-rc2 and names no fixed version."
+
 # A version of an image with known flaws, while its update is prepared. It says nothing of any
 # other version, and lapses on its date.
 [[updating]]
@@ -138,24 +173,9 @@ until = 2027-01-15
 reason = "0.14 is #1482."
 
 [[updating]]
-image = "ghcr.io/berriai/litellm-non_root:v1.108.33"
-until = 2027-01-15
-reason = "1.108.34 has the fix."
-
-[[updating]]
 image = "moby/buildkit:v0.33.1"
 until = 2027-01-15
 reason = "0.35.2 is #1490."
-
-[[updating]]
-image = "oven/bun:1.4.3"
-until = 2027-01-15
-reason = "1.5 is #1476."
-
-[[updating]]
-image = "postgres:17.11-alpine"
-until = 2027-01-15
-reason = "17.12 has the fixes."
 
 [[updating]]
 image = "python:3.13.16-slim-trixie"
@@ -166,9 +186,3 @@ reason = "3.13.18 has the fix."
 image = "supabase/gotrue:v2.197.0"
 until = 2027-01-15
 reason = "2.200.0 has the fixes, and follows the Supabase CLI's version."
-
-[[updating]]
-image = "valkey/valkey:9.1.2-alpine"
-until = 2027-01-15
-reason = "9.1.5 has the fixes."
-

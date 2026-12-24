@@ -71,6 +71,14 @@ make smoke PROFILES="observability langfuse"
 
 sends a trace with a known id to the Collector's HTTP port, then finds it in Langfuse through the public API (`/api/public/v2/observations`) and in Tempo, which checks the Collector's route, its credentials and Langfuse's ingestion together. `http://localhost:3300/api/public/health` answers when Langfuse is up.
 
+## Updating it
+
+Langfuse changes its tables in PostgreSQL and ClickHouse as a new version starts, and has no way to change them back.
+
+- **Back up first,** with everything stopped or by your databases' own backups: PostgreSQL, ClickHouse and MinIO together, since a trace is spread over them. On a single host, [its backups](single-host.md#backups) cover PostgreSQL and ClickHouse.
+- **To go back, restore that backup.** Setting the old version's tag isn't enough: from 4.104.0, 4.101.0's web server stops as it starts, with `no migration found for version 63`.
+- **Without a backup,** 4.101.0 does run on 4.104.0's tables with `LANGFUSE_AUTO_CLICKHOUSE_MIGRATION_DISABLED=true` set on the web server. Treat it as a stopgap: a blob storage export made for a whole organization, which only the newer version can make, then stops every project's export.
+
 ## Swapping it
 
 Langfuse is an adapter behind two ports. To use Langfuse Cloud or another self-hosted Langfuse, point the Collector's `otlp_http/langfuse` exporter at it with that project's credentials, and give applications its `LANGFUSE_BASE_URL` and keys. Nothing in an application changes but its settings.

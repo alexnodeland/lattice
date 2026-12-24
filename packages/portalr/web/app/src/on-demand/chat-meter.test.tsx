@@ -1,7 +1,8 @@
 import type { Api, ThreadContext } from "@portalr/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { commands } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { ChatMeter, FAILED, LOADING, NEARLY, say } from "./chat-meter";
 
@@ -174,4 +175,24 @@ test("a run that ends while it is shown reads it again, and one still going does
   expect(GET).toHaveBeenCalledTimes(2);
   await screen.rerender(<Meter read={read} running={false} />);
   expect(GET).toHaveBeenCalledTimes(2);
+});
+
+test("under forced colours the two fills are still two, the system's highlight and its text, with the bar's edge drawn", async () => {
+  onTestFinished(() => commands.forcedColors(false));
+  await commands.forcedColors(true);
+  await expect.poll(() => matchMedia("(forced-colors: active)").matches).toBe(true);
+  const fills: string[] = [];
+  for (const fraction of [0.4, 0.92]) {
+    const screen = await render(<Meter read={api(measured(fraction)).api} />);
+    await expect.element(screen.getByText(/of what this model/)).toBeVisible();
+    const bar = screen.container.querySelector<HTMLElement>(
+      "[aria-hidden] > [style]",
+    ) as HTMLElement;
+    fills.push(getComputedStyle(bar).backgroundColor);
+    expect(getComputedStyle(bar.parentElement as HTMLElement).borderTopColor).not.toBe(
+      "rgba(0, 0, 0, 0)",
+    );
+    await screen.unmount();
+  }
+  expect(fills[0]).not.toBe(fills[1]);
 });

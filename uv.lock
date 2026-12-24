@@ -270,7 +270,7 @@ wheels = [
 
 [[package]]
 name = "artifactr-ai"
-version = "0.11.2"
+version = "0.12.0"
 source = { editable = "packages/artifactr" }
 dependencies = [
     { name = "jsonpatch" },
@@ -3430,7 +3430,7 @@ test = [
 
 [[package]]
 name = "portr-ai"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "packages/portr" }
 dependencies = [
     { name = "lattice-core-ai" },

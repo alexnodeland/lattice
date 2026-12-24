@@ -40,7 +40,7 @@ The same chats were recorded with each option and replayed to a local model, Qwe
 
 - Easier: a turn on a long thread costs what is new in it. Compaction ([RFC-0018](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md)) has one rule to keep: change the start rarely, and by a lot.
 - Easier: the agent sees each change where it happened in the conversation, beside the note that says who made it.
-- Harder: a thread holds what it was shown. The second chat's last request is a quarter longer than before, and a thread with many edits grows by their lines until it is compacted. Its saved history also holds, beside each change, the text the next is compared with: up to `max_render_chars`.
+- Harder: a thread holds what it was shown. The second chat's last request is a quarter longer than before. One turn in which the agent made 24 edits ended at 27,300 characters, against 13,400 before; over its 26 requests a cache had 27,300 characters to read, against 221,700. A thread with many edits grows by their lines until it is compacted. Its saved history also holds, beside each change, the text the next is compared with: up to `max_render_chars`.
 - Harder: after several changes the agent has the whole and a list of changes, not the whole as it is now. The instructions say to read an artifact before changing it, and `edit_text` refuses a passage that isn't there.
 - Harder: whoever adds a capability with instructions that change between requests undoes this for its application. The guide says so; no check of lattice's sees an application's own.
 - To revisit: how well small models follow changes told as lines, with an evaluation, once compaction's are written.

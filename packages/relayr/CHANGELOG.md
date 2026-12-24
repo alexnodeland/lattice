@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.2](https://github.com/alexnodeland/lattice/compare/relayr-v0.6.1...relayr-v0.6.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **stackr:** run Vikunja 2.9.1, which fixes security flaws ([#1563](https://github.com/alexnodeland/lattice/issues/1563)) ([a0c7bab](https://github.com/alexnodeland/lattice/commit/a0c7bab2d4885e8830e970de9354bc43e4799f00))
+
 ## [0.6.1](https://github.com/alexnodeland/lattice/compare/relayr-v0.6.0...relayr-v0.6.1) (2026-12-24)
 
 

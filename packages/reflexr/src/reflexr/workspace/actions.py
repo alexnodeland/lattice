@@ -6,6 +6,7 @@ action that takes params declares their model with a ``params`` attribute (RFC-0
 :func:`with_params` gives a function one.
 """
 
+import inspect
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ from typing import Any, Protocol, runtime_checkable
 from pydantic import BaseModel, JsonValue
 
 from reflexr.core import Envelope, Event, Rule, Run, RunId, derived_event_id
+from reflexr.workspace.catalog import ActionInfo, Described
 from reflexr.workspace.workspace import Published, Workspace
 
 
@@ -161,6 +163,31 @@ def params_model(action: Action[Any]) -> type[BaseModel] | None:
     return action.params if isinstance(action, _Parameterized) else None
 
 
+def describe(name: str, action: Action[Any]) -> ActionInfo:
+    """Describe an action for the catalog (ADR-0069), without the rules that run it.
+
+    An action that is :class:`~reflexr.workspace.catalog.Described`, as agents and graphs are,
+    says what kind it is, what it does, which events it may emit and how it looks as a diagram.
+    Any other is a function, described by the first paragraph of its docstring, which is the
+    wrapped function's for one given to :func:`with_params`.
+    """
+    model = params_model(action)
+    params = None if model is None else model.model_json_schema()
+    if isinstance(action, Described):
+        return ActionInfo(
+            name=name,
+            kind=action.kind,
+            description=action.description,
+            params=params,
+            emits=sorted(action.emits),
+            mermaid=action.mermaid(),
+        )
+    doc = action.doc if isinstance(action, _WithParams) else inspect.getdoc(action) or ""
+    return ActionInfo(
+        name=name, kind="function", description=doc.partition("\n\n")[0], params=params
+    )
+
+
 def with_params[D, P: BaseModel](
     fn: Callable[[Reaction[D], P], Awaitable[object]], params: type[P]
 ) -> Action[D]:
@@ -185,6 +212,11 @@ def with_params[D, P: BaseModel](
 class _WithParams[D, P: BaseModel]:
     fn: Callable[[Reaction[D], P], Awaitable[object]]
     params: type[P]
+
+    @property
+    def doc(self) -> str:
+        """The wrapped function's docstring, which describes the action."""
+        return inspect.getdoc(self.fn) or ""
 
     async def __call__(self, reaction: Reaction[D], /) -> object:
         return await self.fn(reaction, reaction.params_as(self.params))

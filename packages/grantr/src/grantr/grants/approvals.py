@@ -18,8 +18,6 @@ from contextlib import AbstractAsyncContextManager
 from datetime import UTC, datetime, timedelta
 from typing import Final, Literal
 
-from pydantic import ValidationError
-
 from grantr.core import (
     MEMBER,
     TENANT,
@@ -35,6 +33,7 @@ from grantr.core import (
     TenantId,
     User,
     WorkspaceId,
+    principal_named,
 )
 from grantr.core.ids import TENANT_ID
 from grantr.grants.calls import client_of
@@ -101,12 +100,7 @@ def _asker(caller: Caller) -> Subject | None:
     if person is not None:
         return User(id=person)
     client = client_of(caller)
-    if client is None:
-        return None
-    try:
-        return ServicePrincipal(id=client)
-    except ValidationError:
-        return None
+    return None if client is None else principal_named(client)
 
 
 def _member(answerer: Answerer) -> Member:

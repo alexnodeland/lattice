@@ -11,18 +11,16 @@ doesn't exist, in the deployment's, so a forged scope is seen by the operators.
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 
-from pydantic import ValidationError
-
 from grantr.core import (
     Agent,
     AuditEntry,
     AuditEvent,
     CapabilityCalled,
     CapabilityStep,
-    ServicePrincipal,
     Subject,
     TenantId,
     User,
+    principal_named,
 )
 from grantr.core.ids import TENANT_ID
 from grantr.grants.storage import Reads, Transaction
@@ -47,10 +45,7 @@ def client_of(caller: object) -> str | None:
 
 def principal_of(client: str) -> Subject:
     """The service principal of the id, or the agent, which holds nothing, where it can't be one."""
-    try:
-        return ServicePrincipal(id=client)
-    except ValidationError:
-        return Agent()
+    return principal_named(client) or Agent()
 
 
 def subject_of_call(context: CallContext) -> Subject:

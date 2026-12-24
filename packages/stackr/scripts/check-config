@@ -432,11 +432,13 @@ def check_aws() -> list[str]:
     return problems
 
 
-CLI_DOCKERFILE = (
-    "https://raw.githubusercontent.com/supabase/cli/v{version}"
-    "/apps/cli-go/pkg/config/templates/Dockerfile"
-)
+CLI_DOCKERFILE = "https://raw.githubusercontent.com/supabase/cli/v{version}/{path}"
 """Where the Supabase CLI, at a version's tag, lists the images it runs."""
+CLI_DOCKERFILE_PATH = {
+    2: "apps/cli-go/pkg/config/templates/Dockerfile",
+    3: "apps/cli/src/shared/services/Dockerfile",
+}
+"""That file's path, by the CLI's major version: 3 moved it, and later versions keep it there."""
 CLI_GOTRUE = re.compile(r"^FROM supabase/gotrue:([^@\s]+)(?:@\S+)? AS gotrue\s*$", re.MULTILINE)
 """The CLI's GoTrue pin: its tag, whether or not the CLI adds a digest."""
 CLI_VERSION = re.compile(r"^SUPABASE_CLI_VERSION=([0-9][0-9A-Za-z.-]*)\s*$", re.MULTILINE)
@@ -488,7 +490,8 @@ def check_gotrue(root: Path = ROOT, fetch: Callable[[str], str] = fetch_text) ->
         ),
     }
     problems = [f"{where} doesn't pin supabase/gotrue" for where, tags in pins.items() if not tags]
-    url = CLI_DOCKERFILE.format(version=cli)
+    path = CLI_DOCKERFILE_PATH[min(max(int(cli.split(".")[0]), 2), 3)]
+    url = CLI_DOCKERFILE.format(version=cli, path=path)
     try:
         dockerfile = fetch(url)
     except OSError as error:

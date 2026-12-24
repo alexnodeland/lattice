@@ -19,7 +19,7 @@
 # before it failed. Each try is bounded, a failed one is tried again, and the archive is checked
 # against its sha256 before anything uses it, as ADD's --checksum did. The curl image is the one
 # compose.yaml pins.
-FROM --platform=$BUILDPLATFORM curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777 AS clickhouse-plugin
+FROM --platform=$BUILDPLATFORM curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c AS clickhouse-plugin
 ARG TARGETARCH
 WORKDIR /tmp
 RUN case "$TARGETARCH" in \

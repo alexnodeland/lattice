@@ -522,7 +522,7 @@ services:
   # Umami's accounts and portalr's website (deploy/umami/init); `make up` runs it once Umami is
   # up, with `docker compose run`, as it does clickhouse-init.
   umami-init:
-    image: curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777
+    image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
     profiles: [umami-init]
     restart: "no"
     entrypoint: ["sh", "/init"]
@@ -715,6 +715,6 @@ services:
   # Runs scripts/smoke's requests from inside the stack's networks, so the
   # checks need no published port; not a service.
   probe:
-    image: curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777
+    image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
     profiles: [smoke]
     networks: [default, supabase]

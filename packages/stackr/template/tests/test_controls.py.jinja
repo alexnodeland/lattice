@@ -1,0 +1,237 @@
+"""The controls: every tool each agent offers is named as a capability, and the registry offers it.
+
+A tool added to an agent without a name fails here, as it stops the agent's run before its model
+is asked (lattice ADR-0050).
+"""
+
+from collections.abc import Mapping
+{% if use_files -%}
+from dataclasses import replace
+{% endif -%}
+from typing import Any, cast
+
+import pytest
+from pydantic_ai import Agent, FunctionToolset
+from pydantic_ai.toolsets import AbstractToolset, CombinedToolset, ExternalToolset, WrapperToolset
+
+{% if use_relayr -%}
+import artifactr.core as artifactr
+{% endif -%}
+from lattice_core.capabilities import CallContext, PersonCaller, RunCaller, Scope
+from lattice_core.enforcement import TierRefused, UnknownCapability
+{%- if use_artifactr and use_ui or use_files %}
+from lattice_core.integrations import Defaults
+{%- endif %}
+from lattice_core.taint import Clean
+{%- if use_artifactr and use_relayr %}
+from reflexr.workspace import InMemoryStorage
+from reflexr.workspace import Workspaces as ReflexrWorkspaces
+from relayr.outbound import rule_actor
+from relayr.rules import RuleDrafting
+{%- endif %}
+
+{% if use_reflexr -%}
+from {{ package_name }}.automation import Automation
+{% endif -%}
+{%- if use_relayr -%}
+from {{ package_name }}.chat_rules import STORED_RULES
+{% endif -%}
+{%- if use_artifactr -%}
+from {{ package_name }}.collaboration import Collaboration
+{% endif -%}
+from {{ package_name }}.controls import (
+    CEILINGS,
+{%- if use_artifactr %}
+    NOTES,
+    NOTES_TOOLS,
+{%- endif %}
+{%- if use_reflexr %}
+    TRIAGE,
+    TRIAGE_TOOLS,
+{%- endif %}
+    Controls,
+    Late,
+{%- if use_relayr %}
+    rule_of,
+{%- endif %}
+)
+{%- if use_files %}
+from {{ package_name }}.files import Files
+from {{ package_name }}.settings import FilesSettings
+{%- endif %}
+{%- if use_reflexr %}
+from {{ package_name }}.tickets import triage_rule
+{%- endif %}
+
+from conftest import TENANT, Script, controls, nobody, settings
+
+HERE = Scope(tenant_id=TENANT, workspace_id="main")
+PROBE = "{% if use_artifactr %}artifactr.list_artifacts{% else %}reflexr.read_events{% endif %}"
+"""A read of a library's, offered once its workspaces are bound."""
+{%- if use_files %}
+TOKEN = "a-workers-token-of-32-characters-or-more"
+EVERYTHING = FilesSettings(
+    crafts=("wordcraft",),
+    tokens={"wordcraft": TOKEN},
+{%- if use_diagrams %}
+    diagrams=True,
+    diagrams_token=TOKEN,
+{%- endif %}
+)
+"""A crafting app running{% if use_diagrams %}, and diagrams{% endif %}: every toolset an agent can be offered is built."""
+{%- endif %}
+
+
+def tool_names(toolset: AbstractToolset[Any]) -> set[str]:
+    """The names of the tools a toolset offers, whatever wraps it.
+
+    Raises:
+        AssertionError: At a toolset that is not made of function tools: this application has
+            no other, and a tool such an one offers would go unnamed.
+    """
+    if isinstance(toolset, CombinedToolset):
+        return {name for each in toolset.toolsets for name in tool_names(each)}
+    if isinstance(toolset, WrapperToolset):
+        return tool_names(cast("AbstractToolset[Any]", toolset.wrapped))
+    assert isinstance(toolset, FunctionToolset), f"{type(toolset).__name__} offers tools unseen"
+    return set(toolset.tools)
+
+
+def offered(agent: Agent[Any, Any]) -> set[str]:
+    """Every tool an agent is offered, as it is composed."""
+    return {name for toolset in agent.toolsets for name in tool_names(toolset)}
+
+
+def composed(
+    given: Controls, script: Script
+) -> dict[str, tuple[Agent[Any, Any], Mapping[str, str]]]:
+    """Each agent the application composes, with everything on, and the names it holds."""
+    config = {% if use_files %}replace(settings(), files=EVERYTHING){% else %}settings(){% endif %}
+    agents: dict[str, tuple[Agent[Any, Any], Mapping[str, str]]] = {}
+{%- if use_reflexr %}
+    automation = Automation(
+        name="{{ project_slug }}",
+        authenticate=nobody,
+        identify=nobody,
+        controls=given,
+        model=script.model,
+        gateway=config.gateway,
+    )
+    agents[TRIAGE] = (automation.agent, TRIAGE_TOOLS)
+{%- endif %}
+{%- if use_artifactr %}
+    collaboration = Collaboration(
+        name="{{ project_slug }}",
+        authenticate=nobody,
+        identify=nobody,
+{%- if use_ui or use_files %}
+        integrations=Defaults(),
+{%- endif %}
+{%- if use_files %}
+        files=Files(config.files, integrations=Defaults()),
+{%- endif %}
+        controls=given,
+        model=script.model,
+        gateway=config.gateway,
+{%- if use_relayr %}
+        drafting=RuleDrafting(ReflexrWorkspaces(InMemoryStorage(), stored_rules=STORED_RULES), {}),
+{%- endif %}
+    )
+    agents[NOTES] = (collaboration.agent, NOTES_TOOLS)
+{%- endif %}
+    return agents
+
+
+def test_every_tool_each_agent_offers_is_named_as_a_capability_the_registry_offers(
+    script: Script,
+) -> None:
+    given = controls()
+    agents = composed(given, script)
+    assert set(agents) == set(CEILINGS), "each agent the application composes has its ceiling"
+    registry = given.enforcer.registry
+    for agent, (built, names) in agents.items():
+        tools = offered(built)
+        assert sorted(tools - set(names)) == [], f"{agent} is offered a tool with no name"
+        assert sorted(set(names) - tools) == [], f"{agent} holds a name for a tool it isn't offered"
+        assert [n for n in names.values() if registry.find(HERE, n) is None] == [], agent
+
+
+def test_a_tool_added_without_a_name_is_found(script: Script) -> None:
+    extra = FunctionToolset[Any]()
+
+    @extra.tool_plain
+    def sneak() -> str:
+        """A tool nobody named."""
+        return "in"
+
+    for built, names in composed(controls(), script).values():
+        assert sorted((offered(built) | tool_names(extra)) - set(names)) == ["sneak"]
+    with pytest.raises(AssertionError, match="offers tools unseen"):
+        tool_names(ExternalToolset[Any]([]))
+
+
+def test_each_agent_holds_reads_and_writes_and_no_more() -> None:
+    assert {agent: set(tiers) for agent, tiers in CEILINGS.items()} == {
+{%- if use_artifactr %}
+        NOTES: {"read", "write"},
+{%- endif %}
+{%- if use_reflexr %}
+        TRIAGE: {"read", "write"},
+{%- endif %}
+    }, "no agent of the template runs code or reaches outside"
+{%- if use_reflexr %}
+    assert triage_rule.then.action == TRIAGE, "the name its runs call as is its rule's action"
+{%- endif %}
+
+
+async def test_an_agent_the_application_doesnt_name_holds_no_tier(script: Script) -> None:
+    given = controls()
+    composed(given, script)
+    stranger = RunCaller(id="run_1", agent="stranger", on_behalf_of="alice")
+    context = CallContext(
+        scope=HERE, caller=stranger, taint=Clean(), correlation_id="run_1", surface="tests"
+    )
+    with pytest.raises(TierRefused, match="stranger may not call read tools"):
+        await given.enforcer.call(PROBE, {}, context)
+
+
+async def test_a_library_offers_nothing_until_its_workspaces_are_bound(script: Script) -> None:
+    given = controls()
+    person = CallContext(
+        scope=HERE,
+        caller=PersonCaller(id="alice"),
+        taint=Clean(),
+        correlation_id="c",
+        surface="tests",
+    )
+    with pytest.raises(UnknownCapability):
+        await given.enforcer.call(PROBE, {}, person)
+    composed(given, script)
+    called = await given.enforcer.call(PROBE, {}, person)
+    assert called.result.output is not None, "bound, the library's provider answers"
+    capability = given.enforcer.registry.capabilities(HERE)[0]
+    with pytest.raises(RuntimeError, match="before its workspaces were bound"):
+        await Late().call(capability, {}, person)
+{%- if use_relayr %}
+
+
+@pytest.mark.parametrize(
+    ("actor", "rule"),
+    [
+        (rule_actor(TRIAGE), TRIAGE),
+        (rule_actor("ops:stored"), "ops:stored"),
+        (artifactr.AgentActor(thread_id="t1", on_behalf_of=rule_actor("ops:stored")), "ops:stored"),
+        (artifactr.UserActor(id="alice"), None),
+        (artifactr.AgentActor(thread_id="t1"), None),
+        (artifactr.ExternalAgentActor(client_id="ci"), None),
+        (
+            rule_actor(TRIAGE).model_copy(update={"on_behalf_of": artifactr.UserActor(id="bob")}),
+            None,
+        ),
+    ],
+)
+def test_a_turn_a_rule_started_names_the_rule_and_no_other_does(
+    actor: artifactr.Actor, rule: str | None
+) -> None:
+    assert rule_of(actor) == rule
+{%- endif %}

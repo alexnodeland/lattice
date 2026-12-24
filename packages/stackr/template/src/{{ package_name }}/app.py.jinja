@@ -32,7 +32,7 @@ principal's key, and names its tenant (``access.py``){% endif %}.
 import contextlib
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager
-{%- if use_reflexr %}
+{%- if use_reflexr or access == 'grantr' %}
 from datetime import timedelta
 {%- endif %}
 from importlib.metadata import metadata
@@ -43,19 +43,18 @@ from typing import Protocol
 import uvicorn
 from fastapi import FastAPI
 from pydantic_ai.models import Model
-{%- if access == 'grantr' or use_integrations %}
-{% if access == 'grantr' %}
+{%- if access == 'grantr' %}
+
 from grantr import Grants
-{%- else %}
-from lattice_core.integrations import Defaults
 {%- endif %}
 {%- if use_tracker %}
+{% if access != 'grantr' %}
+{% endif -%}
 from relayr.trackers import Connect
-{%- endif %}
 {%- endif %}
 
 {% if access == 'grantr' -%}
-from {{ package_name }}.access import Access
+from {{ package_name }}.access import SWEEP, Access
 {% endif -%}
 from {{ package_name }}.auth import TokenVerifier
 {%- if use_reflexr %}
@@ -67,6 +66,7 @@ from {{ package_name }}.bridge import Bridge
 {%- if use_artifactr %}
 from {{ package_name }}.collaboration import Collaboration
 {%- endif %}
+from {{ package_name }}.controls import Controls
 from {{ package_name }}.database import Database, create_schema, open_database
 {%- if use_files %}
 from {{ package_name }}.files import Files
@@ -122,6 +122,7 @@ def create_app(
     telemetry: TelemetryHandle | None = None,
 {%- if access == 'grantr' %}
     grants: Grants | None = None,
+    sweep: timedelta = SWEEP,
 {%- endif %}
 {%- if use_reflexr %}
     poll_interval: timedelta = timedelta(seconds=1),
@@ -145,6 +146,7 @@ def create_app(
 {%- if access == 'grantr' %}
         grants: grantr, when the caller has built it, as the tests do; otherwise it is built
             over the database.
+        sweep: How often the approvals past their deadline are closed.
 {%- endif %}
 {%- if use_reflexr %}
         poll_interval: How often the reactor looks for work.
@@ -179,6 +181,7 @@ def create_app(
         database=database,
         grants=grants,
         telemetry=telemetry,
+        sweep=sweep,
 {%- if use_files %}
         files=settings.files.crafts,
 {%- endif %}
@@ -191,13 +194,16 @@ def create_app(
     artifactr_hooks = access.grants.hooks(access.artifactr_subject)
 {%- endif %}
 {%- endif %}
+    # The controls each agent's tools go through: the integrations and settings, the grants, the
+    # approvals and the audit are {% if access == 'grantr' %}grantr's{% else %}their defaults, and the calls are logged{% endif %}.
+    controls = Controls({% if access == 'grantr' %}access{% endif %})
 {%- if use_artifactr and access == 'grantr' %}
     # The models a message may name, which the portal lists as grantr's settings allow them.
     models = Models(settings.gateway)
 {%- endif %}
 {%- if use_integrations %}
     # Whether each integration is on in a workspace: {% if access == 'grantr' %}as grantr's switches say{% else %}each one's default, everywhere{% endif %}.
-    integrations = {% if access == 'grantr' %}access.grants{% else %}Defaults(){% endif %}
+    integrations = controls.integrations
 {%- endif %}
 {%- if use_files %}
     files = Files(settings.files, integrations=integrations, database=database, transport=workers)
@@ -225,6 +231,7 @@ def create_app(
         authenticate=verifier.authenticate,
         identify=verifier.authenticate,
 {%- endif %}
+        controls=controls,
         model=model,
         gateway=settings.gateway,
         database=database,
@@ -263,6 +270,7 @@ def create_app(
 {%- if use_files %}
         files=files,
 {%- endif %}
+        controls=controls,
         model=model,
 {%- if access == 'grantr' %}
         models=models,

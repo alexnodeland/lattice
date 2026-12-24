@@ -86,6 +86,7 @@ A file whose name ends in `.jinja` in `template/` is rendered with the answers; 
 | `src/<package>/__init__.py` | always | rendered |
 | `src/<package>/app.py` | always | rendered |
 | `src/<package>/auth.py` | always | rendered |
+| `src/<package>/controls.py` | always | rendered |
 | `src/<package>/database.py` | always | rendered |
 | `src/<package>/gateway.py` | always | rendered |
 | `src/<package>/py.typed` | always | copied |
@@ -111,11 +112,13 @@ A file whose name ends in `.jinja` in `template/` is rendered with the answers; 
 | `tests/conftest.py` | always | rendered |
 | `tests/test_app.py` | always | rendered |
 | `tests/test_auth.py` | always | rendered |
+| `tests/test_controls.py` | always | rendered |
 | `tests/test_redaction.py` | always | rendered |
 | `tests/test_scores.py` | always | rendered |
 | `tests/test_settings.py` | always | rendered |
 | `tests/test_access.py` | `access == 'grantr'` | rendered |
 | `tests/test_admin.py` | `access == 'grantr'` | rendered |
+| `tests/test_enforced.py` | `access == 'grantr'` | rendered |
 | `tests/test_evals.py` | `evals` | rendered |
 | `tests/test_collaboration.py` | `use_artifactr` | rendered |
 | `tests/test_kinds.py` | `use_artifactr` | rendered |

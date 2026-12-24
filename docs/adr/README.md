@@ -55,6 +55,6 @@ Outside its own series, a record is named with its package, as in "reflexr ADR-0
 | [0047](0047-published-schemas-versioned-per-contract-and-checked-against-the-last-release.md) | Published schemas, versioned per contract and checked against the last release | Accepted |
 | [0048](0048-codr-a-library-for-code-sessions-on-lattice-core-importing-no-library.md) | codr, a library for code sessions on lattice-core, importing no library | Accepted |
 | [0049](0049-a-tainted-callers-calls-decided-by-three-union-resolved-settings-that-name-tiers-and-effects.md) | A tainted caller's calls decided by three union-resolved settings that name tiers and effects | Accepted |
-| [0050](0050-an-agents-own-tools-go-through-the-enforcer-where-they-run-each-named-as-the-capability-it-is.md) | An agent's own tools go through the enforcer where they run, each named as the capability it is | Accepted |
+| [0050](0050-an-agents-own-tools-go-through-the-enforcer-where-they-run-each-named-as-the-capability-it-is.md) | An agent's own tools go through the enforcer where they run, each named as the capability it is | Accepted, amended 2026-12-24 |
 
 To add a record, copy [`template.md`](template.md) to the next number and add a row above. Each package's series uses the same template.

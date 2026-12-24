@@ -38,6 +38,6 @@ output "wait_for_langfuse" {
   description = "Langfuse's worker's wait, as sh runs it."
   value = templatefile("${path.module}/../../../modules/stack/wait-for-langfuse.sh.tftpl", {
     health  = "http://langfuse-web.stackr.internal:3000/api/public/health"
-    version = "4.104.0"
+    version = "4.105.0"
   })
 }

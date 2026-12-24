@@ -88,7 +88,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0082](0082-mini-apps-the-agents-tools-and-html-that-loads-nothing.md) | Mini apps: the agent's tools, and HTML that loads nothing | Accepted |
 | [0083](0083-ask-user-asks-questions-with-options.md) | `ask_user` asks questions with options, and takes answers per question | Accepted |
 | [0084](0084-what-a-run-records-of-its-calls-and-who-reads-it.md) | What a run records of its calls and its failure, and who reads it | Accepted |
-| [0085](0085-connected-apps-an-operators-own-freecad-or-blender-through-a-vetted-mcp-server.md) | Connected apps: an operator's own FreeCAD or Blender, through a vetted MCP server | Accepted, amended by 0087 and 0089 |
+| [0085](0085-connected-apps-an-operators-own-freecad-or-blender-through-a-vetted-mcp-server.md) | Connected apps: an operator's own FreeCAD or Blender, through a vetted MCP server | Accepted, amended by 0087, 0089, 0105 and 0106 |
 | [0086](0086-diagrams-data-an-element-scoped-patch-and-its-checks.md) | Diagrams' data: an element-scoped patch and its checks | Accepted |
 | [0087](0087-a-connected-apps-hourly-limit-read-from-settings.md) | A connected app's hourly limit, read from settings | Accepted |
 | [0088](0088-excalidraws-phase-0-what-the-canvas-costs-and-needs.md) | Excalidraw's phase 0: what the canvas costs and needs | Accepted |
@@ -109,5 +109,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0103](0103-artifactrs-catalog-bound-to-its-workspaces-and-runner-every-command-a-client-may-call.md) | artifactr's catalog bound to its workspaces and runner: every command a client may call | Accepted |
 | [0104](0104-native-files-commands-a-provider-of-the-files-extras-own.md) | Native files' commands, a provider of the files extra's own | Accepted |
 | [0107](0107-a-run-resumed-on-an-enforcers-approval-goes-on-for-whom-it-asked.md) | A run resumed on an enforcer's approval goes on for whom it asked | Accepted |
+| [0105](0105-a-connected-apps-command-is-its-vetted-releases-own-program-checked-where-it-is-installed.md) | A connected app's command is its vetted release's own program, checked where it is installed | Accepted |
+| [0106](0106-a-connected-apps-edit-that-deletes-waits-for-a-person.md) | A connected app's edit that deletes waits for a person | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

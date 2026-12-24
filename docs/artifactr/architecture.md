@@ -615,7 +615,7 @@ Langfuse is the primary backend for traces and scores ([ADR-0027](adr/0027-opent
 | `dashboard` | `title`, `panels` (`stat`, `bar`, `line`, `donut`, `table`, `text`, `form`), `as_of` | Anyone who may edit |
 | `app` | `title`, `summary`, `html` (loading nothing), `state` | Made by an agent, through `create_app` and `update_app`; a person changes only its `state`; archiving it switches it off |
 
-`AGENT_TYPES`, the form and the dashboard, are what the agent's `ArtifactWorkspace` takes; `UI_TYPES`, all four, what `Workspaces(types=...)` takes.
+`UI_TYPES`, all four, are what `Workspaces(types=...)` takes. The agent's `ArtifactWorkspace` takes the application's own types alone, since `ui_tools()` makes and describes forms and dashboards; `AGENT_TYPES`, those two, is for an agent without `ui_tools()`.
 
 A submission's id is derived ([ADR-0075](adr/0075-forms-refused-at-the-boundary-through-the-checks.md)): `sub_` and 32 hex digits of SHA-256 over the policy and the form's id, with the person's principal for `per_person`, or the submit's nonce for `many` and apps, joined by NUL. artifactr's refusal of an id in use makes a retried submit one artifact and a form's policy hold. `tests/ui/vectors/submission_ids.json` holds ids portalr derives too.
 

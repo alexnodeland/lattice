@@ -1,6 +1,6 @@
 # ADR-0078: The agent's toolset for forms, and no apps yet
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-24 (see Amendment)
 **Date:** 2026-10-17
 **Deciders:** Alex Nodeland
 
@@ -22,3 +22,14 @@
 
 - Easier: a model learns the subset from the description and from each refusal.
 - Revisit: phase 2's `make_app`, offered while `ui:mini-apps` is on ([ADR-0080](0080-integrations-on-or-off-per-workspace.md)).
+
+## Amendment (2026-12-24): each kind is described once
+
+`ArtifactWorkspace` takes the application's own types alone, not `AGENT_TYPES` beside them.
+
+`create_artifact` describes every one of its `types` by its JSON Schema, in every request. The form's and the dashboard's took 16 KB of a request, and `ui_tools()` described both again, as the tools that make them. A hosted model reads that in a moment. Qwen3.5-4B, a small model run on a laptop's CPU (an Apple M3 Max, with no GPU), took two and a half to three minutes to read the generated application's 8,187 tokens before its first word, and a home computer is slower.
+
+- **`ui_tools()` makes forms and dashboards, and is the one place that describes them.** The model still edits a form's title or archives either with the generic tools, which take any artifact.
+- **`create_form` says its schema is as for `ask_form`,** as `update_dashboard` says its panels are as for `show_dashboard`. The two are offered together or not at all.
+- **`AGENT_TYPES` stays,** for an agent without `ui_tools()`.
+- **A test holds the descriptions' total size** (`test_every_tools_description_together_stays_small`), so a kind described twice fails it.

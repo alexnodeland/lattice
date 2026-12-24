@@ -38,6 +38,7 @@ from artifactr.ui.integrations import DASHBOARDS, FORMS, MINI_APPS
 from artifactr.ui.schema import MAX_SCHEMA_BYTES, FormSchema, json_size
 from artifactr.workspace import Storage, Workspace, Workspaces
 from tests.agent.conftest import ask, in_words
+from tests.artifact_types import Note
 from tests.ui.model import Script, call, say
 from tests.ui.people import ALICE, BOB, agent
 from tests.ui.refusals import locs
@@ -328,6 +329,34 @@ async def test_a_dashboard_is_shown_and_updated_as_new_versions(
     [dashboard] = await ws.artifacts(Dashboard)
     assert dashboard.version == 2
     assert dashboard.data.panels[0].model_dump()["value"] == 4
+
+
+async def test_every_tools_description_together_stays_small(
+    ws: Workspace, thread: Thread, runners: list[Runner[None]]
+) -> None:
+    """Every request carries them, and a small model on a home computer reads about 50 tokens a
+    second, so a tool's schema described twice is a minute of waiting (ADR-0078's amendment)."""
+    script = Script(call("create_form", title="Lunch", schema=SCHEMA), say("Asked."))
+    capabilities = [ArtifactWorkspace(types=[Note], ask=True)]
+    agent = Agent(
+        script.model,
+        deps_type=Session[None],
+        output_type=[str, DeferredToolRequests],
+        toolsets=[ui_tools()],
+        capabilities=capabilities,
+    )
+    runner = Runner(agent, app=None)
+    runners.append(runner)
+    sent = await runner.send(ws, thread.id, "When shall we have lunch?")
+    assert sent.run is not None
+    assert (await sent.run.wait()).output == "Asked."
+    assert [form.kind for form in await ws.artifacts()] == ["form"], "made without being a type"
+    sizes = {
+        tool.name: len(tool.description or "") + len(json.dumps(tool.parameters_json_schema))
+        for tool in script.offered[0]
+    }
+    assert "create_artifact" in sizes
+    assert sum(sizes.values()) <= 12_000, sizes
 
 
 async def test_the_toolset_offers_what_it_is_asked_for() -> None:

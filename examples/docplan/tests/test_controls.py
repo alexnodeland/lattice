@@ -6,6 +6,8 @@ A tool added to the agent without a name fails here, and stops its run before it
 
 import json
 import logging
+import subprocess
+import sys
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -93,15 +95,15 @@ def test_every_tool_the_agent_holds_is_named_as_a_capability_the_registry_offers
     assert [n for n in TOOLS.values() if registry.find(HERE, n) is None] == []
 
 
-def test_the_plan_tools_are_writes_a_person_can_reject() -> None:
+def test_the_plan_tools_are_writes_gated_as_the_edit_they_commit() -> None:
     assert set(PLAN_TOOLS) == {"add_task", "set_task_status"}
     for capability in PLAN_CAPABILITIES:
         assert (capability.tier, capability.effects, capability.reversibility) == (
             "write",
             frozenset(),
-            "undoable",
-        ), "a plan's changes are proposals: they change nothing until accepted"
-        assert capability.gate.action == "artifactr:propose_change"
+            "compensable",
+        )
+        assert capability.gate.action == "artifactr:edit_artifact", "what the workspace authorizes"
     assert [c.name for c in PLAN_CAPABILITIES] == list(PLAN_TOOLS.values())
 
 
@@ -188,3 +190,26 @@ def test_a_plan_tool_is_logged_as_the_capability_it_is(
     assert [(line["capability"], line["outcome"]) for line in lines] == [
         ("docplan.add_task", "called")
     ]
+    [proposal] = client.get(f"{BASE}/proposals").json()
+    assert proposal["status"] == "pending", "a plan's change is still a proposal"
+    assert client.get(f"{BASE}/artifacts/{plan['id']}").json()["data"]["tasks"] == {}
+
+
+def test_a_server_writes_each_call_to_stderr_and_a_process_without_its_log_config_doesnt() -> None:
+    """The line is INFO, and root's level is WARNING: only docplan's own log config lets it out."""
+    configured = (
+        "import logging, logging.config\n"
+        "from docplan.controls import LOG_CONFIG\n"
+        "logging.config.dictConfig(LOG_CONFIG)\n"
+        "logging.getLogger('lattice.calls').info('a call')\n"
+    )
+    unconfigured = (
+        "import logging\n"
+        "import docplan.controls\n"
+        "logging.getLogger('lattice.calls').info('a call')\n"
+    )
+    ran = [
+        subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+        for code in (configured, unconfigured)
+    ]
+    assert [r.stderr.strip() for r in ran] == ["INFO:     a call", ""]

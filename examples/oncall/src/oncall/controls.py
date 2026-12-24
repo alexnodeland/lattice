@@ -18,9 +18,10 @@ A tool added to the agent without a name stops its run before the model is asked
 ``tests/test_controls.py`` fails.
 """
 
-from typing import Final
+from typing import Any, Final
 
 from pydantic_ai import RunContext
+from uvicorn.config import LOGGING_CONFIG
 
 from lattice_core.agents import Enforced
 from lattice_core.approvals import NoCoverage, SettingsPolicy
@@ -49,6 +50,21 @@ TOOLS: Final = EVENT_TOOLS
 CEILINGS: Final[dict[str, tuple[Tier, ...]]] = {AGENT: ("read", "write")}
 """The tiers each agent may call, by name: the agent reads the log and publishes an event, and
 neither runs code nor reaches outside. An agent this doesn't name holds none."""
+
+LOG_CONFIG: Final[dict[str, Any]] = {
+    **LOGGING_CONFIG,
+    "loggers": {
+        **LOGGING_CONFIG["loggers"],
+        "lattice.calls": {"handlers": ["default"], "level": "INFO"},
+    },
+}
+"""uvicorn's logging, with each call's line let through and written to stderr.
+
+The line is INFO, and root's level is WARNING: a record is dropped at its logger's effective level
+before any handler sees it. The logger also propagates to root's handlers, which is where the
+application's logs are exported when telemetry is on. A library doesn't configure logging itself:
+the application does.
+"""
 
 
 async def _everyone(_context: CallContext, _action: str, /) -> bool:

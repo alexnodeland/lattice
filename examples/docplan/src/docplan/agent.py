@@ -32,16 +32,16 @@ ADD_TASK = own_capability(
     "Add a task to a plan. A plan's changes are proposals, which change nothing until a person "
     "accepts them.",
     tier="write",
-    action="artifactr:propose_change",
-    reversibility="undoable",
+    action="artifactr:edit_artifact",
+    reversibility="compensable",
 )
 SET_TASK_STATUS = own_capability(
     "docplan.set_task_status",
     "Move a task of a plan to todo, doing or done. A plan's changes are proposals, which change "
     "nothing until a person accepts them.",
     tier="write",
-    action="artifactr:propose_change",
-    reversibility="undoable",
+    action="artifactr:edit_artifact",
+    reversibility="compensable",
 )
 PLAN_TOOLS: Mapping[str, str] = {
     "add_task": ADD_TASK.name,
@@ -49,9 +49,14 @@ PLAN_TOOLS: Mapping[str, str] = {
 }
 """Each of the plan tools below, named as the capability it is (lattice ADR-0050).
 
-Both change a plan, which is a ``propose`` kind: the change is a proposal, so a call is a
-``write`` a person can reject. Whoever adds a tool above or below adds it here, and its capability
-to :data:`PLAN_CAPABILITIES`; a tool with no name stops the agent's run before its model is asked.
+Both commit an edit of a plan, as ``artifactr.edit_text`` does of a document: a ``write`` the
+workspace authorizes as ``artifactr:edit_artifact``, whatever it then becomes. A plan is a
+``propose`` kind, so the edit is a proposal a person accepts or rejects; it is ``compensable``,
+not ``undoable``, because whether an agent's edit applies directly is the workspace's policy
+(``direct_writes``), which an operator may change.
+
+Whoever adds a tool above or below adds it here, and its capability to :data:`PLAN_CAPABILITIES`;
+a tool with no name stops the agent's run before its model is asked.
 """
 PLAN_CAPABILITIES: tuple[Capability, ...] = (ADD_TASK, SET_TASK_STATUS)
 """The plan tools' capabilities, which no library's provider offers: the agent runs them where

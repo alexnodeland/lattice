@@ -53,7 +53,7 @@ from artifactr.sql import SqlStorage, create_sqlite_engine, migrate
 from artifactr.workspace import Storage
 from docplan.agent import build_agent
 from docplan.artifacts import Doc, EditSize, Plan, Rating
-from docplan.controls import AGENT, enforced
+from docplan.controls import AGENT, LOG_CONFIG, enforced
 from docplan.evals import online_from_environment
 from evalr.langfuse import LangfuseScoreConfigStore, LangfuseScoreSink
 
@@ -221,7 +221,7 @@ def main() -> None:
     port = int(os.environ.get("DOCPLAN_PORT", "8000"))
     telemetry = telemetry_from_environment()
     try:
-        uvicorn.run(create_app(telemetry=telemetry), host=host, port=port)
+        uvicorn.run(create_app(telemetry=telemetry), host=host, port=port, log_config=LOG_CONFIG)
     finally:
         if telemetry is not None:
             telemetry.shutdown()

@@ -6,6 +6,8 @@ A tool added to the agent without a name fails here, and stops its run before it
 
 import json
 import logging
+import subprocess
+import sys
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -215,3 +217,23 @@ async def test_alerts_an_outside_agent_published_taint_the_run_and_it_still_open
     ]
     assert marks == ["tainted", "tainted"], "the run's events were an outside agent's"
     assert opened["steps"][4] == {"name": "taint", "passed": True, "note": "allow"}
+
+
+def test_a_server_writes_each_call_to_stderr_and_a_process_without_its_log_config_doesnt() -> None:
+    """The line is INFO, and root's level is WARNING: only oncall's own log config lets it out."""
+    configured = (
+        "import logging, logging.config\n"
+        "from oncall.controls import LOG_CONFIG\n"
+        "logging.config.dictConfig(LOG_CONFIG)\n"
+        "logging.getLogger('lattice.calls').info('a call')\n"
+    )
+    unconfigured = (
+        "import logging\n"
+        "import oncall.controls\n"
+        "logging.getLogger('lattice.calls').info('a call')\n"
+    )
+    ran = [
+        subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+        for code in (configured, unconfigured)
+    ]
+    assert [r.stderr.strip() for r in ran] == ["INFO:     a call", ""]

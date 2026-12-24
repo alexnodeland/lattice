@@ -36,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from starlette.requests import HTTPConnection
 
 from oncall.actions import NotifyParams, build_actions
-from oncall.controls import enforced
+from oncall.controls import LOG_CONFIG, enforced
 from oncall.events import EVENTS
 from oncall.rules import RULES, SCHEDULES
 from oncall.services import OncallDeps
@@ -261,7 +261,7 @@ def main() -> None:
     port = int(os.environ.get("ONCALL_PORT", "8000"))
     telemetry = telemetry_from_environment()
     try:
-        uvicorn.run(create_app(telemetry=telemetry), host=host, port=port)
+        uvicorn.run(create_app(telemetry=telemetry), host=host, port=port, log_config=LOG_CONFIG)
     finally:
         if telemetry is not None:
             telemetry.shutdown()

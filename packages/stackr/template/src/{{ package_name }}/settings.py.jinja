@@ -80,6 +80,10 @@ class ModelInfo:
         family: Whose model it is, such as ``anthropic``, or ``local``.
         local: Whether it runs on the operator's own hardware: slower to its first token.
         reasoning: Whether it thinks before it answers.
+        context: How many tokens it can read at once, where the operator says: it wins over the
+            gateway's figure, and for a local server it is the size the server was started with
+            (llama.cpp's ``-c``), which LiteLLM never asks it. ``None`` leaves it to the gateway's
+            model list, and to unknown (artifactr ADR-0108).
     """
 
     id: str
@@ -87,6 +91,7 @@ class ModelInfo:
     family: str = ""
     local: bool = False
     reasoning: bool = False
+    context: int | None = None
 
 
 ALWAYS: Final = (
@@ -654,8 +659,9 @@ def _models(text: str) -> tuple[ModelInfo, ...]:
     """Parse ``LITELLM_MODELS``: a JSON list of the models beyond ``default`` and ``fast``.
 
     Each is an object with an ``id``, the gateway's model group, and a ``label``, and, if it
-    says so, its ``family``, and ``local`` and ``reasoning`` as booleans. One that lists
-    ``default`` or ``fast`` says how the picker shows it.
+    says so, its ``family``, ``local`` and ``reasoning`` as booleans, and ``context``, how many
+    tokens it can read at once, a whole number above 0. One that lists ``default`` or ``fast``
+    says how the picker shows it, and how much it holds.
     """
     try:
         parsed: object = json.loads(text)
@@ -671,14 +677,28 @@ def _models(text: str) -> tuple[ModelInfo, ...]:
         model, label = fields.get("id"), fields.get("label")
         family = fields.get("family", "")
         local, reasoning = fields.get("local", False), fields.get("reasoning", False)
+        context = fields.get("context")
         if not (isinstance(model, str) and model and isinstance(label, str) and label):
             raise ValueError("each of LITELLM_MODELS is an object with an id and a label")
         if not (
             isinstance(family, str) and isinstance(local, bool) and isinstance(reasoning, bool)
         ):
             raise ValueError(f"LITELLM_MODELS' {model}: family is text, local and reasoning bool")
+        if context is not None and not (
+            isinstance(context, int) and not isinstance(context, bool) and context > 0
+        ):
+            raise ValueError(
+                f"LITELLM_MODELS' {model}: context is a whole number of tokens above 0"
+            )
         listed.append(
-            ModelInfo(id=model, label=label, family=family, local=local, reasoning=reasoning)
+            ModelInfo(
+                id=model,
+                label=label,
+                family=family,
+                local=local,
+                reasoning=reasoning,
+                context=context,
+            )
         )
     named = {model.id for model in listed}
     return (*(model for model in ALWAYS if model.id not in named), *listed)

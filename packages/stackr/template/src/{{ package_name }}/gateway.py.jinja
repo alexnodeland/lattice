@@ -13,7 +13,7 @@ list of models both read.
 {%- endif %}
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import {% if use_artifactr %}Awaitable, Callable, {% endif %}Mapping, Sequence
 from dataclasses import dataclass{% if use_artifactr %}, replace{% endif %}
 {%- if use_artifactr %}
 from typing import Final
@@ -27,6 +27,8 @@ from artifactr.agent import USE_MODEL
 from artifactr.core import Actor
 from artifactr.litellm import litellm_model
 from artifactr.workspace import Access, Authorize
+from lattice_core.context import UNKNOWN_WINDOW, ContextWindow, window_of
+from lattice_core.litellm import GatewayWindows
 from lattice_core.models import is_local_model
 from lattice_core.settings import (
     KNOWN_SETTINGS,
@@ -101,13 +103,24 @@ class Models:
     agent's model and a notice says why (artifactr ADR-0097). It never builds a model by a name
     a message gave it.
 
+    :meth:`window` says what each holds, in tokens (artifactr ADR-0108): the operator's
+    ``context`` for it in ``LITELLM_MODELS`` if there is one, else the figure the gateway's own
+    model list gives, else unknown.
+
     Args:
         gateway: The gateway's settings: the models, the ceiling every tenant narrows, and how
             to reach them.
+        windows: The gateway's figures by model; by default its ``/v1/models``, read with the
+            gateway's key and kept five minutes.
     """
 
-    def __init__(self, gateway: GatewaySettings) -> None:
+    def __init__(
+        self,
+        gateway: GatewaySettings,
+        windows: Callable[[], Awaitable[Mapping[str, int]]] | None = None,
+    ) -> None:
         self._gateway = gateway
+        self._windows = windows or GatewayWindows(gateway.base_url, gateway.api_key)
         self._listed: Mapping[str, ModelInfo] = {model.id: model for model in gateway.models}
         self._built: dict[str, Model] = {}
 
@@ -120,6 +133,20 @@ class Models:
         if name not in self._built:
             self._built[name] = gateway_model(replace(self._gateway, model=self._listed[name].id))
         return self._built[name]
+
+    async def window(self, model: str | None) -> ContextWindow:
+        """What ``model`` holds: a listed model's, or the agent's own for ``None``.
+
+        A name the list doesn't hold is unknown, since a turn would answer it with the agent's
+        model and a notice; a model neither the operator nor the gateway gave a figure for is
+        unknown too, and never guessed.
+        """
+        if model is None:
+            model = self._gateway.model
+        elif model not in self._listed:
+            return UNKNOWN_WINDOW
+        operator = {m.id: m.context for m in self._listed.values() if m.context is not None}
+        return window_of(model, operator=operator, gateway=await self._windows())
 
     def defaults(self) -> SettingsDefaults:
         """``models:allowed`` without a store: the operator's, everywhere."""

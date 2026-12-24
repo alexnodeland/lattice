@@ -33,7 +33,10 @@ INNER = {"artifactr.core", "artifactr.telemetry", "artifactr.workspace", "artifa
 LAYERS: dict[str, tuple[set[str], set[str]]] = {
     # layer: (artifactr packages it may import, third-party modules it may import)
     # lattice-core's helpers, shared with reflexr (lattice ADR-0018).
-    "core": ({"artifactr.core"}, {"pydantic", "jsonpatch", "jsonpointer", "lattice_core.schema"}),
+    "core": (
+        {"artifactr.core"},
+        {"pydantic", "jsonpatch", "jsonpointer", "lattice_core.context", "lattice_core.schema"},
+    ),
     # The telemetry contract's MetricsDetail, which needs no extra (lattice ADR-0020).
     "telemetry": (
         {"artifactr.core", "artifactr.telemetry"},
@@ -84,6 +87,7 @@ LAYERS: dict[str, tuple[set[str], set[str]]] = {
             "pydantic",
             "pydantic_ai",
             "lattice_core.commands",
+            "lattice_core.context",
             "lattice_core.refusals",
             *OTEL_API,
         },

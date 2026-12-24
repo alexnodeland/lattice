@@ -24,6 +24,7 @@ export interface Calls {
     "/workspaces/{workspace_id}/runs/{run_id}": { get: "artifactr.read_run"; };
     "/workspaces/{workspace_id}/threads": { get: "artifactr.list_threads"; };
     "/workspaces/{workspace_id}/threads/{thread_id}": { get: "artifactr.read_thread"; };
+    "/workspaces/{workspace_id}/threads/{thread_id}/context": { get: null; };
   };
   files: {
     "/workspaces/{workspace_id}/checkouts/{checkout_id}/extension": { post: null; };

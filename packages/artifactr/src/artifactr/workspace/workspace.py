@@ -33,6 +33,7 @@ from opentelemetry.trace import StatusCode, TracerProvider
 from pydantic import BaseModel, ConfigDict
 
 from artifactr.core import (
+    PAGE,
     Actor,
     Applied,
     ArchiveArtifact,
@@ -68,12 +69,15 @@ from artifactr.core import (
     Revision,
     Run,
     RunId,
+    RunStarted,
     RunStatus,
     State,
     TenantId,
     Thread,
+    ThreadCreated,
     ThreadId,
     ThreadTarget,
+    ThreadUsage,
     TurnTarget,
     ValidationFailed,
     Versioned,
@@ -86,6 +90,7 @@ from artifactr.core import (
     needs,
     new_message_id,
     record,
+    thread_usage,
 )
 from artifactr.core.commands import AnswerDeferred, SetFocus, SetThreadMode
 from artifactr.core.visibility import (
@@ -1024,6 +1029,35 @@ class Workspace:
         if await self._read_of(access) is None:
             return []
         return await self._storage.history(self._scope, thread_id)
+
+    async def thread_usage(self, thread_id: ThreadId) -> ThreadUsage:
+        """Return what a thread's log says of its size: its last counted request, and the rest.
+
+        It reads the thread's log from its end, a page at a time, as far back as the start of the
+        last run that counted a request, so a long chat costs that run and what has been said
+        since (ADR-0108). The
+        reader's own view of the log decides what is counted: a message hidden from them isn't.
+
+        Raises:
+            NotFound: If there is no such thread.
+        """
+        await self.thread(thread_id)
+        found: list[Envelope] = []
+        before: int | None = None
+        while True:
+            page = await self.read(threads=[thread_id], before_seq=before, last=PAGE)
+            found = page + found
+            usage = thread_usage(found)
+            # Only the run's start names its model, and a long run's is pages before its end.
+            starts = {e.event.run_id for e in found if isinstance(e.event, RunStarted)}
+            # The log's pages hold every artifact's events too, so a chat with no run stops at
+            # its own beginning, not at the workspace's.
+            begun = any(
+                isinstance(e.event, ThreadCreated) for e in page if e.thread_id == thread_id
+            )
+            if usage.run_id in starts or begun or len(page) < PAGE:
+                return usage
+            before = page[0].seq
 
     # ─── the log ──────────────────────────────────────────────────────────────
 

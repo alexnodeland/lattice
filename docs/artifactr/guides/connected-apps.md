@@ -37,7 +37,7 @@ Each entry names every tool it may offer, with its risk and a digest of what the
 
 ## Installing the server
 
-Install it ahead, at the vetted release, so no call downloads anything. lattice doesn't verify what you installed: it checks the version the server reports and the digest of every tool it calls. A locked requirement with hashes, in a directory of its own, is the way to get the release you mean:
+Install it ahead, at the vetted release, so no call downloads anything. Before each start, lattice checks that the program you name is the vetted release's own, as its installer recorded it, and then the digest of every tool it calls. That catches a mistake, not a forged package: a locked requirement with hashes, in a directory of its own, is the way to get the release you mean:
 
 ```sh
 uv venv /opt/connected/freecad
@@ -64,6 +64,8 @@ agent = Agent(
     output_type=[str, DeferredToolRequests],
 )
 ```
+
+The command is the installed program alone. A launcher such as `uvx`, an option of your own, or a bridge to another server is refused: the app's address is `host`, so that lattice can hold it to loopback or your tailnet ([ADR-0105](../adr/0105-a-connected-apps-command-is-its-vetted-releases-own-program-checked-where-it-is-installed.md)).
 
 Then switch `connect:freecad` on for the workspace in portalr's admin. The server's environment is only `PATH`, `USER` and the like, the entry's variables and the secrets you name: your model keys stay out. A token you name must be set, or the server isn't started. It runs in an empty temporary directory, its `HOME` too on Linux and macOS, for at most 30 seconds a call, and what it prints goes nowhere: a failure is logged as a warning in lattice's words; to debug the server, run it yourself. None of this contains a hostile server.
 

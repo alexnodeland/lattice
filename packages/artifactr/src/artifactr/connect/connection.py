@@ -1,27 +1,31 @@
 """The operator's connection to their app: its server, spawned on stdio for each call.
 
 The server is third-party code, run unsandboxed as the runner's user: nothing here contains a
-hostile one. It is started for one call, in its own process group, in an empty temporary
-directory that is also its `HOME` (on Linux and macOS, where the SDK passes `HOME` through),
-under a deadline, and ended with the group; its environment
-is the MCP SDK's minimal one (`PATH`, `USER` and the like), the entry's own variables and the
-secrets the operator names, so the runner's model keys and everything else stay out. What it
-prints to stderr goes nowhere, and none of its words reach the model but its replies, which the
-toolset frames. It reaches the app on the host it is given: loopback, or with `remote=True` a
-host of the operator's tailnet, never without the add-on's token. Calls to one app run one at a
-time: in this process by default, or in every process on one database with the application's
-`lock`, such as PostgreSQL's `AdvisoryLock`. The app keeps its state, the operator's own
-session; the server and lattice keep none (ADR-0085).
+hostile one. What is started is the vetted release's own program and nothing else, looked up
+where it is installed (ADR-0105). It is started for one call, in its own process group, in an
+empty temporary directory that is also its `HOME` (on Linux and macOS, where the SDK passes
+`HOME` through), under a deadline, and ended with the group; its environment is the MCP SDK's
+minimal one (`PATH`, `USER` and the like), the entry's own variables and the secrets the
+operator names, so the runner's model keys and everything else stay out. What it prints to
+stderr goes nowhere, and none of its words reach the model but its replies, which the toolset
+frames. It reaches the app on the host it is given: loopback, or with `remote=True` a host of
+the operator's tailnet, never without the add-on's token. Calls to one app run one at a time:
+in this process by default, or in every process on one database with the application's `lock`,
+such as PostgreSQL's `AdvisoryLock`. The app keeps its state, the operator's own session; the
+server and lattice keep none (ADR-0085).
 """
 
 import ipaddress
 import logging
 import os
 import re
+import shutil
 import tempfile
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
+from importlib.metadata import distributions
+from pathlib import Path
 from typing import Any, Final, Literal, Protocol, TextIO, cast
 
 import anyio
@@ -169,10 +173,12 @@ class Connection:
 
     Args:
         server: The vetted server.
-        command: How to start the server, installed ahead at the entry's release, so nothing
-            is fetched within a call's deadline: the installed command, such as
-            `("/opt/connected/freecad/bin/freecad-mcp",)`. lattice doesn't verify the install;
-            it refuses a server that says it is another version.
+        command: The server's own program, installed ahead at the entry's release, so nothing
+            is fetched within a call's deadline, and alone:
+            `("/opt/connected/freecad/bin/freecad-mcp",)`. Each time it is started, the release
+            must be installed beside it and name it as its program, or nothing runs: not a
+            launcher such as `uvx`, nor a bridge to another server, whose address `host` can't
+            hold to. That catches a mistake, not a forged install.
         host: The app's address, which the server is given as `--host`.
         port: The app's port, given as `--port`, for a server that takes one.
         remote: That the host is on the operator's tailnet, which encrypts and authenticates
@@ -201,11 +207,12 @@ class Connection:
             can't be read.
 
     Raises:
-        ValueError: If the host isn't loopback without `remote`, or a tailnet's with it; if
-            `remote` is given without the add-on's token; if a port is given to a server that
-            takes none; if `allow` names a tool that isn't the server's `code` or `network`,
-            or names one without the add-on's token, or, for an add-on that takes none,
-            without `unauthenticated`; if `offer` names a tool that isn't its `read` or `edit`.
+        ValueError: If `command` isn't one program alone; if the host isn't loopback without
+            `remote`, or a tailnet's with it; if `remote` is given without the add-on's token;
+            if a port is given to a server that takes none; if `allow` names a tool that isn't
+            the server's `code` or `network`, or names one without the add-on's token, or, for
+            an add-on that takes none, without `unauthenticated`; if `offer` names a tool that
+            isn't its `read` or `edit`.
     """
 
     def __init__(
@@ -227,8 +234,11 @@ class Connection:
         offer: Sequence[str] | None = None,
         workspace_tools: ToolsFor | None = None,
     ) -> None:
-        if not command:
-            raise ValueError("a command starts the server")
+        if len(command) != 1:
+            raise ValueError(
+                f"a command is {server.title}'s server's own program, installed, with no arguments:"
+                " its app's address is `host`"
+            )
         tokened = server.token is not None and server.token in secrets
         if remote and not _tailnet(host):
             raise ValueError(f"{host} isn't a tailnet's address or .ts.net name")
@@ -265,7 +275,7 @@ class Connection:
         self._scan: Literal["warn", "block"] = scan
         self._deadline = deadline
         self._approval_ttl = approval_ttl
-        self._command = tuple(command)
+        (self._program,) = command
         self._options = ("--host", host, *(("--port", str(port)) if port is not None else ()))
         self._secrets = tuple(secrets)
         self._tools: list[Tool] | None = None
@@ -403,14 +413,19 @@ class Connection:
         named = {name: os.environ.get(name, "") for name in self._secrets}
         if server.token is not None and server.token in named and not named[server.token]:
             raise ConnectionFailed(f"{server.token} isn't set: {server.title} wasn't started")
-        command, *arguments = self._command
+        program = _installed(self._program, server.version)
+        if program is None:
+            raise ConnectionFailed(
+                f"{server.title}'s command isn't the program of an installed {server.version}:"
+                " it wasn't started"
+            )
         with (
             tempfile.TemporaryDirectory(prefix=f"connect-{server.app}-") as directory,
             _nowhere() as nowhere,
         ):
             env = {**server.env, **{n: v for n, v in named.items() if v}, "HOME": directory}
             parameters = StdioServerParameters(
-                command=command, args=[*arguments, *self._options], env=env, cwd=directory
+                command=program, args=[*self._options], env=env, cwd=directory
             )
             try:
                 # anyio's deadline: stdio_client ends the server's group in a shielded scope.
@@ -438,6 +453,30 @@ class Connection:
                 raise ConnectionFailed(
                     f"{server.title}'s server ended, or replied with what isn't MCP"
                 ) from error
+
+
+def _installed(command: str, release: str) -> str | None:
+    """The path of a command that is a release's own program, or None if it isn't.
+
+    The release, such as `freecad-mcp==0.1.27`, is looked for where an installer puts a program's
+    package, `lib/python*/site-packages` beside its `bin` (`Lib` beside `Scripts` on Windows), by
+    the metadata the installer wrote: nothing of it is run to find out. A link to the program, as
+    `uv tool install` makes, is followed.
+    """
+    found = shutil.which(command)
+    if found is None:
+        return None
+    program = Path(found).resolve()
+    name, _, version = release.partition("==")
+    root = program.parent.parent
+    beside = [*root.glob("lib/python*/site-packages"), root / "Lib" / "site-packages"]
+    programs = {
+        script.name
+        for package in distributions(name=name, path=[str(path) for path in beside])
+        if package.version == version
+        for script in package.entry_points.select(group="console_scripts")
+    }
+    return str(program) if program.name.removesuffix(".exe") in programs else None
 
 
 def _nowhere() -> TextIO:

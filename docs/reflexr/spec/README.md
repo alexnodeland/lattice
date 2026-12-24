@@ -42,7 +42,7 @@ Each configuration sets what the bounds mean in its constants: `MaxCrashes`, `Ma
 
 ## The properties
 
-Each is one of the six properties RFC-0012 and [#967](https://github.com/alexnodeland/lattice/issues/967) say the spec checks, numbered I1 to I6 in their order, and checked by the configurations above. The spec's header table ties each to its number, and `scripts/check_spec.py` fails if that table, these names, the configurations, the tasks and the README disagree.
+Each is one of the six properties [#967](https://github.com/alexnodeland/lattice/issues/967) lists, numbered I1 to I6 in its order (RFC-0012 states the rules they check, and numbers none of them), and checked by the configurations above. The spec's header table ties each to its number, and `scripts/check_spec.py` fails if that table, these names, the configurations, the tasks and the README disagree.
 
 | Property | RFC-0012 | Test | Kind | At the bounds |
 |---|---|---|---|---|
@@ -60,7 +60,7 @@ What each says exactly:
 
 - **I1.** The outside system is modelled as one that has seen a key or not. An attempt that sends again, after a retry, a resume under a new epoch, or a stale attempt, sends the same key, so the effect is applied once. The key is the step and the definition it ran under, which a replan changes only when the step changes.
 - **I2.** Recorded when an outbound effect is sent: it must be covered by the step's own approval (granted, open, bound to this definition) or by a plan's approval that covers this definition and has not lapsed. The enforcer checks again at the call (RFC-0011), which is what makes an approval that lapsed after the step began count.
-- **I3.** A step moves from `pending` to `running` or `waiting` only while its run is not cancelled. Cancelling takes a run, and its sub-runs, to `cancelled` in one write.
+- **I3.** A step leaves `pending` (for `running` or `waiting`) only while its run is not cancelled; a run that parks on an approval or a budget ask changes no step, so that park is guarded by the fence but not checked by this property. Cancelling takes a run, and its sub-runs, to `cancelled` in one write.
 - **I4.** A step that completed under a definition never begins under that definition again, whether it is a work or outbound step, a wait or a fork. A replan keeps a done step if the digest of its definition (itself and the steps before it) is the same, and with it a fork's sub-runs; a changed fork resets them (RFC-0012: "unchanged finished steps keep their outputs, and changed and later steps run again").
 - **I5.** `I5_WaitIsNamed` holds in every state: a waiting run records what it waits on, and that thing exists, and a run that does not wait names nothing. `I5_RunsSettle` says that, given fair execution, every run ends as `done`, `dead` or `cancelled`, or was never spawned because its parent ended first. So no run waits on something that cannot come: an approval lapses, a wait times out, a budget ask lapses, and the backstop resumes the run.
 - **I6.** A run's spending never exceeds its cap plus the extensions granted to it.
@@ -141,6 +141,7 @@ Where the code is not written yet, the right column says what it will be, from t
 - **An approval is answered by a person,** at any time before its deadline, and the answer is not the model's concern; the spec says only what the run does with each.
 - **The clock is a counter** that ticks up to `MaxTime + 1`. A deadline is `MaxTime` at the latest, so everything pending lapses before the clock ends.
 - **The retry's backoff is zero:** a failed attempt may be retried at once. A backoff only delays, and the spec has no use of the delay.
+- **Cancelling does not withdraw approvals.** RFC-0012 says a cancel withdraws the run's pending approvals; the spec leaves them as they are. So a stale attempt of a cancelled run can still send under a granted approval, which the RFC's withdrawal would refuse. `I2` and `I3` are checked against this weaker cancel.
 - **Left out:** `human_task` and `emit` steps, and `map` as such (a `map` is a fork with a sub-run for each item); an operator's retry or skip of a dead run (a dead run is final); a step's `when`, `branch` and `loop` (which choose among steps the model has); code steps; a run's timeout, as a wait's is modelled and the whole run's would be a second clock; and the cancellation of one sub-run's descendants one at a time.
 
 ## When the protocol changes

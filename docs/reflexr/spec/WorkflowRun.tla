@@ -6,8 +6,8 @@
 \* does not exist yet: this is the spec it is built to, so README.md maps each action to what it
 \* will be, and to the code that exists (ADR-0066's epoch) today.
 \*
-\* Each property is one of the six that RFC-0012 and issue 967 list, named I1 to I6 in the
-\* order they list them. scripts/check_spec.py fails when this table, the .cfg files and the
+\* Each property is one of the six that issue 967 lists, named I1 to I6 in its order; RFC-0012
+\* states the rules they check, and numbers none of them. scripts/check_spec.py fails when this table, the .cfg files and the
 \* README disagree. A test column of "-" means no test of the code holds it yet; the executor's
 \* conformance traces (#967's later part) will fill it.
 \*
@@ -20,7 +20,9 @@
 \* I5_RunsSettle             | I5       | -
 \* I6_BudgetIsAsked          | I6       | -
 \*
-\* Not modelled: an operator's retry or skip of a run (a dead run is final here), a step's `when`,
+\* Not modelled: the withdrawal of a cancelled run's pending approvals (RFC-0012: cancelling
+\* "withdraws its pending approvals"; here a cancel leaves them, so a stale attempt may still send
+\* under a granted one), an operator's retry or skip of a run (a dead run is final here), a step's `when`,
 \* `branch` and `loop`, code steps, and what a step's effect is. Also left out: a sub-run nested
 \* more than two deep, a replan that adds or removes steps, a replan of a sub-run alone, the
 \* cancellation of one sub-run's descendants one at a time (it is one write here), and the
@@ -591,7 +593,9 @@ I1_EffectOnceByKey == \A l \in DOMAIN applied : applied[l] <= 1
 \* plan's pre-approval that covers it, as of the step's definition, when it is sent.
 I2_OutboundIsApproved == unauth = {}
 
-\* I3: a step starts, or a run parks to wait, only while its run is not cancelled.
+\* I3: a step leaves pending (to running, waiting or done) only while its run is not
+\* cancelled. A run's park on an approval or a budget ask changes no step, so it is not checked
+\* here; those parks are guarded by the fence (StartFenced).
 I3_CancelledStartsNothing ==
     [][\A s \in Steps : st[s] = "pending" /\ st'[s] # "pending" /\ st'[s] # "failed"
                         => rst'[RunOf(s)] # "cancelled"]_vars

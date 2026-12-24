@@ -33,22 +33,7 @@ PACKAGES = {
 }
 """Each package that ships a wheel, by its directory, and the module it installs, in release order.
 stackr ships none."""
-EXPECTED: dict[str, tuple[str, str]] = {
-    "portalr": (
-        "its provider imports grantr.grants.calls, which grantr 0.2.1, the newest on PyPI, lacks,"
-        " and its catalog of commands lattice_core.capabilities and lattice_core.commands, which"
-        " lattice-core-ai has since 0.12.2 there: both floors rise together, once a grantr with"
-        " what portalr imports is published",
-        "No module named 'grantr.grants.calls'",
-    ),
-    "relayr": (
-        "its catalog of commands imports lattice_core.capabilities and lattice_core.commands,"
-        " which lattice-core-ai has since 0.12.2 on PyPI, and reflexr.commands, which reflexr"
-        " 0.2.1, the newest there, lacks: both floors rise together, once a reflexr with it is"
-        " published",
-        "No module named 'lattice_core.capabilities'",
-    ),
-}
+EXPECTED: dict[str, tuple[str, str]] = {}
 """The packages whose floors are known to be too low: why, and what the import says when it fails
 so. A package goes on it, and comes off as its floor is raised (lattice ADR-0029)."""
 CHECK = """

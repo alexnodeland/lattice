@@ -35,8 +35,8 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "grantr[fastapi]>=0.2.0",
-    "lattice-core-ai>=0.2.0",
+    "grantr[fastapi]>=0.11.1",
+    "lattice-core-ai>=0.12.2",
     "fastapi>=0.141",
     "httpx>=0.28",
     "opentelemetry-api>=1.45",

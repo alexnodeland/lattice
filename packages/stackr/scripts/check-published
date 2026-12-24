@@ -1,0 +1,386 @@
+#!/usr/bin/env python3
+"""Start the published Compose file for real, from an empty folder, and try each part.
+
+Usage: scripts/check-published [--sample SECONDS] [--report FILE] [--alone PART ...]
+
+It makes a folder with `setup`, then, in a Compose project named at random (set through
+COMPOSE_PROJECT_NAME, so it is never one that exists), with every service held to a memory limit,
+every network given a subnet of its own in 10.231-236.x.0/24, and every published port a free one:
+
+1. starts the core with `docker compose up --detach --wait`, and asks each service;
+2. `setup add monitoring`, then `vikunja`: starts each beside the running ones, and checks that
+   the containers already running were not restarted;
+3. leaves a marker in each part's data, `setup remove`s the part, runs the command setup prints,
+   checks the part's containers stopped and the others did not, adds it back, and finds the marker;
+4. with --alone, each named part by itself beside the core (a part that needs more memory than
+   the others).
+
+Each stage's services have their memory sampled with `docker stats` for --sample seconds
+(default 180) once they are up and have settled; the report (JSON) has each service's median and
+largest, in MiB. At the end it removes the project's containers, networks and volumes, by the
+project's name alone. Needs Docker with Compose; it pulls the images the parts name.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import secrets
+import shlex
+import socket
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import yaml
+
+from _env import ROOT
+
+MEMORY = {
+    "clickhouse": "1g",
+    "langfuse-web": "1g",
+    "langfuse-worker": "1g",
+    "litellm": "1500m",
+    "plane-api": "768m",
+    "plane-worker": "768m",
+    "plane-beat-worker": "512m",
+    "plane-migrator": "768m",
+    "plane-admin": "256m",
+    "plane-web": "256m",
+}
+"""A service's memory limit where it is not 512m: what its own start needs, with room."""
+
+CHECKS: dict[str, list[tuple[str, str, str]]] = {
+    "core": [
+        ("gotrue", "AUTH_PORT", "/health"),
+        ("litellm", "LITELLM_PORT", "/health/readiness"),
+    ],
+    "monitoring": [
+        ("prometheus", "PROMETHEUS_PORT", "/-/ready"),
+        ("grafana", "GRAFANA_PORT", "/api/health"),
+        ("tempo", "TEMPO_PORT", "/ready"),
+        ("loki", "LOKI_PORT", "/ready"),
+    ],
+    "vikunja": [("vikunja", "VIKUNJA_PORT", "/api/v1/info")],
+    "plane": [("plane-proxy", "PLANE_PORT", "/api/instances/")],
+    "model-traces": [("langfuse-web", "LANGFUSE_PORT", "/api/public/health")],
+    "analytics": [
+        ("clickhouse", "CLICKHOUSE_HTTP_PORT", "/ping"),
+        ("umami", "UMAMI_PORT", "/api/heartbeat"),
+    ],
+}
+"""Each part's services that answer over HTTP on a published port: the service, the setting that
+names the port, and the path."""
+
+MARKERS: dict[str, tuple[str, list[str], list[str]]] = {
+    "monitoring": (
+        "prometheus",
+        ["sh", "-c", "echo kept > /prometheus/pc-marker"],
+        ["cat", "/prometheus/pc-marker"],
+    ),
+    "vikunja": (
+        "vikunja-db",
+        [
+            "psql",
+            "-U",
+            "vikunja",
+            "-d",
+            "vikunja",
+            "-c",
+            "create table if not exists pc_marker(v text); insert into pc_marker values ('kept')",
+        ],
+        ["psql", "-U", "vikunja", "-d", "vikunja", "-tAc", "select v from pc_marker"],
+    ),
+}
+"""A part's data, written before it is removed and read after it is added back: the service to
+run in, the command that writes a marker, and the one that reads it."""
+
+AMOUNT = re.compile(r"(?P<value>[\d.]+)(?P<unit>[A-Za-z]+)")
+failures: list[str] = []
+
+
+def say(text: str) -> None:
+    print(text, flush=True)
+
+
+def check(label: str, ok: bool, detail: str = "") -> bool:
+    if ok:
+        say(f"ok: {label}")
+    else:
+        failures.append(label)
+        say(f"FAIL: {label}{': ' + detail if detail else ''}")
+    return ok
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def get(port: int, path: str) -> int:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
+            return int(response.status)
+    except urllib.error.HTTPError as error:
+        return error.code
+    except (urllib.error.URLError, OSError):
+        return 0
+
+
+class Project:
+    """One folder and one Compose project, named at random, and its Docker commands."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.name = f"pcpub{secrets.token_hex(4)}"
+        self.ports: dict[str, int] = {}
+        self.stats: dict[str, dict[str, list[float]]] = {}
+
+    @property
+    def env(self) -> dict[str, str]:
+        base = {k: v for k, v in os.environ.items() if k != "DOCKER_DEFAULT_PLATFORM"}
+        base.pop("COMPOSE_PROFILES", None)
+        base["COMPOSE_PROJECT_NAME"] = self.name
+        return base | {name: str(port) for name, port in self.ports.items()}
+
+    def run(self, *command: str, timeout: int = 900) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            command, cwd=self.folder, env=self.env, capture_output=True, text=True, timeout=timeout
+        )
+
+    def compose(self, *args: str, timeout: int = 900) -> subprocess.CompletedProcess[str]:
+        return self.run("docker", "compose", *args, timeout=timeout)
+
+    def setup(self, *args: str) -> subprocess.CompletedProcess[str]:
+        script = ROOT / "scripts" / "setup"
+        return self.run(sys.executable, str(script), "--dir", str(self.folder), *args)
+
+    def prepare(self) -> None:
+        """The folder from `setup`, the ports free ones, and the override that bounds it."""
+        result = self.setup()
+        check("setup writes the folder", result.returncode == 0, result.stderr)
+        compose = yaml.safe_load((self.folder / "compose.yaml").read_text())
+        text = (self.folder / "compose.yaml").read_text()
+        for name in dict.fromkeys(re.findall(r"\$\{([A-Z_]*PORT):-\d+\}", text)):
+            self.ports[name] = free_port()
+        octet = secrets.randbelow(200) + 20
+        subnets = {
+            name: f"10.{231 + index}.{octet}.0/24" for index, name in enumerate(compose["networks"])
+        }
+        override = {
+            "services": {
+                name: {
+                    "mem_limit": MEMORY.get(name, "512m"),
+                    "memswap_limit": MEMORY.get(name, "512m"),
+                }
+                for name in compose["services"]
+            },
+            "networks": {
+                name: {"ipam": {"config": [{"subnet": subnet}]}} for name, subnet in subnets.items()
+            },
+        }
+        (self.folder / "compose.override.yaml").write_text(yaml.safe_dump(override))
+
+    def up(self, label: str) -> bool:
+        started = time.monotonic()
+        result = self.compose("up", "--detach", "--wait", "--wait-timeout", "600", "--quiet-pull")
+        took = time.monotonic() - started
+        return check(
+            f"{label}: up --detach --wait ({took:.0f} s)",
+            result.returncode == 0,
+            result.stderr[-1500:],
+        )
+
+    def containers(self) -> dict[str, str]:
+        """The project's running containers, by service, with when each started."""
+        result = self.compose("ps", "--format", "json")
+        found: dict[str, str] = {}
+        for line in result.stdout.splitlines():
+            info = json.loads(line)
+            if info["State"] == "running":
+                inspected = self.run("docker", "inspect", "-f", "{{.State.StartedAt}}", info["ID"])
+                found[info["Service"]] = f"{info['ID'][:12]} {inspected.stdout.strip()}"
+        return found
+
+    def exited_zero(self, service: str) -> bool:
+        result = self.compose("ps", "--all", "--format", "json", service)
+        lines = [json.loads(line) for line in result.stdout.splitlines()]
+        return bool(lines) and all(
+            info["State"] == "exited" and info["ExitCode"] == 0 for info in lines
+        )
+
+    def answers(self, part: str) -> None:
+        for service, setting, path in CHECKS[part]:
+            status = 0
+            for _ in range(30):
+                status = get(self.ports[setting], path)
+                if status == 200:
+                    break
+                time.sleep(2)
+            check(f"{part}: {service} answers {path}", status == 200, f"status {status}")
+
+    def sample(self, label: str, seconds: int) -> None:
+        """Each running service's memory, from `docker stats`, every ten seconds."""
+        ids = self.compose("ps", "-q").stdout.split()
+        names = {
+            info["ID"][:12]: info["Service"]
+            for info in (
+                json.loads(line)
+                for line in self.compose("ps", "--format", "json").stdout.splitlines()
+            )
+        }
+        series: dict[str, list[float]] = {}
+        end = time.monotonic() + seconds
+        while True:
+            result = self.run("docker", "stats", "--no-stream", "--format", "json", *ids)
+            for line in result.stdout.splitlines():
+                info = json.loads(line)
+                used = info["MemUsage"].split("/")[0].strip()
+                amount = AMOUNT.match(used)
+                if amount is None:
+                    continue
+                scale = {"B": 1 / 2**20, "KiB": 1 / 1024, "MiB": 1.0, "GiB": 1024.0}[amount["unit"]]
+                service = names.get(info["ID"][:12], info["Name"])
+                series.setdefault(service, []).append(float(amount["value"]) * scale)
+            if time.monotonic() >= end:
+                break
+            time.sleep(10)
+        self.stats[label] = series
+
+    def teardown(self) -> None:
+        """Remove this project's containers, networks and volumes, by its name alone."""
+        result = self.compose("--profile", "*", "down", "--volumes", "--remove-orphans")
+        left = self.run(
+            "docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={self.name}"
+        ).stdout.split()
+        check("teardown leaves no container of the project", result.returncode == 0 and not left)
+
+
+def summary(series: dict[str, list[float]]) -> dict[str, dict[str, float]]:
+    return {
+        service: {
+            "median_mib": round(statistics.median(values), 1),
+            "max_mib": round(max(values), 1),
+            "samples": len(values),
+        }
+        for service, values in sorted(series.items())
+    }
+
+
+def add_part(project: Project, part: str) -> None:
+    result = project.setup("add", part)
+    check(f"setup add {part}", result.returncode == 0, result.stderr)
+    project.up(f"add {part}")
+    project.answers(part)
+
+
+def stop_part(project: Project, part: str) -> None:
+    """`setup remove`, and the command it prints, as printed."""
+    before = project.containers()
+    result = project.setup("remove", part)
+    check(f"setup remove {part}", result.returncode == 0, result.stderr)
+    printed = [line for line in result.stdout.splitlines() if "docker compose stop" in line]
+    check(f"setup remove {part} prints the command that stops it", len(printed) == 1, result.stdout)
+    if not printed:
+        return
+    command = shlex.split(printed[0].split(": ", 1)[1])
+    stopped = project.run(*command)
+    check(
+        f"the printed command runs: {' '.join(command[:4])} ...",
+        stopped.returncode == 0,
+        stopped.stderr,
+    )
+    after = project.containers()
+    names = set(command[3:])
+    check(
+        f"{part}: its containers stopped, and only they did",
+        not (names & set(after)) and all(name in after for name in before if name not in names),
+        f"still running: {sorted(names & set(after))}",
+    )
+
+
+def scenario(project: Project, sample: int, alone: list[str]) -> None:
+    project.prepare()
+    if project.up("core"):
+        project.answers("core")
+        check("db-init finished", project.exited_zero("db-init"))
+        time.sleep(30)
+        project.sample("core", sample)
+    core = project.containers()
+    for part in ("monitoring", "vikunja"):
+        add_part(project, part)
+        beside = project.containers()
+        check(
+            f"{part} started beside the running containers, which were not restarted",
+            all(beside.get(name) == started for name, started in core.items()),
+        )
+        time.sleep(30)
+        project.sample(f"core + {part}", sample)
+        core = {name: value for name, value in beside.items() if name in core}
+        marker(project, part, write=True)
+    for part in ("vikunja", "monitoring"):
+        stop_part(project, part)
+    for part in ("monitoring", "vikunja"):
+        add_part(project, part)
+        marker(project, part, write=False)
+    for part in ("vikunja", "monitoring"):
+        stop_part(project, part)
+    for part in alone:
+        add_part(project, part)
+        time.sleep(30)
+        project.sample(f"core + {part}", sample)
+        stop_part(project, part)
+
+
+def marker(project: Project, part: str, *, write: bool) -> None:
+    service, writing, reading = MARKERS[part]
+    command = writing if write else reading
+    result = project.compose("exec", "-T", service, *command)
+    if write:
+        check(f"{part}: a marker written into its data", result.returncode == 0, result.stderr)
+    else:
+        check(
+            f"{part}: added back, its data is there",
+            "kept" in result.stdout,
+            result.stdout + result.stderr,
+        )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--sample", type=int, default=180, help="seconds of `docker stats` for each stage"
+    )
+    parser.add_argument("--report", type=Path, help="write the memory figures here, as JSON")
+    parser.add_argument(
+        "--alone", nargs="*", default=[], help="parts to try one at a time beside the core"
+    )
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="lattice-published-") as folder:
+        project = Project(Path(folder))
+        say(f"project {project.name}, in {folder}")
+        try:
+            scenario(project, args.sample, args.alone)
+        finally:
+            project.teardown()
+            if args.report:
+                args.report.write_text(
+                    json.dumps(
+                        {stage: summary(series) for stage, series in project.stats.items()},
+                        indent=2,
+                    )
+                )
+    say(f"{len(failures)} failed: {', '.join(failures)}" if failures else "all ok")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

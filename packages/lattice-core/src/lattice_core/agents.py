@@ -57,6 +57,7 @@ from pydantic_ai import (
 )
 from pydantic_ai.capabilities import AbstractCapability, CapabilityOrdering
 from pydantic_ai.capabilities.abstract import ValidatedToolArgs, WrapToolExecuteHandler
+from pydantic_ai.messages import ToolPartKind
 from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.toolsets import DynamicToolset, FunctionToolset
 
@@ -141,6 +142,20 @@ _JSON: Final[TypeAdapter[dict[str, Any]]] = TypeAdapter(dict[str, Any])
 _TOOL_SEARCH: Final = "tool_search"
 """The one tool a provider may run: it finds the agent's own tools, and reads nothing else."""
 
+_SEARCHED: Final[ToolPartKind] = "tool-search"
+"""How pydantic-ai marks a search of the agent's own tools, run by the provider or here."""
+
+
+def _searched(part: ToolReturnPart | RetryPromptPart | NativeToolReturnPart) -> bool:
+    return not isinstance(part, RetryPromptPart) and part.tool_kind == _SEARCHED
+
+
+def _unnamed(tool: str) -> ValueError:
+    return ValueError(
+        f"the tool {tool!r} isn't named as a capability: add {{{tool!r}: '<package>.<tool>'}} "
+        "to the names given to Enforced, and a capability of that name to the registry"
+    )
+
 
 @dataclass
 class Enforced[D](AbstractCapability[D]):
@@ -183,11 +198,7 @@ class Enforced[D](AbstractCapability[D]):
         """
         for tool in tool_defs:
             if tool.name not in self.names:
-                raise ValueError(
-                    f"the tool {tool.name!r} isn't named as a capability: add "
-                    f"{{{tool.name!r}: '<package>.<tool>'}} to the names given to Enforced, and "
-                    "a capability of that name to the registry"
-                )
+                raise _unnamed(tool.name)
         return tool_defs
 
     @override
@@ -229,7 +240,18 @@ class Enforced[D](AbstractCapability[D]):
         args: ValidatedToolArgs,
         handler: WrapToolExecuteHandler,
     ) -> Any:
-        """Call the tool's capability through the enforcer, with the tool as its ``perform``."""
+        """Call the tool's capability through the enforcer, with the tool as its ``perform``.
+
+        pydantic-ai's own search of the agent's tools, which it adds for a model with none, runs
+        as it is: it finds tools, each of which is checked when it is called.
+
+        Raises:
+            ValueError: If the tool isn't in ``names``: one added after they were checked.
+        """
+        if tool_def.tool_kind == _SEARCHED:
+            return await handler(args)
+        if (name := self.names.get(call.tool_name)) is None:
+            raise _unnamed(call.tool_name)
         built = await self.context(ctx)
         context = built.model_copy(update={"taint": self._taint(ctx, built)})
         metadata: dict[str, object] = dict(ctx.tool_call_metadata or {})
@@ -247,7 +269,7 @@ class Enforced[D](AbstractCapability[D]):
 
         try:
             await self.enforcer.call(
-                self.names[call.tool_name],
+                name,
                 _JSON.dump_python(args, mode="json"),
                 context,
                 approval=approval,
@@ -284,7 +306,7 @@ class Enforced[D](AbstractCapability[D]):
             if (
                 isinstance(part, ToolReturnPart | RetryPromptPart | NativeToolReturnPart)
                 and part.tool_name
-                and part.tool_name != _TOOL_SEARCH
+                and not _searched(part)
             )
         )
         causes.extend(cause for tool, at in read if (cause := self._cause(context, tool, at)))

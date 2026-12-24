@@ -98,6 +98,9 @@ def test_a_connected_tool_is_the_tier_of_its_risk_and_gated_by_the_switch_of_its
         "network": "outbound",
     }
     assert seen["network"][1] == {"reads_untrusted", "sends_out"}
+    assert seen["code"][1] == {"reads_private", "reads_untrusted", "sends_out"}, (
+        "it may do them all"
+    )
     assert seen["read"][1] == {"reads_private"}
 
 

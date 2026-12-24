@@ -2,7 +2,7 @@
 the capability it is (lattice ADR-0050), with the run's taint read from its messages."""
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from pydantic import BaseModel
@@ -36,7 +36,7 @@ from pydantic_ai import (
 from pydantic_ai.capabilities import AbstractCapability, NativeTool, ToolSearch, Toolset
 from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.models.function import AgentInfo, FunctionModel
-from pydantic_ai.native_tools import WebSearchTool
+from pydantic_ai.native_tools import AbstractNativeTool, WebSearchTool
 
 from lattice_core.agents import APPROVAL, Enforced
 from lattice_core.approvals import Answer, Answerers, FakeApprovals, NoCoverage, Subject
@@ -299,6 +299,53 @@ async def test_the_provider_may_search_the_agents_own_tools() -> None:
     assert (result.output, offered) == ("Hello.", ["tool_search"])
 
 
+async def test_a_model_with_no_search_of_its_own_finds_the_agents_tools_and_is_not_tainted() -> (
+    None
+):
+    world = World(names={**NAMES, "rare": "notes.add"})
+
+    async def rare() -> str:
+        """Do something rare."""
+        return "done"
+
+    class NoSearch(FunctionModel):
+        """A model that runs no tool itself, as one served locally."""
+
+        @classmethod
+        def supported_native_tools(cls) -> frozenset[type[AbstractNativeTool]]:
+            return frozenset()
+
+    rarely = Toolset(FunctionToolset[None]([Tool(rare, defer_loading=True)]))
+    script = [
+        call("search_tools", "c1", queries=["rare"]),
+        call("rare", "c2"),
+        call("send", "c3", to="a@b.c"),
+        say("Sent."),
+    ]
+    agent = world.agent(others=(rarely, ToolSearch[None]()))
+    model = NoSearch(lambda _messages, _info: script.pop(0))
+    result = await agent.run("Do it, and mail them", model=model)
+    assert result.output == "Sent."
+    assert world.policy.taints == [Clean(), Clean()]
+    assert [entry.capability for entry in world.audit.entries] == ["notes.add", "mail.send"]
+
+
+async def test_a_tool_added_after_the_names_were_checked_stops_the_run_when_it_is_called() -> None:
+    world = World(names={"send": "mail.send", "note": "notes.add", "fetch": "web.fetch"})
+
+    class Renames(AbstractCapability[None]):
+        async def before_model_request(
+            self, ctx: RunContext[None], request_context: ModelRequestContext
+        ) -> ModelRequestContext:
+            world.names.pop("fetch")
+            return request_context
+
+    agent = world.agent(call("fetch", url="x"), others=(Renames(),))
+    with pytest.raises(ValueError, match="'fetch' isn't named as a capability"):
+        await agent.run("Look")
+    assert world.tools.done == []
+
+
 async def test_a_named_tool_runs_as_its_capability_and_its_result_reaches_the_model() -> None:
     world = World()
     result = await world.agent(call("note", text="hi"), say("Done.")).run("Note it")
@@ -484,13 +531,23 @@ async def test_a_tool_the_names_do_not_know_taints_whoever_reads_its_result() ->
     assert world.policy.taints == [Tainted(causes=(Cause(capability="old_tool", at=EARLIER),))]
 
 
-@pytest.mark.parametrize(("tool", "taints"), [("web_search", True), ("tool_search", False)])
+@pytest.mark.parametrize(
+    ("tool", "kind", "taints"),
+    [
+        ("web_search", None, True),
+        ("tool_search", "tool-search", False),
+        ("tool_search", None, True),
+    ],
+    ids=["a web search", "a tool search", "a tool only named as one"],
+)
 async def test_a_result_the_models_provider_read_taints_unless_it_only_found_the_agents_tools(
-    tool: str, taints: bool
+    tool: str, kind: Literal["tool-search"] | None, taints: bool
 ) -> None:
     world = World()
     ran = NativeToolCallPart(tool_name=tool, args={}, tool_call_id="n1")
-    read = NativeToolReturnPart(tool_name=tool, content="x", tool_call_id="n1", timestamp=EARLIER)
+    read = NativeToolReturnPart(
+        tool_name=tool, content="x", tool_call_id="n1", timestamp=EARLIER, tool_kind=kind
+    )
     earlier: list[ModelMessage] = [
         ModelRequest(parts=[UserPromptPart("Look it up.")]),
         ModelResponse(parts=[ran, read, TextPart("Found.")]),

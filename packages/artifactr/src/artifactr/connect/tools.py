@@ -126,13 +126,14 @@ def _utc_now() -> datetime:
 _EFFECTS: Final[Mapping[Risk, frozenset[Effect]]] = {
     "read": frozenset({"reads_private"}),
     "edit": frozenset(),
-    "code": frozenset(),
+    "code": frozenset({"reads_private", "reads_untrusted", "sends_out"}),
     "network": frozenset({"reads_untrusted", "sends_out"}),
     "host": frozenset(),
 }
 """What each risk's calls do that taint reads: a `read` tool reads the app's data; a `network`
 tool fetches from a service outside the deployment, which the model's words go to and whose
-reply it reads."""
+reply it reads; and code runs with the privileges of whoever runs the app, so it may do all of
+these, whatever it says."""
 
 _REVERSIBILITY: Final[Mapping[Risk, Reversibility]] = {
     "read": "none",

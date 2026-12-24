@@ -85,7 +85,8 @@ async def test_a_message_starts_a_recorded_run(ws: Workspace, thread: Thread, ga
     assert isinstance(ended, RunEnded)
     assert ended.usage is not None
     assert ended.usage.requests == 2
-    assert "Ship Friday" in script.instructions(1), "followed artifacts are rendered"
+    [shown] = script.told(1)
+    assert "Ship Friday" in shown, "followed artifacts are shown"
     assert await last_seen(ws, thread.id) == log[-1].seq
 
 
@@ -121,7 +122,7 @@ async def test_the_agent_is_told_what_changed_since_it_last_looked(
     ]
 
 
-async def test_instructions_describe_the_workspace(
+async def test_a_first_request_tells_the_state_of_the_workspace(
     ws: Workspace, thread: Thread, gate: Gate
 ) -> None:
     await ws.create(Note(text="x" * 5000), artifact_id="n1")
@@ -133,11 +134,13 @@ async def test_instructions_describe_the_workspace(
     script = Script(say("ok"))
     agent = make_agent(script)
     await agent.run("hi", deps=Session.start(ws, thread.id, app=gate))
-    instructions = script.instructions(0)
-    assert "suggest mode" in instructions
-    assert "Kinds of artifact you can create: note, checklist." in instructions
-    assert '<artifact id="n1" kind="note" version="2" archived>' in instructions
-    assert "x" * 3999 + "…" in instructions
+    assert "Kinds of artifact you can create: note, checklist." in script.instructions(0)
+    assert script.told(0) == [
+        "<workspace-state>\nThis thread is in suggest mode: your changes are recorded as proposals "
+        "for review.\n</workspace-state>",
+        '<workspace-state>\n<artifact id="n1" kind="note" version="2" archived>\n'
+        f"{'x' * 3999}…\n</artifact>\n</workspace-state>",
+    ]
 
 
 async def test_a_direct_run_watches_from_its_own_start(

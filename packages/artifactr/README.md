@@ -106,7 +106,7 @@ Set `DOCPLAN_DATABASE_URL` (for example `sqlite+aiosqlite:///docplan.db`) to kee
 - **Artifact types as Pydantic models.** Subclass `Artifact`; versioning, validation, patches, change summaries and agent tools come from the library.
 - **One write path.** Every change, from any participant and any surface, is a command committed through a tenant-scoped workspace handle, checked against the artifact's version and appended to the workspace's ordered log.
 - **Proposals that don't block.** Artifact types can make agents propose instead of edit; people accept, edit or reject whenever they like, and the agent hears the outcome.
-- **An agent that follows along.** One pydantic-ai capability adds the artifact tools, instructions rendered fresh for every request, notes on what others changed, steering mid-run, and pauses for questions and approvals.
+- **An agent that follows along.** One pydantic-ai capability adds the artifact tools, what the thread follows as it is now, told so that a prompt cache keeps the rest, notes on what others changed, steering mid-run, and pauses for questions and approvals.
 - **Live output apart from history.** Token-level output streams to watchers; the log holds only durable facts.
 - **Surfaces that behave the same.** A WebSocket thread protocol and REST for your frontend, and MCP for external agents, all through one command handler.
 - **Storage in memory, SQLite or PostgreSQL**, behind one protocol.

@@ -1,6 +1,6 @@
 # ADR-0025: Formal specs in TLA+ and Lean
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-24 (see Amendment)
 **Date:** 2026-10-16
 **Deciders:** Alex Nodeland
 
@@ -76,3 +76,11 @@ A model checker earns its cost where the reviews kept finding bugs: concurrency,
 
 1. [x] artifactr's thread claim spec, its configurations and README, a test against the code for each bug it found, `scripts/tlc`, `scripts/check_spec.py` and their tests, CI's and Nightly's `Specs` jobs, and the prompts in the pull request and ADR templates.
 2. [ ] Fix, or decide, each finding the spec's README lists, each fix adding its property to a CI configuration and taking the `xfail` off its test.
+
+## Amendment (2026-12-24)
+
+A spec may come before the code it models. [reflexr's workflow runs](../reflexr/spec/README.md) are specified before the multi-step executor exists ([RFC-0012](../rfcs/0012-the-six-primitives-and-the-workflow-spec.md), [#967](https://github.com/alexnodeland/lattice/issues/967)), so no test of the code can hold a property yet.
+
+- **A row of the spec's header table may name `-` for its test,** and `scripts/check_spec.py` then checks the rest of the row (the property is defined, in the README, and checked by a configuration) but no test. The `-` is replaced by the test's name when the code lands, and the spec's README says so.
+- **A spec's README may say what the code will be,** where it names no function: the action table's check is only of the functions it names in backticks.
+- **A spec shows its checks can fail with `scripts/tlc-fails`,** which runs configurations that break the spec one way, or claim something never happens, and fails unless TLC reports exactly the property named violated. The `spec` task runs the breaks, one for each property, beside the configurations that must hold; the `spec-deep` task, at Nightly, runs the witnesses that the behaviours a property is checked over are reached. Before, a README only recorded that they had been.

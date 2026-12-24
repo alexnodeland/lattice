@@ -91,7 +91,7 @@ portalr's admin shows each tenant's spend and budget from the gateway. That is a
 make portal-key      # prints PORTAL_LITELLM_KEY=sk-...
 ```
 
-It creates a user, `portalr`, whose role is the proxy's view-only admin, and a key, `portal-spend-read`, that belongs to it and is limited with `allowed_routes` to `/team/info`, `/team/list`, `/team/daily/activity` and `/tag/daily/activity`. Both parts are needed: a key with no user can't read a team it is not in, and the role alone would let the key read other keys and the spend logs. On the pinned LiteLLM (v1.103.0) the key reads those four routes and is refused every other one: chat, creating or updating keys and teams, and reading keys or spend logs. Like a tenant's key, it is shown once and the command is safe to run again. Put it in the application's `.env` as `PORTAL_LITELLM_KEY`, which holds secrets: keep the file mode 0600.
+It creates a user, `portalr`, whose role is the proxy's view-only admin, and a key, `portal-spend-read`, that belongs to it and is limited with `allowed_routes` to `/team/info`, `/team/list`, `/team/daily/activity` and `/tag/daily/activity`. Both parts are needed: a key with no user can't read a team it is not in, and the role alone would let the key read other keys and the spend logs. On the pinned LiteLLM (v1.108.35) the key reads those four routes and is refused every other one: chat, creating or updating keys and teams, and reading keys or spend logs. Like a tenant's key, it is shown once and the command is safe to run again. Put it in the application's `.env` as `PORTAL_LITELLM_KEY`, which holds secrets: keep the file mode 0600.
 
 The key's value can't be read back. If it is lost, `make portal-key ARGS=--rotate` deletes `portal-spend-read` by its alias and makes another; the lost one stops working. The two steps are not atomic: between them, and until the new key is in the application's `.env` and the application restarted, the portal's spend reads fail with `unavailable`. Without `--rotate`, when the key exists, the command says so, and with `--quiet` it exits with status 3 and prints nothing, so a script can't take an empty value for a key.
 
@@ -121,7 +121,7 @@ Anthropic caches only up to a `cache_control` breakpoint in the request, and the
 Two limits:
 
 - **An assistant message that only calls tools,** with no text, takes no breakpoint. The last message of a request is a user turn or a tool result, so the groups' points aren't affected; a point by index on such a message would be lost.
-- **Anthropic allows four breakpoints a request.** The proxy's LiteLLM (v1.108.33) skips a message the client already marked and stops at four, counting the client's own, so the gateway never pushes a request past four (from its source, not tested here). A 400 about `cache_control` means the client's own marks exceed it: look at the client, not the gateway.
+- **Anthropic allows four breakpoints a request.** The proxy's LiteLLM (v1.108.35) skips a message the client already marked and stops at four, counting the client's own, so the gateway never pushes a request past four (from its source, not tested here). A 400 about `cache_control` means the client's own marks exceed it: look at the client, not the gateway.
 
 What it costs, from [Anthropic's prompt caching documentation](https://platform.claude.com/docs/en/docs/build-with-claude/prompt-caching) (read on 2026-10-27, when this was written):
 

@@ -13,7 +13,7 @@ The key belongs to a user, `portalr`, whose role is the proxy's view-only admin,
 info is read by a team's member or an admin; and it is limited with `allowed_routes` to
 /team/info, /team/list, /team/daily/activity and /tag/daily/activity. Neither alone is enough: a
 key with no user can't read a team it is not in, and the role alone would let the key read keys
-and spend logs. On LiteLLM v1.103.0, checked against the proxy: with the key, those four routes
+and spend logs. On LiteLLM v1.108.35, checked against the proxy: with the key, those four routes
 answer, and every other (chat, key and team creation or update, key and spend reads) is refused.
 
 Running this again is safe: the user is kept, and a new key is created only when `portal-spend-read`

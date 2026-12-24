@@ -173,11 +173,6 @@ until = 2027-01-15
 reason = "0.14 is #1482."
 
 [[updating]]
-image = "ghcr.io/berriai/litellm-non_root:v1.108.33"
-until = 2027-01-15
-reason = "1.108.34 has the fix."
-
-[[updating]]
 image = "moby/buildkit:v0.33.1"
 until = 2027-01-15
 reason = "0.35.2 is #1490."

@@ -56,10 +56,11 @@ A is the only option that needs no new kind of setting anywhere, so grantr's sto
 ## Consequences
 
 - A workspace can ask for more after taint and never for less; the operator's lists are the least any layer holds.
-- A deployment's tainted runs now ask a person before reaching outside, running code or sending data out. Untainted runs are unchanged.
+- Nothing changes in a deployment yet: no application builds its enforcer with `SettingsTaint`. From when one does, its tainted runs ask a person before reaching outside, running code or sending data out, and its untainted runs are unchanged.
 - Whoever applies `narrow` (egress, the gateway) reads the taint's `seen_hosts`; this policy only says so.
 
 ## Action items
 
 1. [x] The settings and `SettingsTaint` in lattice-core, with tests.
-2. [ ] The gateway and egress proxy apply `narrow` ([#943](https://github.com/alexnodeland/lattice/issues/943)).
+2. [ ] stackr's template builds its enforcer with `SettingsTaint`.
+3. [ ] The gateway and egress proxy apply `narrow` ([#943](https://github.com/alexnodeland/lattice/issues/943)).

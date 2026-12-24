@@ -22,6 +22,8 @@ package (lattice ADR-0018).
 - :mod:`lattice_core.langfuse`: a Langfuse client's span filters, behind the ``langfuse`` extra.
 - :mod:`lattice_core.litellm`: a model over a LiteLLM proxy, behind the ``litellm`` extra.
 - :mod:`lattice_core.models`: which models are served on the operator's own hardware, by name.
+- :mod:`lattice_core.context`: what a model can read at once, how full a chat is of it, and an
+  estimate of what was said since (artifactr ADR-0108).
 - :mod:`lattice_core.logs`: logging left as the application configured it.
 - :mod:`lattice_core.refusals`: the refused body and responses a REST router documents.
 - :mod:`lattice_core.capabilities`: the capability registry's contract: capabilities, the

@@ -622,6 +622,103 @@
         "title": "CommandResult",
         "type": "object"
       },
+      "ContextFill": {
+        "description": "How full a chat is of what its model can read: a measured part and an estimated part.",
+        "properties": {
+          "basis": {
+            "enum": [
+              "measured",
+              "not_measured",
+              "other_model"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "estimated_tokens": {
+            "title": "Estimated Tokens",
+            "type": "integer"
+          },
+          "fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraction"
+          },
+          "measured_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured Tokens"
+          },
+          "used_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used Tokens"
+          },
+          "window": {
+            "$ref": "#/components/schemas/ContextWindow"
+          }
+        },
+        "required": [
+          "basis",
+          "window",
+          "estimated_tokens",
+          "used_tokens",
+          "fraction"
+        ],
+        "title": "ContextFill",
+        "type": "object"
+      },
+      "ContextWindow": {
+        "description": "What a model can read at once: a number of tokens, or unknown.\n\nUnknown is ``tokens=None``, with no source. It is not unlimited, and not small: nothing\ntreats it as either, and a display says it is not known.",
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "operator",
+                  "gateway"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          }
+        },
+        "title": "ContextWindow",
+        "type": "object"
+      },
       "CreateArtifact": {
         "additionalProperties": false,
         "description": "Create an artifact.\n\nIf the artifact type's write policy (or the thread's mode) requires an agent to propose,\nthe command is recorded as a proposal with ``proposal_id`` instead.",
@@ -2716,6 +2813,41 @@
         "title": "Thread",
         "type": "object"
       },
+      "ThreadContext": {
+        "description": "How full a thread is for the model that will answer its next message.",
+        "properties": {
+          "fill": {
+            "$ref": "#/components/schemas/ContextFill"
+          },
+          "measured_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured Model"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "required": [
+          "fill"
+        ],
+        "title": "ThreadContext",
+        "type": "object"
+      },
       "ThreadCreated": {
         "description": "A thread was created.",
         "properties": {
@@ -4294,6 +4426,128 @@
         },
         "summary": "Get Thread",
         "x-lattice-command": "artifactr.read_thread"
+      }
+    },
+    "/workspaces/{workspace_id}/threads/{thread_id}/context": {
+      "get": {
+        "description": "Return how full a thread is for the model that will answer its next message.\n\n``model`` is the model the next message asks for, as ``post_message`` names it; leave it\nout for the agent's own. What the thread's last request used is measured, and what was\nsaid since is estimated, each said apart; a model whose size nobody gave is unknown, never\nguessed.",
+        "operationId": "get_thread_context_workspaces__workspace_id__threads__thread_id__context_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Thread Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadContext"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          }
+        },
+        "summary": "Get Thread Context",
+        "x-lattice-command": {
+          "none": "a thread's size is derived from what its log already says (ADR-0108), with the access of reading the thread and the log; it changes nothing and no command asks it"
+        }
       }
     }
   }

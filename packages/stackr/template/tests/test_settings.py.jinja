@@ -197,11 +197,33 @@ def test_the_models_a_message_may_name_are_default_fast_and_those_listed() -> No
         '[{"id": "deep", "label": "Deep", "local": "yes"}]',
         '[{"id": "deep", "label": "Deep", "family": 3}]',
         '[{"id": "deep", "label": "Deep"}, {"id": "deep", "label": "Again"}]',
+        '[{"id": "deep", "label": "Deep", "context": 0}]',
+        '[{"id": "deep", "label": "Deep", "context": -8}]',
+        '[{"id": "deep", "label": "Deep", "context": "8192"}]',
+        '[{"id": "deep", "label": "Deep", "context": 8192.5}]',
+        '[{"id": "deep", "label": "Deep", "context": true}]',
     ],
 )
 def test_a_model_list_that_isnt_one_is_refused(listed: str) -> None:
     with pytest.raises(ValueError, match="LITELLM_MODELS"):
         Settings.from_environ({"LITELLM_MODELS": listed})
+
+
+def test_how_much_a_model_holds_is_the_operators_to_say_and_otherwise_unsaid() -> None:
+    listed = json.dumps(
+        [
+            {"id": "here", "label": "Here", "local": True, "context": 16384},
+            {"id": "default", "label": "Default", "context": 200000},
+            {"id": "deep", "label": "Deep"},
+        ]
+    )
+    gateway = Settings.from_environ({"LITELLM_MODELS": listed}).gateway
+    assert {model.id: model.context for model in gateway.models} == {
+        "default": 200000,
+        "fast": None,
+        "here": 16384,
+        "deep": None,
+    }
 
 
 def test_only_listed_models_may_be_allowed_and_default_and_fast_are_always_listed() -> None:

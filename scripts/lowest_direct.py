@@ -36,9 +36,9 @@ PACKAGES = {
 stackr ships none."""
 EXPECTED: dict[str, tuple[str, str]] = {
     "artifactr": (
-        "it imports lattice_core.models, which lattice-core-ai has from the release after 0.14.0:"
-        " its floor rises to that one, once it is published",
-        "No module named 'lattice_core.models'",
+        "it imports lattice_core.context and lattice_core.models, which lattice-core-ai has from"
+        " the release after 0.14.0: its floor rises to that one, once it is published",
+        "No module named 'lattice_core.context'",
     ),
     "relayr": (
         "it imports own_capability from artifactr.agent, which artifactr-ai has from the release"

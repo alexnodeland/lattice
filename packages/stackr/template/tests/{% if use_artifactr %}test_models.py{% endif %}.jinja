@@ -47,6 +47,29 @@ def test_a_smoke_tests_mocked_reply_reaches_every_listed_model() -> None:
     assert model.settings == {"extra_body": {"mock_response": "Hi."}}
 
 
+async def figures() -> dict[str, int]:
+    return {"default": 1_000_000, "here": 262_144}
+
+
+async def test_what_a_model_holds_is_the_operators_figure_then_the_gateways_then_unknown() -> None:
+    local = ModelInfo(id="here", label="On this machine", local=True, context=4096)
+    models = Models(GatewaySettings(models=(*ALWAYS, DEEP, local)), figures)
+    here = await models.window("here")
+    assert (here.tokens, here.source) == (4096, "operator"), "not the model's nominal size"
+    default = await models.window("default")
+    assert (default.tokens, default.source) == (1_000_000, "gateway")
+    assert (await models.window("deep")).tokens is None, "listed, and nobody says: unknown"
+    assert (await models.window("fast")).tokens is None
+    assert (await models.window("gpt-4o")).tokens is None, "unlisted: unknown, never guessed"
+    own = await Models(GatewaySettings(model="here", models=(*ALWAYS, local)), figures).window(None)
+    assert own.tokens == 4096, "no name asks for the agent's own model"
+
+
+async def test_a_gateway_that_cannot_say_leaves_every_figure_the_operator_gave_alone() -> None:
+    down = GatewaySettings(base_url="http://127.0.0.1:9", models=(*ALWAYS, DEEP))
+    assert (await Models(down).window("default")).tokens is None
+
+
 async def test_only_default_and_fast_are_allowed_unless_the_operator_offers_more() -> None:
     models = Models(offered())
     assert [m.id for m in await models.allowed(models.defaults(), "acme", "main")] == [
@@ -125,3 +148,16 @@ def test_a_message_naming_a_model_it_may_not_use_is_answered_by_the_default_with
         assert said["content"] == notice(model)
         assert posted[-1]["content"] == "Hello from the default."
     assert not script.steps, "the scripted default answered: no other model was asked"
+
+
+def test_the_fullness_of_a_thread_is_served_with_what_its_model_holds(script: Script) -> None:
+    here = ModelInfo(id="here", label="Here", local=True, context=2048)
+    with TestClient(app(script, settings(models=(*ALWAYS, here))), headers=bearer()) as client:
+        command(client, type="create_thread", thread_id="t1")
+        context = client.get(f"{BASE}/threads/t1/context", params={"model": "here"})
+        assert context.status_code == 200
+        fill = context.json()["fill"]
+        assert fill["basis"] == "not_measured", "no request yet, so nothing is measured"
+        assert fill["window"] == {"tokens": 2048, "source": "operator"}
+        unknown = client.get(f"{BASE}/threads/t1/context", params={"model": "gpt-4o"})
+        assert unknown.json()["fill"]["window"] == {"tokens": None, "source": None}

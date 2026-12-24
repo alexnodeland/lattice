@@ -202,9 +202,13 @@ TWICE_METHODS = {
         lambda ws: ws.watch(ARTIFACT),
         ["artifactr:read_artifacts", "artifactr:edit_artifact"],
     ),
+    "thread_usage": (
+        lambda ws: ws.thread_usage(THREAD),
+        ["artifactr:read_threads", "artifactr:read_events"],
+    ),
 }
 """Public ``Workspace`` methods that ask two actions: a watch reads, then asks whether it may
-edit, to say which the watcher may do."""
+edit, to say which the watcher may do; a thread's size reads the thread, then its log."""
 
 
 def test_every_public_method_is_listed() -> None:
@@ -322,6 +326,10 @@ ROUTES: dict[tuple[str, str], tuple[str, list[str]]] = {
     ("GET", "/workspaces/{workspace_id}/threads/{thread_id}"): (
         THREAD,
         ["artifactr:read_threads"],
+    ),
+    ("GET", "/workspaces/{workspace_id}/threads/{thread_id}/context"): (
+        f"{THREAD}/context",
+        ["artifactr:read_threads", "artifactr:read_events"],
     ),
     ("GET", "/workspaces/{workspace_id}/proposals"): ("", ["artifactr:read_proposals"]),
     ("GET", "/workspaces/{workspace_id}/runs/{run_id}"): (RUN, ["artifactr:read_runs"]),

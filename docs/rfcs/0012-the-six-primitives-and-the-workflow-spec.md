@@ -544,18 +544,18 @@ As of 2026-10-31, W1 to W11 and Q1 to Q4 are decided ([Decisions](#decisions)); 
 ## Tracking
 
 - [ ] lattice-core and grantr: `covers` and the `Coverage` port, built under RFC-0011's O11 (#941); reflexr's `Coverage` answer with plan approval (#969). lattice-core's half landed in [#1258](https://github.com/alexnodeland/lattice/pull/1258), [#1267](https://github.com/alexnodeland/lattice/pull/1267); reflexr's answer remains
-- [ ] reflexr: `core.workflows` with `agent_task`, `holds`, `to_field`, `check_workflow`, `reflexr.workflows.v1.json` (#966's JSON Schema)
+- [x] reflexr: `core.workflows` with `agent_task`, `holds`, `to_field`, `check_workflow`, `reflexr.workflows.v1.json` (#966's JSON Schema) ([#1520](https://github.com/alexnodeland/lattice/pull/1520), [reflexr ADR-0070](../reflexr/adr/0070-the-workflow-spec-in-core-conditions-shared-with-rules-and-one-step-kind-to-start.md))
 - [ ] reflexr: run causes, the migration, `start_run`, `waiting`, `resume_run` and their facts, REST, MCP and WebSocket (#968)
 - [ ] reflexr: the executor for `agent_task`, deferred approvals, budgets, `then` as a workflow or the shorthand (#968)
 - [ ] lattice-core: the `workflows:*` settings keys (ADR-0030)
 - [ ] grantr: the new actions in the roles and `access.md`
 - [ ] examples/oncall: triage as a one-step workflow, in #898's job
-- [ ] TLA+ run semantics, model-checked, with conformance fixtures, before 0.3.x's multi-step executor (#967)
+- [ ] TLA+ run semantics, model-checked, with conformance fixtures, before 0.3.x's multi-step executor (#967). The specification and its model checks landed in [#1523](https://github.com/alexnodeland/lattice/pull/1523); the conformance fixtures come with the executor
 - [ ] 0.3.x: stored workflows, the `workflow` artifact and scopes (#970); the other step kinds (#968, #953, #900); plan approval and replanning (#969); pinning and shadow mode (#972); the renderer and run view (#971)
 - [ ] The scenario bundles as gallery workflows, tested end to end (#957)
-- [ ] reflexr ADR: the workflow spec in `reflexr.core.workflows`, the artifact in relayr; conditions shared with rules, with `to_field`; 0.3.0's schema `agent_task` alone, each later kind a minor version (W1, W2, W4)
+- [x] reflexr ADR: the workflow spec in `reflexr.core.workflows`, the artifact in relayr; conditions shared with rules, with `to_field`; 0.3.0's schema `agent_task` alone, each later kind a minor version (W1, W2, W4) ([reflexr ADR-0070](../reflexr/adr/0070-the-workflow-spec-in-core-conditions-shared-with-rules-and-one-step-kind-to-start.md))
 - [ ] reflexr ADR: runs decoupled from rules, one `Run` with a `cause` union and the break taken once; `waiting` released from its lease and resumed by `resume_run` with a backstop (W3, W5)
-- [ ] reflexr ADR: data only through `with`, `{"ref": ...}` references in value fields, and `may` narrowing an agent step's toolset (W7, W8)
+- [x] reflexr ADR: data only through `with`, `{"ref": ...}` references in value fields, and `may` narrowing an agent step's toolset (W7, W8) ([reflexr ADR-0070](../reflexr/adr/0070-the-workflow-spec-in-core-conditions-shared-with-rules-and-one-step-kind-to-start.md))
 - [ ] reflexr ADR: workflows' grantr actions in reflexr's naming (W9)
 - [ ] reflexr ADR: budgets that stop in 0.3.0 and ask in 0.3.x (W10)
 - [ ] reflexr ADR (0.3.x): code steps on OpenSandbox with gVisor, and Rust's two targets (W11, O3)

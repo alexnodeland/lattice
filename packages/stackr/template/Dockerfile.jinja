@@ -20,7 +20,7 @@
 # own (its .prototools); to bump it, change the tag and the digest together
 # (`docker buildx imagetools inspect oven/bun:<tag>`), or run `copier update`. Replace this stage
 # with portalr's wheel once it is on PyPI.
-FROM oven/bun:1.4.3@sha256:ec06c3b6cea04192ae6770c434f668ca41d343ad19fa6472216c7b48be39c598 AS portal-ui
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS portal-ui
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates git \
     && rm -rf /var/lib/apt/lists/*
@@ -163,7 +163,7 @@ CMD ["python", "-m", "{{ package_name }}.editor"]
 # The diagrams worker's page and server, from the lattice commit uv.lock pins artifactr at
 # (scripts/build-diagrams-worker.sh), so it answers the converter artifactr calls. XIAOLAI=1 adds
 # Excalidraw's CJK face, Xiaolai, once its author answers (lattice#679).
-FROM oven/bun:1.4.3@sha256:ec06c3b6cea04192ae6770c434f668ca41d343ad19fa6472216c7b48be39c598 AS diagrams-build
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS diagrams-build
 ARG XIAOLAI=0
 # The Playwright of the image below, which the worker's playwright-core must be: the script
 # checks the one it built, from uv.lock's commit, against it.

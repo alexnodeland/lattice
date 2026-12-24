@@ -88,7 +88,7 @@ export function Menu({
             <SheetHandle />
             {note && (
               <>
-                <div className="max-w-72 px-(--popover-item-pad-x) py-(--popover-item-pad-y)">
+                <div className="max-w-72 phone:max-w-none px-(--popover-item-pad-x) py-(--popover-item-pad-y)">
                   {note}
                 </div>
                 <BaseMenu.Separator className={separator} />

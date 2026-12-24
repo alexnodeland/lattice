@@ -25,14 +25,14 @@ Three limits shape the drawing. The first page's size is a ceiling the owner rai
   - a window that isn't known: "This model's size isn't known. The chat used about 3,214 tokens.";
   - while it is read, and when it can't be: a sentence of their own.
 - **The bar is a picture.** It is hidden from assistive technology, and the sentence is the whole of what is said. It is drawn for a figure above 0 only. The fill is the working colour, and the warning colour from 80%, with a mark at 80% cut through the fill, so that a bar past it reads as past it in any colour; under forced colours the fill is the system's highlight, or its text colour from 80%, and the track is drawn.
-- **No `role="meter"`.** The brief allowed a `meter` where valid, and in a menu it isn't. The figure is read as text, as the menu's description, and in browse mode as the text it is.
+- **No `role="meter"`.** It is the role for such a figure, and in a menu it isn't valid. The figure is read as text, as the menu's description, and in browse mode as the text it is.
 
 ## Options considered
 
 - **A `meter` in a group inside the menu.** The ARIA `meter` is the right role for the figure, and in a menu axe fails it. Rejected.
 - **A native `<meter>` beside the bar, for assistive technology.** Fails the same way inside the menu; outside it, a modal menu makes the rest of the page inert while it is open.
 - **A live region for the read's arrival.** Same failure inside the menu. The read is usually done before the menu's description is read; a screen reader that reads it sooner reads "Checking how full this chat is…". Not verified with a real screen reader.
-- **Blue and orange.** The owner's ask, since a red-green colour-blind reader tells them apart. The kit's tokens have a violet working colour and a gold warning colour, 20 or more apart to CIEDE2000 under protanopia, deuteranopia and tritanopia and 3:1 against the surface in both schemes, which a test holds; neither is red or green. A blue and an orange of the kit's own are a new pair of tokens in the brand kit, and the owner's to decide.
+- **Blue and orange.** The usual pair, since a red-green colour-blind reader tells them apart. The kit's tokens have a violet working colour and a gold warning colour, 20 or more apart to CIEDE2000 under protanopia, deuteranopia and tritanopia and 3:1 against the surface in both schemes, which a test holds; neither is red or green. A blue and an orange of the kit's own are a new pair of tokens in the brand kit, and the owner's to decide.
 
 ## Consequences
 

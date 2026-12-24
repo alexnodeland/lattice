@@ -256,7 +256,7 @@ services:
   # The database port's alternative adapter: plain PostgreSQL, selected with
   # STACKR_DATABASE=postgres. Local Supabase is the default (supabase/).
   postgres:
-    image: postgres:17.11-alpine@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     profiles: [postgres]
     restart: unless-stopped
     environment:
@@ -278,7 +278,7 @@ services:
   # Creates each service's role and database on the database adapter, on
   # every start (deploy/postgres/init.sql), then exits.
   db-init:
-    image: postgres:17.11-alpine@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     profiles: [langfuse, gateway, auth]
     restart: "no"
     command: ["psql", "--no-psqlrc", "--quiet", "--file=/init.sql"]
@@ -355,7 +355,7 @@ services:
   # `noeviction`, because queued jobs must not be dropped; the gateway's
   # entries expire by their TTLs.
   redis:
-    image: valkey/valkey:9.1.2-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11
+    image: valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc
     profiles: [langfuse, gateway]
     restart: unless-stopped
     # The password goes into a config file, never onto the command line.
@@ -499,7 +499,7 @@ services:
   # Umami's role and database on plain PostgreSQL (deploy/postgres/umami.sql), with its profile
   # alone; then it exits.
   umami-db-init:
-    image: postgres:17.11-alpine@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     profiles: [umami, umami-init]
     restart: "no"
     command: ["psql", "--no-psqlrc", "--quiet", "--file=/umami.sql"]
@@ -546,7 +546,7 @@ services:
   # It is unhealthy when no run has finished for a day: a failed run exits and is restarted, with
   # nothing to show, and one stuck for a day shows the same. 0 days keeps them for ever.
   umami-retention:
-    image: postgres:17.11-alpine@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     profiles: [umami]
     restart: unless-stopped
     entrypoint: ["sh", "/retention"]
@@ -636,7 +636,7 @@ services:
   # The LLM gateway port: an OpenAI-compatible API in front of the providers
   # and local model servers in deploy/litellm/config.yaml (ADR-0010).
   litellm:
-    image: ghcr.io/berriai/litellm-non_root:v1.108.33@sha256:a733a72e11fd4ceafb27c12185723fe4b54c848ff6ba9eac89e3a430db36027a
+    image: ghcr.io/berriai/litellm-non_root:v1.108.35@sha256:2228ae9b62c1fdf4119e7d5819480be93466bc51b3884e81e6c57b1aa9bab15a
     profiles: [gateway]
     restart: unless-stopped
     command: ["--config", "/etc/litellm/config.yaml", "--port", "4000"]

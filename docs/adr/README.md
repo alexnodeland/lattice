@@ -54,5 +54,6 @@ Outside its own series, a record is named with its package, as in "reflexr ADR-0
 | [0046](0046-stackrs-images-checked-each-night-against-the-advisories-their-projects-publish.md) | stackr's images, checked each night against the advisories their projects publish | Accepted |
 | [0047](0047-published-schemas-versioned-per-contract-and-checked-against-the-last-release.md) | Published schemas, versioned per contract and checked against the last release | Accepted |
 | [0048](0048-codr-a-library-for-code-sessions-on-lattice-core-importing-no-library.md) | codr, a library for code sessions on lattice-core, importing no library | Accepted |
+| [0049](0049-a-tainted-callers-calls-decided-by-three-union-resolved-settings-that-name-tiers-and-effects.md) | A tainted caller's calls decided by three union-resolved settings that name tiers and effects | Accepted |
 
 To add a record, copy [`template.md`](template.md) to the next number and add a row above. Each package's series uses the same template.

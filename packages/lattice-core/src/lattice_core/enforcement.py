@@ -61,7 +61,14 @@ from lattice_core.capabilities import (
     Via,
 )
 from lattice_core.integrations import Integrations
-from lattice_core.settings import APPROVE_WITHIN, Settings
+from lattice_core.settings import (
+    APPROVE_WITHIN,
+    TAINT_ASK,
+    TAINT_DENY,
+    TAINT_NARROW,
+    Settings,
+    Value,
+)
 from lattice_core.taint import Cause, Clean, Taint, Tainted
 
 __all__ = [
@@ -85,6 +92,7 @@ __all__ = [
     "NotEnabled",
     "Outcome",
     "Refused",
+    "SettingsTaint",
     "Step",
     "StepName",
     "TaintDenied",
@@ -660,3 +668,54 @@ class FixedTaint:
     async def decide(self, _capability: Capability, taint: Taint, _scope: Scope, /) -> TaintVerdict:
         """Return ``allow`` for a clean caller, and the verdict given for a tainted one."""
         return self._tainted if isinstance(taint, Tainted) else "allow"
+
+
+# ─── lattice's taint policy ───────────────────────────────────────────────────
+
+
+def _names(key: str, value: Value) -> frozenset[str]:
+    """A setting of names' value.
+
+    Raises:
+        TypeError: If it holds a number, which refuses the call.
+    """
+    if not isinstance(value, tuple):
+        raise TypeError(f"{key} holds names")
+    return frozenset(value)
+
+
+class SettingsTaint:
+    """lattice's :class:`TaintPolicy`, from the settings (ADR-0049).
+
+    A clean caller is answered ``allow`` and no setting is read. For a tainted one, the three
+    settings ``taint:deny``, ``taint:ask`` and ``taint:narrow`` each name capability tiers and
+    effects; the verdict is the strictest of the lists that name the capability's tier or any of
+    its effects, ``deny`` over ``ask`` over ``narrow``, and ``allow`` if none does. Each list is a
+    :class:`~lattice_core.settings.Superset`, so a tenant or a workspace may only add names, and
+    a name the operator put in a list can't be taken out below.
+
+    A setting it can't read raises, which refuses the call; grantr's settings answer a
+    setting's floor when their store can't be read, which denies every tainted call.
+
+    Args:
+        settings: Where the three settings are read, each tainted call.
+    """
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+
+    async def decide(self, capability: Capability, taint: Taint, scope: Scope, /) -> TaintVerdict:
+        """Return the verdict the settings give the call: ``allow`` for a clean caller."""
+        if not isinstance(taint, Tainted):
+            return "allow"
+        named = {capability.tier, *capability.effects}
+        strictest: tuple[tuple[str, TaintVerdict], ...] = (
+            (TAINT_DENY, "deny"),
+            (TAINT_ASK, "ask"),
+            (TAINT_NARROW, "narrow"),
+        )
+        for key, verdict in strictest:
+            value = await self._settings.value(scope.tenant_id, scope.workspace_id, key)
+            if named & _names(key, value):
+                return verdict
+        return "allow"

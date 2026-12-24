@@ -10,6 +10,9 @@ from lattice_core.settings import (
     APPROVE_WITHIN,
     CONNECTED_TOOLS,
     KNOWN_SETTINGS,
+    TAINT_ASK,
+    TAINT_DENY,
+    TAINT_NARROW,
     IntRange,
     Setting,
     SettingsDefaults,
@@ -45,6 +48,9 @@ def test_lattices_settings_are_each_apps_hourly_tries() -> None:
         "connect-tools:blender",
         APPROVE_TIERS,
         APPROVE_WITHIN,
+        TAINT_ASK,
+        TAINT_NARROW,
+        TAINT_DENY,
     ]
     for app in ("freecad", "blender"):
         tools = KNOWN_SETTINGS[f"connect-tools:{app}"]

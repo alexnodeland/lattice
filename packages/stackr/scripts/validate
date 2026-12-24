@@ -90,6 +90,20 @@ uv run scripts/check-config aws || fail "aws"
 step "The application template, rendered in every variant"
 uv run scripts/check-template || fail "template"
 
+step "The published Compose file, as scripts/setup writes it"
+# Every part on its own, and all of them, as `docker compose up` would read them; nothing starts.
+published=$(mktemp -d)
+if uv run scripts/setup --dir "$published" >/dev/null && uv run scripts/setup --dir "$published" check >/dev/null; then
+  check_compose "published: no part" --project-directory "$published"
+  for part in monitoring model-traces analytics vikunja plane app; do
+    check_compose "published: $part" --project-directory "$published" --profile "$part"
+  done
+  check_compose "published: every part" --project-directory "$published" --profile '*'
+else
+  fail "scripts/setup"
+fi
+rm -rf "$published"
+
 step "Service configurations, with each service's own validator"
 # Each runs the image compose.yaml pins, offline, with the config mounted as
 # the service would see it.

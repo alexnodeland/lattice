@@ -54,7 +54,8 @@ supabase/           the Supabase CLI project: config.toml (project id stackr-sup
 scripts/            setup-env, validate, smoke, create-tenant, check-config, check-template, check-app,
                     tracker-check and docs-reference, run by make, moon and CI; _env.py reads the settings files
                     for the Python ones; auth-keys, the AWS recipe's one-off task, which writes
-                    _auth_keys.py's keys to Secrets Manager
+                    _auth_keys.py's keys to Secrets Manager; setup and check-published, with
+                    _published.py, _setup.py and _setup_env.py, the published Compose file
 ```
 
 stackr's documentation, this page, its ADRs and its RFCs included, is lattice's `docs/stackr/`, which lattice's one docs build makes into stackr's section of the site.
@@ -178,6 +179,19 @@ With `STACKR_RECIPE=host`, `make` adds `deploy/host/compose.prod.yaml` to the st
 ## Task trackers
 
 relayr's tracker connector files rules' work in a task tracker and reads people's changes back ([lattice RFC-0004](../rfcs/0004-relayr-and-task-trackers.md)). Two opt-in recipes run one beside the stack, each a Compose project of its own that joins the `stackr` network and publishes one port at `STACKR_BIND`: Plane's Community edition (`make tracker-up TRACKER=plane`) and Vikunja (`TRACKER=vikunja`). Each tenant has a tracker workspace and a tracker user of its own, provisioned by a checklist and checked by `make tracker-check`; the template's `tracker` question wires an application to one ([ADR-0039](adr/0039-the-task-trackers-recipes-checker-and-question.md)). [Task trackers](guides/trackers.md) covers it.
+
+## The published Compose file
+
+An install with no clone and no `make` is one folder: `compose.yaml`, `config/` and `.env`, so that `docker compose up --detach --wait` starts lattice's own services ([lattice RFC-0019](../rfcs/0019-installing-lattice-one-compose-file-every-part-optional-and-your-own-services.md), [ADR-0055](adr/0055-the-published-compose-file-and-setup.md)). It is not a second copy of the stack. `scripts/_published.py` reads `compose.yaml`, the trackers' files and the template's `app` service, and writes the one file; four tables at the top of that module hold everything it changes, each with its reason:
+
+- `PROFILE_PARTS`: each of stackr's profiles, and the part it becomes. PostgreSQL, `db-init`, GoTrue, Valkey and LiteLLM have no profile (they always run); `observability` is `monitoring`, `langfuse` is `model-traces`, ClickHouse is both `model-traces` and `analytics`, and the smoke test's two tools are left out.
+- `NETWORKS`: the `stackr` network is the file's default, local Supabase's is left out (PostgreSQL is on the default network), Umami's ingest is declared `internal`, as `make up` creates it, and each tracker's own network keeps its name.
+- `REWRITES`: the database's host and admin password, where `make up` sets them, and the message that names the command that makes secrets.
+- `DIFFERENCES`: the only two services whose image, limits, user, capabilities, networks or health check differ from stackr's own (`grafana` and `app`, whose images are published ones, not built), checked by `tests/test_stackr_published.py`.
+
+Each bind mount becomes a file under `config/`, since Compose refuses inline `content:` for a read-only container. `config/` is 0755 and 0644 whatever the umask, so a container that runs as another user reads it; `.env` is 0600 and the person's own, written all or nothing by `_setup_env.py`, which `setup-env` uses too.
+
+`scripts/setup` writes the folder, and `add`, `remove`, `check` and `list` change it. A part is a Compose profile; `add` and `remove` write `COMPOSE_PROFILES`, and the two settings `make up` computes from the profiles, in `.env`. They never talk to Docker: `remove` keeps the part's data and prints the command that stops the services no other part still uses. Every secret is made when the folder is, since Compose reads `${X:?}` in every service of a file, whether its profile is on or not. `scripts/check-published` starts the file for real, in a project named at random (`moon run stackr:published`).
 
 ## The database
 

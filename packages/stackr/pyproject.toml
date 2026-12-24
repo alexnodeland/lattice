@@ -45,6 +45,8 @@ extend-include = [
   "scripts/docs-reference",
   "scripts/auth-keys",
   "scripts/tracker-check",
+  "scripts/setup",
+  "scripts/check-published",
 ]
 
 [tool.ruff.lint]

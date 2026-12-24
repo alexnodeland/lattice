@@ -10,6 +10,7 @@ stackr is configuration, and most of what can go wrong with configuration shows 
 |---|---|
 | YAML lint | Every YAML file, with yamllint in strict mode |
 | Compose configuration | `compose.yaml` for no profile, each profile on its own and all of them together, failing on any warning, such as a variable missing from `.env` |
+| The published Compose file | `scripts/setup` writes it into a folder, `setup check` passes, and `docker compose config` accepts it with no part, each part and every part, failing on any warning |
 | Grafana dashboards | Every dashboard is valid JSON with a title and a unique uid, and refers only to the provisioned data sources' uids |
 | The Supabase project | Its project id differs from the Compose project's name, the Makefile and `compose.yaml` use it, and every Supabase container or network name in a tracked file, the template's and the documentation's included, is the one it gives |
 | The gateway's configuration | Every model group a fallback names exists, guardrails use integrations that need no licence and valid modes, every `os.environ/` reference is set on the `litellm` service in `compose.yaml`, and no key is written into the file. LiteLLM has no validator of its own, and starts without a guardrail it can't load |

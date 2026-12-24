@@ -151,6 +151,11 @@ class GatewaySettings:
         if unknown := sorted(set(self.allowed_models) - set(ids)):
             raise ValueError(f"LITELLM_MODELS_ALLOWED names unlisted {', '.join(unknown)}")
 
+    @property
+    def served_locally(self) -> frozenset[str]:
+        """The models named as local, in ``local_models`` or by their own entry in ``models``."""
+        return frozenset((*self.local_models, *(m.id for m in self.models if m.local)))
+
 
 {% if use_tracker -%}
 @dataclass(frozen=True)

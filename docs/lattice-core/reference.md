@@ -107,6 +107,13 @@ The `litellm` extra.
       show_root_heading: false
       show_root_toc_entry: false
 
+## lattice_core.models
+
+::: lattice_core.models
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+
 ## lattice_core.logs
 
 ::: lattice_core.logs

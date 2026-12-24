@@ -1,6 +1,6 @@
 # ADR-0040: Forms and dashboards in the template
 
-**Status:** Accepted, amended by [ADR-0041](0041-integrations-switched-per-workspace-in-the-template.md)
+**Status:** Accepted, amended by [ADR-0041](0041-integrations-switched-per-workspace-in-the-template.md), and 2026-12-24 (see Amendment)
 **Date:** 2026-10-17
 **Deciders:** Alex Nodeland
 
@@ -40,3 +40,7 @@ Builds stackr's row of [lattice RFC-0005](../../rfcs/0005-forms-dashboards-and-m
 - Easier: `copier copy` gives the notes agent forms and dashboards, checked before they commit, and, with the bridge, an event for rules from either way of asking.
 - Harder: the notes agent has four more tools in its prompt.
 - Not done: apps, RFC-0005's phase 2, which adds `apps.<host>` at the edge and the apps setting; and portalr's renderers, which phase 1 builds in portalr, not here.
+
+## Amendment (2026-12-24): the notes agent's own type alone
+
+The notes agent's `ArtifactWorkspace` takes `Note`, not `AGENT_TYPES` beside it. `ui_tools()` makes forms and dashboards and describes both, so naming them there described each a second time, in every request ([artifactr ADR-0078](../../artifactr/adr/0078-the-agents-toolset-for-forms-and-no-apps-yet.md)'s amendment). What the agent can do is unchanged.

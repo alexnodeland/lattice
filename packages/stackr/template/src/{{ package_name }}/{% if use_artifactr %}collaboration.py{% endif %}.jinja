@@ -271,7 +271,7 @@ class Collaboration:
                 no_output=gateway.no_output_seconds,
                 local_first_output=gateway.local_first_output_seconds,
                 local_no_output=gateway.local_no_output_seconds,
-                local_models=frozenset((*gateway.local_models, *models.local)),
+                local_models=gateway.served_locally,
                 hosted_models=frozenset(gateway.hosted_models),
                 tool=gateway.tool_seconds,
             ),

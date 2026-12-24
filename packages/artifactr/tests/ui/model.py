@@ -3,7 +3,14 @@
 from collections.abc import Callable
 from typing import Any
 
-from pydantic_ai import ModelMessage, ModelRequest, ModelResponse, TextPart, ToolCallPart
+from pydantic_ai import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolDefinition,
+)
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from artifactr.agent import function_model
@@ -26,6 +33,7 @@ class Script:
         self.steps = list(steps)
         self.requests: list[list[ModelMessage]] = []
         self.tools: list[list[str]] = []
+        self.offered: list[list[ToolDefinition]] = []
 
     @property
     def model(self) -> FunctionModel:
@@ -34,6 +42,7 @@ class Script:
     def _respond(self, messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         self.requests.append(list(messages))
         self.tools.append(sorted(tool.name for tool in info.function_tools))
+        self.offered.append(info.function_tools)
         step = self.steps.pop(0)
         return step(messages) if callable(step) else step
 

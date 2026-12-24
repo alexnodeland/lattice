@@ -37,6 +37,9 @@ from lattice_core.approvals import (
     Answer,
 {%- endif %}
     Answerers,
+{%- if use_artifactr %}
+    Approval,
+{%- endif %}
     ApprovalRequest,
     Rendering,
 {%- if use_artifactr %}
@@ -190,7 +193,7 @@ async def test_a_tier_a_workspace_asks_approval_for_waits_for_a_person(approved:
     async with thread_of(script, grants) as client:
         await post(client, type="post_message", thread_id="t1", content="Write a note")
         store = grants.approvals()
-        asked = []
+        asked: list[Approval] = []
         for _ in range(3000):  # thirty seconds at most
             if asked := await store.pending(HERE, Subject(id="alice")):
                 break
@@ -208,7 +211,36 @@ async def test_a_tier_a_workspace_asks_approval_for_waits_for_a_person(approved:
         [("pending", pending.id), ("called", pending.id)] if approved else [("pending", pending.id)]
     )
     [result] = told(script)
-    assert str(result).startswith("Done: art_") if approved else result == "The tool call was denied."
+    assert (
+        str(result).startswith("Done: art_") if approved else result == "The tool call was denied."
+    )
+
+
+async def test_an_approval_another_person_answers_doesnt_let_the_call_through_yet() -> None:
+    """Pins a gap in the libraries, not a wish: it should be changed when the gap is closed.
+
+    The runner resumes a run for whoever answered, and the enforcer lets a call through only for
+    the caller that asked, so bob's answer, though grantr lets him give it, resumes the run as
+    bob and the call is refused as asked by another caller.
+    """
+    grants = seeded()
+    tiers = ["outbound", "run_code", "write"]
+    await grants.set_setting(TENANT, "approve:tiers", tiers, workspace="main", by=BOB)
+    script = Script(NOTE, say("Done."))
+    async with thread_of(script, grants) as client:
+        await post(client, type="post_message", thread_id="t1", content="Write a note")
+        store = grants.approvals()
+        asked: list[Approval] = []
+        for _ in range(3000):  # thirty seconds at most
+            if asked := await store.pending(HERE, Subject(id="alice")):
+                break
+            await asyncio.sleep(0.01)
+        [pending] = asked
+        answer = Answer(approved=True, arguments_digest=pending.arguments_digest, surface="tests")
+        await store.answer(pending.id, answer, subject=Subject(id="bob"))
+        await run_ended(client)
+        assert await titles(client) == []
+    assert told(script) == [f"refused: approval {pending.id} was asked by another caller"]
 {%- if use_relayr %}
 
 
@@ -226,10 +258,19 @@ async def test_a_turn_a_rule_started_calls_as_the_rule_for_no_one() -> None:
         ("ops:stored", RulePrincipal(workspace="main", rule="ops:stored")),
     ]:
         session = Session.start(
-            ws, "t1", app=None, run_id="run_1", agent_name="assistant", on_behalf_of=rule_actor(rule)
+            ws,
+            "t1",
+            app=None,
+            run_id="run_1",
+            agent_name="assistant",
+            on_behalf_of=rule_actor(rule),
         )
-        context = await thread_context(RunContext(deps=session, model=TestModel(), usage=RunUsage()))
-        assert context.caller == RunCaller(id="run_1", agent="assistant", on_behalf_of=None, rule=rule)
+        context = await thread_context(
+            RunContext(deps=session, model=TestModel(), usage=RunUsage())
+        )
+        assert context.caller == RunCaller(
+            id="run_1", agent="assistant", on_behalf_of=None, rule=rule
+        )
         assert access.call_subject(context) == subject
 {%- endif %}
 
@@ -246,7 +287,9 @@ async def test_a_turn_a_rule_started_calls_as_the_rule_for_no_one() -> None:
 {%- if use_relayr %}
         (rule_actor("ops:stored"), RulePrincipal(workspace="main", rule="ops:stored")),
         (
-            rule_actor("ops:stored").model_copy(update={"on_behalf_of": artifactr.UserActor(id="bob")}),
+            rule_actor("ops:stored").model_copy(
+                update={"on_behalf_of": artifactr.UserActor(id="bob")}
+            ),
             User(id="bob"),
         ),
 {%- endif %}
@@ -268,7 +311,9 @@ async def test_a_call_is_checked_as_the_actor_it_acts_for_is_in_artifactr(
     )
     context = await thread_context(RunContext(deps=session, model=TestModel(), usage=RunUsage()))
     actor = artifactr.AgentActor(thread_id="t1", on_behalf_of=behalf)
-    assert access.call_subject(context) == access.artifactr_subject(TENANT, "main", actor) == subject
+    assert (
+        access.call_subject(context) == access.artifactr_subject(TENANT, "main", actor) == subject
+    )
 
 
 async def test_a_turn_a_service_principals_key_started_holds_nothing() -> None:
@@ -314,7 +359,11 @@ async def test_an_opened_ticket_is_triaged_by_a_rule_whose_one_event_is_audited(
         [envelope] = (await client.get("/events", params={"type": TRIAGED})).json()
         assert envelope["actor"]["rule"] == TRIAGE
     [entry] = await calls(grants)
-    assert (entry.capability, entry.outcome, entry.rule) == ("reflexr.publish_event", "called", TRIAGE)
+    assert (entry.capability, entry.outcome, entry.rule) == (
+        "reflexr.publish_event",
+        "called",
+        TRIAGE,
+    )
     assert entry.surface == "reflexr"
 
 

@@ -198,7 +198,9 @@ def controls({% if access == 'grantr' %}grants: Grants | None = None{% endif %})
     memory, seeded, or the ``grants`` given{% endif %}."""
 {%- if access == 'grantr' %}
     verifier = TokenVerifier(audience="authenticated", secret=SECRET)
-    return Controls(Access(name=Settings().service_name, verifier=verifier, grants=grants or seeded()))
+    return Controls(
+        Access(name=Settings().service_name, verifier=verifier, grants=grants or seeded())
+    )
 {%- else %}
     return Controls()
 {%- endif %}

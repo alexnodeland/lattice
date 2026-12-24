@@ -115,6 +115,7 @@ doesn't name holds none. Which of the tiers it holds a person must approve first
 workspace's ``approve:tiers`` (``write`` is on it in a workspace that wants every edit asked).
 """
 {%- if use_artifactr %}
+{%- if use_files or use_diagrams %}
 
 
 def _offered(
@@ -126,17 +127,26 @@ def _offered(
     """
     names = {tool: name for tool, name in tools.items() if tool not in left_out}
     return names, tuple(c for c in capabilities if c.name in names.values())
+{%- endif %}
+{%- if use_files %}
 
-{% if use_files %}
+
 NATIVE_TOOLS, NATIVE_CAPABILITIES = _offered(
-    NATIVE_FILE_TOOLS, NATIVE_FILE_CAPABILITIES, "view_page"  # no page images are asked for
+    NATIVE_FILE_TOOLS,
+    NATIVE_FILE_CAPABILITIES,
+    "view_page",  # no page images are asked for
 )
 {%- endif %}
 {%- if use_diagrams %}
+
+
 DIAGRAM_NAMES, DIAGRAM_OWN = _offered(
-    DIAGRAM_TOOLS, DIAGRAM_CAPABILITIES, "view_diagram"  # no page images are asked for
+    DIAGRAM_TOOLS,
+    DIAGRAM_CAPABILITIES,
+    "view_diagram",  # no page images are asked for
 )
 {%- endif %}
+
 
 NOTES_TOOLS: Final[Mapping[str, str]] = {
     **ARTIFACT_TOOLS,
@@ -155,6 +165,7 @@ NOTES_TOOLS: Final[Mapping[str, str]] = {
 }
 """Each tool the notes agent may be offered, as the capability it is."""
 
+{% if use_ui or use_files or use_diagrams or use_relayr -%}
 OWN_CAPABILITIES: Final[tuple[Capability, ...]] = (
     ASK_USER,
 {%- if use_ui %}
@@ -170,6 +181,9 @@ OWN_CAPABILITIES: Final[tuple[Capability, ...]] = (
     DRAFT_RULE,
 {%- endif %}
 )
+{%- else -%}
+OWN_CAPABILITIES: Final[tuple[Capability, ...]] = (ASK_USER,)
+{%- endif %}
 """The capabilities of the notes agent's own tools, which no library's provider offers: the
 agent runs them, where it runs them, and the registry offers them so they are checked."""
 {%- endif %}

@@ -127,9 +127,7 @@ def composed(
         model=script.model,
         gateway=config.gateway,
 {%- if use_relayr %}
-        drafting=RuleDrafting(
-            ReflexrWorkspaces(InMemoryStorage(), stored_rules=STORED_RULES), {}
-        ),
+        drafting=RuleDrafting(ReflexrWorkspaces(InMemoryStorage(), stored_rules=STORED_RULES), {}),
 {%- endif %}
     )
     agents[NOTES] = (collaboration.agent, NOTES_TOOLS)
@@ -193,7 +191,11 @@ async def test_an_agent_the_application_doesnt_name_holds_no_tier(script: Script
 async def test_a_library_offers_nothing_until_its_workspaces_are_bound(script: Script) -> None:
     given = controls()
     person = CallContext(
-        scope=HERE, caller=PersonCaller(id="alice"), taint=Clean(), correlation_id="c", surface="tests"
+        scope=HERE,
+        caller=PersonCaller(id="alice"),
+        taint=Clean(),
+        correlation_id="c",
+        surface="tests",
     )
     with pytest.raises(UnknownCapability):
         await given.enforcer.call(PROBE, {}, person)

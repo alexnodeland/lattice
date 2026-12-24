@@ -1,15 +1,16 @@
 """The agent's toolset: asking forms, making them, showing dashboards, and making mini apps.
 
 Register :func:`ui_tools` on the agent as an application toolset (ADR-0017), beside
-the ``ArtifactWorkspace`` capability with :data:`~artifactr.ui.types.AGENT_TYPES` among its
-types, the kinds an agent makes and changes itself::
+the ``ArtifactWorkspace`` capability with the application's own types alone: these tools make
+forms and dashboards and describe them, and a kind among its ``types`` is described to the model
+a second time, in every request::
 
     agent = Agent(
         model,
         deps_type=Session[None],
         output_type=[str, DeferredToolRequests],
         toolsets=[ui_tools()],
-        capabilities=[ArtifactWorkspace(types=[*app_types, *AGENT_TYPES])],
+        capabilities=[ArtifactWorkspace(types=app_types)],
     )
 
 Each tool checks what the model wrote before anything is recorded, and gives a refusal back to
@@ -221,7 +222,8 @@ def ui_tools(
             description="Make a form in this thread that takes submissions without you waiting, "
             "for a poll, a sign-up or a form that outlives this run. `submissions` is `once` (one "
             "in all), `per_person` (one a person) or `many`. Each submission is an artifact of "
-            f"kind `submission` with the form's id in its `form_id`.\n\n{_SUBSET}",
+            "kind `submission` with the form's id in its `form_id`. The schema is as for "
+            "ask_form.",
         )
         async def create_form(
             ctx: RunContext[Session[Any]],

@@ -23,7 +23,7 @@ from artifactr.agent.live import (
     forward_live,
     to_live,
 )
-from artifactr.agent.liveness import Liveness, ModelStalled, ToolStalled, is_local_model
+from artifactr.agent.liveness import Liveness, ModelStalled, ToolStalled
 from artifactr.agent.models import Respond, function_model
 from artifactr.agent.results import CommandKey, CommandResults, InMemoryCommandResults
 from artifactr.agent.runner import (
@@ -48,6 +48,7 @@ from artifactr.agent.tools import (
     list_artifacts_text,
     submit,
 )
+from lattice_core.models import is_local_model
 
 __all__ = [
     "ARTIFACT_TOOLS",

@@ -15,7 +15,7 @@ uv add "relayr-ai[forms]"        # and ui:form_submitted for reflexr's rules
 from pydantic_ai import Agent, DeferredToolRequests
 
 from artifactr import ArtifactWorkspace, Runner, Session, Workspaces
-from artifactr.ui import AGENT_TYPES, UI_TYPES, ui_checks, ui_key_of
+from artifactr.ui import UI_TYPES, ui_checks, ui_key_of
 from artifactr.ui.agent import ui_tools
 from artifactr.workspace import integration_gate
 
@@ -38,13 +38,13 @@ agent = Agent(
     deps_type=Session[None],
     output_type=[str, DeferredToolRequests],
     toolsets=[ui_tools(integrations=integrations)],
-    capabilities=[ArtifactWorkspace(types=[*app_types, *AGENT_TYPES])],
+    capabilities=[ArtifactWorkspace(types=app_types)],
 )
 runner = Runner(agent, app=None)
 ```
 
 - **`output_type` includes `DeferredToolRequests`,** since `ask_form` pauses the run.
-- **The workspaces take `UI_TYPES`, the agent's capability `AGENT_TYPES`:** the form and the dashboard. A submission is a person's, and an app is made through its own tools, so the agent's generic tools never make or edit either.
+- **The workspaces take `UI_TYPES`, the agent's capability your own types alone.** The agent makes forms, dashboards and apps with `ui_tools()`, which describe them. `create_artifact` describes each of the capability's `types` by its JSON Schema, in every request, so a form and a dashboard listed there too are described twice, in 16 KB that a small model on your own hardware can take a minute or more to read. `AGENT_TYPES`, the two of them, is for an agent without `ui_tools()`.
 - **`is_admin`** says who may change any form's schema, policy or closing, and archive any form or submission, as their authors may. It is the application's, from grantr's roles or its own; without it, only a form's author may.
 - **`integrations`** is lattice-core's `Integrations` port, grantr's store or `Defaults()`, which says whether forms (`ui:forms`), dashboards (`ui:dashboards`) or mini apps (`ui:mini-apps`, off by default) are on in a workspace ([ADR-0080](../adr/0080-integrations-on-or-off-per-workspace.md)). The gate, `integration_gate(integrations, ui_key_of)`, refuses making or changing their artifacts while one is off ([ADR-0081](../adr/0081-a-gate-before-access-integrations-switched-off-answer-not-enabled.md)); `ui_checks` refuses an answer to `ask_form` while forms are off, and `ui_tools` doesn't offer the agent their tools. Each refusal is `not_enabled`, whose payload names the `integration`; what exists still reads, and archives pass. Without it, each integration's default answers.
 - **Checks of your own for the same command types** go in one check that calls both: `Workspaces` takes one check a command type.

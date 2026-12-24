@@ -312,6 +312,8 @@ UI_TYPES: Final[tuple[type[Artifact], ...]] = (Form, Submission, Dashboard, App)
 """The forms layer's artifact types, for ``Workspaces(types=...)``."""
 
 AGENT_TYPES: Final[tuple[type[Artifact], ...]] = (Form, Dashboard)
-"""The types an agent makes and changes with ``ArtifactWorkspace``'s generic tools, for its
-``types=...``: not a submission, which is a person's, nor an app, which ``create_app`` and
+"""The types an agent without :func:`~artifactr.ui.agent.ui_tools` may make with
+``ArtifactWorkspace``'s generic tools, for its ``types=...``. Beside ``ui_tools``, whose tools
+make and describe both, leave them out: each type's JSON Schema is in every request, and these
+two are 15 KB. Not a submission, which is a person's, nor an app, which ``create_app`` and
 ``update_app`` make and change, while mini apps are on."""

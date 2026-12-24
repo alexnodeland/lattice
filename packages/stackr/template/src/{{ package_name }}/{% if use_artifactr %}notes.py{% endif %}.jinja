@@ -18,7 +18,6 @@ from pydantic_ai.toolsets import AbstractToolset
 
 from artifactr import ArtifactWorkspace, Feedback, MarkdownArtifact, Session
 {%- if use_ui %}
-from artifactr.ui import AGENT_TYPES
 from artifactr.ui.agent import ui_tools
 from lattice_core.integrations import Integrations
 {%- endif %}
@@ -96,11 +95,9 @@ def build_note_agent(
         retries=3,
 {%- if use_ui %}
         toolsets=[ui_tools(integrations=integrations){% if use_files %}, *toolsets{% endif %}],
-        capabilities=[ArtifactWorkspace(types=[Note, *AGENT_TYPES], ask=True), *capabilities],
-{%- else %}
-{%- if use_files %}
+{%- elif use_files %}
         toolsets=toolsets,
 {%- endif %}
+        # The note alone: forms and dashboards are described by the tools that make them.
         capabilities=[ArtifactWorkspace(types=[Note], ask=True), *capabilities],
-{%- endif %}
     )

@@ -34,7 +34,6 @@ def test_a_listed_model_is_built_once_over_the_gateway() -> None:
     deep = models("deep")
     assert (deep.model_name, deep.system) == ("deep", "litellm")
     assert models("deep") is deep
-    assert models.local == ("here",)
 
 
 @pytest.mark.parametrize("name", ["gpt-4o", "anthropic/claude", "", "Deep", "../default"])

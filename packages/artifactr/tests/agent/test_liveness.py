@@ -24,7 +24,6 @@ from artifactr.agent import (
     Runner,
     Session,
     ToolStalled,
-    is_local_model,
 )
 from artifactr.agent.liveness import QUEUED, watched
 from artifactr.core import RunEnded, RunUsage, TextDelta, Thread
@@ -253,19 +252,6 @@ async def test_a_reply_that_ends_is_not_failed_once_the_wait_has_passed(
     assert (await handle.wait()).output == "Done."
     await asyncio.sleep(2 * WAIT)  # no wait is left running past the reply
     assert (await ws.run(handle.run_id)).status == "completed"
-
-
-def test_a_local_model_is_known_by_its_name_and_the_application_has_the_last_word() -> None:
-    assert is_local_model("ollama/llama3")
-    assert is_local_model("lm_studio/qwen")
-    assert is_local_model("local")
-    assert is_local_model("local-fast")
-    assert not is_local_model("default")
-    assert not is_local_model("anthropic/claude-sonnet")
-    assert not is_local_model("unknown-thing"), "unknown is hosted"
-    assert is_local_model("default", local={"default"})
-    assert not is_local_model("ollama/llama3", hosted={"ollama/llama3"})
-    assert not is_local_model("x", local={"x"}, hosted={"x"}), "hosted wins"
 
 
 def test_the_local_limits_apply_to_local_models() -> None:

@@ -81,7 +81,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0075](0075-forms-refused-at-the-boundary-through-the-checks.md) | Forms refused at the boundary, through the checks | Accepted |
 | [0076](0076-the-form-schema-an-allow-list-compiled-to-pydantic.md) | The form schema, an allow-list compiled to Pydantic | Accepted |
 | [0077](0077-formats-and-sizes-checked-by-artifactrs-own-code.md) | Formats and sizes, checked by artifactr's own code | Accepted |
-| [0078](0078-the-agents-toolset-for-forms-and-no-apps-yet.md) | The agent's toolset for forms, and no apps yet | Accepted |
+| [0078](0078-the-agents-toolset-for-forms-and-no-apps-yet.md) | The agent's toolset for forms, and no apps yet | Accepted, amended 2026-12-24 |
 | [0079](0079-forms-unverified-items-settled.md) | Forms' unverified items, settled | Accepted |
 | [0080](0080-integrations-on-or-off-per-workspace.md) | Integrations on or off per workspace | Accepted |
 | [0081](0081-a-gate-before-access-integrations-switched-off-answer-not-enabled.md) | A gate before access: integrations switched off answer NotEnabled | Accepted |

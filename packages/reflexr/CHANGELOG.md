@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.3](https://github.com/alexnodeland/lattice/compare/reflexr-v0.6.2...reflexr-v0.6.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **gateway:** run LiteLLM 1.108.33, its long-term line, which fixes December's advisories ([#1501](https://github.com/alexnodeland/lattice/issues/1501)) ([2d09cb1](https://github.com/alexnodeland/lattice/commit/2d09cb1db2b92ff4ae9a59a1bb262bafd749c67e))
+
 ## [0.6.2](https://github.com/alexnodeland/lattice/compare/reflexr-v0.6.1...reflexr-v0.6.2) (2026-12-24)
 
 

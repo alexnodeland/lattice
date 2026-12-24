@@ -866,7 +866,7 @@
             "not": "#/components/schemas/NotFilter-Input",
             "on": "#/components/schemas/OnFilter",
             "predicate": "#/components/schemas/PredicateFilter",
-            "where": "#/components/schemas/WhereFilter-Input"
+            "where": "#/components/schemas/WhereFilter"
           },
           "propertyName": "kind"
         },
@@ -875,7 +875,7 @@
             "$ref": "#/components/schemas/OnFilter"
           },
           {
-            "$ref": "#/components/schemas/WhereFilter-Input"
+            "$ref": "#/components/schemas/WhereFilter"
           },
           {
             "$ref": "#/components/schemas/AllFilter-Input"
@@ -899,7 +899,7 @@
             "not": "#/components/schemas/NotFilter-Output",
             "on": "#/components/schemas/OnFilter",
             "predicate": "#/components/schemas/PredicateFilter",
-            "where": "#/components/schemas/WhereFilter-Output"
+            "where": "#/components/schemas/WhereFilter"
           },
           "propertyName": "kind"
         },
@@ -908,7 +908,7 @@
             "$ref": "#/components/schemas/OnFilter"
           },
           {
-            "$ref": "#/components/schemas/WhereFilter-Output"
+            "$ref": "#/components/schemas/WhereFilter"
           },
           {
             "$ref": "#/components/schemas/AllFilter-Output"
@@ -2865,7 +2865,7 @@
         "title": "UserActor",
         "type": "object"
       },
-      "WhereFilter-Input": {
+      "WhereFilter": {
         "additionalProperties": false,
         "description": "Envelopes whose event field ``field`` compares with ``value`` by ``op``.\n\nA missing field matches nothing, except ``exists`` with ``value=False``. With ``to_field``,\nthe field is compared with another field of the same event (or, in a workflow's condition,\nof the run document) in place of a value.",
         "properties": {
@@ -2918,10 +2918,6 @@
           "kind"
         ],
         "title": "WhereFilter",
-        "type": "object"
-      },
-      "WhereFilter-Output": {
-        "additionalProperties": true,
         "type": "object"
       },
       "WorkspaceId": {

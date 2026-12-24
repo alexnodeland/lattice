@@ -21,15 +21,7 @@ from collections.abc import Iterator, Mapping
 from datetime import timedelta
 from typing import Annotated, Any, Literal, Self, cast, get_args, get_origin, override
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    JsonValue,
-    SerializerFunctionWrapHandler,
-    model_serializer,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from reflexr.core.events import DEFAULT_REGISTRY, Event, EventName
 from reflexr.core.tagged import tag_required
@@ -83,18 +75,13 @@ class WhereFilter(_Stage):
 
     op: Op
     value: JsonValue = None
-    to_field: str | None = Field(default=None, pattern=FIELD_PATH)
+    # A rule's definition digest hashes its JSON: a rule that doesn't use to_field leaves it out, so
+    # it keeps its digest, and its state is not reset.
+    to_field: str | None = Field(
+        default=None, pattern=FIELD_PATH, exclude_if=lambda path: path is None
+    )
     """A dotted path compared with in place of ``value``, which it excludes. If that path is
     missing, nothing matches. Not with ``matches``, whose pattern is written, not read from data."""
-
-    @model_serializer(mode="wrap")
-    def _omit_unused_to_field(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        # A rule's definition digest hashes its JSON: a rule that doesn't use to_field keeps its
-        # digest, so its state is not reset.
-        data: dict[str, Any] = handler(self)
-        if data.get("to_field") is None:
-            data.pop("to_field", None)
-        return data
 
     @model_validator(mode="after")
     def _check_value(self) -> Self:

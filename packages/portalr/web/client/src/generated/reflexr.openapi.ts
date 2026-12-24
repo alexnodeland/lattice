@@ -613,8 +613,8 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        "Filter-Input": components["schemas"]["OnFilter"] | components["schemas"]["WhereFilter-Input"] | components["schemas"]["AllFilter-Input"] | components["schemas"]["AnyFilter-Input"] | components["schemas"]["NotFilter-Input"] | components["schemas"]["PredicateFilter"];
-        "Filter-Output": components["schemas"]["OnFilter"] | components["schemas"]["WhereFilter-Output"] | components["schemas"]["AllFilter-Output"] | components["schemas"]["AnyFilter-Output"] | components["schemas"]["NotFilter-Output"] | components["schemas"]["PredicateFilter"];
+        "Filter-Input": components["schemas"]["OnFilter"] | components["schemas"]["WhereFilter"] | components["schemas"]["AllFilter-Input"] | components["schemas"]["AnyFilter-Input"] | components["schemas"]["NotFilter-Input"] | components["schemas"]["PredicateFilter"];
+        "Filter-Output": components["schemas"]["OnFilter"] | components["schemas"]["WhereFilter"] | components["schemas"]["AllFilter-Output"] | components["schemas"]["AnyFilter-Output"] | components["schemas"]["NotFilter-Output"] | components["schemas"]["PredicateFilter"];
         FiringId: string;
         /**
          * FiringTarget
@@ -1602,7 +1602,7 @@ export interface components {
          *     the field is compared with another field of the same event (or, in a workflow's condition,
          *     of the run document) in place of a value.
          */
-        "WhereFilter-Input": {
+        WhereFilter: {
             /** Field */
             field: string;
             /**
@@ -1618,15 +1618,6 @@ export interface components {
             /** To Field */
             to_field?: string | null;
             value?: components["schemas"]["JsonValue"];
-        };
-        "WhereFilter-Output": {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "where";
-        } & {
-            [key: string]: unknown;
         };
         WorkspaceId: string;
         /**

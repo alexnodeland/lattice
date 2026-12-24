@@ -148,11 +148,6 @@ until = 2027-01-15
 reason = "0.35.2 is #1490."
 
 [[updating]]
-image = "oven/bun:1.4.3"
-until = 2027-01-15
-reason = "1.5 is #1476."
-
-[[updating]]
 image = "postgres:17.11-alpine"
 until = 2027-01-15
 reason = "17.12 has the fixes."

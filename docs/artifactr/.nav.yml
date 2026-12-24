@@ -148,6 +148,7 @@ nav:
     - adr/0103-artifactrs-catalog-bound-to-its-workspaces-and-runner-every-command-a-client-may-call.md
     - adr/0104-native-files-commands-a-provider-of-the-files-extras-own.md
     - adr/0105-a-connected-apps-command-is-its-vetted-releases-own-program-checked-where-it-is-installed.md
+    - adr/0106-a-connected-apps-edit-that-deletes-waits-for-a-person.md
   - RFCs:
     - rfcs/README.md
     - rfcs/0001-v0.1-implementation-plan.md

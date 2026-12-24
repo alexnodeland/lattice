@@ -468,6 +468,36 @@ test("a download says where it reaches, and a call how many of the hour's it is"
     .toBeVisible();
 });
 
+test("an edit that waits for a person says what it changes, in words and not by colour alone", async () => {
+  const onAnswer = sent();
+  const request: ArtifactrV1.DeferredRequest = {
+    kind: "approval",
+    tool_call_id: "t1",
+    tool_name: "freecad_delete_object",
+    args: { doc_name: "Bracket", obj_name: "Box" },
+    review: {
+      app: "FreeCAD",
+      risk: "edit",
+      runs: "Changes what is open in your FreeCAD with delete_object. It can't be undone from here.",
+      holds: "An approval holds for 15 minutes, for this call alone.",
+    },
+  };
+  const screen = await render(<Request request={request} onAnswer={onAnswer} />);
+  const card = screen.getByRole("region", { name: "Approve freecad_delete_object?" });
+  await expect
+    .element(card.getByText("Changes your FreeCAD, and can't be undone from here"))
+    .toBeVisible();
+  await expect.element(card.getByText(/with delete_object\. It can't be undone/)).toBeVisible();
+  await expect
+    .element(card.getByText("An approval holds for 15 minutes", { exact: false }))
+    .toBeVisible();
+  await expect.element(card.getByText(/"obj_name": "Box"/)).toBeVisible();
+  await expect.element(card.getByText(/Runs code in your/)).not.toBeInTheDocument();
+  await expect.element(card.getByText(/A quick scan/)).not.toBeInTheDocument();
+  await card.getByRole("button", { name: "Approve" }).click();
+  expect(onAnswer).toHaveBeenCalledWith({ approved: true });
+});
+
 test("a character a reader wouldn't see is shown as its code point", () => {
   expect(unhidden("a\u202eb\u200bc\u0000")).toBe(
     "a\u27e6U+202E\u27e7b\u27e6U+200B\u27e7c\u27e6U+0000\u27e7",

@@ -80,7 +80,7 @@ class ConnectedServer:
 
     Raises:
         ValueError: If the app isn't a lowercase ASCII name, or a code tool names no code
-            argument, or another tool names one.
+            argument, or another tool names one, or `asks` names a tool that isn't an `edit` tool.
     """
 
     app: str
@@ -124,6 +124,10 @@ class ConnectedServer:
     ports: bool = False
     """Whether the server takes the app's port as `--port`, as well as its host as `--host`."""
 
+    asks: frozenset[str] = frozenset()
+    """The `edit` tools that delete, losing what no other edit brings back: each waits for a person
+    before it runs, unless the operator names others (`Connection(ask=...)`)."""
+
     def __post_init__(self) -> None:
         if not (self.app.isascii() and self.app.isalpha() and self.app.islower()):
             raise ValueError(f"an app is a lowercase name, not {self.app!r}")
@@ -133,6 +137,9 @@ class ConnectedServer:
         fetching = {name for name, tool in self.tools.items() if tool.risk == "network"}
         if wrong := sorted(set(self.reaches) ^ fetching):
             raise ValueError(f"each network tool, and only one, says where: {', '.join(wrong)}")
+        edits = {name for name, tool in self.tools.items() if tool.risk == "edit"}
+        if wrong := sorted(self.asks - edits):
+            raise ValueError(f"only an edit tool is asked about: {', '.join(wrong)}")
 
     @property
     def key(self) -> str:
@@ -221,6 +228,9 @@ FREECAD: Final = ConnectedServer(
     properties=MappingProxyType(
         {"create_object": "obj_properties", "edit_object": "obj_properties"}
     ),
+    # The add-on at v0.1.27 opens no undo step for any edit (rpc_server.py), so FreeCAD's Undo
+    # brings back only an object made by hand in the same session (tried in FreeCAD 1.1.4).
+    asks=frozenset({"delete_object"}),
     token="FREECAD_MCP_TOKEN",
 )
 """neka-nat's FreeCAD server: an add-on's XML-RPC server in FreeCAD's window, on port 9875."""

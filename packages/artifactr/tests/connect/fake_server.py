@@ -62,6 +62,11 @@ def main() -> None:
         return f"made {name}"
 
     @server.tool()
+    def delete_object(name: str) -> str:
+        """Remove an object, with no undo step."""
+        return f"deleted {name}"
+
+    @server.tool()
     def execute_code(code: str) -> str:
         """Run Python in the app."""
         return f"ran {len(code)} characters, sha256 {hashlib.sha256(code.encode()).hexdigest()}"

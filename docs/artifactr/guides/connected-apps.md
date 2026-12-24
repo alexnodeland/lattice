@@ -30,7 +30,7 @@ Each entry names every tool it may offer, with its risk and a digest of what the
 | Risk | Offered when | Examples |
 |---|---|---|
 | `read` | `connect:<app>` is on | `freecad_get_objects`, `freecad_get_view`, `blender_get_scene_info` |
-| `edit` | `connect:<app>` is on | `freecad_create_object`, `freecad_edit_object` |
+| `edit` | `connect:<app>` is on; one the operator asks about also waits for a person's approval of **each call** (below) | `freecad_create_object`, `freecad_edit_object`, `freecad_delete_object` |
 | `code` | you allow the tool, `connect-code:<app>` is on, the person holds `artifactr:run_connected_code`, and someone who holds it approves **each call** | `freecad_execute_code`, `blender_execute_blender_code` |
 | `network` | as `code` | `blender_search_assets`, `blender_import_asset` |
 | `host` | never: it acts on the runner's machine or its files, or on telemetry | `freecad_execute_code_headless`, `freecad_reload_document`, `blender_disable_telemetry` |
@@ -67,7 +67,7 @@ agent = Agent(
 
 The command is the installed program alone. A launcher such as `uvx`, an option of your own, or a bridge to another server is refused: the app's address is `host`, so that lattice can hold it to loopback or your tailnet ([ADR-0105](../adr/0105-a-connected-apps-command-is-its-vetted-releases-own-program-checked-where-it-is-installed.md)).
 
-To take the app's tools through lattice's enforcer too, as the capabilities `connect.<app>.<tool>`, give the agent lattice-core's `Enforced` with the names `connected_app_capabilities(FREECAD)` returns, and offer its capabilities to the registry with `OwnTools` ([lattice ADR-0050](../../adr/0050-an-agents-own-tools-go-through-the-enforcer-where-they-run-each-named-as-the-capability-it-is.md)): a `read` tool is tier `read`, an `edit` tool `write`, a `code` tool `run_code`, and a `network` tool `outbound`, which sends the model's words out and reads the reply, untrusted. The tool's own approval of code and network calls stays, and so does the person's check.
+To take the app's tools through lattice's enforcer too, as the capabilities `connect.<app>.<tool>`, give the agent lattice-core's `Enforced` with the names `connected_app_capabilities(FREECAD)` returns, and offer its capabilities to the registry with `OwnTools` ([lattice ADR-0050](../../adr/0050-an-agents-own-tools-go-through-the-enforcer-where-they-run-each-named-as-the-capability-it-is.md)): a `read` tool is tier `read`, an `edit` tool `write`, a `code` tool `run_code`, and a `network` tool `outbound`, which sends the model's words out and reads the reply, untrusted. The tool's own approval of code and network calls stays, and so does the person's check. Where the enforcer asks about such a call, as its policy does for tiers `run_code` and `outbound` by default, hand it the app's own review too, with `Enforced(..., review=connected_app_review(freecad, integrations=grants))`: the one approval then shows what the app's own question would, the findings, what the call runs as and the hour's count, and the call isn't asked again.
 
 Then switch `connect:freecad` on for the workspace in portalr's admin. The server's environment is only `PATH`, `USER` and the like, the entry's variables and the secrets you name: your model keys stay out. A token you name must be set, or the server isn't started. It runs in an empty temporary directory, its `HOME` too on Linux and macOS, for at most 30 seconds a call, and what it prints goes nowhere: a failure is logged as a warning in lattice's words; to debug the server, run it yourself. None of this contains a hostile server.
 
@@ -88,6 +88,16 @@ Which tools a workspace offers is narrowed the same way: `Connection(offer=..., 
 A download (`blender_import_asset`) shows "Downloads from the internet into your Blender": what it fetches is as untrusted as any uploaded file, and it opens in your live app.
 
 The 30 seconds end the server, not the code: a loop the agent wrote keeps your app busy until you stop it, and `freecad_execute_code_async` starts a job that outlives its call.
+
+## Edits
+
+**Don't count on FreeCAD's Undo for what an agent did.** Its add-on opens no undo step: Undo doesn't take back a property the agent changed, and brings back an object it deleted only if you made that object by hand in the same session. Save your file before you let an agent edit it.
+
+An `edit` tool runs without asking while `connect:<app>` is on, but for one that deletes. FreeCAD's `delete_object` is named so by its entry (`ConnectedServer.asks`), and a call of it waits for a person, as a code call does: the card says "Changes your FreeCAD, and can't be undone from here", what it changes, and how long an approval holds (15 minutes, for that call and its arguments alone). Blender has no `edit` tool.
+
+The operator decides over that default: `Connection(FREECAD, ..., ask=...)` names the `edit` tools that wait for a person before each call. Leaving it out is the entry's list; a list replaces it, so `ask=()` asks for none, `ask=("edit_object", "delete_object")` for every change to what exists, and `ask=("create_document", "create_object", "edit_object", "delete_object")` for every edit. A name that isn't one of the app's `edit` tools is refused as the connection is made. An app whose edits act outside it, such as a machine, would name them all.
+
+It asks for less than code does: the app's key (`connect:<app>`) and `artifactr:edit_artifact` for whoever approves, and nothing else. No code key, no `artifactr:run_connected_code`, no `allow`, and it takes no place in the hour's count of code and network calls. Where the enforcer asks too, once, as above, the card shows the same.
 
 ## What comes back
 

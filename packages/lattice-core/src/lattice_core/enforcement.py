@@ -32,7 +32,7 @@ carry to its next call.
 """
 
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Final, Literal, Protocol, runtime_checkable
 
@@ -79,6 +79,7 @@ from lattice_core.taint import Cause, Clean, Taint, Tainted
 
 __all__ = [
     "STEPS",
+    "AgentCeilings",
     "ApprovalClosed",
     "ApprovalPending",
     "Audit",
@@ -97,6 +98,8 @@ __all__ = [
     "Forbidden",
     "LimitReached",
     "LoggedCalls",
+    "NoLimits",
+    "NoLimitsToCount",
     "NotEnabled",
     "Outcome",
     "Refused",
@@ -665,7 +668,7 @@ class Enforcer:
             raise ApprovalClosed("approval", str(closed)) from closed
 
 
-# ─── Where nobody is asked, and where calls are logged ────────────────────────
+# ─── Where nobody is asked, where calls are logged, and what each agent may call ──
 
 
 class RefusedApprovals:
@@ -749,6 +752,50 @@ class LoggedCalls:
     async def record(self, entry: CapabilityCalled, /) -> None:
         """Log the entry as one line of JSON."""
         self._logger.info("%s", entry.model_dump_json())
+
+
+class AgentCeilings:
+    """Each agent's tiers, by its name: an application's own ceilings (ADR-0050).
+
+    An agent the mapping doesn't name has none, so every call of its runs is refused at the
+    tier step: a new agent calls nothing until the application says what it may.
+
+    Args:
+        tiers: The tiers each agent may call, by the agent's name; the same in every scope.
+    """
+
+    def __init__(self, tiers: Mapping[str, Iterable[Tier]]) -> None:
+        self._tiers = {agent: frozenset(named) for agent, named in tiers.items()}
+
+    async def tiers(self, agent: str, _scope: Scope, /) -> frozenset[Tier]:
+        """Return the tiers the agent was given, or none for an agent it doesn't name."""
+        return self._tiers.get(agent, frozenset())
+
+
+class NoLimitsToCount(RuntimeError):
+    """A counter that counts nothing was asked to count.
+
+    A capability names a limit the application has no way to keep. The enforcer refuses the
+    call, naming this type.
+    """
+
+
+class NoLimits:
+    """The counter of an application whose capabilities have no limits.
+
+    A capability names its limits in ``limits``; one that does needs a counter that is right
+    across processes, which an application chooses. With none to choose, this refuses if it is
+    ever asked to count (:class:`NoLimitsToCount`, which the enforcer turns into a refusal at the
+    limits step), so a limit added later can't pass uncounted.
+    """
+
+    async def count(self, key: str, _context: CallContext, /) -> int:
+        """Refuse: this application has no limits, so nothing is counted against ``key``.
+
+        Raises:
+            NoLimitsToCount: Always.
+        """
+        raise NoLimitsToCount(f"this application has no limits to count, so {key} can't be kept")
 
 
 # ─── Fakes, for tests ─────────────────────────────────────────────────────────

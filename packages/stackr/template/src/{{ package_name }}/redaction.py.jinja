@@ -5,12 +5,14 @@ A browser can't set headers as it opens a WebSocket, so a WebSocket carries its 
 in its access log, and each WebSocket's in its own log, so ``LOG_CONFIG`` redacts the token
 there. The libraries' telemetry redacts it from the spans' URLs.
 
-It also lets two records through that would otherwise be dropped: root's level is WARNING, and a
-record is dropped at its logger's effective level before any handler, the telemetry's included,
-sees it. grantr's audit entries (``grantr.audit``) and portalr's record of an operator's making
-links into the tools (``portalr.access``) are INFO, so each of the two loggers is set to INFO, and
-still propagates to root's handlers, which is where the application's logs are exported. A library
-doesn't configure logging itself: the application does.
+It also lets three records through that would otherwise be dropped: root's level is WARNING, and
+a record is dropped at its logger's effective level before any handler, the telemetry's included,
+sees it. grantr's audit entries (``grantr.audit``), portalr's record of an operator's making
+links into the tools (``portalr.access``) and, with no access control, the line the enforcer logs
+for each call of an agent's tool (``lattice.calls``, which is that application's audit log) are
+INFO, so each of the three loggers is set to INFO, and still propagates to root's handlers, which
+is where the application's logs are exported. A library doesn't configure logging itself: the
+application does.
 """
 
 import copy
@@ -37,8 +39,9 @@ class RedactedLogs(logging.Filter):
 LOGGERS: Final = ("uvicorn.error", "uvicorn.access")
 """The loggers uvicorn logs requests' and WebSockets' paths to."""
 
-RECORDS: Final = ("grantr.audit", "portalr.access")
-"""The loggers of the records that are kept: an audit entry, and an operator's links."""
+RECORDS: Final = ("grantr.audit", "portalr.access", "lattice.calls")
+"""The loggers of the records that are kept: an audit entry, an operator's links, and a call of
+an agent's tool where there is no audit log of grantr's."""
 
 
 def _log_config() -> dict[str, Any]:

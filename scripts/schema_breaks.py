@@ -8,7 +8,7 @@ there (fixtures, lists of data) aren't contracts and are skipped.
 `diff(old, new)` returns what a client of `old` would no longer be able to rely on in `new`
 (lattice ADR-0047):
 
-- a property, a command or an OpenAPI path that was removed;
+- a property, a command, an OpenAPI path or one of its methods that was removed;
 - a property that became required (a new required field, or an optional one made required);
 - a `type` that no longer admits every type it did;
 - an `enum` that no longer admits every value it did;
@@ -25,6 +25,8 @@ from typing import Any, cast
 
 # Mappings of a name to what it names, where a removed name is a break.
 NAMED = frozenset({"properties", "commands", "paths"})
+# An OpenAPI path's keys that are operations; its others (`parameters`, `summary`) aren't.
+METHODS = frozenset({"get", "put", "post", "delete", "options", "head", "patch", "trace"})
 # Sent by the contract's owner: a new required field there breaks no reader.
 OUTPUT = frozenset({"output_schema", "responses"})
 # Values, not schemas: what is inside them is not compared.
@@ -108,6 +110,11 @@ def _child(old: object, new: object, path: str, key: str, output: bool) -> list[
         return _node(before, after, path, output)
     found = [Break(path, f"{key} removed", name) for name in before if name not in after]
     for name in sorted(before.keys() & after.keys()):
+        if key == "paths":
+            gone = METHODS & (before[name].keys() - after[name].keys())
+            found.extend(
+                Break(f"{path}/{name}", "method removed", method) for method in sorted(gone)
+            )
         found.extend(_child(before[name], after[name], f"{path}/{name}", "", output))
     return found
 

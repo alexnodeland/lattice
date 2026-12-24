@@ -13,7 +13,7 @@ A package publishes its contracts as files in its `schemas/` folder: JSON Schema
 
 | Breaking | Not breaking |
 |---|---|
-| Removing a property, a command or an OpenAPI path | Adding an optional property, a command or a path |
+| Removing a property, a command, an OpenAPI path or one of its methods | Adding an optional property, a command, a path or a method |
 | A property that is newly required in what a client sends | A new required property in what lattice sends |
 | A type no longer admits what it did | A type admits more |
 | An enum drops a value | An enum gains a value; a new event type |
@@ -29,4 +29,4 @@ A name that is going away is marked deprecated, with its replacement, in its des
 
 `moon run lattice:breaks` compares each package's `schemas/*.json` with the same files at its last release tag, as it does the public Python API ([ADR-0012](adr/0012-title-checks-the-breaks-in-the-public-apis.md)). The Title check fails a pull request that adds a break without the `!` in its title or a `BREAKING CHANGE:` footer. A file the last release didn't have is new, and passes.
 
-The check reads removed properties, commands and paths, newly required properties, narrowed types and enums, and removed files. It doesn't read unions, lists such as an operation's parameters, or meaning: mark those by judgement.
+The check reads removed properties, commands, paths and methods, newly required properties, narrowed types and enums, and removed files. It doesn't read unions, lists such as an operation's parameters, or meaning: mark those by judgement.

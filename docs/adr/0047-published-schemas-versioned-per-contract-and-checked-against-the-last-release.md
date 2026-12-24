@@ -14,7 +14,7 @@ v0.3 adds contracts that applications, adapters and outside clients depend on wi
 
 - **Each contract has a version of its own, in its file's name.** `<name>.v1.json` is the first major version of that contract, whatever version its package is at. An incompatible change is a new file, `<name>.v2.json`, published beside the old one; each package's release notes say which contracts it carries. A contract without a version in its name (an OpenAPI document, a command catalog) is versioned by its package's.
 - **Breaking** is a change that makes something a client of the last release did, or read, no longer work:
-  - a removed property, command or OpenAPI path;
+  - a removed property, command, OpenAPI path or method of one;
   - a property that is newly required, or an optional one made required, in what a client sends;
   - a `type` that no longer admits a type it did, or an `enum` a value it did;
   - a removed file;

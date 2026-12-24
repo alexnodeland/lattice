@@ -58,6 +58,12 @@ def test_a_removed_command_and_path_are_breaks() -> None:
     ]
 
 
+def test_a_removed_method_is_a_break_and_a_paths_other_keys_are_not() -> None:
+    old = {"openapi": "3.1.0", "paths": {"/a": {"get": {}, "post": {}, "summary": "A"}}}
+    new = {"openapi": "3.1.0", "paths": {"/a": {"get": {}, "put": {}}}}
+    assert [str(item) for item in sb.diff(old, new)] == ["/paths//a: method removed: post"]
+
+
 def test_what_is_not_a_contract_is_not_compared() -> None:
     assert sb.diff([1, 2], [1]) == []
     assert sb.diff({"base": {"type": "a"}}, {"base": {"type": "b"}}) == []

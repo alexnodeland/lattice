@@ -85,7 +85,7 @@ class WhereFilter(_Stage):
     value: JsonValue = None
     to_field: str | None = Field(default=None, pattern=FIELD_PATH)
     """A dotted path compared with in place of ``value``, which it excludes. If that path is
-    missing, nothing matches."""
+    missing, nothing matches. Not with ``matches``, whose pattern is written, not read from data."""
 
     @model_serializer(mode="wrap")
     def _omit_unused_to_field(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -103,6 +103,12 @@ class WhereFilter(_Stage):
                 raise ValueError("'to_field' and 'value' exclude each other")
             if self.op == "exists":
                 raise ValueError("'exists' compares with true or false, not a field")
+            if self.op == "matches":
+                # The pattern would come from data, which may be tainted: it could be invalid or
+                # slow. A regular expression is written in the definition, where it is checked.
+                raise ValueError(
+                    "'matches' compares with a written regular expression, not a field"
+                )
             return self
         if self.op == "in" and not isinstance(self.value, list):
             raise ValueError("'in' compares with a list of values")

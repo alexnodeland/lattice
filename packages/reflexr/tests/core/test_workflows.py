@@ -204,11 +204,6 @@ CASES: list[tuple[dict[str, Any], dict[str, Any], bool]] = [
         False,
     ),
     (
-        {"kind": "where", "field": "message", "op": "matches", "to_field": "pattern"},
-        {"message": "boom", "pattern": "^bo"},
-        True,
-    ),
-    (
         {"kind": "where", "field": "tags", "op": "contains", "to_field": "tag"},
         {"tags": ["x"], "tag": "x"},
         True,
@@ -251,6 +246,7 @@ def test_to_field_excludes_value() -> None:
     for bad in (
         {"field": "a", "op": "eq", "to_field": "b", "value": 1},
         {"field": "a", "op": "exists", "to_field": "b"},
+        {"field": "a", "op": "matches", "to_field": "b"},
         {"field": "a", "op": "eq", "to_field": "not a path"},
     ):
         with pytest.raises(ValidationError):

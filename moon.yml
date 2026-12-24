@@ -60,6 +60,11 @@ tasks:
       # Nightly's fidelity job, held to the packages each app's worker image installs.
       - '.github/workflows/nightly.yml'
       - 'packages/stackr/copier.yml'
+      # The gateway's version and settings, which the test_stackr_gateway_*.py tests run, and
+      # Renovate's.
+      - 'packages/stackr/compose.yaml'
+      - 'packages/stackr/deploy/litellm/**/*'
+      - 'renovate.json'
 
   docs:
     description: 'Build the documentation site in strict mode, and check that its lists rendered'

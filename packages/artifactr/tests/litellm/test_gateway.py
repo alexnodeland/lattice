@@ -154,7 +154,7 @@ async def test_each_request_carries_the_tenant_session_trace_key_and_guardrails(
     assert body["model"] == "claude-sonnet"
     assert body["metadata"] == {
         "tenant_id": "acme",
-        "workspace_id": "launch",
+        "workspace": "launch",
         "thread_id": thread.id,
         "run_id": handle.run_id,
         "session_id": thread.id,

@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 STACKR = Path(__file__).parent.parent / "packages" / "stackr"
@@ -70,6 +71,8 @@ def test_only_pii_mask_runs_unasked() -> None:
     }
 
 
+# uv fetches LiteLLM and all its proxy needs first, which took a slow runner over a minute.
+@pytest.mark.timeout(300)
 def test_every_request_is_masked_unless_its_tenant_opted_out() -> None:
     """In the LiteLLM the gateway runs: what reaches the model, whatever the request asks for."""
     image = yaml.safe_load((STACKR / "compose.yaml").read_text())["services"]["litellm"]["image"]

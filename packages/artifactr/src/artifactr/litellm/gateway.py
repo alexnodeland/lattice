@@ -164,7 +164,8 @@ class LiteLLMGateway(AbstractCapability[Session[Any]]):
         tenant_id, workspace_id = workspace.tenant_id, workspace.workspace_id
         metadata: dict[str, Any] = {
             "tenant_id": tenant_id,
-            "workspace_id": workspace_id,
+            # Not workspace_id: LiteLLM refuses it, as the name of a provider's setting.
+            "workspace": workspace_id,
             "thread_id": session.thread_id,
             "run_id": session.run_id,
             "session_id": session.thread_id,

@@ -175,6 +175,24 @@ REWRITES: tuple[tuple[str, str, str], ...] = (
 )
 """Text that differs, as a pattern, what replaces it and why."""
 
+ONE_SHOT_WAITERS: dict[str, tuple[str, str]] = {
+    "clickhouse-init": (
+        "umami",
+        "portalr's analytics database is made before Umami starts",
+    ),
+    "umami-init": (
+        "umami-retention",
+        "Umami's accounts and website are made before its retention job starts",
+    ),
+}
+"""A one-off job nothing depends on, and the service that waits for it, with why.
+
+`make up` runs these two jobs with `docker compose run`, after their service, so that `up --wait`
+waits on no container that exits. Here they are services of the file, and `up --wait` refuses a
+container that has exited unless another service waits for it to complete: db-init has its
+dependents, and these two get one each. The waiter is not their service (Umami's own job needs it
+healthy first), and none of the jobs depends on it."""
+
 COMPARED = (
     "image",
     "mem_limit",
@@ -443,9 +461,20 @@ def _service(source: Source, copies: _Copies, grafana: str) -> dict[str, Any]:
             else volume
             for volume in service["volumes"]
         ]
+    for job, (waiter, _reason) in ONE_SHOT_WAITERS.items():
+        if source.name == waiter:
+            service["depends_on"] = _depends(service.get("depends_on", {})) | {
+                job: {"condition": "service_completed_successfully"}
+            }
     if "env_file" in service:
         service["env_file"] = [_env_file(source, copies, entry) for entry in service["env_file"]]
     return service
+
+
+def _depends(declared: list[str] | dict[str, Any]) -> dict[str, Any]:
+    if isinstance(declared, dict):
+        return dict(declared)
+    return {name: {"condition": "service_started"} for name in declared}
 
 
 def _network_names(service: dict[str, Any]) -> list[str]:

@@ -321,37 +321,44 @@ def stop_part(project: Project, part: str) -> None:
     )
 
 
-def scenario(project: Project, sample: int, alone: list[str]) -> None:
+def beside(project: Project, part: str, running: dict[str, str], sample: int) -> dict[str, str]:
+    """Add a part beside what runs, and check that what ran was not restarted, but for what the
+    part is known to restart. Returns what runs now of what ran before."""
+    add_part(project, part)
+    now = project.containers()
+    check(
+        f"{part} started beside the running containers, which were not restarted "
+        f"(but {', '.join(sorted(RESTARTS.get(part, set()))) or 'none'})",
+        all(
+            now.get(name) == started
+            for name, started in running.items()
+            if name not in RESTARTS.get(part, set())
+        ),
+    )
+    time.sleep(30)
+    project.sample(f"core + {part}", sample)
+    marker(project, part, write=True)
+    return {name: value for name, value in now.items() if name in running}
+
+
+def scenario(project: Project, sample: int, alone: list[str], *, together: bool) -> None:
     project.prepare()
     if project.up("core"):
         project.answers("core")
         check("db-init finished", project.exited_zero("db-init"))
         time.sleep(30)
         project.sample("core", sample)
-    core = project.containers()
-    for part in ("monitoring", "vikunja"):
-        add_part(project, part)
-        beside = project.containers()
-        check(
-            f"{part} started beside the running containers, which were not restarted "
-            f"(but {', '.join(sorted(RESTARTS.get(part, set()))) or 'none'})",
-            all(
-                beside.get(name) == started
-                for name, started in core.items()
-                if name not in RESTARTS.get(part, set())
-            ),
-        )
-        time.sleep(30)
-        project.sample(f"core + {part}", sample)
-        core = {name: value for name, value in beside.items() if name in core}
-        marker(project, part, write=True)
-    for part in ("vikunja", "monitoring"):
-        stop_part(project, part)
-    for part in ("monitoring", "vikunja"):
-        add_part(project, part)
-        marker(project, part, write=False)
-    for part in ("vikunja", "monitoring"):
-        stop_part(project, part)
+    if together:
+        running = project.containers()
+        for part in ("monitoring", "vikunja"):
+            running = beside(project, part, running, sample)
+        for part in ("vikunja", "monitoring"):
+            stop_part(project, part)
+        for part in ("monitoring", "vikunja"):
+            add_part(project, part)
+            marker(project, part, write=False)
+        for part in ("vikunja", "monitoring"):
+            stop_part(project, part)
     for part in alone:
         add_part(project, part)
         time.sleep(30)
@@ -483,6 +490,9 @@ def main() -> int:
         help="only the file owners' and modes' check, on Linux",
     )
     parser.add_argument(
+        "--alone-only", action="store_true", help="skip monitoring and vikunja beside each other"
+    )
+    parser.add_argument(
         "--alone", nargs="*", default=[], help="parts to try one at a time beside the core"
     )
     args = parser.parse_args()
@@ -494,7 +504,7 @@ def main() -> int:
         project = Project(Path(folder))
         say(f"project {project.name}, in {folder}")
         try:
-            scenario(project, args.sample, args.alone)
+            scenario(project, args.sample, args.alone, together=not args.alone_only)
         finally:
             project.teardown()
             if args.report:

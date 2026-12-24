@@ -44,30 +44,40 @@ def test_the_published_file_has_every_service_of_stackrs_but_the_smoke_tests_too
     assert "app" in services(made)
 
 
-def expected_networks(source: Any) -> set[str]:
+def own() -> dict[str, tuple[dict[str, Any], str]]:
+    """Every service in stackr's own files, with where it is from, read here and not through the
+    generator: the stack's, each task tracker's, and the application's, drawn from the template."""
+    found: dict[str, tuple[dict[str, Any], str]] = {}
+    stack = yaml.safe_load((STACKR / "compose.yaml").read_text())["services"]
+    found |= {name: (service, "stackr") for name, service in stack.items()}
+    for tracker in ("vikunja", "plane"):
+        tracked = yaml.safe_load((STACKR / "trackers" / tracker / "compose.yaml").read_text())
+        found |= {name: (service, tracker) for name, service in tracked["services"].items()}
+    found["app"] = (published.app_service(STACKR), "template")
+    return found
+
+
+def expected_networks(service: dict[str, Any], origin: str) -> set[str]:
     """A service's networks in stackr's files, as `NETWORKS` and `TRACKER_NETWORKS` say they are
     published: written out here from those tables alone, not by the generator's own function."""
-    declared = list(source.service.get("networks") or ["default"])
     names: set[str] = set()
-    for network in declared:
-        if network == "default" and source.origin in published.TRACKER_NETWORKS:
-            names.add(source.origin)
+    for network in list(service.get("networks") or ["default"]):
+        if network == "default" and origin in published.TRACKER_NETWORKS:
+            names.add(origin)
         elif published.NETWORKS[network]:
             names.add(published.NETWORKS[network])
     return names
 
 
-def test_each_service_agrees_with_stackrs_own_in_what_the_brief_names(
-    made: Any,
-) -> None:
+def test_each_service_agrees_with_stackrs_own_in_what_the_brief_names(made: Any) -> None:
     differing: set[tuple[str, str]] = set()
     for name, service in services(made).items():
-        source = made.sources[name]
+        stackrs, origin = own()[name]
         for field in published.COMPARED:
             if field == "networks":
                 got = set(service.get("networks") or ["default"])
-                assert got == expected_networks(source), name
-            elif service.get(field) != source.service.get(field):
+                assert got == expected_networks(stackrs, origin), name
+            elif service.get(field) != stackrs.get(field):
                 differing.add((name, field))
     assert differing == set(published.DIFFERENCES)
 
@@ -75,7 +85,7 @@ def test_each_service_agrees_with_stackrs_own_in_what_the_brief_names(
 def test_every_difference_is_listed_with_a_reason_and_still_a_difference(made: Any) -> None:
     for (name, field), reason in published.DIFFERENCES.items():
         assert len(reason) > 40
-        assert services(made)[name].get(field) != made.sources[name].service.get(field)
+        assert services(made)[name].get(field) != own()[name][0].get(field)
 
 
 def test_stackrs_networks_are_left_out_or_renamed_never_carried_over(made: Any) -> None:
@@ -324,3 +334,46 @@ def test_the_template_service_is_drawn_from_the_templates_own_file(made: Any) ->
     rendered = published.app_service(STACKR)
     assert rendered["healthcheck"] == services(made)["app"]["healthcheck"]
     assert rendered["restart"] == "unless-stopped"
+
+
+def dependencies(service: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    declared = service.get("depends_on", {})
+    if isinstance(declared, dict):
+        return declared
+    return {name: {"condition": "service_started"} for name in declared}
+
+
+def test_a_one_off_job_is_waited_for_so_that_up_wait_does_not_refuse_it(made: Any) -> None:
+    waited = {
+        name
+        for service in services(made).values()
+        for name, how in dependencies(service).items()
+        if how["condition"] == "service_completed_successfully"
+    }
+    jobs = {
+        name
+        for name, service in services(made).items()
+        if service.get("restart") == "no" and "healthcheck" not in service
+    }
+    assert jobs
+    assert jobs <= waited
+
+
+def test_the_dependencies_added_are_the_ones_listed_and_nothing_else_differs(made: Any) -> None:
+    added: dict[str, set[str]] = {}
+    for name, service in services(made).items():
+        mine = set(dependencies(service))
+        stackrs = set(dependencies(own()[name][0]))
+        assert stackrs <= mine, name
+        if mine - stackrs:
+            added[name] = mine - stackrs
+    assert added == {waiter: {job} for job, (waiter, _) in published.ONE_SHOT_WAITERS.items()}
+
+
+def test_no_service_waits_for_itself_through_the_others(made: Any) -> None:
+    graph = {name: set(dependencies(service)) for name, service in services(made).items()}
+    done: set[str] = set()
+    while len(done) < len(graph):
+        ready = {name for name, needs in graph.items() if name not in done and needs <= done}
+        assert ready, f"a cycle among {sorted(set(graph) - done)}"
+        done |= ready

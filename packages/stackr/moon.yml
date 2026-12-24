@@ -26,6 +26,9 @@ tasks:
       # The diagrams worker's pins: Excalidraw's and Playwright's, held to one another.
       - '/bun.lock'
       - '/packages/portalr/web/*/package.json'
+      # The dashboards the published file's config/ holds, from the libraries.
+      - '/packages/artifactr/deploy/grafana/**/*'
+      - '/packages/reflexr/deploy/grafana/**/*'
 
   reference:
     description: "Check that the documentation's reference pages match the files they describe"
@@ -154,6 +157,30 @@ tasks:
       - '/copier.yml'
       - '/uv.lock'
       - '/bun.lock'
+    options:
+      cache: false
+
+  # Online, and it starts a Compose project of its own, named at random, so not one of check's
+  # dependencies (ADR-0055). It pulls the images of the parts it tries.
+  published:
+    description: "Start the published Compose file from an empty folder, try each part, and check its files on Linux"
+    command: 'uv run scripts/check-published'
+    inputs:
+      - 'scripts/check-published'
+      - 'scripts/setup'
+      - 'scripts/_published.py'
+      - 'scripts/_setup.py'
+      - 'scripts/_setup_env.py'
+      - 'scripts/_auth_keys.py'
+      - 'compose.yaml'
+      - '.env.example'
+      - 'trackers/**/*'
+      - 'deploy/**/*'
+      - 'template/compose.yaml.jinja'
+      - 'template/stackr.env'
+      - '/packages/artifactr/deploy/grafana/**/*'
+      - '/packages/reflexr/deploy/grafana/**/*'
+      - '/uv.lock'
     options:
       cache: false
 

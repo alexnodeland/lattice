@@ -68,7 +68,7 @@ Dependencies point one way. Each layer is usable without the ones above it, and 
 
 | Package | Depends on | Responsibility |
 |---|---|---|
-| `reflexr.core` | pydantic, lattice-core's `schema` | Events and envelopes, actors, conditions and their reducers, rules, evaluation, the run lifecycle and retry policy. Pure, synchronous, no I/O. |
+| `reflexr.core` | pydantic, lattice-core's `schema` | Events and envelopes, actors, conditions and their reducers, rules, evaluation, the run lifecycle and retry policy, and the workflow spec with its static checks ([below](#workflows-the-spec)). Pure, synchronous, no I/O. |
 | `reflexr.telemetry` | core, opentelemetry-api, lattice-core's telemetry contract | Attribute names, the metric registry and its cardinality policy, and the tracer and instruments. Never configures the SDK. |
 | `reflexr.scores` (needs evalr, from the `langfuse` or `evals` extra) | core, telemetry, workspace, evalr's core | Feedback types as score configs and feedback as scores, through evalr's mapping with each type's registered name, and the `FeedbackMirror` that follows a log into evalr's `ScoreSink` port. |
 | `reflexr.evals` (extra) | workspace, evalr | evalr's `FeedbackSource` over a workspace's log, `EvaluatorAction`, which runs an evalr evaluator as a rule's action and records its verdicts as feedback, replay experiments and the end-to-end measures. |
@@ -205,6 +205,13 @@ Serialized, the same rule is plain JSON, with a schema generated from the models
 Rules are registered in code, for every workspace, or stored in one workspace at runtime ([ADR-0053](adr/0053-stored-rules-one-fixed-configuration.md), [Stored rules](guides/rules.md#stored-rules)). Stored rules are off unless `Workspaces(stored_rules=StoredRules(...))` configures them: the allowlisted actions with their params models, which the reactor checks it has, and the rule namespaces stored rules may use, which no code rule may. Who may change them is `authorize`'s to decide, as for every command ([ADR-0056](adr/0056-access-asked-in-every-workspace-method.md)). Core fixes everything else: `check_stored` lists every way a rule breaks the configuration or core's limits (a required throttle of at most 60 firings in any hour, no scope fields, predicates or `matches`, and bounded retries, timeout, windows, description and size), `check_provenance` holds a change's provenance to 4 KiB, and a workspace has at most 50 active stored rules. A workspace handle installs, updates and archives them ([ADR-0054](adr/0054-installing-updating-and-archiving-stored-rules.md), [Workspace handles](#workspace-handles)). Storage keeps each one's current version, a `StoredRule`, and the `reflexr:rule_installed` and `reflexr:rule_archived` facts are its history.
 
 `Workspaces.rules_in(workspace or transaction)` is the one way to find a workspace's rules: the code rules, then its active stored rules in the configured namespaces, read through the storage call or the transaction at hand, with no cache. The reactor's passes, batches and claims, `replay_rule`, `rule_statuses` and `get_rule` all read through it, so none cares where a rule came from, and a change takes effect by the next pass ([ADR-0055](adr/0055-reading-stored-rules.md)). In metrics a stored rule is its namespace, such as `chat:*`, which the configuration bounds, as code bounds code rules' names.
+
+
+#### Workflows: the spec
+
+`reflexr.core.workflows` holds the spec of a workflow, from [lattice RFC-0012](../rfcs/0012-the-six-primitives-and-the-workflow-spec.md): a `Workflow` is a qualified name, inputs, ordered steps, a budget and a timeout, and its JSON Schema is `schemas/reflexr.workflows.v1.json` ([ADR-0070](adr/0070-the-workflow-spec-in-core-conditions-shared-with-rules-and-one-step-kind-to-start.md)). The one step so far is `agent_task`: an agent handle, literal `task` text, `with` (a name for each reference whose value the agent is given), `may` (the outbound capabilities it may call) and an `output` schema. Data moves by reference, a dotted path into the run document (`inputs`, `trigger`, `steps`, `run`); a field that takes values holds a reference only as exactly `{"ref": "<path>"}`.
+
+A step's `when` is a condition over the run document: a rule's `where`, `all`, `any` and `not`, in the same JSON, evaluated by `evaluation.holds` with the comparison a rule's `where` makes, so an operator means the same in both. `where` gains `to_field`, a path compared with in place of `value`, for rules too (not with `matches`, whose pattern is written, not read from data). `check_workflow(workflow, catalog)` lists every problem (`duplicate_step`, `unknown_ref`, `forward_ref`, `unknown_agent`, `unknown_capability`, `not_enabled`, `over_cap`) against a `Catalog` protocol that the workspace layer will answer; it reads nothing. Runs, the executor and budgets that stop a run are later pieces of the same RFC.
 
 ### Conditions
 
@@ -520,6 +527,7 @@ Python 3.12+. Runtime: `pydantic` and `lattice-core-ai` (core, and workspace's N
 - **Surfaces:** contract tests for every frame and endpoint, and an MCP client round trip.
 - **Scores:** the mirror against evalr's in-memory sink and store, and against evalr's Langfuse sink over a fake of Langfuse's API; the adapters' contract suites run in evalr.
 - **Reference implementation:** the real server and client end to end, with a scripted model.
+- **Workflow runs:** a TLA+ spec of how the multi-step executor will run a workflow (leases and epochs, checkpoints, retries, sub-runs, waits, approvals, cancellation, replanning and budgets), model-checked by TLC in CI, each of its six properties shown to fail when broken ([`spec/`](spec/README.md), [lattice ADR-0025](../adr/0025-formal-specs-in-tla-and-lean.md)). The executor's conformance traces will be generated from it, once the executor exists.
 
 Coverage is 100% of lines and branches, and pyright runs in strict mode with no suppressions ([ADR-0013](adr/0013-quality-gates.md)).
 
@@ -533,7 +541,7 @@ Every decision is an ADR in [`adr/`](adr/README.md), whose index lists them with
 
 - **Pausing runs for a person.** A workflow that needs approval mid-way could pause as pydantic-ai deferred tools do. Until then, a run can emit an event and a second rule can continue when the answer arrives.
 - **Live output from runs.** Token-level streaming of agent runs over the WebSocket, as artifactr streams its runs.
-- **Resuming inside parallel branches.** Graph checkpoints are proven for sequential steps; a run that crashes inside a fork restarts from the last checkpoint before it.
+- **Resuming inside parallel branches.** Graph checkpoints are proven for sequential steps; a run that crashes inside a fork restarts from the last checkpoint before it. [RFC-0012](../rfcs/0012-the-six-primitives-and-the-workflow-spec.md) (Q2) runs each branch as a sub-run with a parent cause, which [the workflow runs' spec](spec/README.md) models before it is built.
 - **Retention.** Compacting old envelopes, and what a rule replaying past the retained log starts from.
 - **Subscribers in other processes.** SQL subscriptions poll for commits made elsewhere; PostgreSQL `LISTEN/NOTIFY` could wake them at once, with polling kept for SQLite ([ADR-0030](adr/0030-sql-storage.md)).
 - **Cross-process deduplication.** `InMemoryCommandResults` remembers results in one process, and a retry that arrives while the first attempt is still being carried out runs again. A `CommandResults` over shared storage, with a claim on a command while it runs, would close both gaps ([ADR-0047](adr/0047-commands-carried-out-once-per-id.md)). The log already deduplicates a publish by its event id, and a stored-rule change already made, whichever process a retry reaches.

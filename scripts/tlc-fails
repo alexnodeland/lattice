@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Checks that TLC finds a property violated, once for each configuration (lattice ADR-0025).
+#
+# Usage: scripts/tlc-fails SPEC.tla CONFIG.cfg=PROPERTY...   (each configuration beside the spec,
+#                                                              or in a folder of it)
+#
+# A property that cannot fail checks nothing. Each configuration here breaks the spec, or checks a
+# claim that the spec says never happens, and this fails unless TLC (scripts/tlc) reports exactly
+# that property violated: an invariant or an action property by name, or a temporal property by TLC's
+# own words, since it names none. A configuration that TLC finds holds, or that fails for another
+# reason (a parse error, another property, a deadlock), fails this too.
+
+set -euo pipefail
+
+spec=${1:?usage: scripts/tlc-fails SPEC.tla CONFIG.cfg=PROPERTY...}
+shift
+[[ $# -gt 0 ]] || { echo "tlc-fails: name at least one CONFIG.cfg=PROPERTY" >&2; exit 2; }
+
+tlc="$(dirname "${BASH_SOURCE[0]}")/tlc"
+failed=0
+for pair in "$@"; do
+  config=${pair%%=*}
+  property=${pair#*=}
+  [[ $config != "$pair" && -n $property ]] || { echo "tlc-fails: $pair is not CONFIG.cfg=PROPERTY" >&2; exit 2; }
+  if output=$("$tlc" "$spec" "$config" 2>&1); then
+    echo "tlc-fails: $config: TLC finds no violation, and $property should be violated" >&2
+    failed=1
+  elif grep -Eq "^Error: (Invariant|Action property) $property is violated|^Error: Temporal properties were violated" <<<"$output"; then
+    echo "tlc-fails: $config: $property is violated, as it must be"
+  else
+    echo "tlc-fails: $config: TLC failed, but not on $property:" >&2
+    tail -n 20 <<<"$output" >&2
+    failed=1
+  fi
+done
+exit "$failed"

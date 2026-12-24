@@ -93,7 +93,12 @@ def _named(task: asyncio.Task[object]) -> str:
 
 def closing(task: asyncio.Task[object]) -> bool:
     """Whether the task is one of SQLAlchemy's shielded closes."""
-    code = getattr(task.get_coro(), "cr_code", None)
+    return is_close(task.get_coro())
+
+
+def is_close(coro: object) -> bool:
+    """Whether the coroutine is one that SQLAlchemy runs, in a task of its own, to close."""
+    code = getattr(coro, "cr_code", None)
     return code is not None and code.co_qualname in _CLOSES
 
 

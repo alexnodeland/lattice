@@ -33,6 +33,7 @@ from opentelemetry.trace import StatusCode, TracerProvider
 from pydantic import BaseModel, ConfigDict
 
 from artifactr.core import (
+    PAGE,
     Actor,
     Applied,
     ArchiveArtifact,
@@ -74,6 +75,7 @@ from artifactr.core import (
     Thread,
     ThreadId,
     ThreadTarget,
+    ThreadUsage,
     TurnTarget,
     ValidationFailed,
     Versioned,
@@ -86,6 +88,7 @@ from artifactr.core import (
     needs,
     new_message_id,
     record,
+    thread_usage,
 )
 from artifactr.core.commands import AnswerDeferred, SetFocus, SetThreadMode
 from artifactr.core.visibility import (
@@ -1024,6 +1027,27 @@ class Workspace:
         if await self._read_of(access) is None:
             return []
         return await self._storage.history(self._scope, thread_id)
+
+    async def thread_usage(self, thread_id: ThreadId) -> ThreadUsage:
+        """Return what a thread's log says of its size: its last counted request, and the rest.
+
+        It reads the thread's log from its end, a page at a time, as far back as the last run
+        that counted a request, so a long chat costs what has been said since (ADR-0108). The
+        reader's own view of the log decides what is counted: a message hidden from them isn't.
+
+        Raises:
+            NotFound: If there is no such thread.
+        """
+        await self.thread(thread_id)
+        found: list[Envelope] = []
+        before: int | None = None
+        while True:
+            page = await self.read(threads=[thread_id], before_seq=before, last=PAGE)
+            found = page + found
+            usage = thread_usage(found)
+            if usage.measured_tokens is not None or len(page) < PAGE:
+                return usage
+            before = page[0].seq
 
     # ─── the log ──────────────────────────────────────────────────────────────
 

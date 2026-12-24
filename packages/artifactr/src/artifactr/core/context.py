@@ -1,0 +1,113 @@
+"""How full a thread is: what its last request used, and what was said since (ADR-0108).
+
+The log already says what each model request used (ADR-0096), so the measured part is read from
+it, and only what has been said since is estimated. The sum and its ratio to the model's window
+are lattice-core's :func:`~lattice_core.context.context_fill`, which the compaction to come asks
+too.
+"""
+
+from collections.abc import Iterable
+from typing import Final
+
+from pydantic import BaseModel, ConfigDict
+
+from artifactr.core.events import Envelope, MessagePosted, RunEnded, RunPaused, RunStarted
+from artifactr.core.ids import RunId
+from lattice_core.context import ContextFill, ContextWindow, context_fill, estimate_tokens
+
+__all__ = ["PAGE", "ThreadContext", "ThreadUsage", "thread_context", "thread_usage"]
+
+PAGE: Final = 200
+"""How many of a thread's envelopes a read takes at a time, newest first, while it looks for the
+last request that measured the thread."""
+
+
+class ThreadUsage(BaseModel):
+    """What a thread's log says of its size: the last request's count, and what came after."""
+
+    model_config = ConfigDict(frozen=True)
+
+    measured_tokens: int | None = None
+    """What the thread's last model request used, its prompt and its answer, as the provider
+    counted them; ``None`` where no request has been counted, including every run recorded before
+    ADR-0096 counted each request."""
+    measured_model: str | None = None
+    """The model that request asked for, as ``run_started`` says, by the host's name for it;
+    ``None`` for the agent's own. Meaningless where nothing was measured."""
+    run_id: RunId | None = None
+    """The run that request belonged to."""
+    estimated_tokens: int = 0
+    """An estimate of the messages posted since that request's run ended, or of every message,
+    where none was measured."""
+
+
+def thread_usage(envelopes: Iterable[Envelope]) -> ThreadUsage:
+    """Read a thread's size from its log: the last counted request, and the messages after it.
+
+    ``envelopes`` are one thread's, oldest first. The last request is the last step with a
+    duration of the latest run that recorded steps, ended or paused: a stopped or failed run's
+    extra step for what no response ended isn't a request. Its answer counts with its prompt,
+    since the next request carries it. What the estimate covers is the messages posted after that
+    run's end, notices included; a tool's result is part of a run and so of its measurement, and a
+    message that reached the run after its last request, or posted while it ran, is left out.
+    """
+    asked: dict[RunId, str | None] = {}
+    measured: tuple[int, str | None, RunId] | None = None
+    said: list[str] = []
+    for envelope in envelopes:
+        event = envelope.event
+        if isinstance(event, RunStarted):
+            asked[event.run_id] = event.model
+        elif isinstance(event, RunEnded | RunPaused) and event.usage is not None:
+            requests = [step for step in event.usage.steps if step.duration_ms is not None]
+            if requests:
+                last = requests[-1]
+                measured = (
+                    last.input_tokens + last.output_tokens,
+                    asked.get(event.run_id),
+                    event.run_id,
+                )
+                said = []
+        elif isinstance(event, MessagePosted):
+            said.append(event.content)
+    estimated = estimate_tokens(*said)
+    if measured is None:
+        return ThreadUsage(estimated_tokens=estimated)
+    tokens, model, run_id = measured
+    return ThreadUsage(
+        measured_tokens=tokens, measured_model=model, run_id=run_id, estimated_tokens=estimated
+    )
+
+
+class ThreadContext(BaseModel):
+    """How full a thread is for the model that will answer its next message."""
+
+    model_config = ConfigDict(frozen=True)
+
+    model: str | None = None
+    """The model the fullness is for: the one the next message asks for, or ``None`` for the
+    agent's own."""
+    measured_model: str | None = None
+    """The model the last measured request asked for; ``None`` for the agent's own, or where
+    nothing was measured."""
+    fill: ContextFill
+    """How full it is: the measured part and the estimated part apart (ADR-0108)."""
+
+
+def thread_context(
+    usage: ThreadUsage, *, model: str | None, window: ContextWindow
+) -> ThreadContext:
+    """How full a thread is for ``model``, which holds ``window``.
+
+    Args:
+        usage: What the thread's log says (:func:`thread_usage`).
+        model: The model the next message asks for, ``None`` for the agent's own.
+        window: What that model holds, or unknown.
+    """
+    fill = context_fill(
+        window,
+        measured_tokens=usage.measured_tokens,
+        estimated_tokens=usage.estimated_tokens,
+        same_model=model == usage.measured_model,
+    )
+    return ThreadContext(model=model, measured_model=usage.measured_model, fill=fill)

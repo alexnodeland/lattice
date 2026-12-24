@@ -34,7 +34,9 @@ from artifactr.core import (
     RespondToProposal,
     RunEnded,
     RunStarted,
+    RunUsage,
     SetFocus,
+    StepUsage,
     ThreadTarget,
     TurnTarget,
     UserActor,
@@ -50,6 +52,7 @@ from artifactr.workspace import (
     Workspace,
     Workspaces,
 )
+from lattice_core.context import estimate_tokens
 from tests.artifact_types import Checklist, Counter, Item, Note
 from tests.leases import Partitioned
 from tests.workspace.conftest import ALICE, StorageFactory
@@ -778,3 +781,33 @@ async def test_a_nul_character_is_refused_before_authorize_hears_it(
         await NUL_CALLS[call](workspaces, ws)
     assert asked == []
     assert await workspaces.list("tenant_a", actor=ALICE) == [], "nothing was written"
+
+
+async def test_a_threads_size_is_its_last_counted_request_and_what_was_said_since(
+    ws: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("artifactr.workspace.workspace.PAGE", 3)
+    thread = await ws.create_thread()
+    other = await ws.create_thread()
+    agent = ws.as_actor(AgentActor(thread_id=thread.id, run_id="run_1"))
+    assert (await ws.thread_usage(thread.id)).measured_tokens is None
+
+    await ws.post_message(thread.id, "first question")
+    await agent.record(RunStarted(run_id="run_1", thread_id=thread.id, model="local"))
+    steps = (StepUsage(model="local", input_tokens=700, output_tokens=60, duration_ms=5),)
+    usage = RunUsage(requests=1, steps=steps)
+    await agent.record(
+        RunEnded(run_id="run_1", thread_id=thread.id, status="completed", usage=usage)
+    )
+    for index in range(5):
+        await ws.post_message(other.id, f"noise {index}")
+    await ws.post_message(thread.id, "follow-up")
+
+    size = await ws.thread_usage(thread.id)
+    assert (size.measured_tokens, size.measured_model) == (760, "local")
+    assert size.estimated_tokens == estimate_tokens("follow-up"), "found a page back, 2 pages on"
+    assert (await ws.thread_usage(other.id)).estimated_tokens == estimate_tokens(
+        *(f"noise {index}" for index in range(5))
+    ), "another thread's runs are no part of it, and a log with none is read to its start"
+    with pytest.raises(NotFound):
+        await ws.thread_usage("thr_nope")

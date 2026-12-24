@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.13.0...artifactr-v0.14.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **connect:** `artifactr.connect.Connection` refuses a `command` with arguments, and one that isn't the vetted release's own installed program. If you start a server with `uvx`, `python -m` or options of your own, install the release as docs/artifactr/guides/connected-apps.md says, and give the program's path alone.
+
+### Bug Fixes
+
+* **connect:** start only the vetted release's own program ([#1601](https://github.com/alexnodeland/lattice/issues/1601)) ([a0a9021](https://github.com/alexnodeland/lattice/commit/a0a9021d81a67751bd2f98174ee51d16fabc1682))
+
 ## [0.13.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.12.2...artifactr-v0.13.0) (2026-12-24)
 
 

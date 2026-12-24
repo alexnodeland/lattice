@@ -10,6 +10,8 @@ from pydantic_ai import DeferredToolRequests
 
 from artifactr.agent import EndedTurn, Runner
 from artifactr.core import (
+    Applied,
+    ArtifactArchived,
     ArtifactChanged,
     ArtifactCreated,
     ArtifactTarget,
@@ -18,6 +20,7 @@ from artifactr.core import (
     Thread,
     ThreadTarget,
     TurnTarget,
+    create_artifact,
 )
 from artifactr.evals import OnlineEvaluator, TargetContext, TaskCompletion, completion_transcript
 from artifactr.workspace import Workspace
@@ -26,7 +29,7 @@ from evalr.measures import Transcript
 from evalr.memory import InMemoryScoreSink
 from evalr.online import Budget, OnlineResult
 from tests.agent.conftest import Gate, Script, ask, call, make_agent, say, started
-from tests.artifact_types import Accuracy, Helpfulness
+from tests.artifact_types import Accuracy, Helpfulness, Note
 from tests.evals.conftest import Said, said
 from tests.telemetry.conftest import Recorder, trace_id
 
@@ -433,3 +436,62 @@ async def test_a_revision_failure_is_recorded_with_its_revision(
         "helpfulness feedback is given on message, thread, turn, not on a artifact",
     )
     assert await verdicts(traced) == []
+
+
+async def test_only_the_revisions_of_this_turns_run_are_judged(
+    traced: Workspace, recorder: Recorder
+) -> None:
+    thread = await traced.create_thread("Launch")
+    # A person's revision, and an earlier run's, are in the log but not this turn's.
+    await traced.commit(create_artifact(Note(text="By a person"), thread_id=thread.id))
+    online = OnlineEvaluator([revision_judge(recorder)], input=revision, on="revision")
+    kept = Kept(online)
+    runner = Runner(
+        make_agent(Script(*drafting("Earlier").steps, *drafting("Later").steps)),
+        app=Gate(),
+        evaluators=[kept],
+    )
+    earlier = started(await runner.send(traced, thread.id, "First"))
+    await earlier.wait()
+    later = started(await runner.send(traced, thread.id, "Second"))
+    await later.wait()
+    first, second = await kept.results()
+    [mine] = await revisions_of(traced, later.run_id)
+    assert len(first.verdicts) == len(second.verdicts) == 1
+    assert [event.target for _, event in await verdicts(traced)][-1] == mine
+
+
+async def test_an_archived_artifact_is_a_revision_the_turn_made(
+    traced: Workspace, recorder: Recorder
+) -> None:
+    thread = await traced.create_thread("Launch")
+    made = await traced.commit(create_artifact(Note(text="Old"), thread_id=thread.id))
+    assert isinstance(made, Applied)
+    archiving = Script(call("archive_artifact", artifact_id=made.artifact_id), say("Done."))
+
+    def plain(context: TargetContext) -> Said:
+        return Said(said=[])
+
+    def fine(judged: Said) -> Accuracy:
+        return Accuracy(correct=True)
+
+    online = OnlineEvaluator(
+        [FunctionEvaluator(fine, verdict_type=Accuracy, name="accurate")],
+        input=plain,
+        on="revision",
+    )
+    kept = Kept(online)
+    runner = Runner(make_agent(archiving), app=Gate(), evaluators=[kept])
+    handle = started(await runner.send(traced, thread.id, "Archive it"))
+    await handle.wait()
+    [result] = await kept.results()
+    [archived] = [
+        e.event
+        for e in await traced.read()
+        if e.run_id == handle.run_id and isinstance(e.event, ArtifactArchived)
+    ]
+    assert len(result.verdicts) == 1
+    [(_, given)] = await verdicts(traced)
+    assert given.target == ArtifactTarget(
+        artifact_id=archived.artifact_id, version=archived.version
+    )

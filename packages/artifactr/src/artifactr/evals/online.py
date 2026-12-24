@@ -18,9 +18,6 @@ from pydantic import BaseModel
 
 from artifactr.agent import EndedTurn, TurnOutcome
 from artifactr.core import (
-    ArtifactArchived,
-    ArtifactChanged,
-    ArtifactCreated,
     ArtifactTarget,
     EvaluatorActor,
     Feedback,
@@ -28,15 +25,12 @@ from artifactr.core import (
     ThreadTarget,
     TurnTarget,
 )
-from artifactr.evals.context import BuildTurnInput, target_context
+from artifactr.evals.context import CHANGES, BuildTurnInput, target_context
 from artifactr.workspace import Workspace
 from evalr.core import Evaluator, ScoreSink, Verdict
 from evalr.online import Budget, OnlineEvaluation, OnlineResult
 
 logger = logging.getLogger("artifactr.evals")
-
-_CHANGES = (ArtifactCreated, ArtifactChanged, ArtifactArchived)
-"""The events that make an artifact version."""
 
 
 class OnlineEvaluator[InputT: BaseModel]:
@@ -163,8 +157,8 @@ class OnlineEvaluator[InputT: BaseModel]:
         session = turn.session
         made = dict.fromkeys(
             (envelope.event.artifact_id, envelope.event.version)
-            for envelope in await session.workspace.read()
-            if envelope.run_id == session.run_id and isinstance(envelope.event, _CHANGES)
+            for envelope in await session.workspace.read(threads=[session.thread_id])
+            if envelope.run_id == session.run_id and isinstance(envelope.event, CHANGES)
         )
         sampled = [
             (target, f"{session.run_id}:{target.artifact_id}:{target.version}")

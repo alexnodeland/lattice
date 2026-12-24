@@ -7,12 +7,13 @@
 | Piece | Source | What it shows |
 |---|---|---|
 | Events | [`events.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/events.py) | Five `Event` types: `oncall:alert.fired`, `oncall:deploy.completed` and `oncall:service.heartbeat`, which producers publish, and `oncall:incident.opened` and `oncall:incident.resolved`, which the workflows emit |
-| Rules | [`rules.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/rules.py) | `oncall:triage`, a count of severe alerts per service within five minutes; `oncall:runbook`, every opened incident per service, with its own retry policy; `oncall:silence`, no heartbeat from a service for two minutes; and a `Schedule` whose ticks keep time moving |
+| Rules | [`rules.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/rules.py) | `oncall:triage`, a count of severe alerts per service within five minutes; `oncall:runbook`, every opened incident per service, with its own retry policy; `oncall:silence`, no heartbeat from a service for two minutes; `oncall:judge-triage`, a judge of each succeeded triage run; and a `Schedule` whose ticks keep time moving |
 | Triage agent | [`triage.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/triage.py) | A pydantic-ai `Agent` over `Reaction[OncallDeps]` with the `EventContext` capability, allowed to emit `oncall:incident.opened` only, with a structured verdict, usage limits, and the LiteLLM gateway when a proxy is configured |
 | Runbook graph | [`runbook.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/runbook.py) | A pydantic-graph `GraphBuilder` graph with a decision, checkpointed after every step, that reads the log and emits through the `Reaction` |
 | Paging | [`actions.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/actions.py) | Plain async functions, idempotent by their run id: `page`, and `notify`, which takes params; and the table of actions by the names rules use |
 | Services | [`services.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/services.py) | The pager and deployer the workflows act on: in-memory fakes, given to every action as `reaction.deps` |
 | Server | [`app.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/app.py) | FastAPI with REST and the WebSocket stream at `/v1` and MCP at `/mcp`, the reactor in its lifespan, in-memory or SQL storage, OpenTelemetry and Langfuse from the environment, and the `StoredRules` that let people install rules |
+| Evaluation | [`evals.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/evals.py) | The `[evals]` extra's loop: engineers' `TriageQuality` feedback as an evalr dataset (`LogFeedbackSource`), a judge run as the `oncall:judge-triage` rule (`EvaluatorAction`, verdicts recorded as `EvaluatorActor` feedback), `replay_task` over the dataset against a candidate triage agent, and `rule_outcomes` and `time_to_resolution` from the log |
 | Terminal client | [`cli.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/cli.py) | Publishes events, follows the stream live, and operates runs: a template for a client in any language |
 | Tests | [`tests/`](https://github.com/alexnodeland/lattice/tree/main/examples/oncall/tests) | The whole stack end to end with a scripted model and a clock the tests move, inside the coverage gate |
 
@@ -134,7 +135,7 @@ uv run pytest examples/oncall/tests
 | oncall | Guide |
 |---|---|
 | `AlertFired`, `DeployCompleted`, `Heartbeat`, `IncidentOpened`, `IncidentResolved` | [Events and envelopes](guides/events.md) |
-| `triage_rule`, `runbook_rule`, `silence_rule` | [Rules](guides/rules.md) |
+| `triage_rule`, `runbook_rule`, `silence_rule`, `judge_rule` | [Rules](guides/rules.md) |
 | `Oncall`, its `Workspaces` and `Reactor` | [Workspaces and the log](guides/workspaces.md), [The reactor](guides/reactor.md) |
 | The triage agent, the runbook graph, `page` and `notify` | [Actions](guides/actions.md) |
 | `STORED_RULES`, and `authorize`, which lets only people change them | [Stored rules](guides/rules.md#stored-rules) |

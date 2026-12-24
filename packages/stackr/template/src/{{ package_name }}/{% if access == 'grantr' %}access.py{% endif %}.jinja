@@ -476,16 +476,12 @@ class Access:
         A rule's run, or a turn a rule started, is the application for a rule defined in code and
         the rule for a stored one, as the actors' own subjects are
         ({% if use_artifactr and use_relayr %}``artifactr_subject`` and {% endif %}``reflexr_subject``). Any other run is the
-        person it acts for, or the agent, which holds nothing.
+        person it acts for, the service principal whose key started it, or the agent, which holds
+        nothing.
 {%- else %}
 
-        A run is the person it acts for, or the agent, which holds nothing.
-{%- endif %}
-{%- if use_artifactr %}
-
-        A turn that a service principal's key started is the agent here, where ``artifactr_subject``
-        has the principal: a call's caller names the person it acts for, and a principal isn't
-        one. It holds less, never more.
+        A run is the person it acts for, the service principal whose key started it, or the agent,
+        which holds nothing.
 {%- endif %}
         """
 {%- if use_reflexr %}

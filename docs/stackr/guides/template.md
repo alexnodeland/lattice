@@ -219,7 +219,7 @@ Updating also changes something for every application, with the portal or withou
 An application updated to [ADR-0050](../../adr/0050-an-agents-own-tools-go-through-the-enforcer-where-they-run-each-named-as-the-capability-it-is.md) has its agents' tools go through the enforcer, which changes three things:
 
 - **A tool you added to the notes or triage agent needs a name.** Each tool of an agent is named in `controls.py` as the capability it is, with its tier, its effects and the action that allows it, and its tier must be within the agent's ceiling there (`read` and `write` by default). A tool without one stops the agent's run before its model is asked, naming the tool, and `tests/test_controls.py` fails. `copier update` brings `controls.py`, and marks a conflict where your `collaboration.py` or `automation.py` changed the lines that now pass `controls=`.
-- **With grantr, an agent holds what the person it acts for holds, not more.** A turn started by a service principal's key holds nothing in an agent's calls, where it acted as the principal before; give it a person to act for.
+- **With grantr, an agent holds what the person it acts for holds, not more.** A turn started by a service principal's key holds what the principal holds, and the principal can't approve what it asked for: someone else must.
 - **With `access=none`,** each call an agent makes is one `lattice.calls` line, which `LOG_CONFIG` lets through at INFO, and a call that needs an approval is refused, since no one is there to give it.
 
 ### The portal's Bun

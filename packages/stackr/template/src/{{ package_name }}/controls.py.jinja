@@ -28,7 +28,7 @@ from pydantic_ai import RunContext
 from artifactr import Session
 from artifactr.agent import ARTIFACT_TOOLS, ASK_USER, thread_caller, thread_taint
 from artifactr.capabilities import ArtifactrProvider
-from artifactr.core import {% if use_relayr %}Actor, {% endif %}Artifact{% if use_relayr %}, ExternalAgentActor, acting_for{% endif %}
+from artifactr.core import {% if use_relayr or access == 'grantr' %}Actor, {% endif %}Artifact{% if use_relayr or access == 'grantr' %}, ExternalAgentActor, acting_for{% endif %}
 {%- if use_diagrams %}
 from artifactr.excalidraw import DIAGRAM_CAPABILITIES, DIAGRAM_TOOLS
 {%- endif %}
@@ -213,6 +213,26 @@ def rule_of(actor: Actor) -> str | None:
         return behalf.client_id.removeprefix(RULES)
     return None
 {%- endif %}
+{%- if use_artifactr and access == 'grantr' %}
+
+
+def client_of(actor: Actor) -> str | None:
+    """Return the service principal whose own key started a turn, if one did.
+
+    That is a client the thread's agent acts for that acts for no person itself. A request's is
+    made from a key grantr verified, so its id is the principal's.
+{%- if use_relayr %} A rule's, which relayr
+    makes, is told apart by its id.
+{%- endif %}
+
+    The libraries make one too, ``agent:<name>``, for a run that acts for no one: that is no
+    principal's id, and holds nothing.
+    """
+    behalf = acting_for(actor)
+    if not isinstance(behalf, ExternalAgentActor) or behalf.on_behalf_of is not None:
+        return None
+    return {% if use_relayr %}None if is_rule_actor(behalf) else {% endif %}behalf.client_id
+{%- endif %}
 {%- if use_artifactr %}
 
 
@@ -222,7 +242,15 @@ async def thread_context(ctx: RunContext[Session[None]]) -> CallContext:
     workspace = session.workspace
     return CallContext(
         scope=Scope(tenant_id=workspace.tenant_id, workspace_id=workspace.workspace_id),
+{%- if access == 'grantr' %}
+        caller=thread_caller(
+            session,{% if use_relayr %}
+            rule=rule_of(workspace.actor),{% endif %}
+            client=client_of(workspace.actor),
+        ),
+{%- else %}
         caller=thread_caller(session{% if use_relayr %}, rule=rule_of(workspace.actor){% endif %}),
+{%- endif %}
         taint=thread_taint(),
         correlation_id=session.run_id,
         surface="artifactr",

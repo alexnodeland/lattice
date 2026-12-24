@@ -95,12 +95,16 @@ REFLEXR = "/reflexr/v1/workspaces/main"
 
 @asynccontextmanager
 async def thread_of(
-    script: Script, grants: Any, user: str = "alice"
+    script: Script, grants: Any, user: str = "alice", *, key: str | None = None
 ) -> AsyncIterator[httpx.AsyncClient]:
-    """The application, served, and a person's client of its main workspace, in thread ``t1``."""
+    """The application, served, and a client of its main workspace, in thread ``t1``.
+
+    It is a person's, or, with ``key``, a service principal's.
+    """
+    headers = bearer(user) if key is None else {"Authorization": f"Bearer {key}"}
     async with (
         serving(app(script, grants=grants)) as server,
-        httpx.AsyncClient(base_url=f"{server}{ARTIFACTR}", headers=bearer(user)) as client,
+        httpx.AsyncClient(base_url=f"{server}{ARTIFACTR}", headers=headers) as client,
     ):
         await post(client, type="create_thread", thread_id="t1")
         yield client
@@ -293,11 +297,15 @@ async def test_a_call_is_checked_as_the_actor_it_acts_for_is_in_artifactr(
     )
 
 
-async def test_a_turn_a_service_principals_key_started_holds_nothing() -> None:
-    """The one actor ``call_subject`` and ``artifactr_subject`` don't agree on, on purpose.
+@pytest.mark.parametrize(
+    ("client", "expected"), [("ci", ServicePrincipal(id="ci")), ("agent:notes", Agent())]
+)
+async def test_a_turn_a_service_principals_key_started_is_the_principals(
+    client: str, expected: Any
+) -> None:
+    """As ``artifactr_subject`` has it, by the id the key was for.
 
-    A call's caller names the person it acts for, and a principal isn't one, so its turn is the
-    agent's: it holds less than the principal does, never more.
+    An id that no principal can have, as an agent's run acting for no one has, holds nothing.
     """
     access = Access(
         name="{{ project_slug }}",
@@ -307,14 +315,34 @@ async def test_a_turn_a_service_principals_key_started_holds_nothing() -> None:
     workspaces = Workspaces(ArtifactrStorage())
     ws = await workspaces.open(TENANT, "main", actor=SystemActor())
     await ws.create_thread("t1")
-    key = artifactr.ExternalAgentActor(client_id="ci")
+    key = artifactr.ExternalAgentActor(client_id=client)
     session = Session.start(
         ws, "t1", app=None, run_id="run_1", agent_name="assistant", on_behalf_of=key
     )
     context = await thread_context(RunContext(deps=session, model=TestModel(), usage=RunUsage()))
     actor = artifactr.AgentActor(thread_id="t1", on_behalf_of=key)
-    assert access.artifactr_subject(TENANT, "main", actor) == ServicePrincipal(id="ci")
-    assert access.call_subject(context) == Agent()
+    assert access.artifactr_subject(TENANT, "main", actor) == expected
+    assert access.call_subject(context) == expected
+
+
+@pytest.mark.parametrize("may_write", [True, False])
+async def test_an_agent_a_key_started_writes_only_if_the_principal_may(may_write: bool) -> None:
+    grants = seeded()
+    ci = ServicePrincipal(id="ci")
+    await grants.add_member(TENANT, ci, by=ALICE)
+    held = {a for a in grants.catalog().custom_actions if a.startswith("artifactr:")}
+    actions = held if may_write else held - {"artifactr:create_artifact"}
+    await grants.define_role(TENANT, Role(name="poster", actions=frozenset(actions)), by=ALICE)
+    main = Resource(kind="workspace", workspace="main")
+    await grants.grant(TENANT, "poster", on=main, to=ci, by=ALICE)
+    key, _ = await grants.issue_key(TENANT, ci, by=ALICE)
+    script = Script(NOTE, say("Done."))
+    async with thread_of(script, grants, key=key) as client:
+        await post(client, type="post_message", thread_id="t1", content="Write a note")
+        await run_ended(client)
+        assert await titles(client) == (["Mine"] if may_write else [])
+    [entry] = await calls(grants)
+    assert (entry.outcome, entry.principal) == ("called" if may_write else "refused", "ci")
 {%- endif %}
 {%- if use_reflexr %}
 

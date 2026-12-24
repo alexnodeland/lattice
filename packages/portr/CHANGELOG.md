@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/alexnodeland/lattice/compare/portr-v0.2.1...portr-v0.3.0) (2026-12-24)
+
+
+### Features
+
+* **portr:** serve resources over MCP, read through the enforcer ([#1522](https://github.com/alexnodeland/lattice/issues/1522)) ([1dcdfe6](https://github.com/alexnodeland/lattice/commit/1dcdfe61fdf12254e68fb1b14043bf72a775786b))
+
 ## [0.2.1](https://github.com/alexnodeland/lattice/compare/portr-v0.2.0...portr-v0.2.1) (2026-12-24)
 
 

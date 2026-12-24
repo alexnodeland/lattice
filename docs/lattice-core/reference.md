@@ -170,6 +170,20 @@ The `litellm` extra.
       show_root_heading: false
       show_root_toc_entry: false
 
+### lattice_core.egress.authorizer
+
+::: lattice_core.egress.authorizer
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+
+### lattice_core.egress.envoy
+
+::: lattice_core.egress.envoy
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+
 ## lattice_core.adapters
 
 ::: lattice_core.adapters

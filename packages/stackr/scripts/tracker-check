@@ -9,7 +9,8 @@ tenant's own key and only GET requests, about each step of the checklist (lattic
 says which is missing:
 
 - the key works, and is the key of relayr-<TENANT>, the tenant's own tracker user
-- on Plane: the user is an ordinary member of the tenant's workspace, and of each bound project
+- on Plane: the user is an ordinary member of the tenant's workspace, and of each bound project,
+  and each project has the labels its binding files items with, which a member can't make
 - on Vikunja: each bound project is the user's, and a webhook on it names the application's route
 - isolation, as far as the API shows it: on Plane, the user is a member of no project that isn't
   bound, and is refused in every other tenant's workspace TRACKER_CREDENTIALS names; on Vikunja,
@@ -30,7 +31,7 @@ import json
 import os
 import sys
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -82,6 +83,9 @@ class Tenant:
     others: Mapping[str, str]
     """The other tenants' Plane workspaces, by tenant."""
 
+    labels: Mapping[str, frozenset[str]] = field(default_factory=dict[str, frozenset[str]])
+    """The labels each bound project's items are filed with, by project."""
+
     @property
     def user(self) -> str:
         return f"relayr-{self.name}"
@@ -111,17 +115,18 @@ def tenant_of(env: Mapping[str, str], name: str) -> Tenant:
     own = credentials.get(name)
     if not isinstance(own, dict):
         raise SystemExit(f"tracker-check: TRACKER_CREDENTIALS has nothing for {name}")
-    projects = tuple(
-        str(binding["project"])
-        for key, binding in bindings.items()
-        if key.partition("/")[0] == name and isinstance(binding, dict) and "project" in binding
-    )
+    labels: dict[str, frozenset[str]] = {}
+    for key, binding in bindings.items():
+        if key.partition("/")[0] == name and isinstance(binding, dict) and "project" in binding:
+            project = str(binding["project"])
+            own_labels = frozenset(map(str, binding.get("labels") or ()))
+            labels[project] = labels.get(project, frozenset()) | own_labels
     others = {
         tenant: str(entry["workspace"])
         for tenant, entry in credentials.items()
         if tenant != name and isinstance(entry, dict) and entry.get("workspace")
     }
-    return Tenant(name, own, projects, others)
+    return Tenant(name, own, tuple(labels), others, labels)
 
 
 def check_plane(client: httpx.Client, tenant: Tenant) -> list[Finding]:
@@ -174,6 +179,7 @@ def _plane_projects(api: Api, slug: str, tenant: Tenant) -> Iterator[Finding]:
     for project in tenant.projects:
         if project in joined:
             yield Finding("ok", f"{tenant.user} is a member of project {joined[project]['name']}")
+            yield from _plane_labels(api, slug, tenant, project, joined[project]["name"])
         elif project in listed:
             yield Finding("missing", f"{tenant.user} is not a member of bound project {project}")
         else:
@@ -182,6 +188,26 @@ def _plane_projects(api: Api, slug: str, tenant: Tenant) -> Iterator[Finding]:
         if project not in tenant.projects:
             name = about["name"]
             yield Finding("isolation", f"{tenant.user} is a member of {name}, which isn't bound")
+
+
+def _plane_labels(
+    api: Api, slug: str, tenant: Tenant, project: str, name: str
+) -> Iterator[Finding]:
+    """Whether a project has its binding's labels: only its admins can make one."""
+    wanted = tenant.labels.get(project)
+    if not wanted:
+        return
+    try:
+        labels = list(_plane_pages(api, f"/api/v1/workspaces/{slug}/projects/{project}/labels/"))
+    except Refused as refused:
+        yield Finding("missing", f"the labels of project {name}: {refused}")
+        return
+    if lacking := sorted(wanted - {str(label["name"]) for label in labels}):
+        yield Finding(
+            "missing", f"project {name} has no label {', '.join(lacking)}: make it as the operator"
+        )
+    else:
+        yield Finding("ok", f"project {name} has its binding's labels")
 
 
 def _plane_elsewhere(api: Api, tenant: Tenant, other: str, workspace: str) -> Finding:

@@ -158,6 +158,7 @@ export type Types1 = [string, ...string[]];
 export type Field = string;
 export type Kind4 = "where";
 export type Op = "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "in" | "contains" | "matches" | "exists";
+export type ToField = string | null;
 export type Kind5 = "all";
 /**
  * @minItems 1
@@ -745,7 +746,9 @@ export interface OnFilter {
 /**
  * Envelopes whose event field ``field`` compares with ``value`` by ``op``.
  *
- * A missing field matches nothing, except ``exists`` with ``value=False``.
+ * A missing field matches nothing, except ``exists`` with ``value=False``. With ``to_field``,
+ * the field is compared with another field of the same event (or, in a workflow's condition,
+ * of the run document) in place of a value.
  *
  * This interface was referenced by `ReflexrV1`'s JSON-Schema
  * via the `definition` "WhereFilter".
@@ -754,6 +757,7 @@ export interface WhereFilter {
   field: Field;
   kind: Kind4;
   op: Op;
+  to_field?: ToField;
   value?: JsonValue;
 }
 /**

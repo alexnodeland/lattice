@@ -58,6 +58,12 @@ reflexr's `[evals]` extra made the same kind of choices for workflows; this reco
 
 `artifactr.evals` is no longer the only package that imports evalr. The score mapping and ports moved to evalr ([ADR-0038](0038-feedback-as-scores.md), as amended), so `artifactr.scores` and `artifactr.langfuse` import `evalr.core`, and the `[langfuse]` extra depends on evalr. The inner layers still never import it. The git pin in `[tool.uv.sources]` serves both extras and moves in its own pull requests, as before.
 
+## Amendment (2026-12-24): an online evaluator can judge a turn's artifact revisions
+
+`OnlineEvaluator(on="revision")` judges the artifact versions a turn made, which is what a judgement such as "was this edit too big" is about. On an ended turn it reads the run's `artifact_created`, `artifact_changed` and `artifact_archived` events, and for each `(artifact_id, version)` builds the input from that revision's `TargetContext` (an `ArtifactTarget`, read as of the change that made it) and gives each verdict as feedback on that `ArtifactTarget`, so the feedback types must be given on artifacts.
+
+Sampling and the budget apply per revision, not per turn: a revision is sampled by the key `run_id:artifact_id:version`, so the same revision is always judged or never, and every evaluation of every revision spends the one `Budget` the evaluator holds. A turn that edits many artifacts can then be judged on some and not others, and the budget bounds the cost whatever its size. The task `submit` returns holds one result for the turn, keyed by the run, with the revisions' verdicts together and each error prefixed with `artifact_id@version`. The default, `on="turn"`, and `on="thread"` are as before.
+
 ## Action items
 
 1. [x] `artifactr.evals`: `LogFeedbackSource` (passing evalr's contract), `replay_task`, `OnlineEvaluator` behind the `Runner`'s `TurnEvaluator`, and the measures (RFC-0002 phase A5).

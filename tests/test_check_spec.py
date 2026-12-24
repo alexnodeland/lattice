@@ -90,6 +90,18 @@ def test_a_spec_that_agrees_passes(tmp_path: Path) -> None:
     assert check_spec.problems(tmp_path) == []
 
 
+def test_a_property_with_no_test_yet_passes(tmp_path: Path) -> None:
+    write(tmp_path, spec=SPEC.replace("| test_i1_once", "| -"))
+    assert check_spec.problems(tmp_path) == []
+
+
+def test_a_property_with_no_test_still_needs_its_definition(tmp_path: Path) -> None:
+    write(tmp_path, spec=SPEC.replace("| test_i1_once", "| -").replace("I1_Once == TRUE\n", ""))
+    assert check_spec.problems(tmp_path) == [
+        "docs/pkg/spec/Claim.tla: I1_Once is in the table but not defined"
+    ]
+
+
 def test_a_root_with_no_spec_fails(tmp_path: Path) -> None:
     assert check_spec.problems(tmp_path) == [f"no spec in {tmp_path}/docs/*/spec/"]
 

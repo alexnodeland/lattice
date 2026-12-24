@@ -71,6 +71,7 @@ def test_the_stages_follow_the_packages_own_requirements() -> None:
         "packages/relayr",
         "packages/portalr",
         "packages/portr",
+        "packages/codr",
     }, "every package that ships a wheel is in a stage, and stackr is not"
 
 

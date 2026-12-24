@@ -1,4 +1,7 @@
-"""scripts/tlc: the jar it runs is the pinned one, however many runs download it at once."""
+"""scripts/tlc: the jar it runs is the pinned one, however many runs download it at once.
+
+scripts/tlc-fails: it passes only when TLC finds the named property violated.
+"""
 
 import hashlib
 import os
@@ -112,3 +115,90 @@ def test_no_configuration_is_refused(scripts: Path) -> None:
     code, _, err = run.wait(timeout=30), *run.communicate()
     assert code == 2
     assert "name at least one configuration" in err
+
+
+VERDICT = """#!/usr/bin/env bash
+# TLC's answer for a configuration, by its name: Holds.cfg holds, the others fail as they say.
+while [[ $# -gt 0 ]]; do [[ $1 == -config ]] && config=$2; shift; done
+case "$config" in
+  Holds.cfg) echo "Model checking completed. No error has been found."; exit 0 ;;
+  Invariant.cfg) echo "Error: Invariant I1_Once is violated."; exit 12 ;;
+  Action.cfg) echo "Error: Action property I3_Never is violated."; exit 13 ;;
+  Temporal.cfg) echo "Error: Temporal properties were violated."; exit 13 ;;
+  Other.cfg) echo "Error: Invariant I2_Else is violated."; exit 12 ;;
+  *) echo "Error: Parsing or semantic analysis failed."; exit 1 ;;
+esac
+"""
+
+
+def fails(scripts: Path, *pairs: str) -> subprocess.CompletedProcess[str]:
+    """scripts/tlc-fails over a TLC that answers as ``VERDICT`` says."""
+    root = scripts.parent
+    shutil.copy(ROOT / "scripts" / "tlc-fails", scripts / "tlc-fails")
+    (root / "bin" / "java").write_text(VERDICT)
+    env = {
+        **os.environ,
+        "PATH": f"{root / 'bin'}:{os.environ['PATH']}",
+        "TLC_CACHE": str(root / "cache"),
+        "FAKE_DOWNLOAD": JAR.decode(),
+    }
+    return subprocess.run(
+        [str(scripts / "tlc-fails"), str(root / "Spec.tla"), *pairs],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize(
+    "pair",
+    [
+        "Invariant.cfg=I1_Once",
+        "Action.cfg=I3_Never",
+        "Temporal.cfg=I5_Settles",
+    ],
+)
+def test_a_property_that_is_violated_passes(scripts: Path, pair: str) -> None:
+    run = fails(scripts, pair)
+    assert run.returncode == 0
+    assert "is violated, as it must be" in run.stdout
+
+
+def test_a_configuration_that_holds_fails(scripts: Path) -> None:
+    run = fails(scripts, "Holds.cfg=I1_Once")
+    assert run.returncode == 1
+    assert "TLC finds no violation, and I1_Once should be violated" in run.stderr
+
+
+def test_another_property_violated_fails(scripts: Path) -> None:
+    run = fails(scripts, "Other.cfg=I1_Once")
+    assert run.returncode == 1
+    assert "TLC failed, but not on I1_Once" in run.stderr
+    assert "I2_Else is violated" in run.stderr
+
+
+def test_a_configuration_that_does_not_run_fails(scripts: Path) -> None:
+    run = fails(scripts, "Broken.cfg=I1_Once")
+    assert run.returncode == 1
+    assert "Parsing or semantic analysis failed" in run.stderr
+
+
+def test_every_configuration_is_tried_though_one_fails(scripts: Path) -> None:
+    run = fails(scripts, "Holds.cfg=I1_Once", "Invariant.cfg=I1_Once")
+    assert run.returncode == 1
+    assert "Invariant.cfg: I1_Once is violated, as it must be" in run.stdout
+
+
+def test_a_pair_with_no_property_is_refused(scripts: Path) -> None:
+    for pair in ("Invariant.cfg", "Invariant.cfg="):
+        run = fails(scripts, pair)
+        assert run.returncode == 2
+        assert "is not CONFIG.cfg=PROPERTY" in run.stderr
+
+
+def test_no_pair_is_refused(scripts: Path) -> None:
+    run = fails(scripts)
+    assert run.returncode == 2
+    assert "name at least one CONFIG.cfg=PROPERTY" in run.stderr

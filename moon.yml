@@ -54,6 +54,7 @@ tasks:
       - 'packages/portalr/web/ui/licenses/*'
       - 'packages/portalr/web/ui/fonts/*'
       - 'scripts/tlc'
+      - 'scripts/tlc-fails'
       - 'scripts/tlc.sha256'
       - 'scripts/craft'
       - 'scripts/crafts/*'

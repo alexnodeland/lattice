@@ -15,6 +15,7 @@ reflexr runs rules over each workspace's event log and, when one fires, runs a w
 | `src/reflexr/sql/` | `SqlStorage` and its packaged Alembic migrations (`sql/migrations/versions/`) |
 | `src/reflexr/{fastapi,mcp,otel,langfuse,litellm,evals,scores}/` | Adapters behind extras |
 | `tests/` | Mirrors `src/`; `conformance/cases/` holds the core's fixtures; `event_types.py`, `clock.py`, `databases.py` are shared helpers |
+| `docs/reflexr/spec/` | The TLA+ spec of workflow runs (RFC-0012), its configurations and README: written before the executor, so a change to a run's semantics changes it in the same PR |
 | `schemas/` | Generated rule and protocol JSON Schemas, and the OpenAPI document |
 | `deploy/grafana/dashboards/` | Generated Grafana dashboards (`scripts/grafana_dashboards.py`) |
 | `bruno/` | The acceptance collection that `reflexr:api` runs against `examples/oncall` |
@@ -27,6 +28,8 @@ Inherited: `lint`, `typecheck`, `test`, `format`, `check`, plus `build`, `standa
 ```bash
 moon run reflexr:schema       # regenerate everything in schemas/
 moon run reflexr:dashboards   # regenerate deploy/grafana/dashboards/
+moon run reflexr:spec         # TLC over docs/reflexr/spec/WorkflowRun.tla, and each property's broken variant (needs Java 11+)
+moon run reflexr:spec-deep    # the witnesses: each behaviour the properties are checked over is reached
 moon run reflexr:pg-up        # PostgreSQL, as a compose project of its own on a free port
 moon run reflexr:test-pg      # the tests on SQLite and PostgreSQL (after pg-up)
 moon run reflexr:pg-down      # stop PostgreSQL, and oncall if it runs
@@ -60,6 +63,7 @@ A focused run is `uv run pytest packages/reflexr/tests/<path>.py -n0`.
 
 ## Pitfalls
 
+- `spec` takes `core/runs.py` and `workspace/` as inputs, and the executor's files will join them: a change to a run's lease, epoch, checkpoint, retry, wait, approval, cancellation, replan or budget must keep [the TLA+ spec](../../docs/reflexr/spec/) true.
 - Rule evaluation must stay deterministic: firing ids are derived, not random (`core/ids.py`), so evaluating the same log twice produces the same firings.
 - Runs execute at least once under leases; actions must be idempotent by their key ([ADR-0041](../../docs/reflexr/adr/0041-executing-runs.md), [ADR-0047](../../docs/reflexr/adr/0047-commands-carried-out-once-per-id.md)).
 - Storage calls must be cancel-safe ([ADR-0042](../../docs/reflexr/adr/0042-cancel-safe-storage.md)).

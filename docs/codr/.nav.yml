@@ -1,0 +1,7 @@
+# codr's section of the site, in order. Paths are from docs/codr/.
+nav:
+- Home: index.md
+- Architecture: architecture.md
+- Reference: reference.md
+- Decisions:
+  - adr/README.md

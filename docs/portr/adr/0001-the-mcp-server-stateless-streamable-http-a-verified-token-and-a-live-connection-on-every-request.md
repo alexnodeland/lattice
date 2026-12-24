@@ -67,3 +67,19 @@ The owner decided on 2026-11-01 that a client names the workspace of each worksp
   - the elicitation surface (#918);
   - limits per connection;
   - the tier ceiling `tiers:portr`, which the enforcer applies to agents' runs today and not yet to a person's call through a client.
+
+## Amendment (2026-12-24): resources, and how a resource URI maps to a command's arguments
+
+`PortrMcp` also serves `resources/templates/list` and `resources/read`, for the reads `portr.core` offers as resource templates ([lattice RFC-0014](../../rfcs/0014-portr-the-command-catalog-and-the-mcp-acp-gateway.md)). `resources/subscriptions` and `subscriptions/listen` stay to come.
+
+- **Templates listed** are the connection's: the resource templates `offered` makes for its toolsets, `core` among them, each with its command's tool name and description, as `application/json`.
+- **A URI maps to a command's arguments** by its template, a `Command.resource` such as `artifactr://{tenant}/{workspace}/threads/{thread_id}`:
+  - a placeholder matches one path segment, and its value is percent-decoded;
+  - **`{tenant}`** must be the connection's tenant, or the read is refused and nothing is called; it is the scope's, never an argument;
+  - **`{workspace}`** is the call's workspace, moved into the `Scope` as a tool's `workspace` argument is; a tenant-wide template (lattice ADR-0044) has none, and is read with no workspace;
+  - **every other placeholder** is the argument of the same name, a string, so `{thread_id}` is the command's `thread_id`;
+  - the URI must match an offered template in full. The first template in the catalogs' order that does is read; one that matches none, such as an admin template of a connection without that toolset, is `INVALID_PARAMS`, as an unoffered tool is.
+- **A read goes through the enforcer** exactly as a tool call does: as the person, `via` the client, from surface `mcp`, clean of taint, with a correlation id of its own, on the connection read for this request.
+- **Answers:**
+  - **A result** is one text content for the URI, `application/json` for JSON, `text/plain` for a string. With `portal`, a second content links portalr's route, its placeholders filled as a tool's are, as `text/uri-list`.
+  - **A refusal, a provider's failure, or a read that waits for an approval** is `INVALID_PARAMS` with the message the tool's error would carry, because a resource read has no error result to put it in.

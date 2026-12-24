@@ -244,6 +244,16 @@ def test_an_ignored_flaw_is_ignored_for_its_image_alone() -> None:
     assert lines[-1] == "note GHSA-1 for other: not found any more, so take it off"
 
 
+def test_a_flaw_ignored_where_it_is_fixed_still_fails_an_older_version() -> None:
+    entry = {"id": "GHSA-1", "image": "app", "until": TODAY, "reason": "", "fixed": "1.2.5, 2.1.3"}
+    fetch = published(advisory(1, ("> 1", "")))
+    assert [
+        tag
+        for tag in ("1.2.4", "1.2.5", "2.1.2", "2.1.3")
+        if report(fetch, tag=tag, ignored=[entry])[1]
+    ] == ["1.2.5", "2.1.3"]
+
+
 def test_an_image_waits_for_its_update_until_a_date() -> None:
     entry = {"image": "app:1.2.0", "until": TODAY, "reason": "2 is #1."}
     fetch = published(advisory(1, ("< 2", "2")))

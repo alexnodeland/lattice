@@ -172,7 +172,3 @@ image = "valkey/valkey:9.1.2-alpine"
 until = 2027-01-15
 reason = "9.1.5 has the fixes."
 
-[[updating]]
-image = "vikunja/vikunja:2.7.0"
-until = 2027-01-15
-reason = "2.9.1 has the fixes. It moves data, so it is tested on an older version's first."

@@ -1,6 +1,6 @@
 [project]
 name = "codr-ai"
-version = "0.0.0"
+version = "0.1.0"
 description = "Code sessions: a coding agent in a self-hosted sandbox on a repository's clone, behind four ports (forge, coding agent, IDE and sandbox)."
 readme = "README.md"
 license = "MIT"

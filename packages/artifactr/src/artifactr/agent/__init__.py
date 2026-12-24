@@ -13,6 +13,7 @@ it in threads with a :class:`Runner`::
 """
 
 from artifactr.agent.capability import ArtifactWorkspace, RunFailure
+from artifactr.agent.enforced import own_capability, thread_caller, thread_taint
 from artifactr.agent.live import (
     ArtifactDraft,
     FanoutChannel,
@@ -38,6 +39,8 @@ from artifactr.agent.runner import (
 )
 from artifactr.agent.session import Session, Trigger, last_seen, load_history
 from artifactr.agent.tools import (
+    ARTIFACT_TOOLS,
+    ASK_USER,
     artifact_text,
     artifact_tools,
     describe_outcome,
@@ -47,6 +50,8 @@ from artifactr.agent.tools import (
 )
 
 __all__ = [
+    "ARTIFACT_TOOLS",
+    "ASK_USER",
     "USE_MODEL",
     "ArtifactDraft",
     "ArtifactWorkspace",
@@ -82,6 +87,9 @@ __all__ = [
     "last_seen",
     "list_artifacts_text",
     "load_history",
+    "own_capability",
     "submit",
+    "thread_caller",
+    "thread_taint",
     "to_live",
 ]

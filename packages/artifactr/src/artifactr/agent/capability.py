@@ -32,6 +32,7 @@ from pydantic_ai import (
     RunContext,
     ToolCallPart,
     ToolDefinition,
+    ToolFailed,
 )
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.capabilities.abstract import (
@@ -385,7 +386,9 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         """Record a tool's own ``ModelRetry`` or ``ToolFailed``, which skip the error hook.
 
         A call lattice's enforcer deferred is noted in the session by its approval's id, which
-        the Runner withdraws if the run segment ends before it pauses on it (ADR-0102).
+        the Runner withdraws if the run segment ends before it pauses on it (ADR-0102). One it
+        refused is a ``ToolFailed`` raised around the tool, before its hooks: it is recorded
+        whole, as called and as returned (lattice ADR-0050).
         """
         attributes = _attribution(ctx.deps)
         if isinstance(artifact_id := args.get("artifact_id"), str):
@@ -402,6 +405,14 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
             why = redacted(str(error))
             returned = self._tool_returned(ctx, call, status, why, _named(args))
             await _record(ctx.deps.workspace, returned)
+            raise
+        except ToolFailed as refused:
+            workspace = ctx.deps.workspace
+            await workspace.record(
+                self._tool_called(ctx, call, json.dumps(args, default=str), _named(args))
+            )
+            why = redacted(str(refused))
+            await _record(workspace, self._tool_returned(ctx, call, "error", why, _named(args)))
             raise
 
     @override

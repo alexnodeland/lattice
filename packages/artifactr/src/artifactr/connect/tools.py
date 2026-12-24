@@ -21,7 +21,7 @@ import json
 import logging
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, cast
 
@@ -38,12 +38,13 @@ from pydantic_ai import (
 from pydantic_ai.toolsets import ToolsetTool
 from pydantic_core import SchemaValidator, core_schema
 
-from artifactr.agent import Session
+from artifactr.agent import Session, own_capability
 from artifactr.connect.connection import Connection, ConnectionFailed
-from artifactr.connect.registry import PROTECTED, UNSET, Risk, digest
+from artifactr.connect.registry import PROTECTED, TIERS, UNSET, ConnectedServer, Risk, digest
 from artifactr.connect.scan import scan
 from artifactr.core import AppEvent, DeferredRequest, Forbidden, RunPaused
 from artifactr.workspace import Access, Workspace
+from lattice_core.capabilities import Capability, Effect, Reversibility
 from lattice_core.integrations import Integrations
 
 __all__ = [
@@ -57,6 +58,7 @@ __all__ = [
     "PARTS",
     "REPLY_CHARS",
     "RUN_CODE",
+    "connected_app_capabilities",
     "connected_app_tools",
 ]
 
@@ -119,6 +121,72 @@ _ANY: Final = SchemaValidator(core_schema.any_schema())
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+_EFFECTS: Final[Mapping[Risk, frozenset[Effect]]] = {
+    "read": frozenset({"reads_private"}),
+    "edit": frozenset(),
+    "code": frozenset(),
+    "network": frozenset({"reads_untrusted", "sends_out"}),
+    "host": frozenset(),
+}
+"""What each risk's calls do that taint reads: a `read` tool reads the app's data; a `network`
+tool fetches from a service outside the deployment, which the model's words go to and whose
+reply it reads."""
+
+_REVERSIBILITY: Final[Mapping[Risk, Reversibility]] = {
+    "read": "none",
+    "edit": "compensable",
+    "code": "irreversible",
+    "network": "irreversible",
+    "host": "irreversible",
+}
+
+_ACTIONS: Final[Mapping[Risk, str]] = {
+    "read": "artifactr:read_artifacts",
+    "edit": "artifactr:edit_artifact",
+    "code": RUN_CODE,
+    "network": RUN_CODE,
+    "host": RUN_CODE,
+}
+
+
+def connected_app_capabilities(
+    server: ConnectedServer,
+) -> tuple[Mapping[str, str], tuple[Capability, ...]]:
+    """Return a connected app's tools named as capabilities, for lattice-core's ``Enforced``.
+
+    Each vetted tool but a `host` one, which is never offered, is the capability
+    ``connect.<app>.<tool>``, at the tier of its risk, gated by the integration that switches it
+    (`connect:<app>`, or `connect-code:<app>` for a `code` or `network` tool) and the action its
+    risk asks. The toolset's tool is named ``<app>_<tool>``.
+
+    Args:
+        server: The vetted server.
+
+    Returns:
+        The ``{tool: capability}`` names, and the capabilities, for lattice-core's ``OwnTools``.
+    """
+    names: dict[str, str] = {}
+    capabilities: list[Capability] = []
+    for tool, vetted in server.tools.items():
+        tier = TIERS[vetted.risk]
+        if tier is None:
+            continue
+        name = f"connect.{server.app}.{tool}"
+        names[f"{server.app}_{tool}"] = name
+        capabilities.append(
+            own_capability(
+                name,
+                f"{server.title}'s {tool}, a {vetted.risk} tool.",
+                tier=tier,
+                action=_ACTIONS[vetted.risk],
+                effects=_EFFECTS[vetted.risk],
+                integration=server.code_key if vetted.risk in PROTECTED else server.key,
+                reversibility=_REVERSIBILITY[vetted.risk],
+            )
+        )
+    return names, tuple(capabilities)
 
 
 def connected_app_tools(

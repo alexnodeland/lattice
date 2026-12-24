@@ -18,14 +18,14 @@ its integration is on in the run's workspace: mini apps', off by default, among 
 """
 
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Final
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic_ai import CallDeferred, FunctionToolset, ModelRetry, RunContext, ToolDefinition
 
-from artifactr.agent import Session, describe_outcome, follow
+from artifactr.agent import Session, describe_outcome, follow, own_capability
 from artifactr.core import CreateArtifact, EditArtifact, diff
 from artifactr.ui._common import MAX_NUMBER, refusal
 from artifactr.ui._html import refused
@@ -43,7 +43,81 @@ from artifactr.ui.types import (
 )
 from lattice_core.integrations import Defaults, Integrations
 
-__all__ = ["ui_tools"]
+__all__ = ["UI_CAPABILITIES", "UI_TOOLS", "ui_tools"]
+
+UI_TOOLS: Final[Mapping[str, str]] = {
+    "ask_form": "artifactr.ask_form",
+    "create_form": "artifactr.create_form",
+    "show_dashboard": "artifactr.show_dashboard",
+    "update_dashboard": "artifactr.update_dashboard",
+    "create_app": "artifactr.create_app",
+    "read_app": "artifactr.read_app",
+    "update_app": "artifactr.update_app",
+}
+"""Each of :func:`ui_tools`' tools, named as the capability it is, for lattice-core's
+``Enforced``; :data:`UI_CAPABILITIES` declares them."""
+
+UI_CAPABILITIES: Final = (
+    own_capability(
+        "artifactr.ask_form",
+        "Ask the people in this thread to fill in a form, and wait for their answer.",
+        tier="read",
+        action="artifactr:post_message",
+        integration=FORMS,
+    ),
+    own_capability(
+        "artifactr.create_form",
+        "Make a form in this thread that takes submissions without the agent waiting.",
+        tier="write",
+        action="artifactr:create_artifact",
+        integration=FORMS,
+        reversibility="compensable",
+    ),
+    own_capability(
+        "artifactr.show_dashboard",
+        "Show figures as a dashboard in this thread.",
+        tier="write",
+        action="artifactr:create_artifact",
+        integration=DASHBOARDS,
+        reversibility="compensable",
+    ),
+    own_capability(
+        "artifactr.update_dashboard",
+        "Replace a dashboard's panels with new figures.",
+        tier="write",
+        action="artifactr:edit_artifact",
+        integration=DASHBOARDS,
+        reversibility="compensable",
+    ),
+    own_capability(
+        "artifactr.create_app",
+        "Make a mini app in this thread.",
+        tier="write",
+        action="artifactr:create_artifact",
+        integration=MINI_APPS,
+        reversibility="compensable",
+    ),
+    own_capability(
+        "artifactr.read_app",
+        "Read a mini app's HTML.",
+        tier="read",
+        action="artifactr:read_artifacts",
+        effects=frozenset({"reads_private"}),
+        integration=MINI_APPS,
+    ),
+    own_capability(
+        "artifactr.update_app",
+        "Replace a mini app's HTML, and its title and summary.",
+        tier="write",
+        action="artifactr:edit_artifact",
+        integration=MINI_APPS,
+        reversibility="compensable",
+    ),
+)
+"""The capabilities :data:`UI_TOOLS` are, for lattice-core's ``OwnTools``. Each is gated by the
+integration that offers its tool, so a switched-off tool is refused as well as left out.
+``ask_form`` asks the thread's own people and, like ``ask_user``, reads nothing; the rest write or
+read the workspace's own artifacts, and nothing from outside."""
 
 _SUBSET = f"""\
 The schema is a JSON Schema object in a subset: `type: "object"`, `title`, `description`, \

@@ -74,6 +74,7 @@ from artifactr.core import (
     State,
     TenantId,
     Thread,
+    ThreadCreated,
     ThreadId,
     ThreadTarget,
     ThreadUsage,
@@ -1049,7 +1050,12 @@ class Workspace:
             usage = thread_usage(found)
             # Only the run's start names its model, and a long run's is pages before its end.
             starts = {e.event.run_id for e in found if isinstance(e.event, RunStarted)}
-            if usage.run_id in starts or len(page) < PAGE:
+            # The log's pages hold every artifact's events too, so a chat with no run stops at
+            # its own beginning, not at the workspace's.
+            begun = any(
+                isinstance(e.event, ThreadCreated) for e in page if e.thread_id == thread_id
+            )
+            if usage.run_id in starts or begun or len(page) < PAGE:
                 return usage
             before = page[0].seq
 

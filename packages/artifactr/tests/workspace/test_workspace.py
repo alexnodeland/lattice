@@ -19,6 +19,7 @@ from artifactr.core import (
     CreateArtifact,
     CreateThread,
     EditArtifact,
+    Envelope,
     EvaluatorActor,
     ExternalAgentActor,
     FeedbackGiven,
@@ -814,3 +815,23 @@ async def test_a_threads_size_is_its_last_counted_request_and_what_was_said_sinc
     ), "another thread's runs are no part of it, and a log with none is read to its start"
     with pytest.raises(NotFound):
         await ws.thread_usage("thr_nope")
+
+
+async def test_a_new_threads_size_reads_back_to_its_beginning_not_to_the_workspaces(
+    ws: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("artifactr.workspace.workspace.PAGE", 3)
+    for index in range(20):
+        await ws.create(Note(title=f"note {index}"))
+    thread = await ws.create_thread()
+    await ws.post_message(thread.id, "hello")
+    reads: list[int | None] = []
+    read = ws.read
+
+    async def counted(**window: Any) -> list[Envelope]:
+        reads.append(window["before_seq"])
+        return await read(**window)
+
+    monkeypatch.setattr(ws, "read", counted)
+    assert (await ws.thread_usage(thread.id)).estimated_tokens == estimate_tokens("hello")
+    assert len(reads) == 1, "the notes made before the thread aren't read"

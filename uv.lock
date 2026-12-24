@@ -270,7 +270,7 @@ wheels = [
 
 [[package]]
 name = "artifactr-ai"
-version = "0.11.1"
+version = "0.11.2"
 source = { editable = "packages/artifactr" }
 dependencies = [
     { name = "jsonpatch" },
@@ -4102,7 +4102,7 @@ wheels = [
 
 [[package]]
 name = "reflexr"
-version = "0.6.2"
+version = "0.6.3"
 source = { editable = "packages/reflexr" }
 dependencies = [
     { name = "cronsim" },
@@ -4970,7 +4970,7 @@ wheels = [
 
 [[package]]
 name = "stackr"
-version = "0.8.0"
+version = "0.8.1"
 source = { virtual = "packages/stackr" }
 
 [package.dev-dependencies]

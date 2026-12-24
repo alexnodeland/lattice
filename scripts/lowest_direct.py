@@ -34,43 +34,18 @@ PACKAGES = {
 """Each package that ships a wheel, by its directory, and the module it installs, in release order.
 stackr ships none."""
 EXPECTED: dict[str, tuple[str, str]] = {
-    "artifactr": (
-        "its agent imports lattice_core.agents and lattice_core.approvals, and its provider and"
-        " connected apps' tiers lattice_core.capabilities, which lattice-core-ai 0.2.0, the"
-        " newest on PyPI, lacks: its floor rises to the first release with all three, once that"
-        " is published",
-        "No module named 'lattice_core.agents'",
-    ),
-    "grantr": (
-        "its connections import lattice_core.commands, its store of approvals"
-        " lattice_core.approvals, its settings lattice_core.settings.Superset, and its bindings"
-        " lattice_core.bindings, which lattice-core-ai 0.2.0, the newest on PyPI, lacks: its floor"
-        " rises to the first release with all four, once that is published",
-        "No module named 'lattice_core.commands'",
-    ),
     "portalr": (
         "its provider imports grantr.grants.calls, which grantr 0.2.1, the newest on PyPI, lacks,"
         " and its catalog of commands lattice_core.capabilities and lattice_core.commands, which"
-        " lattice-core-ai 0.2.0, the newest there, lacks: each floor rises to the first release"
-        " with what portalr imports, once that is published",
+        " lattice-core-ai has since 0.12.2 there: both floors rise together, once a grantr with"
+        " what portalr imports is published",
         "No module named 'grantr.grants.calls'",
-    ),
-    "portr": (
-        "its core imports lattice_core.capabilities and lattice_core.commands, which"
-        " lattice-core-ai 0.2.0, the newest on PyPI, lacks: its floor rises to the first release"
-        " with both, once that is published",
-        "No module named 'lattice_core.capabilities'",
-    ),
-    "reflexr": (
-        "its catalog of commands imports lattice_core.capabilities and lattice_core.commands,"
-        " which lattice-core-ai 0.2.0, the newest on PyPI, lacks: its floor rises to the first"
-        " release with both, once that is published",
-        "No module named 'lattice_core.capabilities'",
     ),
     "relayr": (
         "its catalog of commands imports lattice_core.capabilities and lattice_core.commands,"
-        " which lattice-core-ai 0.2.0, the newest on PyPI, lacks: its floor rises to the first"
-        " release with both, once that is published",
+        " which lattice-core-ai has since 0.12.2 on PyPI, and reflexr.commands, which reflexr"
+        " 0.2.1, the newest there, lacks: both floors rise together, once a reflexr with it is"
+        " published",
         "No module named 'lattice_core.capabilities'",
     ),
 }

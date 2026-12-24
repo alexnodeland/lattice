@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.14.1...lattice-core-v0.15.0) (2026-12-24)
+
+
+### Features
+
+* **core:** take an agent's own tools through the enforcer where they run ([#1592](https://github.com/alexnodeland/lattice/issues/1592)) ([b99290e](https://github.com/alexnodeland/lattice/commit/b99290eed4fbbc345f04763da6fad57a52e27a85))
+
 ## [0.14.1](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.14.0...lattice-core-v0.14.1) (2026-12-24)
 
 

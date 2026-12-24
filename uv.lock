@@ -2264,7 +2264,7 @@ workflows = [{ name = "actionlint-py", specifier = ">=1.7.12" }]
 
 [[package]]
 name = "lattice-core-ai"
-version = "0.12.2"
+version = "0.13.0"
 source = { editable = "packages/lattice-core" }
 dependencies = [
     { name = "pydantic" },
@@ -3324,7 +3324,7 @@ wheels = [
 
 [[package]]
 name = "portalr"
-version = "0.12.2"
+version = "0.13.0"
 source = { editable = "packages/portalr" }
 dependencies = [
     { name = "fastapi" },
@@ -4102,7 +4102,7 @@ wheels = [
 
 [[package]]
 name = "reflexr"
-version = "0.6.3"
+version = "0.7.0"
 source = { editable = "packages/reflexr" }
 dependencies = [
     { name = "cronsim" },
@@ -4970,7 +4970,7 @@ wheels = [
 
 [[package]]
 name = "stackr"
-version = "0.8.1"
+version = "0.8.2"
 source = { virtual = "packages/stackr" }
 
 [package.dev-dependencies]

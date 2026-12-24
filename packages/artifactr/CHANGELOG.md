@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.1](https://github.com/alexnodeland/lattice/compare/artifactr-v0.15.0...artifactr-v0.15.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **agent:** keep a run its asker's when someone else approves its call ([#1614](https://github.com/alexnodeland/lattice/issues/1614)) ([46d0ad2](https://github.com/alexnodeland/lattice/commit/46d0ad2c896c714337d680f92c12b4093de3f3a5))
+
 ## [0.15.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.14.0...artifactr-v0.15.0) (2026-12-24)
 
 

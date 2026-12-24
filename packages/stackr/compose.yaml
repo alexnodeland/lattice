@@ -709,7 +709,7 @@ services:
 
   # Sends test telemetry for scripts/smoke; not a service.
   telemetrygen:
-    image: ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.162.0@sha256:5350f77dbc914034321dc7629058e141996c8dc2cdde076d281e573efee1a67e
+    image: ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.167.0@sha256:8225e72d80e3f065cfd3717486cbc43edcb47787f0363a4b2f0eca9ad05d4754
     profiles: [smoke]
 
   # Runs scripts/smoke's requests from inside the stack's networks, so the

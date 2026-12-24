@@ -68,6 +68,7 @@ They are mounted from your checkout of lattice, from `packages/artifactr/deploy/
 | Symptom | Cause |
 |---|---|
 | HTTP 401 | The key isn't one of the proxy's keys. Applications use a tenant's key from `make tenant`, not a provider's key |
+| HTTP 401 saying `workspace_id is not allowed in request body` | The application's artifactr or reflexr is older than the gateway. Update artifactr past 0.11.1 and reflexr past 0.6.2, or, in a client of your own, rename the field in `metadata` |
 | HTTP 400 naming `prompt-injection` | The guardrail blocked the request, as it should for an injection attempt |
 | A model fails, and another answers | Its provider's key is empty or wrong, and the group fell back. Put the key in stackr's `.env` and run `make up` again |
 | An error that the budget is exceeded | The tenant's team spent its budget for the period. Raise it in the admin UI, or wait for the period to reset |

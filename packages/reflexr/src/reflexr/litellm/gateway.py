@@ -134,7 +134,8 @@ class LiteLLMGateway(AbstractCapability[Reaction[Any]]):
         run = reaction.run
         metadata: dict[str, Any] = {
             "tenant_id": tenant_id,
-            "workspace_id": workspace_id,
+            # Not workspace_id: LiteLLM refuses it, as the name of a provider's setting.
+            "workspace": workspace_id,
             "rule": run.rule,
             "scope": run.scope_key,
             "run_id": run.id,

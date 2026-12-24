@@ -144,7 +144,7 @@ async def test_each_request_carries_the_tenant_chain_trace_key_and_guardrails() 
     [(body, headers)] = proxy.requests
     assert body["metadata"] == {
         "tenant_id": "acme",
-        "workspace_id": "prod",
+        "workspace": "prod",
         "rule": "app:review",
         "scope": "[]",
         "run_id": done.id,

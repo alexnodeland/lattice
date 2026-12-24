@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.13.0...grantr-v0.14.0) (2026-12-24)
+
+
+### Features
+
+* **grants:** let a person who is alone approve what their agent asks ([#1615](https://github.com/alexnodeland/lattice/issues/1615)) ([e6c5d3e](https://github.com/alexnodeland/lattice/commit/e6c5d3eb139e74b9d2e9c0071cf99fb5b1acba86))
+
 ## [0.13.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.12.0...grantr-v0.13.0) (2026-12-24)
 
 

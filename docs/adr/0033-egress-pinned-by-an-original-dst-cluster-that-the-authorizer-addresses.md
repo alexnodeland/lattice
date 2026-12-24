@@ -66,3 +66,11 @@ The spike for [#943](https://github.com/alexnodeland/lattice/issues/943) tested 
 1. [ ] `lattice_core.egress.envoy` renders `ORIGINAL_DST` clusters, both header strips, gRPC `ext_authz` with `failure_mode_allow: false`, TLS origination for credential purposes and the JSON access log (RFC-0011 phase 4).
 2. [ ] `lattice_core.egress`'s authorizer, over gRPC: resolve, check every answer, answer `x-lattice-upstream`, inject, return the metadata.
 3. [ ] The SSRF suite at Envoy includes the spike's rebinding test, a caller-sent `x-lattice-upstream`, an allow response without it, and CONNECT.
+
+## Amendment (2026-12-24)
+
+Rendering the configuration (action item 1) showed three details the decision words more loosely than Envoy has them:
+
+- **Envoy removes a header by its exact name,** in `header_mutation` as on a route; there is no prefix. `lattice_core.egress.envoy` removes `x-lattice-upstream` and `x-lattice-upstream-ip`, the two names the spike used, from `lattice_core.egress.authorizer.UPSTREAM_HEADERS`, and a new routing header must be added there.
+- **Over gRPC, the authorizer answers metadata and headers directly.** `allowed_upstream_headers` and `dynamic_metadata_from_headers`, which the spike used, belong to the HTTP `ext_authz` service. The gRPC answer's headers are all applied, and its `dynamic_metadata` is filed under `envoy.filters.http.ext_authz`, where the access log reads it. `lattice_core.egress.authorizer.authorize` returns both as plain data for the service to place there.
+- **A listener per purpose tells the authorizer the purpose,** through `context_extensions` on the route's `ext_authz` settings, which the caller can't set. A purpose that carries credentials has no CONNECT route, and a cluster that originates TLS; every other purpose's is plain.

@@ -20,7 +20,9 @@ DNS rebinding can't swap it; or refused, with the reason (lattice RFC-0011, latt
 
 Envoy, the egress proxy, holds the operator's universe in its rendered configuration, and asks
 an authorizer that runs :func:`decide` on every request; the reader's and the sandbox's guards
-call it too, as defence in depth. Neither is declared here yet.
+call it too, as defence in depth. :mod:`lattice_core.egress.envoy` renders Envoy's configuration
+from the purposes, and :mod:`lattice_core.egress.authorizer` is the authorizer's decision as a
+plain function; the gRPC service around it, and stackr's Envoy, are not here yet.
 
 The contract's version is :data:`CONTRACT`, and its JSON Schema, which :func:`contract_schema`
 returns, is checked in at ``schemas/egress.v1.json``: regenerate it with ``moon run

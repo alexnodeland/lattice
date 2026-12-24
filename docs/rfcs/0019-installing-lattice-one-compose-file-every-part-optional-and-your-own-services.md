@@ -1,6 +1,6 @@
 # RFC-0019: Installing lattice: one Compose file, every part optional, and your own services
 
-**Status:** Draft
+**Status:** Accepted
 **Author:** Alex Nodeland
 **Created:** 2026-12-24
 **Discussion:** the pull request that adds this file
@@ -21,6 +21,20 @@ What a clone gives, and an install without one doesn't have yet:
 - **Choices fixed when the application is generated.** The task tracker is one of none, Plane or Vikunja, for good.
 
 Connecting a service you already run is possible for most of them, by editing `.env` and restarting. Nothing says which can be, or whether it worked.
+
+### What stackr has already, and what is new
+
+This is packaging. stackr runs all of these services today, and the published install is made from its files, not written again:
+
+| Reused as it is | New |
+|---|---|
+| Every service, its image, limits and networks (`compose.yaml`, `trackers/`, the template's workers) | One file made from them, that needs no clone |
+| Compose profiles, one for each part | `add`, `remove` and `check`, in place of `make up PROFILES=…` |
+| `scripts/setup-env`, which makes the secrets and keeps them across updates | Run from the image |
+| `deploy/host`: Caddy, the host's defences, backups and the restore drill | The `domain` part, on the same files |
+| The AWS recipe and its published images | The application's published image in it |
+| The jobs that publish and attest stackr's images | The crafting apps' images, through the same jobs |
+| Settings for using your own service, for most of them | The Services page, and trying an address before it is saved |
 
 ## Non-goals
 
@@ -140,7 +154,7 @@ These are connections, as [RFC-0016](0016-connectors-connections-actions-and-neu
 One image, one set of settings, three ways to run it. Each is released when it works, in this order:
 
 1. **One server.** The Compose file with `domain`, and backups to storage elsewhere ([stackr ADR-0027](../stackr/adr/0027-the-single-hosts-backups.md)). A rented machine or one in the office.
-2. **AWS.** The recipe that exists ([stackr RFC-0004](../stackr/rfcs/0004-hosting-recipes.md)), with the published image in place of one the operator builds. Its first machine stops checking out this repository for its files. It has no crafting workers or task boards, so they come after, or are connected. It has only ever been applied to a simulated AWS, so it isn't called ready until it has run once in a real account.
+2. **AWS.** The recipe that exists ([stackr RFC-0004](../stackr/rfcs/0004-hosting-recipes.md)), with the published image in place of one the operator builds. Its first machine stops checking out this repository for its files. It has no crafting workers or task boards, so they come after, or are connected. It has only ever been applied to a simulated AWS, and the docs say so: there is no real account to run it in for now.
 3. **Kubernetes.** A Helm chart for lattice itself: the application, GoTrue, LiteLLM, Valkey, the one-off jobs and the workers. PostgreSQL is an address, from the cloud's or an operator in the cluster, and so is everything that watches lattice. Bundling charts for all of it would be the re-packaging this proposal avoids. One copy of the application runs at a time. CI installs it on a cluster of its own for each change.
 
 The workers' isolation has to survive each move. In Compose they are on a network with no way out. On Kubernetes that is a network policy, which some clusters accept and ignore, so the chart checks that a worker can't reach the internet and doesn't start it if it can.
@@ -161,7 +175,7 @@ On 2026-12-24, with Docker Compose 5.8.1 on macOS:
 
 ## Changes to RFC-0017
 
-If this is accepted, in RFC-0017:
+This amends RFC-0017:
 
 - The image has both task boards and the crafting apps' side, where it said "no task tracker, no crafting workers".
 - `setup` writes a `config/` folder too, and has `add`, `remove` and `check`.
@@ -194,26 +208,26 @@ Decided by the owner on 2026-12-24:
 | What starts first? | Little. Parts are added later. |
 | What does the settings page do? | Shows every service and connects your own. It doesn't start or stop containers. |
 | Which clouds? | One server, AWS and Kubernetes, each when it works. |
+| Does lattice publish the crafting apps' images? | Yes, all of them, with their licences and offers of source. |
+| Does the AWS recipe run in a real account? | Not for now. The docs say that it has run only against a simulation. |
 
 ## Unresolved questions
 
-- **Whether lattice publishes the crafting apps' images,** or each machine builds its own.
-- **When the AWS recipe runs in a real account.** It costs money for the hours it is up, so the owner decides.
-- **What replaces MinIO,** which Langfuse needs for its files. Its [repository was archived](https://github.com/minio/minio) in April 2026. stackr pins Chainguard's build of it.
+- **What replaces MinIO** ([#1626](https://github.com/alexnodeland/lattice/issues/1626)), which Langfuse needs for its files. Its [repository was archived](https://github.com/minio/minio) in April 2026. stackr pins Chainguard's build of it.
 - **How a part's containers are best stopped,** and whether Compose can be made to do it without naming them.
 - **Reaching a person's own FreeCAD from a container,** which connected apps don't do today.
 - **Whether two parts that share a service,** as `model-traces` and `analytics` share ClickHouse, need anything more than both naming it.
 
 ## Tracking
 
-- [ ] The published Compose file with every part, made from stackr's own service definitions, and `setup`'s `add`, `remove` and `check`, with an ADR (#1037).
-- [ ] The same, tried on Linux: files' owners and modes, a part added, taken out and added back with its data (#1037).
-- [ ] Each part's memory and disk, measured in CI and written into the docs and `setup` (#1037).
-- [ ] The crafting apps' workers and editors as published images, with their licences and source offers, with an ADR.
-- [ ] Your own PostgreSQL, gateway, Valkey and Supabase at setup, each tried in CI (#1037).
-- [ ] The adapter registry's first services, and the Services page (#944), with their keys in the vault (#942).
-- [ ] A restart that the page offers and that loses no run, with an ADR.
-- [ ] Task boards by connection, and the template's `tracker` question retired, with an ADR (#927).
-- [ ] What replaces MinIO, with an ADR.
-- [ ] The AWS recipe on the published image, then one run in a real account.
-- [ ] The Helm chart, installed in CI, with the workers' isolation checked.
+- [ ] The published Compose file with every part, made from stackr's own service definitions, and `setup`'s `add`, `remove` and `check`, with an ADR ([#1623](https://github.com/alexnodeland/lattice/issues/1623)).
+- [ ] The same, tried on Linux: files' owners and modes, a part added, taken out and added back with its data (#1623).
+- [ ] Each part's memory and disk, measured in CI and written into the docs and `setup` (#1623).
+- [ ] The crafting apps' workers and editors as published images, with their licences and source offers, with an ADR ([#1624](https://github.com/alexnodeland/lattice/issues/1624)).
+- [ ] Your own PostgreSQL, gateway, Valkey and Supabase at setup, each tried in CI (#1623).
+- [ ] The adapter registry's first services, and the Services page ([#944](https://github.com/alexnodeland/lattice/issues/944)), with their keys in the vault ([#942](https://github.com/alexnodeland/lattice/issues/942)).
+- [ ] A restart that the page offers and that loses no run, with an ADR (#944).
+- [ ] Task boards by connection, and the template's `tracker` question retired, with an ADR ([#1625](https://github.com/alexnodeland/lattice/issues/1625)).
+- [ ] What replaces MinIO, with an ADR ([#1626](https://github.com/alexnodeland/lattice/issues/1626)).
+- [ ] The AWS recipe on the published image ([#1627](https://github.com/alexnodeland/lattice/issues/1627)).
+- [ ] The Helm chart, installed in CI, with the workers' isolation checked ([#1628](https://github.com/alexnodeland/lattice/issues/1628)).

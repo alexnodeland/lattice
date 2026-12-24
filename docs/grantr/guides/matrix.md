@@ -64,6 +64,7 @@ An application's own, with its custom roles, is in its `access.md` ([Roles and g
 | `reflexr:install_rule` |  | ✓ | ✓ | ✓ |  | ✓ |  |  |  |
 | `reflexr:open` |  | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ | ✓ |
 | `reflexr:publish` |  | ✓ | ✓ | ✓ |  | ✓ | ✓ |  | ✓ |
+| `reflexr:read_catalog` |  | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |
 | `reflexr:read_cursors` |  | ✓ |  |  |  |  |  |  |  |
 | `reflexr:read_dead_letters` |  | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |
 | `reflexr:read_events` |  | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ | ✓ |

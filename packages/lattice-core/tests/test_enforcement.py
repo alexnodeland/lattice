@@ -1,6 +1,7 @@
 """The enforcement path: nine steps in order, each a port, every call audited, approvals asked
 and resumed, a plan's coverage, and taint marked even when the provider raised (RFC-0011)."""
 
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -12,6 +13,7 @@ from lattice_core.approvals import (
     FakeApprovals,
     NoCoverage,
     Subject,
+    UnknownApproval,
     arguments_digest,
 )
 from lattice_core.capabilities import (
@@ -35,6 +37,7 @@ from lattice_core.enforcement import (
     ApprovalPending,
     Called,
     CallFailed,
+    Deferred,
     Enforcer,
     FakeAudit,
     FakeCounter,
@@ -42,7 +45,9 @@ from lattice_core.enforcement import (
     FixedTaint,
     Forbidden,
     LimitReached,
+    LoggedCalls,
     NotEnabled,
+    RefusedApprovals,
     Step,
     TaintDenied,
     TierRefused,
@@ -609,3 +614,176 @@ async def test_fixed_taint_allows_a_clean_caller_whatever_it_answers_a_tainted_o
     assert await policy.decide(capability(), Clean(), HERE) == "allow"
     assert await policy.decide(capability(), TAINTED, HERE) == "deny"
     assert await FixedTaint().decide(capability(), TAINTED, HERE) == "allow"
+
+
+# ─── An agent's own tool: perform ─────────────────────────────────────────────
+
+
+async def test_a_performed_call_passes_the_same_steps_and_never_reaches_the_provider() -> None:
+    built = Built(capability())
+    done: list[str] = []
+
+    async def perform() -> ToolResult:
+        done.append("sent")
+        return ToolResult(output="by me")
+
+    called = await built.enforcer.call("mail.send", ARGUMENTS, context(), perform=perform)
+    assert called.result == ToolResult(output="by me")
+    assert (done, built.provider.calls) == (["sent"], [])
+    assert built.steps() == [(step, True) for step in STEPS]
+    assert built.audit.entries[0].outcome == "called"
+
+
+async def test_a_performed_call_the_registry_does_not_offer_is_refused_and_not_done() -> None:
+    built = Built(capability())
+    done: list[str] = []
+
+    async def perform() -> ToolResult:
+        done.append("sent")
+        return ToolResult()
+
+    with pytest.raises(UnknownCapability):
+        await built.enforcer.call("mail.other", ARGUMENTS, context(), perform=perform)
+    assert done == []
+
+
+@pytest.mark.parametrize(
+    ("built", "refusal"),
+    [
+        (Built(capability(gate=Gate(integration="mcp:github", action="mail:send"))), NotEnabled),
+        (Built(capability(), allowed=False), Forbidden),
+        (Built(capability(), ceilings=FixedCeilings(frozenset({"read"}))), TierRefused),
+    ],
+)
+async def test_a_performed_call_a_step_refuses_does_nothing_and_leaves_one_audit_entry(
+    built: Built, refusal: type[Exception]
+) -> None:
+    done: list[str] = []
+
+    async def perform() -> ToolResult:
+        done.append("sent")
+        return ToolResult()
+
+    with pytest.raises(refusal):
+        await built.enforcer.call("mail.send", ARGUMENTS, context(), perform=perform)
+    assert done == []
+    [entry] = built.audit.entries
+    assert (entry.outcome, entry.steps[-2].passed, entry.steps[-2].note) == (
+        "refused",
+        False,
+        entry.steps[-2].note,
+    )
+    assert entry.steps[-2].note
+
+
+async def test_a_performed_call_that_raises_fails_with_the_taint_marked() -> None:
+    built = Built(capability("web.fetch", effects=frozenset({"reads_untrusted"})))
+
+    async def perform() -> ToolResult:
+        raise TimeoutError("slow")
+
+    with pytest.raises(CallFailed) as failed:
+        await built.enforcer.call("web.fetch", ARGUMENTS, context(), perform=perform)
+    assert isinstance(failed.value.error, TimeoutError)
+    assert isinstance(failed.value.taint, Tainted)
+    assert built.audit.entries[0].outcome == "failed"
+
+
+async def test_a_deferred_performed_call_is_audited_as_pending_and_not_a_failure() -> None:
+    built = Built(capability())
+    error = ValueError("later")
+
+    async def perform() -> ToolResult:
+        raise Deferred(error)
+
+    with pytest.raises(Deferred) as deferred:
+        await built.enforcer.call("mail.send", ARGUMENTS, context(), perform=perform)
+    assert deferred.value.error is error
+    assert "ValueError" in str(deferred.value)
+    [entry] = built.audit.entries
+    assert entry.outcome == "pending"
+    assert [(step.name, step.passed, step.note) for step in entry.steps][-2:] == [
+        ("call", True, "deferred"),
+        ("audit", True, ""),
+    ]
+
+
+async def test_an_approval_a_call_asked_can_be_withdrawn_through_the_enforcer() -> None:
+    built = Built(capability(), approvals=Policy(Answerers(subjects=frozenset({"sam"}))))
+    with pytest.raises(ApprovalPending) as pending:
+        await built.call()
+    await built.enforcer.withdraw(pending.value.approval, "nobody will wait")
+    asked = await built.store.get(pending.value.approval)
+    assert (asked.state, asked.reason) == ("withdrawn", "nobody will wait")
+
+
+# ─── Nobody to ask, and calls logged ──────────────────────────────────────────
+
+
+async def test_with_nobody_to_ask_a_call_that_needs_a_person_is_refused_and_says_so() -> None:
+    built = Built(
+        capability(),
+        approvals=Policy(Answerers(subjects=frozenset({"sam"}))),
+        store=RefusedApprovals(),
+    )
+    with pytest.raises(Exception, match="nobody to ask") as refused:
+        await built.call()
+    assert getattr(refused.value, "step", None) == "approval"
+    [entry] = built.audit.entries
+    assert (entry.outcome, entry.steps[-2].name, entry.steps[-2].passed) == (
+        "refused",
+        "approval",
+        False,
+    )
+    assert "nobody to ask" in entry.steps[-2].note
+
+
+async def test_a_refused_store_has_no_approval_to_get_answer_take_withdraw_or_watch() -> None:
+    store = RefusedApprovals()
+    answer = Answer(approved=True, arguments_digest=arguments_digest({}), surface="portalr")
+    for attempt in (
+        store.get("apr_1"),
+        store.answer("apr_1", answer, subject=Subject(id="sam")),
+        store.take("apr_1"),
+        store.withdraw("apr_1", "no"),
+        anext(store.watch("apr_1")),
+    ):
+        with pytest.raises(UnknownApproval):
+            await attempt
+    assert await store.pending(HERE, Subject(id="sam")) == []
+
+
+async def test_a_call_is_logged_as_one_line_without_its_arguments(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    built = Built(capability(), audit=LoggedCalls())
+    with caplog.at_level(logging.INFO, logger="lattice.calls"):
+        await built.call(arguments={"to": "secret@example.com"})
+    [record] = caplog.records
+    line = record.getMessage()
+    assert '"capability":"mail.send"' in line
+    assert arguments_digest({"to": "secret@example.com"}) in line
+    assert "secret@example.com" not in line
+
+
+async def test_calls_can_be_logged_to_a_logger_given() -> None:
+    sink: list[str] = []
+
+    class Handler(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            sink.append(record.getMessage())
+
+    logger = logging.getLogger("tests.calls")
+    logger.setLevel(logging.INFO)
+    logger.addHandler(Handler())
+    await Built(capability(), audit=LoggedCalls(logger)).call()
+    assert len(sink) == 1
+
+
+async def test_a_call_made_by_a_rules_run_is_audited_with_the_rule() -> None:
+    built = Built(capability())
+    caller = RunCaller(id="run_1", agent="mailer", on_behalf_of="alex", rule="weekly-report")
+    await built.call(caller=caller)
+    await built.call(caller=PersonCaller(id="alex"))
+    await built.call()
+    assert [entry.rule for entry in built.audit.entries] == ["weekly-report", None, None]

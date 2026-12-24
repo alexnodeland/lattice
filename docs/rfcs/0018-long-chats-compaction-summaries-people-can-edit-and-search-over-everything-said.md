@@ -16,9 +16,9 @@ Every turn sends the model the thread's whole history. A long chat costs more wi
 Compaction loses things, so how it is done matters. Two recent studies measured it:
 
 - **[A study of coding agents](https://arxiv.org/html/2609.32961).** With one model, clearing old tool results solved about as many tasks as the full history did, and one summary solved 11 points fewer. Which method did best changed with the model. Compacting later did better than compacting early. Who writes the summary mattered most: with models of 9 and 12 billion parameters writing it, tasks solved fell from 53% to 37% and 28%, but only from 68% to 63% and 67% where old results were cleared first. That last test had 25 tasks.
-- **[A study of questions asked later](https://arxiv.org/html/2610.27301),** on reading and memory tasks. What is kept for today's question helps little with a later one. Giving back what had been removed raised correct answers from 68% to 78%, against 71% for giving back unrelated text and 89% for the full text.
+- **[A study of questions asked later](https://arxiv.org/html/2610.27301),** on reading and memory tasks. What is kept for today's question helps little with a later one. Giving back what had been removed raised correct answers from 68% to 78%, against 71% for giving back unrelated text and 89% for the full text. That text was picked with the answer known. On another task, fetching by matching words reached 69% where the full text gave 89%: the hard part was knowing what to fetch.
 
-So lattice clears before it summarizes, waits until it must, and lets the agent go back to what was said.
+So lattice clears before it summarizes, and waits until it must. It lets the agent go back to what was said, with a summary that says what there is to find. Search is a second chance, not a reason to compact early.
 
 ## Design
 
@@ -59,10 +59,11 @@ A summary has fixed parts: the goal, decisions and who made them, limits and thi
 
 - **It is checked before it is used.** A line that names a message that isn't there is dropped. An exact value that doesn't appear in the original, letter for letter, is dropped too.
 - **It is made from the original messages,** never from an earlier summary, so mistakes don't pile up. A history too long for the summarizing model is summarized in parts, each from the original.
+- **It ends between turns.** A compaction never covers a run that is paused, or a tool call without its result: a resumed run needs its own calls to match the answer it waited for. An open question or approval therefore keeps its whole turn, and carrying its id tells the model about it, no more.
 - **What must survive is data, not prose.** `Carried` holds the open proposals, pending approvals, followed artifacts, unanswered questions and sources by id. They are read from the log, so the model can't forget one.
 - **What was untrusted stays untrusted.** A compaction carries the causes of what it covers, so a chat that read a web page still asks before it sends anything out ([#903](https://github.com/alexnodeland/lattice/issues/903)).
 
-A long turn may fill the model by itself, with many tool calls. Clearing then happens between its steps, and changes only what is sent, not what is saved.
+A long turn may fill the model by itself, with many tool calls. Clearing then happens between its steps, in a hook that changes only the request. pydantic-ai's ready-made one, `ProcessHistory`, replaces the run's messages too, so the cleared text would be what the thread saves. A test holds this.
 
 If the summary fails, the chat stays as it was and the turn goes on with what clearing gave. If that still doesn't fit, the turn isn't sent, and the person is told why and what they can do: compact with a note, choose a model that holds more, or start a new chat.
 
@@ -70,12 +71,14 @@ If the summary fails, the chat stays as it was and the turn goes on with what cl
 
 | Setting | Default | What it does |
 |---|---|---|
-| `compact:auto` | On | Whether lattice compacts by itself. A tenant, a workspace or one chat may turn it off. |
+| `compact:auto` | On | Whether lattice compacts by itself |
 | `compact:at` | 80 | How full the chat may get, as a percentage of what its model holds. A workspace may set it lower, to spend less, and never above the operator's. |
 | `compact:keep` | 30 | How much of the model the newest messages may fill, kept word for word. |
 | `COMPACT_MODEL` | The chat's own | Which model writes summaries. A chat that uses a local model is never sent to a hosted one for this unless the operator names one here. |
 
-- **What a model holds** comes from the gateway's model list, or from the operator's setting for a model the gateway doesn't know. lattice doesn't know this today, so it comes first.
+- **`compact:auto` and `search:other-chats` are switches,** as integrations are ([ADR-0027](../adr/0027-integrations-switched-per-workspace-through-one-port.md)): a tenant's admins set them, and a workspace's may turn them off. One chat may also turn `compact:auto` off, kept on the thread as its mode is.
+- **`compact:at` and `compact:keep` are settings** ([ADR-0030](../adr/0030-settings-typed-declared-in-lattice-core-and-only-narrowed-below.md)), percentages that each layer may only lower.
+- **What a model holds** comes from the gateway's model list, or from the operator's setting for a model the gateway doesn't know. For a local model that is the size its server was started with, which is often less than the model could hold. lattice doesn't know this today, so it comes first.
 - **How full a chat is** is what the last request really used, which each run already records (artifactr ADR-0096), plus an estimate for what is new.
 - **Choosing a smaller model** for one message (artifactr ADR-0097) is checked the same way, before the turn starts.
 - **On demand:** "Compact now" in the chat's menu, or `/compact` with an optional note, such as `/compact keep the budget figures`. It works with `compact:auto` off.
@@ -99,9 +102,9 @@ Once a chat has been compacted, and not before, so a short chat's model isn't gi
 | `read_summaries` | Reads the summary in effect and the ones before it |
 
 - **Search is by words,** in the database lattice already has: PostgreSQL's full-text search, and SQLite's. It needs no model, so it works on a home machine. Search by meaning can come with memory ([#973](https://github.com/alexnodeland/lattice/issues/973)).
-- **Other chats** in the same workspace are searched only where `search:other-chats` is on. It is off by default. A chat that was restricted to some people is never found from another chat, so its content can't reach people who may not open it.
+- **Other chats** in the same workspace are searched only where `search:other-chats` is on, by a tool of its own, `search_other_chats`. It is off by default. What it returns always counts as untrusted, since the other chat may have read anything. A chat that was restricted to some people is never found from another chat, so its content can't reach people who may not open it.
 - **The agent sees what its person may see.** A tool result about a hidden artifact is left out, as it is on every other surface.
-- **Each call goes through the enforcer** ([RFC-0011](0011-the-v0-3-platform-capabilities-approvals-secrets-egress-and-adapters.md)). A result from a chat that read untrusted content counts as untrusted.
+- **Each call goes through the enforcer** ([RFC-0011](0011-the-v0-3-platform-capabilities-approvals-secrets-egress-and-adapters.md)). Searching the same chat needs no mark: the chat already carries what it read.
 
 ### Commands
 

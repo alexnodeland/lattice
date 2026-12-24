@@ -33,11 +33,13 @@ function approval(
       groups: [],
       confirmation: false,
       different_approver: false,
+      alone: false,
     },
     deadline: "2026-11-02T09:00:00Z",
     asked_at: "2026-11-01T09:00:00Z",
     covers: [],
     scopes_offered: [],
+    read: [],
     state: by === undefined ? "pending" : "approved",
     answer:
       by === undefined
@@ -101,6 +103,7 @@ test("who may answer is said of its action, its subjects and groups, and whom it
       groups: [],
       confirmation: false,
       different_approver: false,
+      alone: false,
       ...answerers,
     },
   });
@@ -116,11 +119,32 @@ test("who may answer is said of its action, its subjects and groups, and whom it
   expect(
     answerersOf(asked({ action: "notes:publish", different_approver: true }, "alice"), "alice"),
   ).toEqual(["anyone who holds notes:publish", "except you"]);
+  expect(
+    answerersOf(
+      asked({ action: "notes:publish", different_approver: true, alone: true }, "alice"),
+      "alice",
+    ),
+  ).toEqual(["anyone who holds notes:publish", "you, while nobody else can"]);
+  expect(
+    answerersOf(
+      asked({ action: "notes:publish", different_approver: true, alone: true }),
+      "alice",
+      names,
+    ),
+  ).toEqual(["anyone who holds notes:publish", "bob@acme.test, while nobody else can"]);
   const forNoOne = {
     ...asked({ action: "notes:publish", different_approver: true }),
     asked_by: { kind: "session" as const, id: "s" },
   };
   expect(answerersOf(forNoOne, "alice")).toEqual([
+    "anyone who holds notes:publish",
+    "except whoever asked",
+  ]);
+  const aloneForNoOne = {
+    ...forNoOne,
+    answerers: { ...forNoOne.answerers, alone: true },
+  };
+  expect(answerersOf(aloneForNoOne, "alice")).toEqual([
     "anyone who holds notes:publish",
     "except whoever asked",
   ]);

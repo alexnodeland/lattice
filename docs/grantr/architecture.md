@@ -116,7 +116,7 @@ An admin reads each list with the action of the command that changes it ([ADR-00
 - **grantr decides who may answer,** from its own members, groups and grants, never from the groups an answerer claims:
   - only a member of the tenant answers;
   - a member answers if the approval names it, or a group it is in, or if it holds the approval's action on the approval's workspace, or on the tenant for a tenant-wide call's approval, which names none;
-  - a different approver is never the person who asked;
+  - a different approver is never the person who asked, unless the approval says `alone` (a tainted outbound call's) and no other member of the tenant, person or service principal, could answer it by this same rule: then the asker, as a member, may, and the answer's audit entry says `alone` ([ADR-0038](adr/0038-approvals-stored-per-tenant-answered-by-grantrs-subjects-groups-and-grants.md)'s amendment);
   - a confirmation is its one named person's, on `portalr:confirm`;
   - a service principal answers only by holding the action through a grant made to it, not to its groups: the subjects and groups an approval names are people, since a principal's id may be a person's too. It never answers a confirmation.
 - **`grantr:answer_approval`** is the action a policy names. Tenant owners and admins hold it, and a workspace's admins in their workspace. A person delegates answering by granting it, or a custom role that holds it.

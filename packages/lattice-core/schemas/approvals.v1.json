@@ -160,7 +160,7 @@
       "type": "object"
     },
     "Answerers": {
-      "description": "Who may answer an approval.\n\nAnyone who holds ``action`` may answer, or is named in ``subjects``, or is in one of\n``groups``. A person delegates by a grantr grant of the action, with an expiry, not by a\nfield here. A service principal answers only where it is named or holds the action itself,\nand never a ``confirmation``.\n\nRaises:\n    ValueError: If it names no one, ``action`` isn't a grantr action, or a confirmation\n        isn't one subject's alone.",
+      "description": "Who may answer an approval.\n\nAnyone who holds ``action`` may answer, or is named in ``subjects``, or is in one of\n``groups``. A person delegates by a grantr grant of the action, with an expiry, not by a\nfield here. A service principal answers only where it is named or holds the action itself,\nand never a ``confirmation``.\n\nRaises:\n    ValueError: If it names no one, ``action`` isn't a grantr action, a confirmation\n        isn't one subject's alone, or ``alone`` is set without ``different_approver``.",
       "properties": {
         "action": {
           "anyOf": [
@@ -174,6 +174,12 @@
           "default": null,
           "description": "The grantr action whose holders may answer, such as ``grantr:answer_approval``.",
           "title": "Action"
+        },
+        "alone": {
+          "default": false,
+          "description": "Whether the person who asked may answer after all, while nobody else could: the store\ndecides that when the approval is offered, listed and answered. Only with\n``different_approver``. A store that doesn't know it refuses the asker, as it does\nwithout it.",
+          "title": "Alone",
+          "type": "boolean"
         },
         "confirmation": {
           "default": false,
@@ -268,6 +274,15 @@
         "id": {
           "$ref": "#/$defs/ApprovalId",
           "description": "Its id."
+        },
+        "read": {
+          "default": [],
+          "description": "What the caller had read when it asked: the causes of its taint, in the order it read\nthem, which the person answering is told first; empty if the caller was clean.",
+          "items": {
+            "$ref": "#/$defs/Cause"
+          },
+          "title": "Read",
+          "type": "array"
         },
         "reason": {
           "anyOf": [
@@ -382,6 +397,48 @@
           "$ref": "#/$defs/SessionCaller"
         }
       ]
+    },
+    "Cause": {
+      "description": "What tainted a turn, a run or a session: a capability or an event, and when.\n\nRaises:\n    ValueError: Unless exactly one of ``capability`` and ``event`` is given.",
+      "properties": {
+        "at": {
+          "description": "When it was read.",
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "capability": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The name of the capability whose result was read.",
+          "title": "Capability"
+        },
+        "event": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The id of the event whose untrusted content was read, such as a matched envelope's.",
+          "title": "Event"
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "title": "Cause",
+      "type": "object"
     },
     "JsonObject": {
       "additionalProperties": {
@@ -711,6 +768,6 @@
       "$ref": "#/$defs/Approval"
     }
   },
-  "title": "lattice.approvals 1.2.0",
+  "title": "lattice.approvals 1.3.0",
   "type": "object"
 }

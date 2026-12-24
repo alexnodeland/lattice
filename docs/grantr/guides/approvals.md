@@ -29,9 +29,16 @@ The policy names who may answer each approval: a grantr action, subjects, groups
 | Subjects | Each of them |
 | Groups | Each member of each, by grantr's groups |
 | A different approver | Any of the above but the person who asked |
+| A different approver, alone | The same, and the person who asked too, while no one else in the tenant could answer (below) |
 | A confirmation | The one person who called, on portalr's confirm page alone |
 
 Only a member of the approval's tenant answers. The subjects and groups an approval names are people. A service principal answers only by holding the action through a grant made to it, not to a group it is in, and never a confirmation.
+
+## Someone who is alone
+
+When an agent has read something from outside and then calls something that reaches out, lattice asks a different approver. In a tenant with one person, such as a home, nobody else could be one, so the approval says `alone`: the person the agent works for may answer it, and the approval's page lists what the agent had read first.
+
+grantr decides that each time the approval is shown, listed or answered, from the tenant's members as they are then. If a second person who may approve joins while it waits, they are the one who must answer, and the first may not; if they leave, the first may again. A service principal that holds the action by a grant made to it counts as someone else. A gate's different approver, and an `admin_high` capability's, never say `alone`: they need a second person however many people there are. The audit entry of an answer given this way says `alone`.
 
 ## Delegating
 

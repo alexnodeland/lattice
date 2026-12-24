@@ -19,6 +19,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Final, Literal
 
 from grantr.core import (
+    MEMBER,
+    TENANT,
     ApprovalAnswered,
     ApprovalAsked,
     ApprovalClosed,
@@ -174,11 +176,16 @@ class GrantrApprovals:
         return await self._may_answer(self._storage, approval, answerer)
 
     async def _may_answer(self, reads: Reads, approval: Approval, answerer: Answerer) -> bool:
+        """Whether the answerer may answer: the rule for everyone, and for the asker the one way."""
+        if approval.answerers.different_approver and answerer.id == _person(approval.asked_by):
+            return await self._asker_alone(reads, approval, answerer)
+        return await self._could_answer(reads, approval, answerer)
+
+    async def _could_answer(self, reads: Reads, approval: Approval, answerer: Answerer) -> bool:
+        """The rule for answering, which leaves the asker's exclusion to :meth:`_may_answer`."""
         answerers = approval.answerers
         tenant = approval.scope.tenant_id
         member = _member(answerer)
-        if answerers.different_approver and answerer.id == _person(approval.asked_by):
-            return False
         if not await self._is_member(reads, tenant, member):
             return False
         if answerers.confirmation:
@@ -193,6 +200,31 @@ class GrantrApprovals:
         return answerers.action is not None and await self._holds(
             reads, tenant, member, answerers.action, approval.scope.workspace_id
         )
+
+    async def _asker_alone(self, reads: Reads, approval: Approval, asker: Answerer) -> bool:
+        """Whether the person who asked may answer a different approver's approval after all.
+
+        Only where the approval says so, they are a member of the tenant and answer for
+        themself, and no other member, a person or a service principal, could answer it by
+        :meth:`_could_answer`: decided from what the transaction reads now, so a member who
+        joined since it was asked is the one who must answer. A policy of lattice-core's
+        that doesn't know ``alone`` never says so.
+        """
+        if not getattr(approval.answerers, "alone", False) or asker.service:
+            return False
+        tenant = approval.scope.tenant_id
+        person = User(id=asker.id)
+        if not await self._is_member(reads, tenant, person):
+            return False
+        for grant in await reads.granted(tenant, TENANT, role=MEMBER):
+            other = grant.to
+            if other == person or not isinstance(other, User | ServicePrincipal):
+                continue
+            if await self._could_answer(
+                reads, approval, Answerer(id=other.id, service=isinstance(other, ServicePrincipal))
+            ):
+                return False
+        return True
 
     async def ask(self, request: ApprovalRequest, /) -> Approval:
         """Ask an approval, pending, and return it.
@@ -260,7 +292,14 @@ class GrantrApprovals:
                 raise DigestMismatch(f"approval {id} asks about other arguments")
             if answer.scope is not None:
                 raise ScopeNotOffered(f"approval {id} takes no scoped answer")
-            event = ApprovalAnswered(approval=id, approved=answer.approved, surface=answer.surface)
+            event = ApprovalAnswered(
+                approval=id,
+                approved=answer.approved,
+                surface=answer.surface,
+                # The asker passes _may_answer only alone, and in this transaction.
+                alone=approval.answerers.different_approver
+                and subject.id == _person(approval.asked_by),
+            )
             await record(approval.scope.tenant_id, _member(subject), event)
             state: State = "approved" if answer.approved else "denied"
             answered = Answered(**dict(answer), by=subject, at=now)

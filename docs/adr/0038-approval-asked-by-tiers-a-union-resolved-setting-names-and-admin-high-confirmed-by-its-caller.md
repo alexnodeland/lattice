@@ -1,6 +1,6 @@
 # ADR-0038: Approval asked by the tiers a union-resolved setting names, and admin_high confirmed by its caller
 
-**Status:** Accepted, amended 2026-11-01 (see Amendment)
+**Status:** Accepted, amended 2026-11-01 and 2026-12-24 (see Amendments)
 **Date:** 2026-11-01
 **Deciders:** Alex Nodeland
 **Implements:** [RFC-0011](../rfcs/0011-the-v0-3-platform-capabilities-approvals-secrets-egress-and-adapters.md)'s O5 and O15; amends [ADR-0030](0030-settings-typed-declared-in-lattice-core-and-only-narrowed-below.md); beside [ADR-0035](0035-one-approval-per-call-bound-to-its-arguments-declared-in-lattice-core-and-stored-by-grantr.md) and [ADR-0037](0037-the-enforcement-path-in-lattice-core-refusals-by-step-approvals-resumed-by-id.md)
@@ -86,3 +86,12 @@ An approval's deadline is the setting `approve-within`, in `KNOWN_SETTINGS`, as 
 - **An `IntRange` of minutes, from 5 to 10,080 (a week), a day by default,** set at every layer. A lower layer may only shorten it, so the operator's value is the longest an approval waits anywhere. A store that can't be read answers its floor, 5 minutes, so an approval asked then never waits longer than a tenant or workspace may have chosen.
 - **The enforcer reads it for each approval it asks,** in the call's workspace, through the `Settings` it is given. A value that isn't a whole number raises, which refuses the call, as `SettingsPolicy` does with `approve:tiers`.
 - **The enforcer's `approve_within` stays, for settings that don't declare it** (the port's `KeyError`). An application whose registry has lattice's settings, as grantr's and the template's do, follows the setting, a day unless changed. One that passed its own `approve_within` sets the operator's `approve-within` instead.
+
+## Amendment (2026-12-24): where nobody else could approve, the person the agent works for may
+
+In a tenant with one person, such as a home, a tainted outbound call asked a different approver that nobody could be, and waited until it expired. The owner decided (RFC-0017, #1597): where nobody else could approve, the person the agent works for may, and is told what the agent read first. With anyone else who could, it stays as it was.
+
+- **`Answerers.alone`** (default false): the person who asked may answer after all, while nobody else could. It is valid only with `different_approver`. The store decides "while nobody else could", from what it knows, each time the approval is offered, listed and answered (grantr ADR-0038's amendment); a store that doesn't know the field refuses the asker, as it always did.
+- **`SettingsPolicy` sets it for one case:** a tainted `outbound` call whose gate doesn't itself ask a different approver. Never where the gate's `different_approver` says so, and never for an `admin_high` capability, whether its gate or `admin-high:different-approver` asks: those name a second person, and keep needing one however many people there are.
+- **`ApprovalRequest.read`** holds the causes of the caller's taint (`Cause`: which capability or event, and when), empty if it was clean. The enforcer fills it from the call's taint, so whoever answers is told what the agent read. It is optional, so approvals stored before it still load. The contract's version is 1.3.0.
+- **`FakeApprovals`** takes `others`, whether anyone but the asker could answer an approval, with the semantics grantr's store keeps; without it, someone could, so the asker may not.

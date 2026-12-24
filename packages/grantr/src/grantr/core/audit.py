@@ -303,6 +303,10 @@ class ApprovalAnswered(BaseModel):
     approved: bool
     surface: str
     """Where it was answered, such as ``portalr``."""
+    alone: bool = False
+    """Whether the person the call was asked for answered it: a different approver's approval,
+    answered by the asker because nobody else in the tenant could, as the answer's own
+    transaction read it (grantr ADR-0038)."""
 
 
 class ApprovalClosed(BaseModel):

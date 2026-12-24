@@ -495,7 +495,8 @@ jobs:
         with:
           name: stackr-images-${{ matrix.arch }}
           path: archives/
-          retention-days: 7
+          # Only the next job reads them, and they are 1.5 GB: the shortest GitHub keeps one.
+          retention-days: 1
           compression-level: 0
           overwrite: true
 

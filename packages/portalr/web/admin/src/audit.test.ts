@@ -128,12 +128,34 @@ test("each type of change reads as a sentence", () => {
       "asked approval apr~acme~2 to call grantr.revoke_member_connection on the tenant, as person:alice",
     ],
     [
-      { type: "approval_answered", approval: "apr~acme~1", approved: true, surface: "portalr" },
+      {
+        type: "approval_answered",
+        approval: "apr~acme~1",
+        approved: true,
+        surface: "portalr",
+        alone: false,
+      },
       "approved apr~acme~1 on portalr",
     ],
     [
-      { type: "approval_answered", approval: "apr~acme~1", approved: false, surface: "mcp" },
+      {
+        type: "approval_answered",
+        approval: "apr~acme~1",
+        approved: false,
+        surface: "mcp",
+        alone: false,
+      },
       "denied apr~acme~1 on mcp",
+    ],
+    [
+      {
+        type: "approval_answered",
+        approval: "apr~acme~1",
+        approved: true,
+        surface: "portalr",
+        alone: true,
+      },
+      "approved apr~acme~1 on portalr, as the person the call was asked for, because no one else in the tenant could answer it",
     ],
     [
       {

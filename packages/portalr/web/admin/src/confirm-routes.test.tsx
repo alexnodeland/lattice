@@ -20,11 +20,18 @@ function confirmation(change: Partial<Approval> = {}): Approval {
     arguments_digest: "a".repeat(64),
     asked_by: { kind: "person", id: "alice" },
     via: { connection_id: "con_1", client_name: "Claude", surface: "mcp" },
-    answerers: { subjects: ["alice"], groups: [], confirmation: true, different_approver: false },
+    answerers: {
+      subjects: ["alice"],
+      groups: [],
+      confirmation: true,
+      different_approver: false,
+      alone: false,
+    },
     deadline: "2099-01-01T00:00:00Z",
     asked_at: "2026-11-01T09:00:00Z",
     covers: [],
     scopes_offered: [],
+    read: [],
     state: "pending",
     ...change,
   };
@@ -158,7 +165,13 @@ test("one asked of someone else, which grantr showed her, is not hers to confirm
   const { serve } = grantr(
     confirmation({
       asked_by: { kind: "person", id: "bob" },
-      answerers: { subjects: ["bob"], groups: [], confirmation: true, different_approver: false },
+      answerers: {
+        subjects: ["bob"],
+        groups: [],
+        confirmation: true,
+        different_approver: false,
+        alone: false,
+      },
     }),
   );
   const { screen } = await open("/confirm/apr_1", [], serve, ["globex"]);
@@ -176,6 +189,7 @@ test("an approval that isn't a confirmation is sent to its page in the app", asy
         groups: [],
         confirmation: false,
         different_approver: false,
+        alone: false,
       },
     }),
   );

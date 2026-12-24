@@ -288,6 +288,189 @@ async def test_a_different_approver_is_never_the_person_who_asked(storage: Stora
     assert await approvals.may_answer(alone, _as(ALICE))
 
 
+HANNAH = User(id="hannah")
+"""The only person of the tenant ``solo``: a home."""
+
+IVAN = User(id="ivan")
+"""Who may join ``solo`` and approve."""
+
+APPROVE = Answerers(action="grantr:answer_approval", different_approver=True, alone=True)
+"""What a tainted outbound call asks: a different approver, or the asker while nobody else could."""
+HANNAHS_RUN = RunCaller(id="run_9", agent="helper", on_behalf_of=HANNAH.id)
+
+
+async def _solo(storage: Storage) -> tuple[Grants, GrantrApprovals, Clock]:
+    """The tenant ``solo``, whose only member is its owner, beside acme and globex."""
+    grants = await _grants(storage)
+    await grants.create_tenant("solo", owner=HANNAH.id, by=ROOT)
+    clock = Clock()
+    return grants, _store(grants, clock), clock
+
+
+def _asked_for_hannah(answerers: Answerers = APPROVE) -> ApprovalRequest:
+    return _request(answerers, tenant="solo", asked_by=HANNAHS_RUN)
+
+
+async def test_a_person_alone_approves_their_own_agents_call_which_then_runs_once(
+    storage: Storage,
+) -> None:
+    grants, approvals, clock = await _solo(storage)
+    asked = await approvals.ask(_asked_for_hannah())
+    assert await approvals.may_answer(asked, _as(HANNAH))
+    assert await approvals.pending(asked.scope, _as(HANNAH)) == [asked]
+    assert await approvals.answerable("solo", _as(HANNAH)) == [asked]
+    assert await approvals.shown(asked.id, _as(HANNAH)) == asked
+    answered = await approvals.answer(asked.id, _answer(), subject=_as(HANNAH))
+    assert answered.state == "approved"
+    [*_, entry] = await grants.audit("solo", by=HANNAH, keep=APPROVALS)
+    assert entry.by == HANNAH
+    assert entry.event == ApprovalAnswered(
+        approval=asked.id, approved=True, surface="portalr", alone=True
+    )
+    clock.now = NOW + timedelta(minutes=1)
+    takes = await asyncio.gather(
+        *(approvals.take(asked.id) for _ in range(5)), return_exceptions=True
+    )
+    assert sum(isinstance(result, Approval) for result in takes) == 1, "the call runs once"
+
+
+async def test_a_person_alone_may_deny_and_an_answer_by_another_is_not_alone(
+    storage: Storage,
+) -> None:
+    grants, approvals, _ = await _solo(storage)
+    denied = await approvals.ask(_asked_for_hannah())
+    assert (
+        await approvals.answer(denied.id, _answer(approved=False), subject=_as(HANNAH))
+    ).state == "denied"
+    await grants.add_member("solo", IVAN, by=HANNAH)
+    await grants.grant("solo", "admin", on=W1, to=IVAN, by=HANNAH)
+    asked = await approvals.ask(_asked_for_hannah())
+    await approvals.answer(asked.id, _answer(), subject=_as(IVAN))
+    [*_, entry] = await grants.audit("solo", by=HANNAH, keep=APPROVALS)
+    assert entry.event == ApprovalAnswered(approval=asked.id, approved=True, surface="portalr")
+
+
+async def test_with_a_second_who_may_approve_the_first_cant(storage: Storage) -> None:
+    grants, approvals, _ = await _solo(storage)
+    asked = await approvals.ask(_asked_for_hannah())
+    await grants.add_member("solo", IVAN, by=HANNAH)
+    assert await approvals.may_answer(asked, _as(HANNAH)), "a member who may not approve: no one"
+    await grants.grant("solo", "admin", on=W1, to=IVAN, by=HANNAH)
+    assert not await approvals.may_answer(asked, _as(HANNAH))
+    assert await approvals.pending(asked.scope, _as(HANNAH)) == []
+    assert await approvals.answerable("solo", _as(HANNAH)) == []
+    assert await approvals.may_answer(asked, _as(IVAN))
+    with pytest.raises(NotAnAnswerer):
+        await approvals.answer(asked.id, _answer(), subject=_as(HANNAH))
+    assert (await approvals.get(asked.id)).state == "pending"
+    assert (await approvals.shown(asked.id, _as(HANNAH))).id == asked.id, "still theirs to see"
+    assert (await approvals.answer(asked.id, _answer(), subject=_as(IVAN))).state == "approved"
+
+
+async def test_a_second_who_joins_while_it_waits_must_answer_and_one_who_leaves_frees_the_asker(
+    storage: Storage,
+) -> None:
+    grants, approvals, _ = await _solo(storage)
+    asked = await approvals.ask(_asked_for_hannah())
+    assert await approvals.may_answer(asked, _as(HANNAH)), "alone when it was asked"
+    await grants.add_member("solo", IVAN, by=HANNAH)
+    await grants.grant("solo", "admin", on=W1, to=IVAN, by=HANNAH)
+    with pytest.raises(NotAnAnswerer):
+        await approvals.answer(asked.id, _answer(), subject=_as(HANNAH))
+    await grants.remove_member("solo", IVAN, by=HANNAH)
+    assert await approvals.may_answer(asked, _as(HANNAH)), "alone again"
+    assert (await approvals.answer(asked.id, _answer(), subject=_as(HANNAH))).state == "approved"
+
+
+async def test_who_could_answer_is_grantrs_rule_with_the_asker_left_out(storage: Storage) -> None:
+    grants, approvals, _ = await _solo(storage)
+    asked = await approvals.ask(_asked_for_hannah())
+    await grants.add_member("solo", BOT, by=HANNAH)
+    assert await approvals.may_answer(asked, _as(HANNAH)), "a principal that holds nothing"
+    approver = Role(name="approver", actions=frozenset({"grantr:answer_approval"}))
+    await grants.define_role("solo", approver, by=HANNAH)
+    await grants.define_group("solo", APPROVERS, frozenset((BOT,)), by=HANNAH)
+    await grants.grant("solo", "approver", on=W1, to=APPROVERS, by=HANNAH)
+    assert await approvals.may_answer(asked, _as(HANNAH)), "not by a group it is in"
+    await grants.grant("solo", "approver", on=W1, to=BOT, by=HANNAH)
+    assert not await approvals.may_answer(asked, _as(HANNAH)), "by a grant made to it"
+    twin = ServicePrincipal(id=HANNAH.id)
+    await grants.remove_member("solo", BOT, by=HANNAH)
+    assert await approvals.may_answer(asked, _as(HANNAH))
+    await grants.add_member("solo", twin, by=HANNAH)
+    await grants.grant("solo", "approver", on=W1, to=twin, by=HANNAH)
+    assert not await approvals.may_answer(asked, _as(HANNAH)), "a principal with her id is another"
+
+
+async def test_named_subjects_and_groups_are_others_who_could_answer(storage: Storage) -> None:
+    grants, approvals, _ = await _solo(storage)
+    await grants.add_member("solo", IVAN, by=HANNAH)
+    named = await approvals.ask(
+        _asked_for_hannah(
+            Answerers(subjects=frozenset({IVAN.id}), different_approver=True, alone=True)
+        )
+    )
+    assert not await approvals.may_answer(named, _as(HANNAH))
+    quiet = await approvals.ask(
+        _asked_for_hannah(
+            Answerers(subjects=frozenset({"nobody"}), different_approver=True, alone=True)
+        )
+    )
+    assert await approvals.may_answer(quiet, _as(HANNAH))
+
+
+async def test_a_different_approver_without_alone_still_refuses_the_asker(
+    storage: Storage,
+) -> None:
+    _, approvals, _ = await _solo(storage)
+    gated = await approvals.ask(
+        _asked_for_hannah(Answerers(action="grantr:answer_approval", different_approver=True))
+    )
+    assert not await approvals.may_answer(gated, _as(HANNAH)), "nobody else, and still refused"
+    with pytest.raises(NotAnAnswerer):
+        await approvals.answer(gated.id, _answer(), subject=_as(HANNAH))
+
+
+async def test_the_asker_answers_alone_only_as_a_member_and_for_themself(
+    storage: Storage,
+) -> None:
+    _, approvals, _ = await _solo(storage)
+    asked = await approvals.ask(_asked_for_hannah())
+    assert not await approvals.may_answer(asked, Subject(id=HANNAH.id, service=True))
+    other = await approvals.ask(_asked_for_hannah())
+    assert not await approvals.may_answer(other, _as(IVAN)), "no member"
+    nobody = Answerers(subjects=frozenset({"nobody"}), different_approver=True, alone=True)
+    gone = await approvals.ask(
+        _request(
+            nobody,
+            tenant="solo",
+            asked_by=RunCaller(id="run_3", agent="helper", on_behalf_of=IVAN.id),
+        )
+    )
+    assert not await approvals.may_answer(gone, _as(IVAN)), "nobody else could, but no member"
+    with pytest.raises(NotAnAnswerer):
+        await approvals.answer(gone.id, _answer(), subject=_as(IVAN))
+    with pytest.raises(UnknownApproval):
+        await approvals.shown(gone.id, _as(IVAN))
+
+
+async def test_a_run_with_no_person_has_no_asker_to_answer_alone(storage: Storage) -> None:
+    _, approvals, _ = await _solo(storage)
+    nightly = RunCaller(id="run_2", agent="nightly")
+    asked = await approvals.ask(_request(APPROVE, tenant="solo", asked_by=nightly))
+    assert await approvals.may_answer(asked, _as(HANNAH)), "the owner holds the action"
+
+
+async def test_an_approval_that_doesnt_say_alone_is_refused_as_it_was_before(
+    storage: Storage,
+) -> None:
+    _, approvals, _ = await _solo(storage)
+    asked = await approvals.ask(
+        _asked_for_hannah(Answerers(action="grantr:answer_approval", different_approver=True))
+    )
+    assert not await approvals.may_answer(asked, _as(HANNAH))
+
+
 async def test_a_confirmation_is_its_callers_alone_on_the_confirm_page(storage: Storage) -> None:
     approvals = _store(await _grants(storage), Clock())
     confirm = Answerers(subjects=frozenset({CAROL.id}), confirmation=True)

@@ -133,7 +133,17 @@ async def test_the_gate_or_a_tainted_outbound_call_asks_a_different_approver() -
     different = Answerers(action=ANSWER_APPROVAL, different_approver=True)
     assert await policy().needed(gated, context()) == different
     outbound = capability(tier="outbound", effects=frozenset({"sends_out"}))
-    assert await policy().needed(outbound, context(taint=TAINTED)) == different
+    assert await policy().needed(outbound, context(taint=TAINTED)) == Answerers(
+        action=ANSWER_APPROVAL, different_approver=True, alone=True
+    ), "taint's ask may fall back to the asker, while nobody else could"
+    gated_outbound = outbound.model_copy(
+        update={
+            "gate": Gate(integration=None, action="mail:send", different_approver=True),
+        }
+    )
+    assert await policy().needed(gated_outbound, context(taint=TAINTED)) == different, (
+        "a gate's different approver is never the asker, alone or not"
+    )
     code = capability(tier="run_code")
     assert await policy().needed(code, context(taint=TAINTED)) == Answerers(
         action=ANSWER_APPROVAL, subjects=frozenset({"alex"})
@@ -154,6 +164,7 @@ async def test_admin_high_asks_a_different_approver_where_the_setting_or_gate_sa
     different = Answerers(action=ANSWER_APPROVAL, different_approver=True)
     listed = policy(**{ADMIN_HIGH_DIFFERENT: ["grantr.delete_tenant"]})
     assert await listed.needed(DELETE, context(ALEX)) == different
+    assert await listed.needed(DELETE, context(ALEX, taint=TAINTED)) == different, "never alone"
     assert await listed.needed(REVOKE, context(ALEX)) == Answerers(
         subjects=frozenset({"alex"}), confirmation=True
     ), "only the actions it lists"

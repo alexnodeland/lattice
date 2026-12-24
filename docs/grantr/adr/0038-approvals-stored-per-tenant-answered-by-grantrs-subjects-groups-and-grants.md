@@ -1,6 +1,6 @@
 # ADR-0038: Approvals stored per tenant, answered by grantr's subjects, groups and grants
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-24 (see Amendment)
 **Date:** 2026-10-31
 **Deciders:** Alex Nodeland
 **Implements:** lattice [RFC-0011](../../rfcs/0011-the-v0-3-platform-capabilities-approvals-secrets-egress-and-adapters.md)'s T2 and T3, and lattice-core's `Approvals` port ([lattice ADR-0035](../../adr/0035-one-approval-per-call-bound-to-its-arguments-declared-in-lattice-core-and-stored-by-grantr.md)); beside [ADR-0034](0034-integrations-switched-per-tenant-and-workspace-in-grantrs-table-audited.md) and [ADR-0035](0035-settings-narrowed-per-tenant-and-workspace-in-grantrs-table-versioned-audited.md)
@@ -86,3 +86,13 @@ The id that names its tenant keeps the port as RFC-0011 has it, and adds no read
 2. [ ] Surfaces offered each approval and told of its resolution (portalr's approvals).
 3. [ ] `admin_high` confirmation and the `admin-high:different-approver` setting.
 4. [ ] artifactr's deferred approvals backed by this store.
+
+## Amendment (2026-12-24): the asker answers while nobody else could
+
+lattice [ADR-0038](../../adr/0038-approval-asked-by-tiers-a-union-resolved-setting-names-and-admin-high-confirmed-by-its-caller.md)'s amendment lets a tainted outbound approval say `alone`. grantr decides what that means:
+
+- **The asker of a different approver's approval may answer only if** it says `alone`, and the asker is a person who is a member of the tenant, answering for themself, and no other member of the tenant could answer it.
+- **"Could" is this store's own rule with the asker left out:** every other member, a person or a service principal, is asked whether the rule above would let them answer. A principal that holds the action by a grant made to it counts, even one with the asker's own id. One that holds nothing, or only by a group, doesn't, as it couldn't answer anyway.
+- **It is decided from grantr's own state, in the transaction,** when the approval is shown, listed and answered, never at the moment it was asked. A second approver who joins while it waits is the one who must answer; one who leaves frees the asker.
+- **It fails closed:** a service principal never answers this way, nor a person who isn't a member, nor an approval whose answerers don't say `alone`; and a lattice-core that has no `alone` never says it.
+- **`approval_answered` carries `alone`** (default false): true when the asker answered this way, as the answer's own transaction read it. Admin's audit page says so in words.

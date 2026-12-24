@@ -17,11 +17,18 @@ const PENDING: Approval = {
   },
   arguments_digest: "a".repeat(64),
   asked_by: { kind: "person", id: "bob" },
-  answerers: { subjects: ["alice"], groups: [], confirmation: false, different_approver: false },
+  answerers: {
+    subjects: ["alice"],
+    groups: [],
+    confirmation: false,
+    different_approver: false,
+    alone: false,
+  },
   deadline: "2026-11-02T09:00:00Z",
   asked_at: "2026-11-01T09:00:00Z",
   covers: [],
   scopes_offered: [],
+  read: [],
   state: "pending",
 };
 
@@ -54,6 +61,28 @@ test("a waiting approval says who may answer it, as the client words them", asyn
   await expect.element(screen.getByText("Who may answer")).not.toBeInTheDocument();
   screen.rerender(<ApprovalDetails approval={PENDING} askedBy="bob" answerers={[]} />);
   await expect.element(screen.getByText("Who may answer")).not.toBeInTheDocument();
+});
+
+test("what the agent had read is listed in words, and nothing is said of a clean caller", async () => {
+  const tainted: Approval = {
+    ...PENDING,
+    read: [
+      { capability: "web.fetch", at: "2026-11-01T08:00:00Z" },
+      { event: "evt_7", at: "2026-11-01T08:30:00Z" },
+    ],
+  };
+  const screen = await render(<ApprovalDetails approval={tainted} askedBy="bob" />);
+  const read = screen.getByRole("region", { name: "What it had read" });
+  await expect.element(read).toBeVisible();
+  expect(read.element().textContent).toContain(
+    "Before it asked, the agent had read content from outside",
+  );
+  expect(read.element().textContent).toContain("the result of web.fetch, read");
+  expect(read.element().textContent).toContain("an event, evt_7, read");
+  screen.rerender(<ApprovalDetails approval={PENDING} askedBy="bob" />);
+  await expect
+    .element(screen.getByRole("region", { name: "What it had read" }))
+    .not.toBeInTheDocument();
 });
 
 test("a change is shown as its diff, and a plan's approval names the steps it allows", async () => {

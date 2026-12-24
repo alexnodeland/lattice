@@ -71,11 +71,13 @@ const serve = async (request: Request, path: string) => {
         groups: [],
         confirmation: false,
         different_approver: false,
+        alone: false,
       },
       deadline: "2099-01-01T00:00:00Z",
       asked_at: "2026-11-01T09:00:00Z",
       covers: [],
       scopes_offered: [],
+      read: [],
       state: "pending",
     });
   }

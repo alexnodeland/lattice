@@ -54,7 +54,7 @@ from lattice_core.capabilities import (
     Via,
 )
 from lattice_core.settings import APPROVE_TIERS, Setting, Settings, Superset, Value
-from lattice_core.taint import Tainted
+from lattice_core.taint import Cause, Tainted
 
 __all__ = [
     "ADMIN_HIGH_DIFFERENT",
@@ -94,7 +94,7 @@ __all__ = [
     "contract_schema",
 ]
 
-CONTRACT: Final = "1.2.0"
+CONTRACT: Final = "1.3.0"
 """The contract's version. A removed field or a changed meaning is a major version; an optional
 field is a minor one, and a consumer treats a value it doesn't know as the strictest."""
 
@@ -172,8 +172,8 @@ class Answerers(BaseModel):
     and never a ``confirmation``.
 
     Raises:
-        ValueError: If it names no one, ``action`` isn't a grantr action, or a confirmation
-            isn't one subject's alone.
+        ValueError: If it names no one, ``action`` isn't a grantr action, a confirmation
+            isn't one subject's alone, or ``alone`` is set without ``different_approver``.
     """
 
     model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
@@ -190,6 +190,11 @@ class Answerers(BaseModel):
     """Whether it is the caller's own confirmation of an ``admin_high`` call: answered only by
     the one subject named, on :data:`CONFIRM_SURFACE`, never by the client that called, by
     elicitation or by a push action."""
+    alone: bool = False
+    """Whether the person who asked may answer after all, while nobody else could: the store
+    decides that when the approval is offered, listed and answered. Only with
+    ``different_approver``. A store that doesn't know it refuses the asker, as it does
+    without it."""
 
     @model_validator(mode="after")
     def _names_someone(self) -> Self:
@@ -204,6 +209,8 @@ class Answerers(BaseModel):
             or self.different_approver
         ):
             raise ValueError("a confirmation is answered by the one subject it names, alone")
+        if self.alone and not self.different_approver:
+            raise ValueError("only a different approver's approval may be answered alone")
         return self
 
 
@@ -316,6 +323,9 @@ class ApprovalRequest(BaseModel):
     different approver is never offered it there."""
     answerers: Answerers
     """Who may answer."""
+    read: tuple[Cause, ...] = ()
+    """What the caller had read when it asked: the causes of its taint, in the order it read
+    them, which the person answering is told first; empty if the caller was clean."""
     deadline: AwareDatetime
     """When it expires unanswered."""
     covers: tuple[ListedAction, ...] = ()
@@ -693,8 +703,11 @@ class SettingsPolicy:
         if capability.tier not in _names(APPROVE_TIERS, tiers):
             return None
         tainted_outbound = capability.tier == "outbound" and isinstance(context.taint, Tainted)
-        if capability.gate.different_approver or tainted_outbound:
+        if capability.gate.different_approver:
             return Answerers(action=self._action, different_approver=True)
+        if tainted_outbound:
+            # Only taint's ask may fall back to the asker, and only while nobody else could.
+            return Answerers(action=self._action, different_approver=True, alone=True)
         return Answerers(
             action=self._action, subjects=frozenset() if person is None else frozenset({person})
         )
@@ -723,6 +736,11 @@ def _holds_nothing(_subject: Subject, _action: str, /) -> bool:
     return False
 
 
+def _someone_else(_approval: Approval, /) -> bool:
+    """Whether anyone but the asker could answer an approval: always, so the asker never may."""
+    return True
+
+
 class FakeApprovals:
     """An in-memory store of approvals for tests, with the semantics grantr's store keeps.
 
@@ -730,11 +748,15 @@ class FakeApprovals:
     offered; an approved approval is taken once. A subject answers when named, in a group named,
     or holding the action, which ``holds`` decides; a different approver is never the person who
     asked; a confirmation is answered only by its subject, on :data:`CONFIRM_SURFACE`, and never
-    by a service principal.
+    by a service principal. Where ``alone`` is set on a different approver's approval, the person
+    who asked may answer, for themself, while ``others`` says that nobody else could.
     Nothing expires on its own: :meth:`expire_due` is the sweep, by the clock given.
 
     Args:
         holds: Whether a subject holds a grantr action; no one holds any if omitted.
+        others: Whether anyone but the person who asked could answer an approval, as grantr
+            decides from its members, each time it is offered, listed and answered; someone
+            could, so the asker may not, if omitted.
         clock: The time now; the system's, in UTC, if omitted.
     """
 
@@ -742,9 +764,11 @@ class FakeApprovals:
         self,
         *,
         holds: Callable[[Subject, str], bool] | None = None,
+        others: Callable[[Approval], bool] | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._holds = holds or _holds_nothing
+        self._others = others or _someone_else
         self._clock = clock or (lambda: datetime.now(UTC))
         self._ids = count(1)
         self._approvals: dict[ApprovalId, Approval] = {}
@@ -768,7 +792,7 @@ class FakeApprovals:
         """Whether the subject may answer the approval, on some surface."""
         answerers = approval.answerers
         if answerers.different_approver and subject.id == _person(approval.asked_by):
-            return False
+            return answerers.alone and not subject.service and not self._others(approval)
         if answerers.confirmation:
             return not subject.service and subject.id in answerers.subjects
         return (

@@ -94,9 +94,14 @@ def outcome(run: rp.Run) -> Outcome:
 
 @pytest.fixture(scope="module")
 def outcomes() -> Iterator[list[tuple[rp.Run, Outcome]]]:
-    """Every run and its plan or refusal, with each pyproject read once."""
+    """Every run and its plan or refusal, with each pyproject read, and the stages checked, once.
+
+    Both are the same for every run, and there are 55,000: checked for each, the stages took over
+    a minute on CI, and twice as long with each package added.
+    """
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(rp, "project", functools.cache(rp.project))
+        patch.setattr(rp, "check_stages", functools.cache(rp.check_stages))
         runs = [
             *(run for run, _, _ in pushes()),
             *dispatches(),

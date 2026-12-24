@@ -3324,7 +3324,7 @@ wheels = [
 
 [[package]]
 name = "portalr"
-version = "0.12.1"
+version = "0.12.2"
 source = { editable = "packages/portalr" }
 dependencies = [
     { name = "fastapi" },
@@ -4368,7 +4368,7 @@ wheels = [
 
 [[package]]
 name = "relayr-ai"
-version = "0.6.0"
+version = "0.6.1"
 source = { editable = "packages/relayr" }
 dependencies = [
     { name = "artifactr-ai" },

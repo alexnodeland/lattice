@@ -2897,7 +2897,7 @@ source = { editable = "examples/oncall" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic-ai-slim", extra = ["anthropic", "openai"] },
-    { name = "reflexr", extra = ["fastapi", "langfuse", "litellm", "mcp", "otel", "postgres", "sqlite"] },
+    { name = "reflexr", extra = ["evals", "fastapi", "langfuse", "litellm", "mcp", "otel", "postgres", "sqlite"] },
     { name = "rich" },
     { name = "uvicorn", extra = ["standard"] },
     { name = "websockets" },
@@ -2927,7 +2927,7 @@ test = [
 requires-dist = [
     { name = "httpx", specifier = ">=0.28" },
     { name = "pydantic-ai-slim", extras = ["anthropic", "openai"], specifier = ">=2.51" },
-    { name = "reflexr", extras = ["fastapi", "mcp", "sqlite", "postgres", "litellm", "otel", "langfuse"], editable = "packages/reflexr" },
+    { name = "reflexr", extras = ["fastapi", "mcp", "sqlite", "postgres", "litellm", "otel", "langfuse", "evals"], editable = "packages/reflexr" },
     { name = "rich", specifier = ">=15.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54" },
     { name = "websockets", specifier = ">=17.1" },

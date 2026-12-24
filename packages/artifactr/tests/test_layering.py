@@ -87,6 +87,7 @@ LAYERS: dict[str, tuple[set[str], set[str]]] = {
             "pydantic",
             "pydantic_ai",
             "lattice_core.commands",
+            "lattice_core.context",
             "lattice_core.refusals",
             *OTEL_API,
         },

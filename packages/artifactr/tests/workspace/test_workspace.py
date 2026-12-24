@@ -727,6 +727,7 @@ NUL_CALLS: dict[str, NulCall] = {
     "run": lambda w, ws: ws.run(NUL),
     "runs": lambda w, ws: ws.runs(thread_id=NUL),
     "history": lambda w, ws: ws.history(NUL),
+    "thread_usage": lambda w, ws: ws.thread_usage(NUL),
     "read": lambda w, ws: ws.read(threads=[NUL]),
     "subscribe": lambda w, ws: anext(aiter(ws.subscribe(threads=[NUL]))),
     "change_notes": lambda w, ws: ws.change_notes(after_seq=0, focus={NUL}),

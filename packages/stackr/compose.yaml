@@ -579,7 +579,7 @@ services:
         condition: service_healthy
 
   langfuse-worker:
-    image: langfuse/langfuse-worker:4.101.0@sha256:870d9eda1a14f7667a13c2078a966a5968e932ac156f23651737d488a7729a85
+    image: langfuse/langfuse-worker:4.104.0@sha256:58e98e4bc370dabc22985d20ffc69d40d02cbf80ee1368d0484ea5ef4b904ac0
     profiles: [langfuse]
     restart: unless-stopped
     environment:
@@ -603,7 +603,7 @@ services:
   # the organisation, project, API keys and admin user from .env on first
   # start (headless initialization).
   langfuse-web:
-    image: langfuse/langfuse:4.101.0@sha256:4992628a2ba61e49224819c66a7de2aac7a0c7255ee51e1023ee492480ca0a47
+    image: langfuse/langfuse:4.104.0@sha256:4f72a88205d13b84467f96565af8a587eac76f87831caa40bb56d5f5fea8a2ce
     profiles: [langfuse]
     restart: unless-stopped
     environment:

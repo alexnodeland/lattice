@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1](https://github.com/alexnodeland/lattice/compare/relayr-v0.6.0...relayr-v0.6.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** require the reflexr and grantr that relayr and portalr import ([#1509](https://github.com/alexnodeland/lattice/issues/1509)) ([305221c](https://github.com/alexnodeland/lattice/commit/305221c4b00bf7502cb2fa8430a7cbf7b279e5d2))
+
 ## [0.6.0](https://github.com/alexnodeland/lattice/compare/relayr-v0.5.0...relayr-v0.6.0) (2026-11-02)
 
 

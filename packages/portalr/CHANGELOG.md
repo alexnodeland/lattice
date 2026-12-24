@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.14.0...portalr-v0.15.0) (2026-12-24)
+
+
+### Features
+
+* **core:** decide a tainted caller's calls from three settings that only tighten ([#1570](https://github.com/alexnodeland/lattice/issues/1570)) ([8043abe](https://github.com/alexnodeland/lattice/commit/8043abea4e9406ee37f5309baf9c61913ebe0603))
+
 ## [0.14.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.13.0...portalr-v0.14.0) (2026-12-24)
 
 

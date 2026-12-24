@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.1](https://github.com/alexnodeland/lattice/compare/stackr-v0.9.0...stackr-v0.9.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **stackr:** run PostgreSQL 17.12, Valkey 9.1.5 and LiteLLM 1.108.35 ([#1559](https://github.com/alexnodeland/lattice/issues/1559)) ([f360b27](https://github.com/alexnodeland/lattice/commit/f360b27dc964d712dba89e47b41327fc8f06fed4))
+
 ## [0.9.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.8.2...stackr-v0.9.0) (2026-12-24)
 
 

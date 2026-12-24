@@ -46,8 +46,10 @@ export interface Calls {
   reflexr: {
     "/rules": { get: "reflexr.list_rules"; };
     "/schedules": { get: "reflexr.schedule_status"; };
+    "/workspaces/{workspace_id}/actions": { get: "reflexr.list_actions"; };
     "/workspaces/{workspace_id}/commands": { post: "frames"; };
     "/workspaces/{workspace_id}/dead-letters": { get: "reflexr.list_dead_letters"; };
+    "/workspaces/{workspace_id}/event-types": { get: "reflexr.list_event_types"; };
     "/workspaces/{workspace_id}/events": { get: "reflexr.read_events"; post: "reflexr.publish_event"; };
     "/workspaces/{workspace_id}/rules": { get: "reflexr.rule_status"; };
     "/workspaces/{workspace_id}/rules/{rule}": { get: "reflexr.get_rule"; };

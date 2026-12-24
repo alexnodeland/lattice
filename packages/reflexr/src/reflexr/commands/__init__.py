@@ -280,6 +280,22 @@ _SPECS: Final[tuple[_Spec, ...]] = (
         route=RULE,
     ),
     _read(
+        "reflexr.list_event_types",
+        "List the event types the workspace's rules may watch: each with its namespace, JSON "
+        "Schema, the publishers reserved to it and whether only runs may publish it.",
+        "reflexr:read_catalog",
+        _Nothing,
+        route=None,
+    ),
+    _read(
+        "reflexr.list_actions",
+        "List the actions rules may run: each with its kind, description, params schema, the "
+        "events an agent may emit, the rules that run it and a graph's diagram as Mermaid.",
+        "reflexr:read_catalog",
+        _Nothing,
+        route=None,
+    ),
+    _read(
         "reflexr.schedule_status",
         "Show each schedule that ticks in the workspace: when it last ticked and ticks next.",
         "reflexr:read_schedules",
@@ -590,6 +606,10 @@ class ReflexrProvider(ReflexrCommands):
                 return await self._execute(workspace, frame)
             case _ if name == "reflexr.rule_status":
                 return _listed(await workspace.rule_statuses())
+            case _ if name == "reflexr.list_event_types":
+                return _listed(await workspace.list_event_types())
+            case _ if name == "reflexr.list_actions":
+                return _listed(await workspace.list_actions())
             case _:  # reflexr.schedule_status
                 return _listed(await workspace.schedule_statuses())
 

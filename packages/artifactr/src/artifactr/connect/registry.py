@@ -93,7 +93,8 @@ class ConnectedServer:
     """Where the server comes from, for the admin: its repository."""
 
     version: str
-    """The release vetted, as an installer names it: `freecad-mcp==0.1.27`."""
+    """The release vetted, as an installer names it: `freecad-mcp==0.1.27`. The program started
+    must be this release's own, as its installer recorded it."""
 
     reported_version: str
     """The version that release says it is as it starts, which a server must say: its own, and

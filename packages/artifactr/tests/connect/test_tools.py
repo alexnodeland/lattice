@@ -11,7 +11,7 @@ import hashlib
 import json
 import os
 import re
-import sys
+import shutil
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
@@ -72,13 +72,12 @@ from lattice_core.integrations import Defaults
 from lattice_core.settings import CONNECTED_TOOL_RISKS, CONNECTED_TOOLS
 from tests.agent.conftest import ALICE, Script, call, say
 from tests.artifact_types import Note
+from tests.connect.installed import COMMAND, install
 
 BOB = UserActor(id="bob", name="Bob")
 
-FAKE_SERVER = Path(__file__).with_name("fake_server.py")
 LISTED = Path(__file__).with_name("listed")
 """What the vetted servers listed, recorded when they were vetted."""
-COMMAND = (sys.executable, "-I", str(FAKE_SERVER))
 
 DIGESTS = {
     "sizes": "a3b1b4cd64331f931db34b6d8054a5bcc28d8862e04e85fb4980f1e14ae0c3ee",
@@ -563,8 +562,9 @@ def test_the_host_is_loopback_unless_the_operator_says_remote() -> None:
             connected(port=port)
     with pytest.raises(ValueError, match="takes no port"):
         Connection(replace(FAKE, ports=False), command=COMMAND, port=9876)
-    with pytest.raises(ValueError, match="a command starts the server"):
-        Connection(FAKE, command=())
+    for command in ((), ("mcp-proxy", "http://10.0.0.9:8123/mcp"), (*COMMAND, "--host=10.0.0.9")):
+        with pytest.raises(ValueError, match="own program, installed, with no arguments"):
+            Connection(FAKE, command=command)
 
 
 def test_an_entry_is_checked() -> None:
@@ -664,6 +664,34 @@ async def test_a_named_token_that_isnt_set_starts_nothing(
     with pytest.raises(ConnectionFailed, match="FAKE_TOKEN isn't set: Fake wasn't started"):
         await connection.tools()
     assert await world.offered(connection) == set()
+
+
+async def test_only_the_vetted_releases_own_program_is_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = tmp_path / "started"
+    monkeypatch.setenv("FAKE_PIDFILE", str(started))
+    older = install(tmp_path / "older", version="0.9.0")
+    another = install(tmp_path / "another", program="bridge")
+    alone = install(tmp_path / "alone")
+    shutil.rmtree(tmp_path / "alone" / "lib")
+    for program in (older, another, alone, tmp_path / "nothing"):
+        with pytest.raises(ConnectionFailed, match="isn't the program of an installed fake==1"):
+            await Connection(FAKE, command=(str(program),), secrets=("FAKE_PIDFILE",)).tools()
+        assert not started.exists(), program
+    link = tmp_path / "fake"
+    link.symlink_to(install(tmp_path / "vetted"))
+    assert await Connection(FAKE, command=(str(link),), secrets=("FAKE_PIDFILE",)).tools()
+    assert started.exists()
+
+
+async def test_a_release_changed_under_a_connection_runs_nothing_more(tmp_path: Path) -> None:
+    connection = Connection(FAKE, command=(str(install(tmp_path / "env")),))
+    assert await connection.call("get_objects", {})
+    shutil.rmtree(tmp_path / "env")
+    install(tmp_path / "env", version="1.0.1")
+    with pytest.raises(ConnectionFailed, match="isn't the program of an installed fake==1"):
+        await connection.call("get_objects", {})
 
 
 async def test_a_server_that_says_it_is_another_version_offers_nothing(world: World) -> None:

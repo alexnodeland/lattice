@@ -40,3 +40,25 @@
 - **Twenty open at once** (`prConcurrentLimit`), and no limit per hour (`prHourlyLimit: 0`): Renovate runs once a day here, so its default of two an hour would open two of a Monday's four groups.
 
 The limits only help if what is open gets merged: a routine update that is green is queued the week it comes. When one update breaks a group, hold it back with a rule of its own (`allowedVersions`, with the reason in its `description`) or give it a group of its own, and the rest go on. If that happens most weeks, split the group.
+
+## Amendment (2026-12-23): routine updates merge themselves
+
+The owner decided on 2026-12-23 that a routine update merges once every check has passed, with nobody to queue it. The groups above only help if someone queues them each week, and from October to December nobody did.
+
+- **Renovate labels the weekly groups `queue`,** and Mergify does the rest, as for any pull request with that label: its own `CI` and `Title` must pass, and then `CI` and `Full CI` on its batch, which run the jobs that build images and start the stack ([ADR-0045](0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md)). TanStack Router's and Playwright's packages, which move together in groups of their own, are web packages and go the same way.
+- **One that fails is taken out of the queue** and stays open. A person looks into it, or Renovate's next change to it brings it back to be checked again.
+- **These still wait for a person,** each in a group of its own, since Renovate gives a group the labels of everything in it:
+  - a major version, and a minor version of an image, as above;
+  - an image that may keep data or change a database's tables as it starts, which is every image but the twelve `renovate.json` names. Every check starts it empty, so none can say what an update does to one with data in it;
+  - an action that no pull request's checks run, such as the one that publishes to PyPI. `tests/test_renovate.py` fails if the workflows gain one that isn't on the list;
+  - a security update, labelled `security`. It comes without the three days' wait;
+  - what was in no weekly group before: Bun, proto, the pre-commit hooks and the lockfiles' own refresh.
+- **An action's release now waits three days,** as PyPI's and npm's do.
+
+**What this accepts:**
+
+- A dependency that passes every check and is still bad reaches `main`, and the next release, without anyone reading it. The three days give others time to notice first.
+- An action's date is its tag's or that commit's, which its author sets, so the wait is no defence against an author who lies about it. A rebuilt image has no wait, since a registry doesn't say when a digest was made.
+- GitHub's own `actions/checkout`, `actions/upload-artifact` and `actions/download-artifact` merge themselves, since every pull request runs them, and the release jobs that may write use them too.
+
+To go back, remove `"labels": ["queue"]` from `renovate.json`.

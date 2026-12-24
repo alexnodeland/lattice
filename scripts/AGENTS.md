@@ -22,6 +22,7 @@ The root [AGENTS.md](../AGENTS.md) applies; this adds what is specific to the re
 | `dev`, `check-dev` | `make dev`'s stack and application; `check-dev` checks `dev` against fakes |
 | `bun-install` | `make install`'s web packages: the pinned Bun, `--frozen-lockfile`, `bun.lock` unchanged |
 | `tlc`, `tlc.sha256` | Model-check a TLA+ spec with the pinned, checksummed `tla2tools.jar` |
+| `tlc-fails` | Check that TLC finds a named property violated in each broken configuration of a spec |
 | `craft`, `crafts/*.sha256` | Fetch a crafting app at its pinned release and checksum |
 
 ## Rules

@@ -8,15 +8,16 @@ invariant, one row each:
 
     \* I1_ConsumedAtMostOnce    | I1       | test_i1_messages_sent_at_once_...
 
-and a line that says which invariants it leaves out: ``\* Not modelled: I7, ...``. Its README has
-a table, ``| Action | Code |``, of each action and the functions it models. This fails when
+(``-`` in place of the test, for a spec of code not yet built, which no test holds the property to
+yet), and a line that says which invariants it leaves out: ``\* Not modelled: I7, ...``. Its README
+has a table, ``| Action | Code |``, of each action and the functions it models. This fails when
 
 - there is no spec, or a spec has no table;
 - a property in the table is not defined in the spec, not named in its README, or checked by no
   configuration (.cfg);
 - a configuration checks a property that is not in the table, TypeOK aside;
-- a test in the table is not a test of the package, or is named for another invariant
-  (``test_i3_...`` in a row of I1);
+- a test in the table, ``-`` aside, is not a test of the package, or is named for another
+  invariant (``test_i3_...`` in a row of I1);
 - an invariant that the package's tests are named for is in no row, and not left out;
 - a configuration is not named in the package's moon.yml, so no task runs it;
 - the README has no action table, an action in it is not defined in the spec, or a function it
@@ -30,7 +31,7 @@ import re
 import sys
 from pathlib import Path
 
-ROW = re.compile(r"^\\\* (\w+)\s+\|\s*(I\d+(?:,\s*I\d+)*)\s*\|\s*(test_\w+)\s*$", re.MULTILINE)
+ROW = re.compile(r"^\\\* (\w+)\s+\|\s*(I\d+(?:,\s*I\d+)*)\s*\|\s*(test_\w+|-)\s*$", re.MULTILINE)
 LEFT_OUT = re.compile(r"^\\\* Not modelled: (.*)$", re.MULTILINE)
 NUMBERED = re.compile(r"^test_i(\d+)_\w+$")
 TEST = re.compile(r"^(?:async )?def (test_\w+)\(", re.MULTILINE)
@@ -97,6 +98,8 @@ def _spec(spec: Path, root: Path) -> list[str]:
             found.append(f"{name}: {prop} is not in {readme.relative_to(root)}")
         if prop not in everywhere:
             found.append(f"{name}: {prop} is checked by no configuration")
+        if test == "-":
+            continue
         if test not in tests:
             found.append(f"{name}: {prop}'s test {test} is not a test of {package.name}")
         elif (number := NUMBERED.match(test)) and f"I{number[1]}" not in named:

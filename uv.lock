@@ -270,7 +270,7 @@ wheels = [
 
 [[package]]
 name = "artifactr-ai"
-version = "0.11.0"
+version = "0.11.1"
 source = { editable = "packages/artifactr" }
 dependencies = [
     { name = "jsonpatch" },
@@ -1476,7 +1476,7 @@ wheels = [
 
 [[package]]
 name = "grantr"
-version = "0.11.0"
+version = "0.11.1"
 source = { editable = "packages/grantr" }
 dependencies = [
     { name = "lattice-core-ai" },
@@ -3430,7 +3430,7 @@ test = [
 
 [[package]]
 name = "portr-ai"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "packages/portr" }
 dependencies = [
     { name = "lattice-core-ai" },
@@ -4102,7 +4102,7 @@ wheels = [
 
 [[package]]
 name = "reflexr"
-version = "0.6.1"
+version = "0.6.2"
 source = { editable = "packages/reflexr" }
 dependencies = [
     { name = "cronsim" },

@@ -60,8 +60,9 @@ async def test_severe_alerts_are_triaged_and_the_incident_resolved(
 
     settled = await oncall.reactor.settle()
 
-    assert (settled.firings, settled.attempts) == (2, 2)
-    runbook, triaged = (await client.get(f"{BASE}/runs")).json()  # newest first
+    assert (settled.firings, settled.attempts) == (3, 3)  # triage, its judge and the runbook
+    judged, runbook, triaged = (await client.get(f"{BASE}/runs")).json()  # newest first
+    assert (judged["rule"], judged["status"]) == ("oncall:judge-triage", "succeeded")
     assert (triaged["rule"], triaged["status"]) == ("oncall:triage", "succeeded")
     assert triaged["output"] == {"severity": 8, "summary": "api v2 is failing requests"}
     assert (runbook["rule"], runbook["status"]) == ("oncall:runbook", "succeeded")
@@ -187,6 +188,7 @@ async def test_the_rules_and_schedule_are_described(client: httpx.AsyncClient) -
         ("oncall:triage", "triage"),
         ("oncall:runbook", "runbook"),
         ("oncall:silence", "page"),
+        ("oncall:judge-triage", "judge-triage"),
     ]
     assert all(rule["description"] for rule in rules)
     [schedule] = (await client.get("/v1/schedules")).json()

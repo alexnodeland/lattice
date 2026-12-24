@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.9.3...stackr-v0.10.0) (2026-12-24)
+
+
+### Features
+
+* **stackr:** install lattice from one published Compose file, with setup to add and remove parts ([#1640](https://github.com/alexnodeland/lattice/issues/1640)) ([7604596](https://github.com/alexnodeland/lattice/commit/760459664cb251a5a64f7f15476ea359a059248d))
+
 ## [0.9.3](https://github.com/alexnodeland/lattice/compare/stackr-v0.9.2...stackr-v0.9.3) (2026-12-24)
 
 

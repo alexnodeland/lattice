@@ -18,6 +18,10 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 JOBS: dict[str, Any] = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
 
+STANDARD = {"ubuntu-latest", "ubuntu-24.04", "ubuntu-24.04-arm"}
+"""The runners the workflows may ask for. GitHub's standard runners are free for a public
+repository; its larger ones are billed even there."""
+
 FULL = {
     "images",
     "thin-images",
@@ -273,3 +277,27 @@ def test_full_ci_passes_only_when_ci_did_with_the_full_jobs(
     script = JOBS["full-ci"]["steps"][0]["run"]
     env = {"PATH": "/usr/bin:/bin", "CI": ci, "PACKAGES": packages, "FULL": full}
     assert (bash(script, env) == 0) is passes
+
+
+def runners(job: Mapping[str, Any]) -> set[str]:
+    """The runners a job asks for, each of its matrix's if it names one."""
+    asked = str(job["runs-on"])
+    named = re.fullmatch(r"\$\{\{ matrix\.(\w+) \}\}", asked)
+    if named is None:
+        return {asked}
+    return {str(row[named[1]]) for row in job["strategy"]["matrix"]["include"]}
+
+
+@pytest.mark.parametrize(
+    "workflow", sorted((ROOT / ".github/workflows").glob("*.yml")), ids=lambda path: path.name
+)
+def test_a_workflow_runs_only_on_runners_that_are_free_here_and_keeps_its_files_a_week(
+    workflow: Path,
+) -> None:
+    for name, job in yaml.safe_load(workflow.read_text())["jobs"].items():
+        if "uses" in job:
+            continue
+        assert runners(job) <= STANDARD, name
+        for step in job["steps"]:
+            if step.get("uses", "").startswith("actions/upload-artifact@"):
+                assert 1 <= step["with"]["retention-days"] <= 7, f"{name}: {step['with']['name']}"

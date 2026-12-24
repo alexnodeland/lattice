@@ -66,12 +66,13 @@ export function answeredBy(
 /**
  * Who may answer, in words, one entry each (lattice RFC-0011): whoever holds its grantr action,
  * each subject it names, by `names`, and each of its groups' members; then, if the answer must
- * come from someone else, who that excludes. A confirmation is the one subject it names, on
+ * come from someone else, who that excludes, or, where the asker may answer while nobody else
+ * can, that. A confirmation is the one subject it names, on
  * admin's confirm page.
  */
 export function answerersOf(approval: Approval, me: string, names: Names = shortId): string[] {
   const person = (id: string) => (id === me ? "you" : names(id));
-  const { action, subjects, groups, confirmation, different_approver } = approval.answerers;
+  const { action, subjects, groups, confirmation, different_approver, alone } = approval.answerers;
   if (confirmation) {
     return subjects.map((id) => `${person(id)}, on the confirm page`);
   }
@@ -80,7 +81,11 @@ export function answerersOf(approval: Approval, me: string, names: Names = short
     ...(action == null ? [] : [`anyone who holds ${action}`]),
     ...subjects.map(person),
     ...groups.map((id) => `the members of group ${id}`),
-    ...(different_approver ? [`except ${asker === null ? "whoever asked" : person(asker)}`] : []),
+    ...(!different_approver
+      ? []
+      : alone && asker !== null
+        ? [`${person(asker)}, while nobody else can`]
+        : [`except ${asker === null ? "whoever asked" : person(asker)}`]),
   ];
 }
 

@@ -46,6 +46,8 @@ function Shown({ label, children }: { label: string; children: string }) {
  * What an approval asks, and where it stands, for a person to read before they answer:
  *
  * - more of what the call does, where its title isn't enough;
+ * - what the agent had read before it asked, if it had read anything untrusted, in words and a
+ *   list, so that who answers knows what may have steered it;
  * - the change it would make, as a diff, or else the call's arguments;
  * - the steps of a plan it would pre-approve, if it is a plan's;
  * - who asked, the capability and its version, the workspace, and when it was asked;
@@ -79,6 +81,31 @@ export function ApprovalDetails({
         </Shown>
       ) : (
         <Shown label="The change it would make">{rendering.diff}</Shown>
+      )}
+      {approval.read.length > 0 && (
+        <section aria-label="What it had read" className="flex flex-col gap-1">
+          <p>
+            <strong>Before it asked, the agent had read content from outside</strong>, which may
+            have steered it:
+          </p>
+          <ul className="list-disc ps-5">
+            {approval.read.map((cause) => (
+              <li key={`${cause.capability ?? ""}${cause.event ?? ""}${cause.at}`}>
+                {cause.capability == null ? (
+                  <>
+                    an event, <code className="font-mono">{cause.event}</code>
+                  </>
+                ) : (
+                  <>
+                    the result of <code className="font-mono">{cause.capability}</code>
+                  </>
+                )}
+                {", read "}
+                <Moment at={cause.at} />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {approval.covers.length > 0 && (
         <section aria-label="The plan's steps it allows" className="flex flex-col gap-1">

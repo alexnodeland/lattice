@@ -141,7 +141,11 @@ export function said(event: AuditEvent, names: Names = shortId): string {
       return `asked approval ${event.approval} to call ${event.capability} ${where}, as ${event.caller}`;
     }
     case "approval_answered":
-      return `${event.approved ? "approved" : "denied"} ${event.approval} on ${event.surface}`;
+      return `${event.approved ? "approved" : "denied"} ${event.approval} on ${event.surface}${
+        event.alone
+          ? ", as the person the call was asked for, because no one else in the tenant could answer it"
+          : ""
+      }`;
     case "approval_closed":
       return `closed ${event.approval}, ${event.state}: ${event.reason}`;
     case "capability_called": {

@@ -886,8 +886,8 @@ export interface components {
          *     and never a ``confirmation``.
          *
          *     Raises:
-         *         ValueError: If it names no one, ``action`` isn't a grantr action, or a confirmation
-         *             isn't one subject's alone.
+         *         ValueError: If it names no one, ``action`` isn't a grantr action, a confirmation
+         *             isn't one subject's alone, or ``alone`` is set without ``different_approver``.
          */
         Answerers: {
             /**
@@ -895,6 +895,15 @@ export interface components {
              * @description The grantr action whose holders may answer, such as ``grantr:answer_approval``.
              */
             action?: string | null;
+            /**
+             * Alone
+             * @description Whether the person who asked may answer after all, while nobody else could: the store
+             *     decides that when the approval is offered, listed and answered. Only with
+             *     ``different_approver``. A store that doesn't know it refuses the asker, as it does
+             *     without it.
+             * @default false
+             */
+            alone: boolean;
             /**
              * Confirmation
              * @description Whether it is the caller's own confirmation of an ``admin_high`` call: answered only by
@@ -945,6 +954,11 @@ export interface components {
          * @description An approval was answered: the first answer, which settled it.
          */
         ApprovalAnswered: {
+            /**
+             * Alone
+             * @default false
+             */
+            alone: boolean;
             /** Approval */
             approval: string;
             /** Approved */
@@ -1065,6 +1079,13 @@ export interface components {
             deadline: string;
             /** @description Its id. */
             id: components["schemas"]["ApprovalId"];
+            /**
+             * Read
+             * @description What the caller had read when it asked: the causes of its taint, in the order it read
+             *     them, which the person answering is told first; empty if the caller was clean.
+             * @default []
+             */
+            read: components["schemas"]["Cause"][];
             /**
              * Reason
              * @description Why it expired or was withdrawn.
@@ -1312,6 +1333,31 @@ export interface components {
             custom_kinds: components["schemas"]["ResourceKind"][];
             /** Roles */
             roles: components["schemas"]["BuiltInRole"][];
+        };
+        /**
+         * Cause
+         * @description What tainted a turn, a run or a session: a capability or an event, and when.
+         *
+         *     Raises:
+         *         ValueError: Unless exactly one of ``capability`` and ``event`` is given.
+         */
+        Cause: {
+            /**
+             * At
+             * Format: date-time
+             * @description When it was read.
+             */
+            at: string;
+            /**
+             * Capability
+             * @description The name of the capability whose result was read.
+             */
+            capability?: string | null;
+            /**
+             * Event
+             * @description The id of the event whose untrusted content was read, such as a matched envelope's.
+             */
+            event?: string | null;
         };
         /**
          * Check

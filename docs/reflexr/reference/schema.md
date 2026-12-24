@@ -1,16 +1,18 @@
 # JSON Schemas
 
-reflexr publishes two JSON Schemas, generated from its Pydantic models, which are the source of truth, and checked in under [`schemas/`](https://github.com/alexnodeland/lattice/tree/main/packages/reflexr/schemas):
+reflexr publishes three JSON Schemas, generated from its Pydantic models, which are the source of truth, and checked in under [`schemas/`](https://github.com/alexnodeland/lattice/tree/main/packages/reflexr/schemas):
 
 | Schema | What it describes | Use it to |
 |---|---|---|
 | [`reflexr.rules.v1.json`](https://github.com/alexnodeland/lattice/blob/main/packages/reflexr/schemas/reflexr.rules.v1.json) | A [rule](../guides/rules.md): its condition, scope, action and policies | Validate rules written as JSON, by people or by agents |
+| [`reflexr.workflows.v1.json`](https://github.com/alexnodeland/lattice/blob/main/packages/reflexr/schemas/reflexr.workflows.v1.json) | A workflow: its inputs, steps (so far the agent task), budget and timeout ([ADR-0070](../adr/0070-the-workflow-spec-in-core-conditions-shared-with-rules-and-one-step-kind-to-start.md)) | Validate workflows written as JSON, by people or by agents |
 | [`reflexr.v1.json`](https://github.com/alexnodeland/lattice/blob/main/packages/reflexr/schemas/reflexr.v1.json) | Every frame of the [stream protocol](../protocol.md): `client` is any frame a client sends, and `server` any frame a server sends; `$defs` holds every frame, command, outcome and envelope they refer to | Generate a client's types |
 
-A test fails if either checked-in file drifts from the models. Regenerate both with `moon run reflexr:schema`, which runs, in `packages/reflexr/`, the module `reflexr.core.schema` for each and writes only what it prints to the file:
+A test fails if any checked-in file drifts from the models. Regenerate them with `moon run reflexr:schema`, which runs, in `packages/reflexr/`, the module `reflexr.core.schema` for each and writes only what it prints to the file:
 
 ```bash
 uv run python ../../scripts/generate.py schemas/reflexr.rules.v1.json reflexr.core.schema rules
+uv run python ../../scripts/generate.py schemas/reflexr.workflows.v1.json reflexr.core.schema workflows
 uv run python ../../scripts/generate.py schemas/reflexr.v1.json reflexr.core.schema protocol
 ```
 

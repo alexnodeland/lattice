@@ -1598,7 +1598,9 @@ export interface components {
          * WhereFilter
          * @description Envelopes whose event field ``field`` compares with ``value`` by ``op``.
          *
-         *     A missing field matches nothing, except ``exists`` with ``value=False``.
+         *     A missing field matches nothing, except ``exists`` with ``value=False``. With ``to_field``,
+         *     the field is compared with another field of the same event (or, in a workflow's condition,
+         *     of the run document) in place of a value.
          */
         WhereFilter: {
             /** Field */
@@ -1613,6 +1615,8 @@ export interface components {
              * @enum {string}
              */
             op: "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "in" | "contains" | "matches" | "exists";
+            /** To Field */
+            to_field?: string | null;
             value?: components["schemas"]["JsonValue"];
         };
         WorkspaceId: string;

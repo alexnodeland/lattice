@@ -44,7 +44,7 @@ services:
       - vikunja-files:/files
 
   vikunja:
-    image: vikunja/vikunja:2.7.0@sha256:e2204a1c1c6a81e833c2b3a5442be182ca2335b54c2e7e37578cc3fe12a27cfc
+    image: vikunja/vikunja:2.9.1@sha256:16a1048ae97df4a591b5f58e7481445c96a1fbc66bf63c0d76533259612f200a
     restart: unless-stopped
     environment:
       VIKUNJA_SERVICE_SECRET: ${VIKUNJA_SECRET:?run make env}

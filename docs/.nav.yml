@@ -20,6 +20,7 @@ nav:
       - rfcs/0014-portr-the-command-catalog-and-the-mcp-acp-gateway.md
       - rfcs/0015-ports-and-adapters-for-code-sessions-forge-coding-agent-ide-and-sandbox.md
       - rfcs/0016-connectors-connections-actions-and-neutral-event-types.md
+      - rfcs/0017-lattice-at-home.md
       - rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md
       - Template: rfcs/template.md
   - Decisions:

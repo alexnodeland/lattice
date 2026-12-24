@@ -9,11 +9,14 @@ scripts a model for tests.
 
 from reflexr.agent.actions import AgentAction
 from reflexr.agent.context import EventContext
+from reflexr.agent.enforced import reaction_caller, reaction_taint
 from reflexr.agent.graphs import GraphAction
 from reflexr.agent.models import Respond, function_model
 from reflexr.agent.render import envelope_text, firing_text
+from reflexr.agent.tools import EVENT_TOOLS
 
 __all__ = [
+    "EVENT_TOOLS",
     "AgentAction",
     "EventContext",
     "GraphAction",
@@ -21,4 +24,6 @@ __all__ = [
     "envelope_text",
     "firing_text",
     "function_model",
+    "reaction_caller",
+    "reaction_taint",
 ]

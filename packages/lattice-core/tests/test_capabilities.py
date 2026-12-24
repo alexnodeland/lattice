@@ -24,6 +24,7 @@ from lattice_core.capabilities import (
     FakeProvider,
     Gate,
     JsonObject,
+    OwnTools,
     PersonCaller,
     Provider,
     ProviderKind,
@@ -97,7 +98,7 @@ def test_the_vocabularies_are_listed() -> None:
     assert TIERS == ("read", "write", "run_code", "outbound")
     assert EFFECTS == ("reads_private", "reads_untrusted", "sends_out")
     assert len(PROVIDER_KINDS) == 6
-    assert capabilities.CONTRACT == "1.1.0"
+    assert capabilities.CONTRACT == "1.2.0"
     assert GROUP == "lattice.capabilities"
 
 
@@ -348,3 +349,43 @@ def test_discovery_refuses_what_isnt_a_provider(installed: list[EntryPoint]) -> 
 def test_a_scope_names_a_workspace_or_none_for_the_tenant_as_a_whole() -> None:
     assert Scope(tenant_id="acme").workspace_id is None
     assert Scope(tenant_id="acme", workspace_id="docs").workspace_id == "docs"
+
+
+# ─── A run's rule, and an agent's own tools ───────────────────────────────────
+
+
+def test_a_run_caller_with_no_rule_serializes_as_it_did_before_the_field_existed() -> None:
+    caller = RunCaller(id="run_1", agent="helper", on_behalf_of="alex")
+    assert caller.rule is None
+    dumped = caller.model_dump(mode="json")
+    assert dumped == {"kind": "run", "id": "run_1", "agent": "helper", "on_behalf_of": "alex"}
+    assert caller.model_dump_json() == (
+        '{"kind":"run","id":"run_1","agent":"helper","on_behalf_of":"alex"}'
+    )
+    assert RunCaller.model_validate(dumped) == caller
+
+
+def test_a_run_caller_names_the_rule_whose_run_calls_and_is_another_caller_for_it() -> None:
+    ruled = RunCaller(id="run_1", agent="helper", rule="on-call")
+    assert ruled.model_dump(mode="json")["rule"] == "on-call"
+    assert RunCaller.model_validate(ruled.model_dump(mode="json")) == ruled
+    assert ruled != RunCaller(id="run_1", agent="helper")
+
+
+async def test_an_agents_own_tools_are_offered_as_capabilities_and_never_called() -> None:
+    own = capability("notes.read")
+    provider = OwnTools(own)
+    assert isinstance(provider, Provider)
+    assert provider.kind == "builtin"
+    assert provider.capabilities(HERE) == (own,)
+    registered = Registry(provider).find(HERE, "notes.read")
+    assert registered is not None
+    context = CallContext(
+        scope=HERE,
+        caller=RunCaller(id="run_1", agent="helper"),
+        taint=Clean(),
+        correlation_id="run_1",
+        surface="portalr",
+    )
+    with pytest.raises(RuntimeError, match=r"notes\.read is an agent's own tool"):
+        await provider.call(own, {}, context)

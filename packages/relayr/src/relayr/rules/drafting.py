@@ -4,7 +4,7 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
-from typing import Annotated, Any, override
+from typing import Annotated, Any, Final, override
 
 from pydantic import BeforeValidator
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext
@@ -14,7 +14,8 @@ import artifactr
 import artifactr.core as a
 import reflexr
 import reflexr.workspace
-from artifactr.agent import Session, describe_outcome, submit
+from artifactr.agent import Session, describe_outcome, own_capability, submit
+from lattice_core.capabilities import Capability
 from reflexr import Event, Rule
 from reflexr.core import StoredRules
 from relayr.rules.drafts import RuleDraft, check_draft
@@ -25,6 +26,23 @@ INSTRUCTIONS = (
     "with `draft_rule`. It checks the rule and proposes it; it goes live once a person accepts "
     "it. To change a rule, draft it again with its artifact's id."
 )
+
+
+DRAFT_RULE_TOOLS: Final = {"draft_rule": "relayr.draft_rule"}
+"""The capability of the tool `RuleDrafting` gives, for lattice-core's ``Enforced``."""
+
+DRAFT_RULE: Final[Capability] = own_capability(
+    "relayr.draft_rule",
+    "Check a rule, preview it on the workspace's log, and propose it for a person to accept.",
+    tier="write",
+    action="artifactr:propose_change",
+    effects=frozenset({"reads_private"}),
+    reversibility="undoable",
+)
+"""The capability :data:`DRAFT_RULE_TOOLS` names, for ``OwnTools``.
+
+A write only as a proposal that does nothing until a person accepts it, which reads the log as
+the person the turn acts for."""
 
 
 @dataclass

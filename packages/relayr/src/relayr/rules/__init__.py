@@ -6,7 +6,7 @@ rules accepts it, relayr's `relayr:rules-from-chat` rule installs it in reflexr,
 [`Installer`][relayr.rules.Installer]; archiving the artifact archives the rule.
 """
 
-from relayr.rules.drafting import RuleDrafting
+from relayr.rules.drafting import DRAFT_RULE, DRAFT_RULE_TOOLS, RuleDrafting
 from relayr.rules.drafts import RuleDraft, check_draft
 from relayr.rules.installer import (
     ALLOWLISTS,
@@ -22,6 +22,8 @@ from relayr.rules.preview import Preview, preview
 
 __all__ = [
     "ALLOWLISTS",
+    "DRAFT_RULE",
+    "DRAFT_RULE_TOOLS",
     "RULES",
     "RULES_FROM_CHAT",
     "RULE_DRIFT",

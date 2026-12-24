@@ -50,7 +50,8 @@ LAYERS: dict[str, tuple[set[str], set[str]]] = {
         },
     ),
     # lattice-core's approvals, which the runner answers and follows, and the bridge's metadata
-    # key, which carries an approval's id back as a run resumes (ADR-0101).
+    # key, which carries an approval's id back as a run resumes (ADR-0101); and the causes a
+    # thread's starting taint is built from (lattice ADR-0050).
     "agent": (
         INNER,
         {
@@ -60,6 +61,7 @@ LAYERS: dict[str, tuple[set[str], set[str]]] = {
             "lattice_core.approvals",
             "lattice_core.capabilities",
             "lattice_core.models",
+            "lattice_core.taint",
             *OTEL_API,
         },
     ),

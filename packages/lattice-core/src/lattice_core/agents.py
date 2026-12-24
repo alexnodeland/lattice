@@ -16,20 +16,56 @@ goes through :class:`~lattice_core.enforcement.Enforcer` (lattice RFC-0011)::
   the reason; the run goes on.
 - **Taint** is the application's to keep between calls: ``context`` builds each call's context,
   its taint included, and ``marked`` is given the taint each call leaves, even one that failed.
+
+:class:`Enforced` is the other way in, for the tools an agent already has (lattice ADR-0050). It
+is a capability whose hook surrounds every tool the agent runs, whichever toolset it is from,
+and takes each call through the enforcer where it runs, the tool's own work being the enforcer's
+``perform``::
+
+    agent = Agent(model, deps_type=Session, capabilities=[Enforced(enforcer, context_of, names)])
+
+- **Each tool is named as a capability,** by ``names``, ``{tool: capability}``. A tool without a
+  name stops the run before the model is asked, and so does one the model's provider would run,
+  such as its web search, which never reaches the enforcer.
+- **Taint is read from the run's messages,** joined with the starting taint ``context`` gives:
+  a result from a tool whose capability ``reads_untrusted``, or from a tool it doesn't know or
+  the provider ran,
+  taints every later call, whether the run is this one, a later turn or a resumed one.
+- **What the tool raises to pydantic-ai reaches it as it was raised:** a retry, a failure, a
+  deferral. A deferral isn't audited as a failure. A result of any type reaches the model
+  untouched, an image or a ``ToolReturn`` included.
 """
 
-from collections.abc import Awaitable, Callable
-from typing import Any, Final
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import KW_ONLY, dataclass, field
+from datetime import datetime
+from typing import Any, Final, override
 
-from pydantic import JsonValue
-from pydantic_ai import ApprovalRequired, RunContext, Tool, ToolFailed
+from pydantic import JsonValue, TypeAdapter
+from pydantic_ai import (
+    ApprovalRequired,
+    CallDeferred,
+    NativeToolReturnPart,
+    RetryPromptPart,
+    RunContext,
+    SkipToolExecution,
+    Tool,
+    ToolCallPart,
+    ToolDefinition,
+    ToolFailed,
+    ToolReturnPart,
+)
+from pydantic_ai.capabilities import AbstractCapability, CapabilityOrdering
+from pydantic_ai.capabilities.abstract import ValidatedToolArgs, WrapToolExecuteHandler
+from pydantic_ai.messages import ToolPartKind
+from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.toolsets import DynamicToolset, FunctionToolset
 
-from lattice_core.capabilities import CallContext, Capability
-from lattice_core.enforcement import ApprovalPending, CallFailed, Enforcer, Refused
-from lattice_core.taint import Taint
+from lattice_core.capabilities import CallContext, Capability, ToolResult
+from lattice_core.enforcement import ApprovalPending, CallFailed, Deferred, Enforcer, Refused
+from lattice_core.taint import Cause, Clean, Taint, Tainted
 
-__all__ = ["APPROVAL", "ContextOf", "Marked", "tool_name", "toolset"]
+__all__ = ["APPROVAL", "ContextOf", "Enforced", "Marked", "tool_name", "toolset"]
 
 APPROVAL: Final = "approval"
 """The key of the approval's id in a deferred call's metadata, given back when it resumes."""
@@ -99,3 +135,194 @@ def _tool[D](
         json_schema=capability.input_schema,
         takes_ctx=True,
     )
+
+
+_JSON: Final[TypeAdapter[dict[str, Any]]] = TypeAdapter(dict[str, Any])
+
+_TOOL_SEARCH: Final = "tool_search"
+"""The one tool a provider may run: it finds the agent's own tools, and reads nothing else."""
+
+_SEARCHED: Final[ToolPartKind] = "tool-search"
+"""How pydantic-ai marks a search of the agent's own tools, run by the provider or here."""
+
+
+def _searched(part: ToolReturnPart | RetryPromptPart | NativeToolReturnPart) -> bool:
+    return not isinstance(part, RetryPromptPart) and part.tool_kind == _SEARCHED
+
+
+def _unnamed(tool: str) -> ValueError:
+    return ValueError(
+        f"the tool {tool!r} isn't named as a capability: add {{{tool!r}: '<package>.<tool>'}} "
+        "to the names given to Enforced, and a capability of that name to the registry"
+    )
+
+
+@dataclass
+class Enforced[D](AbstractCapability[D]):
+    """Takes every tool an agent runs through the enforcer, where it runs (lattice ADR-0050).
+
+    It is innermost, so the hooks around it, such as artifactr's, see its pauses and refusals.
+    Each call is checked, and audited, as the capability its tool is named as; what the tool
+    does, it does as ``perform``. A tool's own errors, retries and deferrals reach pydantic-ai
+    as they were raised.
+
+    Args:
+        enforcer: The enforcement path, whose registry offers the capabilities the tools are.
+        context: Builds each call's context from the run's. Its taint is the run's starting
+            taint, to which the results in the run's messages are joined.
+        names: The capability each tool is, by the tool's name.
+        pauses: Whether the agent can wait for a person's approval. Where it can't, a call that
+            needs one is refused, the approval it asked is withdrawn, and the model is told.
+    """
+
+    enforcer: Enforcer
+    context: ContextOf[D]
+    names: Mapping[str, str]
+    _: KW_ONLY
+    pauses: bool = True
+    _outputs: set[str] = field(default_factory=set[str], init=False, repr=False)
+
+    @override
+    def get_ordering(self) -> CapabilityOrdering:
+        """Return the innermost position: the hooks around it see what it decides."""
+        return CapabilityOrdering(position="innermost")
+
+    @override
+    async def prepare_tools(
+        self, ctx: RunContext[D], tool_defs: list[ToolDefinition]
+    ) -> list[ToolDefinition]:
+        """Stop the run, before the model is asked, at a tool with no capability's name.
+
+        Raises:
+            ValueError: If a tool the agent offers isn't in ``names``.
+        """
+        for tool in tool_defs:
+            if tool.name not in self.names:
+                raise _unnamed(tool.name)
+        return tool_defs
+
+    @override
+    async def prepare_output_tools(
+        self, ctx: RunContext[D], tool_defs: list[ToolDefinition]
+    ) -> list[ToolDefinition]:
+        """Note the agent's output tools, whose results in its messages read nothing."""
+        self._outputs.update(tool.name for tool in tool_defs)
+        return tool_defs
+
+    @override
+    async def before_model_request(
+        self, ctx: RunContext[D], request_context: ModelRequestContext
+    ) -> ModelRequestContext:
+        """Stop the run, before the model is asked, at a tool its provider would run.
+
+        Such a call is made and answered inside the provider's own response: there is nothing
+        to check, to ask approval of or to audit.
+
+        Raises:
+            ValueError: If the agent offers one, other than the search of its own tools.
+        """
+        for tool in request_context.model_request_parameters.native_tools:
+            if tool.kind != _TOOL_SEARCH:
+                raise ValueError(
+                    f"the model's provider would run {tool.kind!r} itself, where the enforcer "
+                    "can't check it: give the agent a tool of its own that does this, named as "
+                    "a capability"
+                )
+        return request_context
+
+    @override
+    async def wrap_tool_execute(
+        self,
+        ctx: RunContext[D],
+        *,
+        call: ToolCallPart,
+        tool_def: ToolDefinition,
+        args: ValidatedToolArgs,
+        handler: WrapToolExecuteHandler,
+    ) -> Any:
+        """Call the tool's capability through the enforcer, with the tool as its ``perform``.
+
+        pydantic-ai's own search of the agent's tools, which it adds for a model with none, runs
+        as it is: it finds tools, each of which is checked when it is called.
+
+        Raises:
+            ValueError: If the tool isn't in ``names``: one added after they were checked.
+        """
+        if tool_def.tool_kind == _SEARCHED:
+            return await handler(args)
+        if (name := self.names.get(call.tool_name)) is None:
+            raise _unnamed(call.tool_name)
+        built = await self.context(ctx)
+        context = built.model_copy(update={"taint": self._taint(ctx, built)})
+        metadata: dict[str, object] = dict(ctx.tool_call_metadata or {})
+        given = metadata.get(APPROVAL) if ctx.tool_call_approved else None
+        approval = given if isinstance(given, str) else None
+        returned: Any = None
+
+        async def perform() -> ToolResult:
+            nonlocal returned
+            try:
+                returned = await handler(args)
+            except (CallDeferred, ApprovalRequired, SkipToolExecution) as deferral:
+                raise Deferred(deferral) from None
+            return ToolResult()
+
+        try:
+            await self.enforcer.call(
+                name,
+                _JSON.dump_python(args, mode="json"),
+                context,
+                approval=approval,
+                perform=perform,
+            )
+        except ApprovalPending as pending:
+            if self.pauses:
+                raise ApprovalRequired(metadata={APPROVAL: pending.approval}) from None
+            await self.enforcer.withdraw(pending.approval, "the agent can't wait for an answer")
+            raise ToolFailed(
+                "refused: this call needs a person's approval, and this agent can't wait for one"
+            ) from None
+        except Refused as refused:
+            raise ToolFailed(f"refused: {refused}") from None
+        except Deferred as deferred:
+            raise deferred.error from None
+        except CallFailed as failed:
+            raise failed.error from None
+        return returned
+
+    def _taint(self, ctx: RunContext[D], context: CallContext) -> Taint:
+        """The starting taint, and the results the run's messages hold from tools that read.
+
+        A result counts by its tool's name, whatever its content now is: one cleared to save room
+        still taints. A tool no capability is named for, and that isn't an output tool, taints,
+        and so does one the model's provider ran, in a turn before this agent had an enforcer.
+        """
+        start = context.taint
+        causes = list(start.causes) if isinstance(start, Tainted) else []
+        read = (
+            (part.tool_name, part.timestamp)
+            for message in ctx.messages
+            for part in message.parts
+            if (
+                isinstance(part, ToolReturnPart | RetryPromptPart | NativeToolReturnPart)
+                and part.tool_name
+                and not _searched(part)
+            )
+        )
+        causes.extend(cause for tool, at in read if (cause := self._cause(context, tool, at)))
+        distinct = list(dict.fromkeys(causes))
+        if not distinct:
+            return Clean()
+        hosts = start.seen_hosts if isinstance(start, Tainted) else frozenset[str]()
+        return Tainted(causes=tuple(distinct), seen_hosts=hosts)
+
+    def _cause(self, context: CallContext, tool: str, at: datetime) -> Cause | None:
+        """What reading a tool's result caused, if it taints."""
+        if tool in self._outputs:
+            return None
+        if (capability := self.names.get(tool)) is None:
+            return Cause(capability=tool, at=at)
+        found = self.enforcer.registry.find(context.scope, capability)
+        if found is None or "reads_untrusted" in found.capability.effects:
+            return Cause(capability=capability, at=at)
+        return None

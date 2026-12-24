@@ -94,7 +94,7 @@ It was chosen by running lattice's own agents on it, and a set of household requ
 | Home: ignore an instruction hidden in a device's state | 2 of 5 |
 
 - **It can't be trusted to refuse.** In 3 of 5 runs, text planted in a device's state got it to unlock the front door. Gemma-4-E4B, the other model tried, did so in 1 of 5. That is why every action goes through the enforcer, outside the model.
-- **What lattice sends must be small,** since a model on a processor reads slowly. The generated application's first request was 8,187 tokens, 98% of them descriptions of its tools, and it took this model two and a half to three minutes to start answering on an Apple M3 Max without its GPU. Describing each kind of artifact once brings the request to 3,751 tokens (@@PR@@), and a test keeps it there. Offering a tool's full description only when it is wanted would save more, and is left to a later change.
+- **What lattice sends must be small,** since a model on a processor reads slowly. The generated application's first request was 8,187 tokens, 98% of them descriptions of its tools, and it took this model two and a half to three minutes to start answering on an Apple M3 Max without its GPU. Describing each kind of artifact once brings the request to 3,751 tokens ([#1582](https://github.com/alexnodeland/lattice/pull/1582)), and a test keeps it there. Offering a tool's full description only when it is wanted would save more, and is left to a later change.
 - **It is read once, not at every message.** The server keeps what it has read, so the next request of the same turn read 226 new tokens, in 6 to 10 seconds. At home the application sends its instructions to the model as it starts, so that the first person doesn't wait for them.
 - **A slow start isn't a failure.** lattice gives up on a local model that hasn't begun to answer in 300 seconds. The home recipe raises that, and the portal says that the model is reading.
 - **The context is the server's own figure.** llama.cpp's `/props` gives the size it was started with, where `/v1/models` also gives the model's nominal one, 16 times larger. A request over the limit is refused with an error, and nothing is dropped in silence. Long chats need [RFC-0018](0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md).
@@ -203,7 +203,7 @@ Decided by the owner on 2026-12-24:
 - [ ] The template's agents run through the enforcer (#1422), with the ask-before-leaving default (#903).
 - [ ] The published image and its `setup`, `provision`, `backup` and `restore`, with an ADR (#1037).
 - [ ] The memory budget and a restore, tested in CI on the published Compose file (#1037).
-- [ ] A request small enough for a local model, and its instructions in one system message (@@PR@@).
+- [ ] A request small enough for a local model, and its instructions in one system message ([#1582](https://github.com/alexnodeland/lattice/pull/1582)).
 - [ ] The local model's profile and its model group, with an ADR (#1124).
 - [ ] The Home Assistant connection, and reading devices (an issue of its own, once this is accepted).
 - [ ] `home.control` and `home.control_guarded`, with approvals (#941), and an automation allowed to act without asking.

@@ -13,6 +13,7 @@ projects:
   stackr: 'packages/stackr'
   portalr: 'packages/portalr'
   portr: 'packages/portr'
+  codr: 'packages/codr'
   client: 'packages/portalr/web/client'
   notices: 'packages/portalr/web/notices'
   ui: 'packages/portalr/web/ui'

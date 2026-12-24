@@ -57,6 +57,12 @@ tasks:
       - 'scripts/tlc.sha256'
       - 'scripts/craft'
       - 'scripts/crafts/*'
+      # The images stackr runs, each of which test_image_advisories.py holds to have a source.
+      - 'image-advisories.toml'
+      - 'packages/stackr/**/*.{yaml,yml,jinja,tf}'
+      - 'packages/stackr/**/Dockerfile'
+      - 'packages/stackr/deploy/*'
+      - 'packages/stackr/deploy/aws/*'
       # Nightly's fidelity job, held to the packages each app's worker image installs.
       - '.github/workflows/nightly.yml'
       - 'packages/stackr/copier.yml'

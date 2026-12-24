@@ -1,6 +1,6 @@
 # RFC-0017: lattice at home
 
-**Status:** Discussion
+**Status:** Accepted
 **Author:** Alex Nodeland
 **Created:** 2026-12-24
 **Discussion:** the pull request that adds this file
@@ -201,11 +201,12 @@ Decided by the owner on 2026-12-24:
 ## Tracking
 
 - [ ] The template's agents run through the enforcer (#1422), with the ask-before-leaving default (#903).
+- [ ] A person who is alone may approve what their own agent sends after reading something untrusted (#1597).
 - [ ] The published image and its `setup`, `provision`, `backup` and `restore`, with an ADR (#1037).
 - [ ] The memory budget and a restore, tested in CI on the published Compose file (#1037).
 - [ ] A request small enough for a local model, and its instructions in one system message ([#1582](https://github.com/alexnodeland/lattice/pull/1582)).
 - [ ] The local model's profile and its model group, with an ADR (#1124).
-- [ ] The Home Assistant connection, and reading devices (an issue of its own, once this is accepted).
+- [ ] The Home Assistant connection, and reading devices (#1596).
 - [ ] `home.control` and `home.control_guarded`, with approvals (#941), and an automation allowed to act without asking.
 - [ ] Home Assistant's changes as events, and the garage example (#968).
 - [ ] The workspace's note and `remember` (#1424).

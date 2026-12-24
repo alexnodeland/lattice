@@ -795,6 +795,8 @@ async def test_a_threads_size_is_its_last_counted_request_and_what_was_said_sinc
 
     await ws.post_message(thread.id, "first question")
     await agent.record(RunStarted(run_id="run_1", thread_id=thread.id, model="local"))
+    for index in range(4):
+        await ws.post_message(thread.id, f"while it ran {index}")
     steps = (StepUsage(model="local", input_tokens=700, output_tokens=60, duration_ms=5),)
     usage = RunUsage(requests=1, steps=steps)
     await agent.record(
@@ -806,7 +808,7 @@ async def test_a_threads_size_is_its_last_counted_request_and_what_was_said_sinc
 
     size = await ws.thread_usage(thread.id)
     assert (size.measured_tokens, size.measured_model) == (760, "local")
-    assert size.estimated_tokens == estimate_tokens("follow-up"), "found a page back, 2 pages on"
+    assert size.estimated_tokens == estimate_tokens("follow-up"), "found pages back"
     assert (await ws.thread_usage(other.id)).estimated_tokens == estimate_tokens(
         *(f"noise {index}" for index in range(5))
     ), "another thread's runs are no part of it, and a log with none is read to its start"

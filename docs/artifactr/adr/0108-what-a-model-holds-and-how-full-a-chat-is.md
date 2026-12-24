@@ -4,7 +4,7 @@
 **Date:** 2026-12-24
 **Deciders:** Alex Nodeland
 
-Part of [RFC-0018](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md)'s first Tracking item. It builds only the knowledge and its display: not compaction, summaries, clearing, search or any `compact:*` setting. (0107 is taken by a pull request that hasn't merged.)
+Part of [RFC-0018](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md)'s first Tracking item. It builds only the knowledge and its display: not compaction, summaries, clearing, search or any `compact:*` setting.
 
 ## Context
 

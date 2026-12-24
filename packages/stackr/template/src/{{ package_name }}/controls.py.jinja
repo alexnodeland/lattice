@@ -225,8 +225,9 @@ def client_of(actor: Actor) -> str | None:
     makes, is told apart by its id.
 {%- endif %}
 
-    The libraries make one too, ``agent:<name>``, for a run that acts for no one: that is no
-    principal's id, and holds nothing.
+    The libraries make one too for a run that acts for no one: ``agent:<name>`` is no principal's
+    id, and holds nothing. One made for an outside client's connection names its person, or has
+    the connection's own random id, which holds nothing unless someone grants it.
     """
     behalf = acting_for(actor)
     if not isinstance(behalf, ExternalAgentActor) or behalf.on_behalf_of is not None:

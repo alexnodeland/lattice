@@ -104,6 +104,13 @@ def test_a_connected_tool_is_the_tier_of_its_risk_and_gated_by_the_switch_of_its
     assert seen["read"][1] == {"reads_private"}
 
 
+def test_a_connected_edit_that_deletes_is_the_one_edit_nothing_brings_back() -> None:
+    _, capabilities = CONNECTED[FREECAD.app]
+    edits = {c.name.split(".")[-1]: c.reversibility for c in capabilities if c.tier == "write"}
+    assert {tool for tool, how in edits.items() if how == "irreversible"} == {"delete_object"}
+    assert set(edits) > {"delete_object"}
+
+
 def test_ask_user_asks_the_threads_own_person_a_read_that_changes_and_reads_nothing() -> None:
     capability = ASK_USER
     assert (capability.tier, capability.effects, capability.gate.integration) == (

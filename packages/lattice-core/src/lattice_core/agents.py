@@ -31,6 +31,11 @@ and takes each call through the enforcer where it runs, the tool's own work bein
   a result from a tool whose capability ``reads_untrusted``, or from a tool it doesn't know or
   the provider ran,
   taints every later call, whether the run is this one, a later turn or a resumed one.
+- **A review** (``review=``) is made once the enforcer asks for an approval, so every call its
+  checks refuse is refused, and audited, as one without a review. What it returns goes in the
+  paused call's metadata under :data:`REVIEW`, beside the approval's id, so that the person asked
+  is shown what the application knows of the call. If it raises, such as a retry for arguments it
+  can't show, the approval is withdrawn and the model is told.
 - **What the tool raises to pydantic-ai reaches it as it was raised:** a retry, a failure, a
   deferral. A deferral isn't audited as a failure. A result of any type reaches the model
   untouched, an image or a ``ToolReturn`` included.
@@ -65,7 +70,16 @@ from lattice_core.capabilities import CallContext, Capability, ToolResult
 from lattice_core.enforcement import ApprovalPending, CallFailed, Deferred, Enforcer, Refused
 from lattice_core.taint import Cause, Clean, Taint, Tainted
 
-__all__ = ["APPROVAL", "ContextOf", "Enforced", "Marked", "tool_name", "toolset"]
+__all__ = [
+    "APPROVAL",
+    "REVIEW",
+    "ContextOf",
+    "Enforced",
+    "Marked",
+    "ReviewOf",
+    "tool_name",
+    "toolset",
+]
 
 APPROVAL: Final = "approval"
 """The key of the approval's id in a deferred call's metadata, given back when it resumes."""
@@ -75,6 +89,18 @@ type ContextOf[D] = Callable[[RunContext[D]], Awaitable[CallContext]]
 
 type Marked[D] = Callable[[RunContext[D], Taint], Awaitable[None]]
 """Keeps the taint a call left, for the run's next calls and the runs it starts."""
+
+
+REVIEW: Final = "review"
+"""The key of a review in a deferred call's metadata, beside the approval's id: what the person
+asked is shown about the call, as the application gave it."""
+
+type ReviewOf[D] = Callable[
+    [RunContext[D], str, dict[str, Any]], Awaitable[Mapping[str, Any] | None]
+]
+"""Reviews a call that needs an approval: given the run's context, the tool's name and its
+arguments, it returns what the person asked is shown beside them, or ``None``. It may raise
+pydantic-ai's ``ModelRetry`` or ``ToolFailed``, which reach the model, and nobody is asked."""
 
 
 def tool_name(capability: str) -> str:
@@ -171,6 +197,10 @@ class Enforced[D](AbstractCapability[D]):
         context: Builds each call's context from the run's. Its taint is the run's starting
             taint, to which the results in the run's messages are joined.
         names: The capability each tool is, by the tool's name.
+        review: Reviews each call the enforcer asks an approval for: what it returns goes in the
+            paused call's metadata, under :data:`REVIEW`, beside the approval's id, for the
+            person to see. If it raises, the approval is withdrawn, and a retry or a failure goes
+            back to the model.
         pauses: Whether the agent can wait for a person's approval. Where it can't, a call that
             needs one is refused, the approval it asked is withdrawn, and the model is told.
     """
@@ -180,6 +210,7 @@ class Enforced[D](AbstractCapability[D]):
     names: Mapping[str, str]
     _: KW_ONLY
     pauses: bool = True
+    review: ReviewOf[D] | None = None
     _outputs: set[str] = field(default_factory=set[str], init=False, repr=False)
 
     @override
@@ -257,6 +288,7 @@ class Enforced[D](AbstractCapability[D]):
         metadata: dict[str, object] = dict(ctx.tool_call_metadata or {})
         given = metadata.get(APPROVAL) if ctx.tool_call_approved else None
         approval = given if isinstance(given, str) else None
+        arguments = _JSON.dump_python(args, mode="json")
         returned: Any = None
 
         async def perform() -> ToolResult:
@@ -270,14 +302,15 @@ class Enforced[D](AbstractCapability[D]):
         try:
             await self.enforcer.call(
                 name,
-                _JSON.dump_python(args, mode="json"),
+                arguments,
                 context,
                 approval=approval,
                 perform=perform,
             )
         except ApprovalPending as pending:
             if self.pauses:
-                raise ApprovalRequired(metadata={APPROVAL: pending.approval}) from None
+                shown = await self._reviewed(ctx, call.tool_name, arguments, pending.approval)
+                raise ApprovalRequired(metadata={APPROVAL: pending.approval, **shown}) from None
             await self.enforcer.withdraw(pending.approval, "the agent can't wait for an answer")
             raise ToolFailed(
                 "refused: this call needs a person's approval, and this agent can't wait for one"
@@ -289,6 +322,19 @@ class Enforced[D](AbstractCapability[D]):
         except CallFailed as failed:
             raise failed.error from None
         return returned
+
+    async def _reviewed(
+        self, ctx: RunContext[D], tool: str, arguments: dict[str, Any], approval: str
+    ) -> dict[str, Any]:
+        """What the person asked is shown of a call, or its approval withdrawn if nothing can be."""
+        if self.review is None:
+            return {}
+        try:
+            shown = await self.review(ctx, tool, arguments)
+        except Exception:
+            await self.enforcer.withdraw(approval, "the call couldn't be shown to a person")
+            raise
+        return {} if shown is None else {REVIEW: dict(shown)}
 
     def _taint(self, ctx: RunContext[D], context: CallContext) -> Taint:
         """The starting taint, and the results the run's messages hold from tools that read.

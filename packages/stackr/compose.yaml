@@ -123,7 +123,7 @@ services:
       - loki
 
   tempo:
-    image: grafana/tempo:3.0.3@sha256:0296560ac66f8a3600d7fb3014a52c189d4d9c3549ad6ff441bf2409855d68d5
+    image: grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
     profiles: [observability]
     restart: unless-stopped
     command: ["-config.file=/etc/tempo/tempo.yaml", "-config.expand-env=true"]
@@ -136,7 +136,7 @@ services:
       - prometheus
 
   prometheus:
-    image: prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     profiles: [observability]
     restart: unless-stopped
     # The image's own user, nobody, named so the state host's data directory can be given to it.
@@ -198,7 +198,7 @@ services:
   # The profiles port: applications push profiles here directly, until OTLP
   # profiles are stable in the Collector (ADR-0005).
   pyroscope:
-    image: grafana/pyroscope:2.3.1@sha256:86a9ee7448487409ead8ada78789de7b78b739711b92b5d7224a1a54abf3eeb2
+    image: grafana/pyroscope:2.5.1@sha256:ffa320ec820b7d0b3c4f043d50c322172a7efad3c66a2eb3e2b3d18b9f58ecbd
     profiles: [observability]
     restart: unless-stopped
     command: ["-config.file=/etc/pyroscope/config.yaml", "-config.expand-env=true"]
@@ -579,7 +579,7 @@ services:
         condition: service_healthy
 
   langfuse-worker:
-    image: langfuse/langfuse-worker:4.104.0@sha256:58e98e4bc370dabc22985d20ffc69d40d02cbf80ee1368d0484ea5ef4b904ac0
+    image: langfuse/langfuse-worker:4.105.0@sha256:7f25047285bf1dc7f3e76bcf58cf96f8875543499595a4440819983f0d09823a
     profiles: [langfuse]
     restart: unless-stopped
     environment:
@@ -603,7 +603,7 @@ services:
   # the organisation, project, API keys and admin user from .env on first
   # start (headless initialization).
   langfuse-web:
-    image: langfuse/langfuse:4.104.0@sha256:4f72a88205d13b84467f96565af8a587eac76f87831caa40bb56d5f5fea8a2ce
+    image: langfuse/langfuse:4.105.0@sha256:e624f3c74093c8c3824adae1e2aca9e671f4a570fd77a514b83702ae8322a2b7
     profiles: [langfuse]
     restart: unless-stopped
     environment:

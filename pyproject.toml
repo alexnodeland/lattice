@@ -64,6 +64,9 @@ src = ["packages/*/src", "examples/*/src"]
 
 [tool.ruff.format]
 docstring-code-format = true
+# ruff formats the Python in Markdown too, and would rewrite accepted ADRs and RFCs, whose bodies
+# stay as they were accepted.
+exclude = ["docs/**/*.md"]
 
 [tool.ruff.lint]
 select = [

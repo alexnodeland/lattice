@@ -5,6 +5,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from artifactr.workspace import integration_gate
+from lattice_core.context import UNKNOWN_WINDOW, ContextWindow, estimate_tokens
 from lattice_core.refusals import Refused, RejectionDetail
 from tests.agent.conftest import Script, call, say
 from tests.fastapi.conftest import build, command, wait_for
@@ -229,3 +230,61 @@ def test_refusals_answer_as_the_document_says(client: TestClient) -> None:
     invalid = Refused.model_validate(client.get(f"{BASE}/events", params={"limit": -1}).json())
     assert isinstance(invalid.detail, list)
     assert [error.loc for error in invalid.detail] == [["query", "limit"]]
+
+
+def test_a_threads_fullness_is_measured_from_its_runs_and_estimated_for_what_came_after() -> None:
+    asked: list[str | None] = []
+
+    async def window_of(model: str | None) -> ContextWindow:
+        asked.append(model)
+        return (
+            ContextWindow(tokens=100_000, source="operator") if model == "big" else UNKNOWN_WINDOW
+        )
+
+    app, _ = build(Script(say("Done.")), window_of=window_of)
+    with TestClient(app) as client:
+        context = f"{BASE}/threads/t1/context"
+        assert client.get(context).status_code == 404
+        client.post(f"{BASE}/commands", json=command("c1", type="create_thread", thread_id="t1"))
+        before = client.get(context).json()
+        assert before["fill"]["basis"] == "not_measured", "no run yet is not an empty chat"
+        assert before["fill"]["fraction"] is None
+        assert before["fill"]["window"] == {"tokens": None, "source": None}
+
+        client.post(
+            f"{BASE}/commands",
+            json=command("c2", type="post_message", thread_id="t1", content="Draft a note"),
+        )
+
+        def counted() -> bool:
+            return client.get(context).json()["fill"]["basis"] == "measured"
+
+        wait_for(counted)
+        measured = client.get(context).json()["fill"]
+        assert measured["measured_tokens"] > 0
+        assert measured["estimated_tokens"] == 0
+        assert (measured["used_tokens"], measured["fraction"]) == (
+            measured["measured_tokens"],
+            None,
+        )
+
+        client.post(
+            f"{BASE}/commands",
+            json=command("c3", type="post_message", thread_id="t1", kind="notice", content="Later"),
+        )
+        later = client.get(context, params={"model": "big"}).json()
+        assert later["model"] == "big"
+        assert later["fill"]["basis"] == "other_model", "the run asked for the agent's own"
+        assert later["fill"]["window"] == {"tokens": 100_000, "source": "operator"}
+        assert later["fill"]["estimated_tokens"] == estimate_tokens("Later")
+        assert later["fill"]["fraction"] == later["fill"]["used_tokens"] / 100_000
+        assert asked[-1] == "big"
+        assert "big" not in asked[:-1]
+        assert client.get(context, params={"model": ""}).status_code == 422
+
+
+def test_without_a_host_that_knows_model_sizes_every_window_is_unknown(client: TestClient) -> None:
+    client.post(f"{BASE}/commands", json=command("c1", type="create_thread", thread_id="t1"))
+    context = client.get(f"{BASE}/threads/t1/context", params={"model": "local"}).json()
+    assert context["fill"]["window"] == {"tokens": None, "source": None}
+    assert context["model"] == "local"

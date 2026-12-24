@@ -208,6 +208,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace_id}/threads/{thread_id}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread Context
+         * @description Return how full a thread is for the model that will answer its next message.
+         *
+         *     ``model`` is the model the next message asks for, as ``post_message`` names it; leave it
+         *     out for the agent's own. What the thread's last request used is measured, and what was
+         *     said since is estimated, each said apart; a model whose size nobody gave is unknown, never
+         *     guessed.
+         */
+        get: operations["get_thread_context_workspaces__workspace_id__threads__thread_id__context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -423,6 +448,39 @@ export interface components {
              * @constant
              */
             type: "command_result";
+        };
+        /**
+         * ContextFill
+         * @description How full a chat is of what its model can read: a measured part and an estimated part.
+         */
+        ContextFill: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "measured" | "not_measured" | "other_model";
+            /** Estimated Tokens */
+            estimated_tokens: number;
+            /** Fraction */
+            fraction: number | null;
+            /** Measured Tokens */
+            measured_tokens?: number | null;
+            /** Used Tokens */
+            used_tokens: number | null;
+            window: components["schemas"]["ContextWindow"];
+        };
+        /**
+         * ContextWindow
+         * @description What a model can read at once: a number of tokens, or unknown.
+         *
+         *     Unknown is ``tokens=None``, with no source. It is not unlimited, and not small: nothing
+         *     treats it as either, and a display says it is not known.
+         */
+        ContextWindow: {
+            /** Source */
+            source?: ("operator" | "gateway") | null;
+            /** Tokens */
+            tokens?: number | null;
         };
         /**
          * CreateArtifact
@@ -1275,6 +1333,17 @@ export interface components {
              * @default
              */
             title: string;
+        };
+        /**
+         * ThreadContext
+         * @description How full a thread is for the model that will answer its next message.
+         */
+        ThreadContext: {
+            fill: components["schemas"]["ContextFill"];
+            /** Measured Model */
+            measured_model?: string | null;
+            /** Model */
+            model?: string | null;
         };
         /**
          * ThreadCreated
@@ -2215,6 +2284,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Thread"];
+                };
+            };
+            /** @description Refused */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+        };
+    };
+    get_thread_context_workspaces__workspace_id__threads__thread_id__context_get: {
+        parameters: {
+            query?: {
+                model?: string | null;
+            };
+            header?: never;
+            path: {
+                thread_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadContext"];
                 };
             };
             /** @description Refused */

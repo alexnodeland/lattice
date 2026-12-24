@@ -22,20 +22,27 @@ from artifactr.core import (
     Run,
     TenantId,
     Thread,
+    ThreadContext,
     UnwatchArtifact,
     WatchArtifact,
     WatchRun,
     WorkspaceId,
+    thread_context,
 )
 from artifactr.fastapi.presence import LocalPresence, PresenceChannel
 from artifactr.fastapi.stream import RECHECK, Stream
 from artifactr.telemetry import Telemetry, annotate, attribution
 from artifactr.workspace import MAX_COUNT, Workspace, Workspaces
-from lattice_core.commands import calls, carries_frames
+from lattice_core.commands import calls, calls_none, carries_frames
+from lattice_core.context import UNKNOWN_WINDOW, ContextWindow
 from lattice_core.refusals import Refused, refusals
 
 ResolveActor = Callable[[HTTPConnection], Awaitable[tuple[TenantId, Actor]]]
 """Authenticates a request or connection: returns its tenant and actor, or raises Unauthorized."""
+
+WindowOf = Callable[[str | None], Awaitable[ContextWindow]]
+"""What a model holds, in tokens, or unknown: the host's answer for a model by the name a message
+gives it, and for ``None``, the agent's own (ADR-0108)."""
 
 STATUS_CODES: dict[str, int] = {
     "version_conflict": 409,
@@ -82,6 +89,7 @@ def artifactr_router(
     outbox_size: int = 1000,
     presence: PresenceChannel | None = None,
     watch_recheck: float = RECHECK,
+    window_of: WindowOf | None = None,
     tracer_provider: TracerProvider | None = None,
     meter_provider: MeterProvider | None = None,
 ) -> APIRouter:
@@ -98,6 +106,8 @@ def artifactr_router(
             between this process's own, which serves an application that runs one.
         watch_recheck: Seconds between reads of a watcher's rights, which a lost grant or an
             integration turned off ends a watch within.
+        window_of: What a model holds (ADR-0108), for a thread's fullness; without it every model's
+            window is unknown, and a thread's fullness says so.
         tracer_provider: Where ``artifactr.stream`` spans go. Defaults to the global one.
         meter_provider: Where connection metrics go. Defaults to the global one.
 
@@ -242,6 +252,29 @@ def artifactr_router(
     async def get_thread(thread_id: PathId, workspace: Workspace = current_workspace) -> Thread:
         """Return a thread, with its mode and focus."""
         return await _or_http(workspace.thread(thread_id))
+
+    @router.get(
+        "/workspaces/{workspace_id}/threads/{thread_id}/context",
+        openapi_extra=calls_none(
+            "a thread's size is derived from what its log already says (ADR-0108), with the "
+            "access of reading the thread and the log; it changes nothing and no command asks it"
+        ),
+    )
+    async def get_thread_context(
+        thread_id: PathId,
+        model: Annotated[str | None, Query(min_length=1, max_length=128)] = None,
+        workspace: Workspace = current_workspace,
+    ) -> ThreadContext:
+        """Return how full a thread is for the model that will answer its next message.
+
+        ``model`` is the model the next message asks for, as ``post_message`` names it; leave it
+        out for the agent's own. What the thread's last request used is measured, and what was
+        said since is estimated, each said apart; a model whose size nobody gave is unknown, never
+        guessed.
+        """
+        usage = await _or_http(workspace.thread_usage(thread_id))
+        window = UNKNOWN_WINDOW if window_of is None else await window_of(model)
+        return thread_context(usage, model=model, window=window)
 
     @router.get(
         "/workspaces/{workspace_id}/proposals", openapi_extra=calls("artifactr.list_proposals")

@@ -1,0 +1,174 @@
+"""A thread's fullness: what its last request really used, and an estimate of what came after."""
+
+from datetime import UTC, datetime
+from itertools import count
+from typing import Literal
+
+from artifactr.core import (
+    Envelope,
+    KnownEvent,
+    MessagePosted,
+    RunEnded,
+    RunPaused,
+    RunStarted,
+    RunUsage,
+    StepUsage,
+    ThreadUsage,
+    UserActor,
+    thread_context,
+    thread_usage,
+)
+from artifactr.core.events import DeferredRequest
+from lattice_core.context import UNKNOWN_WINDOW, ContextWindow, estimate_tokens
+
+ALICE = UserActor(id="alice", name="Alice")
+WINDOW = ContextWindow(tokens=10_000, source="operator")
+
+
+def log(*events: KnownEvent) -> list[Envelope]:
+    seq = count(1)
+    return [
+        Envelope(
+            seq=next(seq),
+            id="e",
+            ts=datetime(2026, 1, 1, tzinfo=UTC),
+            workspace_id="w",
+            thread_id="t1",
+            actor=ALICE,
+            event=event,
+        )
+        for event in events
+    ]
+
+
+def said(text: str) -> MessagePosted:
+    return MessagePosted(thread_id="t1", message_id="m", content=text)
+
+
+def started(run_id: str = "r1", model: str | None = None) -> RunStarted:
+    return RunStarted(run_id=run_id, thread_id="t1", model=model)
+
+
+def step(input_tokens: int, output_tokens: int, *, duration: int | None = 10) -> StepUsage:
+    return StepUsage(
+        model="local", input_tokens=input_tokens, output_tokens=output_tokens, duration_ms=duration
+    )
+
+
+def ended(
+    *steps: StepUsage,
+    run_id: str = "r1",
+    status: Literal["completed", "stopped", "failed"] = "completed",
+) -> RunEnded:
+    usage = RunUsage(requests=len(steps), steps=steps)
+    return RunEnded(run_id=run_id, thread_id="t1", status=status, usage=usage)
+
+
+def test_a_thread_no_request_has_measured_has_only_an_estimate_of_what_was_said() -> None:
+    assert thread_usage([]) == ThreadUsage()
+    usage = thread_usage(log(said("Hello there"), said("Another message")))
+    assert usage.measured_tokens is None
+    assert usage.estimated_tokens == estimate_tokens("Hello there", "Another message")
+
+
+def test_the_last_request_is_measured_and_only_what_came_after_is_estimated() -> None:
+    events = log(
+        said("first question " * 50),
+        started("r1", model="local"),
+        ended(step(900, 100), step(1_200, 80)),
+        said("a short follow-up"),
+    )
+    usage = thread_usage(events)
+    assert usage.measured_tokens == 1_280, "the last request's prompt and its answer"
+    assert usage.measured_model == "local"
+    assert usage.run_id == "r1"
+    assert usage.estimated_tokens == estimate_tokens("a short follow-up")
+
+
+def test_a_later_run_replaces_an_earlier_one_and_what_was_said_before_it_is_counted_in_it() -> None:
+    events = log(
+        said("one"),
+        started("r1"),
+        ended(step(100, 10), run_id="r1"),
+        said("two"),
+        started("r2", model="fast"),
+        ended(step(300, 20), run_id="r2"),
+    )
+    usage = thread_usage(events)
+    assert (usage.measured_tokens, usage.measured_model, usage.run_id) == (320, "fast", "r2")
+    assert usage.estimated_tokens == 0
+
+
+def test_what_the_model_spent_reasoning_is_not_carried_into_the_next_request() -> None:
+    thinking = StepUsage(
+        model="o", input_tokens=1_000, output_tokens=300, reasoning_tokens=250, duration_ms=9
+    )
+    assert thread_usage(log(started(), ended(thinking))).measured_tokens == 1_050
+    overcounted = StepUsage(input_tokens=10, output_tokens=5, reasoning_tokens=9, duration_ms=1)
+    assert thread_usage(log(started(), ended(overcounted))).measured_tokens == 10, "never below"
+
+
+def test_a_paused_runs_last_request_measures_the_thread() -> None:
+    request = DeferredRequest(tool_call_id="c1", tool_name="ask_user", kind="question", args={})
+    paused = RunPaused(
+        run_id="r1", thread_id="t1", requests=(request,), usage=RunUsage(steps=(step(500, 5),))
+    )
+    usage = thread_usage(log(started("r1"), paused, said("the answer")))
+    assert usage.measured_tokens == 505
+    assert usage.estimated_tokens == estimate_tokens("the answer")
+
+
+def test_the_extra_step_of_a_stopped_run_is_no_request() -> None:
+    leftover = StepUsage(input_tokens=7_000, output_tokens=7_000)
+    events = log(started(), ended(step(400, 40), leftover, status="stopped"))
+    assert thread_usage(events).measured_tokens == 440
+
+
+def test_runs_recorded_without_steps_or_usage_measure_nothing() -> None:
+    old = RunEnded(run_id="r1", thread_id="t1", status="completed", usage=RunUsage(input_tokens=9))
+    nothing = RunEnded(run_id="r2", thread_id="t1", status="failed")
+    stopped_early = ended(StepUsage(input_tokens=5), status="stopped")
+    usage = thread_usage(log(said("hi"), started("r1"), old, started("r2"), nothing, stopped_early))
+    assert usage.measured_tokens is None
+    assert usage.estimated_tokens == estimate_tokens("hi"), "nothing measured, so all is estimated"
+
+
+def test_a_run_whose_start_was_not_seen_asked_for_the_agents_own_model() -> None:
+    assert thread_usage(log(ended(step(10, 1)))).measured_model is None
+
+
+def test_the_fill_of_a_chat_the_model_can_answer_is_measured_and_a_fraction() -> None:
+    usage = ThreadUsage(measured_tokens=3_000, measured_model="local", estimated_tokens=1_000)
+    context = thread_context(usage, model="local", window=WINDOW)
+    assert (context.model, context.measured_model) == ("local", "local")
+    assert context.fill.basis == "measured"
+    assert (context.fill.used_tokens, context.fill.fraction) == (4_000, 0.4)
+
+
+def test_a_chat_with_no_request_is_not_measured_and_has_no_fraction() -> None:
+    context = thread_context(ThreadUsage(estimated_tokens=30), model=None, window=WINDOW)
+    assert context.fill.basis == "not_measured"
+    assert (context.fill.used_tokens, context.fill.fraction) == (None, None)
+    assert context.fill.estimated_tokens == 30
+
+
+def test_a_chat_whose_model_changed_says_its_count_is_another_models() -> None:
+    usage = ThreadUsage(measured_tokens=3_000, measured_model="local", estimated_tokens=0)
+    context = thread_context(usage, model="claude", window=WINDOW)
+    assert context.fill.basis == "other_model"
+    assert (context.model, context.measured_model) == ("claude", "local")
+    assert context.fill.fraction == 0.3
+
+
+def test_the_agents_own_model_is_a_model_of_its_own_to_compare() -> None:
+    usage = ThreadUsage(measured_tokens=100, measured_model=None)
+    assert thread_context(usage, model=None, window=WINDOW).fill.basis == "measured"
+    assert thread_context(usage, model="x", window=WINDOW).fill.basis == "other_model"
+
+
+def test_a_model_of_unknown_size_gives_tokens_and_no_fraction() -> None:
+    usage = ThreadUsage(measured_tokens=12_000, measured_model="mystery")
+    context = thread_context(usage, model="mystery", window=UNKNOWN_WINDOW)
+    assert context.fill.used_tokens == 12_000
+    assert context.fill.fraction is None
+    assert context.fill.window.tokens is None

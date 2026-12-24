@@ -5,6 +5,7 @@ import importlib
 import importlib.machinery
 import importlib.util
 import os
+import runpy
 import stat
 import sys
 from pathlib import Path
@@ -475,3 +476,35 @@ def test_setup_env_still_makes_the_env_from_the_example_and_keeps_it(
     assert setup_env.main() == 0
     assert path.read_text().startswith(first.rstrip())
     assert "added: Q" in capsys.readouterr().err
+
+
+def test_remove_says_no_command_when_every_service_of_the_part_is_still_wanted(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(folder, "add", "plane")
+    capsys.readouterr()
+    monkeypatch.setattr(_setup, "stops", lambda compose, before, after: [])
+    assert run(folder, "remove", "plane") == 0
+    assert "docker compose stop" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [("setup", ["list"]), ("setup-env", [])],
+)
+def test_each_command_runs_as_a_program(
+    name: str,
+    arguments: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    example = tmp_path / ".env.example"
+    example.write_text("S=generate:hex\n")
+    if name == "setup-env":
+        arguments = ["--example", str(example), "--env-file", str(tmp_path / ".env")]
+    monkeypatch.setattr(sys, "argv", [name, *arguments])
+    with pytest.raises(SystemExit) as stopped:
+        runpy.run_path(str(SCRIPTS / name), run_name="__main__")
+    assert stopped.value.code == 0
+    assert capsys.readouterr()

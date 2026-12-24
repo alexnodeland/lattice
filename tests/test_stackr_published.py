@@ -377,3 +377,22 @@ def test_no_service_waits_for_itself_through_the_others(made: Any) -> None:
         ready = {name for name, needs in graph.items() if name not in done and needs <= done}
         assert ready, f"a cycle among {sorted(set(graph) - done)}"
         done |= ready
+
+
+def test_a_dependency_written_as_a_list_is_kept_when_another_is_added() -> None:
+    assert published._depends(["tempo"]) == {"tempo": {"condition": "service_started"}}
+    assert published._depends({"db": {"condition": "service_healthy"}}) == {
+        "db": {"condition": "service_healthy"}
+    }
+
+
+def test_a_folder_in_a_folder_is_copied_with_its_files(tmp_path: Path) -> None:
+    source = tmp_path / "from"
+    (source / "inner").mkdir(parents=True)
+    (source / "inner" / "a.yaml").write_text("a: 1\n")
+    (source / "b.yaml").write_text("b: 2\n")
+    files = {"nested": source}
+    made = published.Published({"name": "x", "services": {}}, files)
+    published.write(made, tmp_path / "out")
+    assert (tmp_path / "out" / "config" / "nested" / "inner" / "a.yaml").read_text() == "a: 1\n"
+    assert (tmp_path / "out" / "config" / "nested" / "inner").stat().st_mode & 0o777 == 0o755

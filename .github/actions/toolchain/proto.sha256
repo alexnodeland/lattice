@@ -1,5 +1,5 @@
 # The SHA-256 of proto's release archive for Linux, by proto's version and the machine's
 # architecture, as the release's assets list them. `install` checks each download against it, so
 # a bump of proto in .prototools fails until its digests are added here (lattice ADR-0017).
-0.63.1 x86_64 f4712f107ab31403ca3454e3cefcc96433f8970dbedc3cb310624ca537a64ea0
-0.63.1 aarch64 8809a83ebd818aeb34d9144a55c1726dd959212bc745ed9c6c0f9367a153893b
+0.65.0 x86_64 b0870c9ee2c896b292d58c41a9e0711950f4bf6d7e295b3ad2057862d9aef100
+0.65.0 aarch64 6ce72991b58aa0c813afb24c56b05e52f63a3f27b9eec056431d5d3b27e5e662

@@ -22,6 +22,7 @@ nav:
       - rfcs/0016-connectors-connections-actions-and-neutral-event-types.md
       - rfcs/0017-lattice-at-home.md
       - rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md
+      - rfcs/0019-installing-lattice-one-compose-file-every-part-optional-and-your-own-services.md
       - Template: rfcs/template.md
   - Decisions:
       - adr/README.md

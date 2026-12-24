@@ -1,6 +1,6 @@
 # RFC-0017: lattice at home
 
-**Status:** Accepted
+**Status:** Accepted, amended by [RFC-0019](0019-installing-lattice-one-compose-file-every-part-optional-and-your-own-services.md) (the image has every part, off until it is added)
 **Author:** Alex Nodeland
 **Created:** 2026-12-24
 **Discussion:** the pull request that adds this file
@@ -204,7 +204,7 @@ Decided by the owner on 2026-12-24:
 - [ ] A person who is alone may approve what their own agent sends after reading something untrusted (#1597).
 - [ ] The published image and its `setup`, `provision`, `backup` and `restore`, with an ADR (#1037).
 - [ ] The memory budget and a restore, tested in CI on the published Compose file (#1037).
-- [ ] A request small enough for a local model, and its instructions in one system message ([#1582](https://github.com/alexnodeland/lattice/pull/1582)).
+- [x] A request small enough for a local model, and its instructions in one system message ([#1582](https://github.com/alexnodeland/lattice/pull/1582)).
 - [ ] The local model's profile and its model group, with an ADR (#1124).
 - [ ] The Home Assistant connection, and reading devices (#1596).
 - [ ] `home.control` and `home.control_guarded`, with approvals (#941), and an automation allowed to act without asking.

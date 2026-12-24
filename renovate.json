@@ -59,12 +59,13 @@
   ],
   "packageRules": [
     {
-      "description": "Routine updates come together, one pull request a week for each ecosystem (lattice ADR-0005): one by one they waited on each other's lockfile. The rules below take some out into groups of their own; majors, and security updates, which Renovate opens at once, are never in these. They come first when places are short (prPriority). The label puts them in the merge queue, which merges what passes every check. A group takes the labels of everything in it, so what a person must read is in a group of its own. This one is uv.lock's.",
+      "description": "Routine updates come together, one pull request a week for each ecosystem (lattice ADR-0005): one by one they waited on each other's lockfile. The rules below take some out into groups of their own; majors, and security updates, which Renovate opens at once, are never in these. They come first (prPriority), and open however many wait for a person (prConcurrentLimit). The label puts them in the merge queue, which merges what passes every check. A group takes the labels of everything in it, so what a person must read is in a group of its own. This one is uv.lock's.",
       "matchManagers": ["pep621"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "Python packages",
       "labels": ["queue"],
       "prPriority": 10,
+      "prConcurrentLimit": 0,
       "schedule": ["* * * * 1"]
     },
     {
@@ -74,6 +75,7 @@
       "groupName": "web packages",
       "labels": ["queue"],
       "prPriority": 10,
+      "prConcurrentLimit": 0,
       "schedule": ["* * * * 1"]
     },
     {
@@ -84,6 +86,7 @@
       "groupName": "GitHub Actions",
       "labels": ["queue"],
       "prPriority": 10,
+      "prConcurrentLimit": 0,
       "schedule": ["* * * * 1"]
     },
     {
@@ -94,6 +97,7 @@
       "groupName": "images that keep data",
       "labels": [],
       "prPriority": 10,
+      "prConcurrentLimit": 0,
       "schedule": ["* * * * 1"]
     },
     {
@@ -105,9 +109,32 @@
       "labels": ["queue"]
     },
     {
-      "description": "Actions that no pull request's checks run: a release, the docs' deployment, a nightly job or Renovate itself is their first run, and some hold a token that can publish. A person reads these and queues them (lattice ADR-0005); tests/test_renovate.py holds the list to the workflows.",
+      "description": "Their minor versions too, but for Python's, each a new version of the language, and Bun's, which moves with .prototools.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["amazon/aws-cli", "caddy", "curlimages/curl", "floci/floci", "ghcr.io/astral-sh/uv", "ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen", "moby/buildkit", "otel/opentelemetry-collector-contrib", "quay.io/prometheuscommunity/prom-label-proxy", "registry"],
+      "matchUpdateTypes": ["minor"],
+      "groupName": "container images",
+      "labels": ["queue"],
+      "prPriority": 10,
+      "prConcurrentLimit": 0,
+      "schedule": ["* * * * 1"]
+    },
+    {
+      "description": "The tools CI runs, weekly, three days after a release. OpenTofu waits for a person: it writes a deployment's state. So does proto, whose digests move by hand.",
+      "matchFileNames": [".prototools"],
+      "matchDepNames": ["moon", "tflint", "uv"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "tools",
+      "labels": ["queue"],
+      "prPriority": 10,
+      "prConcurrentLimit": 0,
+      "schedule": ["* * * * 1"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Actions that no passing check runs on an update to the actions alone. CI skips the jobs that build images and test packages then, since no package changed, and other actions run only in a release, the docs' deployment, a nightly job or Renovate itself, some with a token that can publish. A person reads these and queues them (lattice ADR-0005); tests/test_renovate.py holds the list to the workflows.",
       "matchManagers": ["github-actions"],
-      "matchPackageNames": ["actions/attest", "actions/configure-pages", "actions/create-github-app-token", "actions/deploy-pages", "actions/upload-pages-artifact", "googleapis/release-please-action", "lycheeverse/lychee-action", "ossf/scorecard-action", "pypa/gh-action-pypi-publish", "renovatebot/github-action"],
+      "matchPackageNames": ["actions/attest", "actions/configure-pages", "actions/create-github-app-token", "actions/deploy-pages", "actions/download-artifact", "actions/setup-java", "actions/upload-artifact", "actions/upload-pages-artifact", "googleapis/release-please-action", "lycheeverse/lychee-action", "ossf/scorecard-action", "pypa/gh-action-pypi-publish", "renovatebot/github-action", "supabase/setup-cli"],
       "matchUpdateTypes": ["minor", "patch", "digest"],
       "groupName": "unchecked actions",
       "labels": []

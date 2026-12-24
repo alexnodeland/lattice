@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.14.0...artifactr-v0.15.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **connect:** a connected app's edit that deletes, FreeCAD's `delete_object`, waits for a person's approval. An agent given `connected_app_tools(...)` needs `DeferredToolRequests` among its output types, as one with code tools already does, or that call fails. Pass `Connection(ask=())` to keep it unasked.
+
+### Features
+
+* **connect:** ask a person before a connected app's edit that deletes ([#1616](https://github.com/alexnodeland/lattice/issues/1616)) ([2ce4b18](https://github.com/alexnodeland/lattice/commit/2ce4b188af2adb4ce2058645a47ecc93de601387))
+
 ## [0.14.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.13.0...artifactr-v0.14.0) (2026-12-24)
 
 

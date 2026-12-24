@@ -25,7 +25,7 @@ from pydantic_ai import (
 from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.toolsets import AbstractToolset
 
-from artifactr.agent import ArtifactWorkspace, Session
+from artifactr.agent import ArtifactWorkspace, Session, thread_caller
 from artifactr.core import (
     Actor,
     AnswerDeferred,
@@ -36,6 +36,7 @@ from artifactr.core import (
     NotFound,
     Recorded,
     RunId,
+    RunStarted,
     SystemActor,
     Thread,
     UserActor,
@@ -135,11 +136,18 @@ class Held(Store):
 
 
 class World:
-    """An enforcer of fakes, whose policy asks every call, and an agent offered its tools."""
+    """An enforcer of fakes, whose policy asks every call, and an agent offered its tools.
 
-    def __init__(self, store: FakeApprovals, *, on_behalf_of: str | None = "alice") -> None:
+    Its calls are the thread's own agent's, as ``thread_caller`` says, or, ``for_no_one``, those
+    of a run that acts for nobody.
+    """
+
+    def __init__(
+        self, store: FakeApprovals, *, for_no_one: bool = False, rule: str | None = None
+    ) -> None:
         self.store = store
-        self.on_behalf_of = on_behalf_of
+        self.for_no_one = for_no_one
+        self.rule = rule
         self.provider = FakeProvider(
             "builtin", _capability(), results={"notes.publish": ToolResult(output="published")}
         )
@@ -165,7 +173,11 @@ class World:
     async def context(self, ctx: RunContext[Session[Gate]]) -> CallContext:
         return CallContext(
             scope=Scope(tenant_id="tenant", workspace_id="ws"),
-            caller=RunCaller(id=ctx.deps.run_id, agent="assistant", on_behalf_of=self.on_behalf_of),
+            caller=(
+                RunCaller(id=ctx.deps.run_id, agent="assistant")
+                if self.for_no_one
+                else thread_caller(ctx.deps, rule=self.rule)
+            ),
             taint=Clean(),
             correlation_id=ctx.deps.run_id,
             surface="portalr",
@@ -292,20 +304,118 @@ async def test_a_denial_in_the_thread_is_the_stores_with_its_reason(
     assert world.provider.calls == []
 
 
-async def test_an_approval_answered_on_another_surface_resumes_the_run_for_who_answered(
+async def _acted_for(ws: Workspace, run_id: RunId) -> list[str | None]:
+    """Whom each segment of a run acted for, as its ``run_started`` says."""
+    return [
+        _who(e.actor)
+        for e in await ws.read()
+        if isinstance(e.event, RunStarted) and e.event.run_id == run_id
+    ]
+
+
+async def test_another_persons_approval_lets_the_call_through_for_whom_it_was_asked(
     ws: Workspace, thread: Thread, runners: MakeRunner
 ) -> None:
     store = Store()
+    world = World(store)
     script = _publishing("Published.")
-    runner = runners(World(store).agent(script), approvals=store)
+    runner = runners(world.agent(script), approvals=store)
     run_id = await _paused(runner, ws, thread)
     [asked] = store.all()
     await store.answer(asked.id, _answer(True, reason="Looks right."), subject=Subject(id="bob"))
     await _completed(ws, run_id)
     assert [(_who(actor), event.answer) for actor, event in await _answers(ws)] == [
         ("user:bob", "Looks right.")
-    ]
+    ], "the thread says who approved"
     assert script.tool_returns(1) == ["published"]
+    assert await _acted_for(ws, run_id) == ["user:alice", "user:alice"]
+    [made] = world.provider.calls
+    assert made.context.caller == RunCaller(id=run_id, agent="assistant", on_behalf_of="alice")
+
+
+async def test_another_persons_denial_leaves_the_run_whom_it_acted_for(
+    ws: Workspace, thread: Thread, runners: MakeRunner
+) -> None:
+    store = Store()
+    world = World(store)
+    script = _publishing("I won't.")
+    runner = runners(world.agent(script), approvals=store)
+    run_id = await _paused(runner, ws, thread)
+    [asked] = store.all()
+    await store.answer(asked.id, _answer(False, reason="Not yet."), subject=Subject(id="bob"))
+    await _completed(ws, run_id)
+    assert script.tool_returns(1) == ["Not yet."]
+    assert await _acted_for(ws, run_id) == ["user:alice", "user:alice"]
+    assert world.provider.calls == []
+
+
+async def test_a_run_for_a_client_of_its_own_goes_on_for_it_once_a_person_approves(
+    ws: Workspace, thread: Thread, runners: MakeRunner
+) -> None:
+    """As a turn that a rule's message started: no person answers as whom it acts for."""
+    store = Store()
+    script = _publishing("Published.")
+    runner = runners(World(store).agent(script), approvals=store)
+    rule = ExternalAgentActor(client_id="rule:on-call")
+    run_id = await _paused(runner, ws.as_actor(rule), thread)
+    await runner.answer(ws, AnswerDeferred(run_id=run_id, tool_call_id="a1", approved=True))
+    await _completed(ws, run_id)
+    assert script.tool_returns(1) == ["published"]
+    assert await _acted_for(ws, run_id) == [rule.participant, rule.participant]
+
+
+async def test_messages_that_waited_join_the_run_only_from_whom_it_acts_for(
+    ws: Workspace, thread: Thread, runners: MakeRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("artifactr.agent.runner._LOOK_BACK", 2)  # the pause is pages back
+    store = Store()
+    script = _publishing("Published, and the launch mentioned.", "Hello, Bob.")
+    runner = runners(World(store).agent(script), approvals=store)
+    run_id = await _paused(runner, ws, thread)
+    for text in ("Mention the launch", "and the date", "and the place"):
+        await runner.send(ws, thread.id, text)
+    await runner.send(ws.as_actor(UserActor(id="bob")), thread.id, "And me?")
+    [asked] = store.all()
+    await store.answer(asked.id, _answer(True), subject=Subject(id="bob"))
+    await _completed(ws, run_id)
+    assert script.tool_returns(1) == ["published"]
+    assert await _acted_for(ws, run_id) == ["user:alice", "user:alice"]
+    assert "and the place" in script.prompt_texts(1)
+    assert "And me?" not in script.prompt_texts(1), "someone else's starts the next turn"
+
+    async def replied() -> bool:
+        return len(script.requests) == 3
+
+    await _until(replied)
+    assert "And me?" in script.prompt_texts(2)
+
+
+@pytest.mark.parametrize(
+    ("answering", "result"),
+    [(ALICE, "published"), (UserActor(id="bob"), "refused: approval {id} was asked by another")],
+)
+async def test_a_question_answered_beside_it_says_whom_the_run_goes_on_for(
+    ws: Workspace, thread: Thread, runners: MakeRunner, answering: UserActor, result: str
+) -> None:
+    """The answer to a question is its author's words, so the run acts for them (ADR-0057), and
+    a call asked for someone else isn't let through for them."""
+    store = Store()
+    script = Script(
+        lambda _: call(TOOL, call_id="a1", **ARGS).__class__(
+            parts=[*ask("q1", "Which day?").parts, *call(TOOL, call_id="a1", **ARGS).parts]
+        ),
+        say("Done."),
+    )
+    runner = runners(World(store).agent(script, ask=True), approvals=store)
+    run_id = await _paused(runner, ws, thread)
+    question = AnswerDeferred(run_id=run_id, tool_call_id="q1", answer=in_words("Monday"))
+    await runner.answer(ws.as_actor(answering), question)
+    [asked] = store.all()
+    await store.answer(asked.id, _answer(True), subject=Subject(id="bob"))
+    await _completed(ws, run_id)
+    assert await _acted_for(ws, run_id) == ["user:alice", f"user:{answering.id}"]
+    [returned] = [r for r in script.tool_returns(1) if "Monday" not in r]
+    assert returned.startswith(result.format(id=asked.id))
 
 
 async def test_one_that_expires_resumes_the_run_with_why_for_whom_it_was_asked(
@@ -341,7 +451,7 @@ async def test_one_asked_for_no_one_and_closed_unanswered_reaches_the_thread_as_
     ws: Workspace, thread: Thread, runners: MakeRunner
 ) -> None:
     store = Store()
-    runner = runners(World(store, on_behalf_of=None).agent(_publishing()), approvals=store)
+    runner = runners(World(store, for_no_one=True).agent(_publishing()), approvals=store)
     run_id = await _paused(runner, ws, thread)
     [asked] = store.all()
     await store.withdraw(asked.id, "its run stopped")

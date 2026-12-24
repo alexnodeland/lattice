@@ -60,7 +60,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0054](0054-dashboards-from-the-checkout.md) | Dashboards from the checkout | Accepted |
 | [0055](0055-turns-from-the-log.md) | Turns from the log | Accepted; its batching amended by 0057, its claim by 0069, its hand-over by 0070, and amendments |
 | [0056](0056-access-asked-in-every-workspace-method.md) | Access asked in every workspace method | Accepted, amended by 0058 and 0062 |
-| [0057](0057-a-turn-acts-for-one-author.md) | A turn acts for one author | Accepted |
+| [0057](0057-a-turn-acts-for-one-author.md) | A turn acts for one author | Accepted, amended by 0107 |
 | [0058](0058-a-tenants-workspaces-listed-by-what-each-actor-may-open.md) | A tenant's workspaces, listed by what each actor may open | Accepted |
 | [0059](0059-a-turn-starts-from-an-empty-context.md) | A turn starts from an empty context | Accepted |
 | [0060](0060-the-tenant-on-log-records.md) | The tenant on log records | Accepted |
@@ -104,9 +104,10 @@ Each record captures one decision: the context that forced it, the options consi
 | [0098](0098-a-mini-apps-html-read-by-its-own-tool-whose-results-skip-prompt-injection.md) | A mini app's HTML read by its own tool, whose results skip prompt-injection | Accepted |
 | [0099](0099-artifactrs-tools-as-capabilities-called-through-the-enforcer-whose-policy-asks-approval.md) | artifactr's tools as capabilities, called through the enforcer, whose policy asks approval | Accepted |
 | [0100](0100-artifactrs-commands-every-action-a-command-or-listed-with-its-reason.md) | artifactr's commands: every action a command, or listed with its reason | Accepted |
-| [0101](0101-a-run-paused-on-an-enforcers-approval-names-it-and-is-answered-in-its-store.md) | A run paused on an enforcer's approval names it, and is answered in its store | Accepted |
+| [0101](0101-a-run-paused-on-an-enforcers-approval-names-it-and-is-answered-in-its-store.md) | A run paused on an enforcer's approval names it, and is answered in its store | Accepted, amended by 0107 |
 | [0102](0102-an-approval-a-run-asked-is-withdrawn-when-the-run-ends-before-it-pauses-on-it.md) | An approval a run asked is withdrawn when the run ends before it pauses on it | Accepted |
 | [0103](0103-artifactrs-catalog-bound-to-its-workspaces-and-runner-every-command-a-client-may-call.md) | artifactr's catalog bound to its workspaces and runner: every command a client may call | Accepted |
 | [0104](0104-native-files-commands-a-provider-of-the-files-extras-own.md) | Native files' commands, a provider of the files extra's own | Accepted |
+| [0107](0107-a-run-resumed-on-an-enforcers-approval-goes-on-for-whom-it-asked.md) | A run resumed on an enforcer's approval goes on for whom it asked | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

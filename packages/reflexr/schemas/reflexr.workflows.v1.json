@@ -1,0 +1,494 @@
+{
+  "$defs": {
+    "AllCondition": {
+      "additionalProperties": false,
+      "description": "Holds if every condition in ``of`` holds.",
+      "properties": {
+        "kind": {
+          "const": "all",
+          "default": "all",
+          "title": "Kind",
+          "type": "string"
+        },
+        "of": {
+          "items": {
+            "$ref": "#/$defs/WorkflowCondition"
+          },
+          "minItems": 1,
+          "title": "Of",
+          "type": "array"
+        }
+      },
+      "required": [
+        "of",
+        "kind"
+      ],
+      "title": "AllCondition",
+      "type": "object"
+    },
+    "Allowance": {
+      "additionalProperties": false,
+      "description": "An outbound capability an agent task may call, which narrows its toolset to this.\n\nA capability the task doesn't declare isn't offered to it, so the allowances are the only\nactions the step can take.",
+      "properties": {
+        "capability": {
+          "pattern": "^[a-z][a-z0-9_-]*(\\.[A-Za-z0-9_-]+)+$",
+          "title": "Capability",
+          "type": "string"
+        },
+        "max_calls": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Calls"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkflowCondition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "capability"
+      ],
+      "title": "Allowance",
+      "type": "object"
+    },
+    "AnyCondition": {
+      "additionalProperties": false,
+      "description": "Holds if at least one condition in ``of`` holds.",
+      "properties": {
+        "kind": {
+          "const": "any",
+          "default": "any",
+          "title": "Kind",
+          "type": "string"
+        },
+        "of": {
+          "items": {
+            "$ref": "#/$defs/WorkflowCondition"
+          },
+          "minItems": 1,
+          "title": "Of",
+          "type": "array"
+        }
+      },
+      "required": [
+        "of",
+        "kind"
+      ],
+      "title": "AnyCondition",
+      "type": "object"
+    },
+    "Budget": {
+      "additionalProperties": false,
+      "description": "What a run, or a step, may spend. A field left None is not limited.",
+      "properties": {
+        "cost_cents": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Cents"
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seconds"
+        },
+        "steps": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Steps"
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tokens"
+        }
+      },
+      "title": "Budget",
+      "type": "object"
+    },
+    "JsonSchema": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "type": "object"
+    },
+    "JsonValue": {},
+    "NotCondition": {
+      "additionalProperties": false,
+      "description": "Holds if ``filter`` does not.",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/WorkflowCondition"
+        },
+        "kind": {
+          "const": "not",
+          "default": "not",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "filter",
+        "kind"
+      ],
+      "title": "NotCondition",
+      "type": "object"
+    },
+    "Ref": {
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+      "type": "string"
+    },
+    "RetryPolicy": {
+      "additionalProperties": false,
+      "description": "How a failed run is retried: exponential backoff, up to ``max_attempts`` attempts.",
+      "properties": {
+        "backoff": {
+          "default": "PT1S",
+          "format": "duration",
+          "title": "Backoff",
+          "type": "string"
+        },
+        "max_attempts": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_backoff": {
+          "default": "PT5M",
+          "format": "duration",
+          "title": "Max Backoff",
+          "type": "string"
+        },
+        "multiplier": {
+          "default": 2.0,
+          "minimum": 1.0,
+          "title": "Multiplier",
+          "type": "number"
+        }
+      },
+      "title": "RetryPolicy",
+      "type": "object"
+    },
+    "Step": {
+      "additionalProperties": false,
+      "description": "An agent works on a task and answers with typed output.\n\nThe step's output is ``output``'s object, at ``steps.<id>.output``.",
+      "properties": {
+        "agent": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Agent",
+          "type": "string"
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Budget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "$ref": "#/$defs/StepId"
+        },
+        "kind": {
+          "const": "agent_task",
+          "default": "agent_task",
+          "title": "Kind",
+          "type": "string"
+        },
+        "may": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Allowance"
+          },
+          "title": "May",
+          "type": "array"
+        },
+        "output": {
+          "$ref": "#/$defs/JsonSchema"
+        },
+        "retry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RetryPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "task": {
+          "minLength": 1,
+          "title": "Task",
+          "type": "string"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "format": "duration",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkflowCondition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "with": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Ref"
+          },
+          "title": "With",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "agent",
+        "task",
+        "kind"
+      ],
+      "title": "AgentTaskStep",
+      "type": "object"
+    },
+    "StepId": {
+      "pattern": "^[a-z][a-z0-9_]{0,62}$",
+      "type": "string"
+    },
+    "WhereFilter": {
+      "additionalProperties": false,
+      "description": "Envelopes whose event field ``field`` compares with ``value`` by ``op``.\n\nA missing field matches nothing, except ``exists`` with ``value=False``. With ``to_field``,\nthe field is compared with another field of the same event (or, in a workflow's condition,\nof the run document) in place of a value.",
+      "properties": {
+        "field": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+          "title": "Field",
+          "type": "string"
+        },
+        "kind": {
+          "const": "where",
+          "default": "where",
+          "title": "Kind",
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "eq",
+            "ne",
+            "lt",
+            "le",
+            "gt",
+            "ge",
+            "in",
+            "contains",
+            "matches",
+            "exists"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "to_field": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Field"
+        },
+        "value": {
+          "$ref": "#/$defs/JsonValue",
+          "default": null
+        }
+      },
+      "required": [
+        "field",
+        "op",
+        "kind"
+      ],
+      "title": "WhereFilter",
+      "type": "object"
+    },
+    "WorkflowCondition": {
+      "discriminator": {
+        "mapping": {
+          "all": "#/$defs/AllCondition",
+          "any": "#/$defs/AnyCondition",
+          "not": "#/$defs/NotCondition",
+          "where": "#/$defs/WhereFilter"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/WhereFilter"
+        },
+        {
+          "$ref": "#/$defs/AllCondition"
+        },
+        {
+          "$ref": "#/$defs/AnyCondition"
+        },
+        {
+          "$ref": "#/$defs/NotCondition"
+        }
+      ]
+    },
+    "WorkflowName": {
+      "maxLength": 100,
+      "pattern": "^[a-z][a-z0-9_]*:[a-z0-9][a-z0-9._-]*$",
+      "type": "string"
+    }
+  },
+  "$id": "https://github.com/alexnodeland/reflexr/schemas/reflexr.workflows.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A named, ordered list of steps, with what it may spend and how long it may take.",
+  "properties": {
+    "budget": {
+      "$ref": "#/$defs/Budget"
+    },
+    "description": {
+      "title": "Description",
+      "type": "string"
+    },
+    "emits": {
+      "default": [],
+      "items": {
+        "pattern": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+        "type": "string"
+      },
+      "title": "Emits",
+      "type": "array"
+    },
+    "inputs": {
+      "$ref": "#/$defs/JsonSchema"
+    },
+    "name": {
+      "$ref": "#/$defs/WorkflowName"
+    },
+    "outputs": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Ref"
+      },
+      "title": "Outputs",
+      "type": "object"
+    },
+    "retry": {
+      "$ref": "#/$defs/RetryPolicy",
+      "default": {
+        "backoff": "PT1S",
+        "max_attempts": 5,
+        "max_backoff": "PT5M",
+        "multiplier": 2.0
+      }
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/Step"
+      },
+      "minItems": 1,
+      "title": "Steps",
+      "type": "array"
+    },
+    "timeout": {
+      "format": "duration",
+      "title": "Timeout",
+      "type": "string"
+    },
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "title",
+    "description",
+    "inputs",
+    "steps",
+    "budget",
+    "timeout"
+  ],
+  "title": "Workflow",
+  "type": "object"
+}

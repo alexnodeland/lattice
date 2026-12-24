@@ -135,6 +135,15 @@ async def test_events_runs_and_rules_through_the_provider(workspaces: Workspaces
     [status] = await call(bound, "reflexr.rule_status")
     assert status["rule"] == "app:deploys"
     assert await call(bound, "reflexr.schedule_status") == []
+    assert {t["name"] for t in await call(bound, "reflexr.list_event_types")} >= {
+        "app:deploy.finished"
+    }
+    [action] = await call(bound, "reflexr.list_actions")
+    assert (action["name"], action["kind"], action["rules"]) == (
+        "note",
+        "function",
+        ["app:deploys"],
+    )
     failing, done = await call(bound, "reflexr.list_runs")
     assert (done["status"], failing["status"]) == ("succeeded", "retrying")
     [billing] = await call(bound, "reflexr.list_runs", scope_key=["billing"])

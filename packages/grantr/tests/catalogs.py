@@ -24,6 +24,7 @@ REFLEXR = frozenset(
     {
         "reflexr:open",
         "reflexr:read_rules",
+        "reflexr:read_catalog",
         "reflexr:read_runs",
         "reflexr:read_events",
         "reflexr:give_feedback",

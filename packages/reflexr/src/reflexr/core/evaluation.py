@@ -52,6 +52,7 @@ from reflexr.core.state import (
     SequenceState,
     ThrottleState,
 )
+from reflexr.core.workflows import AllCondition, AnyCondition, NotCondition, WorkflowCondition
 
 type Predicates = Mapping[str, Callable[[Event], bool]]
 """Registered Python predicates, by name. They must be pure."""
@@ -188,6 +189,26 @@ def matches(filter: Filter, envelope: Envelope, predicates: Predicates) -> bool:
             return predicates[name](envelope.event)
         case _:
             assert_never(filter)
+
+
+def holds(condition: WorkflowCondition, document: Mapping[str, Any]) -> bool:
+    """Whether a workflow's condition holds over the run document.
+
+    The comparison is the one a rule's ``where`` makes over an event's fields, so an operator
+    means the same in both: a missing field matches nothing but ``exists=False``, and ordering
+    compares only numbers with numbers and strings with strings.
+    """
+    match condition:
+        case WhereFilter():
+            return _compare(condition, document)
+        case AllCondition(of=of):
+            return all(holds(c, document) for c in of)
+        case AnyCondition(of=of):
+            return any(holds(c, document) for c in of)
+        case NotCondition(filter=inner):
+            return not holds(inner, document)
+        case _:
+            assert_never(condition)
 
 
 class _Run:
@@ -442,6 +463,10 @@ def _compare(where: WhereFilter, data: Mapping[str, Any]) -> bool:
     if not found:
         return False
     expected = where.value
+    if where.to_field is not None:
+        found, expected = resolve_field(data, where.to_field)
+        if not found:
+            return False
     match where.op:
         case "eq":
             return value == expected

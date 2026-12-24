@@ -33,11 +33,11 @@ An application in its app profile reaches Plane at `http://plane-proxy` and Viku
 
 ### What Plane's recipe leaves out
 
-The recipe runs ten of the thirteen services Plane's own Compose file does, unmodified, at v1.4.2, pinned by tag and digest:
+The recipe runs ten of the thirteen services Plane's own Compose file does, unmodified, at v1.5.3, pinned by tag and digest:
 
 - **No object storage.** MinIO's image is no longer published on Docker Hub, so uploads and attachments don't work. relayr writes text alone.
 - **No public pages and no live collaboration** (`space` and `live`). Work items, comments and the API work without them.
-- **RabbitMQ 4.1**, not the 3.13 image Plane's file names, which stops at boot.
+- **RabbitMQ 4.4**, not the 3.13 image Plane's file names, which stops at boot. RabbitMQ refuses two older features by default since 4.3, and Plane's worker needs both, so the recipe's `rabbitmq.conf` permits them.
 - **The proxy's certificate settings** are left unset: set but empty, they break its Caddyfile. It serves HTTP on its one published port; a single host's edge would serve it over HTTPS.
 - **The worker waits for RabbitMQ to be healthy.** One started before it never takes a task until it is restarted.
 
@@ -50,10 +50,10 @@ Open `PLANE_URL/god-mode/` and make the instance's admin, the operator. **Leave 
 Plane's Community edition makes workspaces, users, API keys and webhooks only through its web app, so a tenant is set up by hand, as the operator, and checked after. For a tenant `acme`:
 
 1. **The workspace.** Create a workspace for the tenant, `acme`: its slug is what the credentials name.
-2. **The tenant's user, `relayr-acme`.** Plane's Community edition can't make bot users, so it is an ordinary one. Invite `relayr-acme@<your domain>` to the workspace as a **Member**, never an Admin; sign up as that user, in a private window, and accept the invitation. One user per tenant, not one for the deployment: a Plane key reaches every workspace its user belongs to.
-3. **Its projects.** Add `relayr-acme` as a Member to each project a workspace of the tenant's is bound to, and to no other. A project's id is in its address, `/<workspace>/projects/<id>/`.
+2. **The tenant's user, `relayr-acme`.** Plane's Community edition can't make bot users, so it is an ordinary one. Invite `relayr-acme@<your domain>` to the workspace as a **Member**, never an Admin; choose **Copy link** in the invitation's menu, on the workspace's members page; open the link in a private window, choose **Accept**, sign up as that user, and choose **Accept** again. Signing up without the link shows no invitation, since the recipe sends no email to verify the address with. One user per tenant, not one for the deployment: a Plane key reaches every workspace its user belongs to.
+3. **Its projects.** Add `relayr-acme` as a Member to each project a workspace of the tenant's is bound to, and to no other. A project's id is in its address, `/<workspace>/projects/<id>/`. As the operator, make in each project every label relayr will file with: the binding's `labels` (step 6), and those your rules name, such as `run-failed`, which the template's example uses. Only a project's admins can make labels, and filing with one that doesn't exist fails the run with `tracker_unauthorized`.
 4. **Its key.** Signed in as `relayr-acme`, create an API token in its profile's settings. Copy it: Plane shows it once. Sign out.
-5. **The webhook.** As the operator, in the workspace's settings, add a webhook to `http://app.stackr.internal:8000/relayr/v1/trackers/acme/plane`, for **Work items** and **Work item comments**. Copy its secret key.
+5. **The webhook.** As the operator, in the workspace's settings, add a webhook to `http://app.stackr.internal:8000/relayr/v1/trackers/acme/plane`, for **Work items** and **Work item comments**. Copy its secret key: Plane shows it once.
 6. **Store them** in the application's settings, beside each tenant's gateway key:
 
    ```bash
@@ -76,6 +76,38 @@ The guide's rules hold only if nothing but relayr uses `relayr-acme`'s key: rela
 Plane retries a delivery only when it can't connect or times out: five times, the first after ten minutes. Then it deactivates the webhook and emails whoever made it. A delivery the application refuses is logged as sent, and one to a host `PLANE_WEBHOOK_HOSTS` doesn't allow is logged in the worker and never retried (`docker compose -p stackr-plane logs plane-worker`).
 
 Nothing is lost either way: a webhook only wakes a follower, and the follower's next poll finds every change. To turn it back on, fix what failed (the application down, or a host that isn't allowed), then open the webhook in the workspace's settings and enable it. `make tracker-check` shows the changes no webhook announced, which a webhook that is off is.
+
+### Upgrading Plane
+
+A new version of the recipe can bring a new Plane, whose migrations run when it starts. They aren't undone by starting the older one, so **the only way back is a backup**. Plane is down from the first command to the last, and relayr's followers catch up after. In `packages/stackr`:
+
+```bash
+docker compose -p stackr-plane stop plane-proxy plane-api plane-worker plane-beat-worker
+docker compose -p stackr-plane exec -T plane-db pg_dump -U plane -d plane -Fc > ~/plane.dump
+make tracker-down TRACKER=plane
+git pull                           # or however you update lattice
+make tracker-up TRACKER=plane
+docker compose -p stackr-plane exec plane-mq rabbitmqctl list_queues -p plane name messages consumers
+```
+
+The last command shows a `celery` queue with one consumer, the worker: `make tracker-up` succeeds without it, but no webhook is sent. The backup holds your tenants' work and Plane's credentials, so keep it as you keep those. Tasks still waiting in RabbitMQ, webhooks to be retried among them, are lost, as they are whenever its container is replaced; the followers' polls find those changes.
+
+From v1.4.2 to v1.5.3:
+
+- **Make the labels** relayr files with, if a project lacks one (step 3 above). Before, relayr made them itself. `make tracker-check` names a binding's missing labels, but can't see the labels your rules name.
+- **Sign in to god-mode again**, as each of the instance's admins.
+- **Tenants' users, keys and webhooks go on working**, each webhook with the secret it had.
+
+To go back, remove the database's and the queue's volumes, check out the older recipe, and restore the backup into its empty database before the rest starts:
+
+```bash
+make tracker-down TRACKER=plane
+docker volume rm stackr-plane_plane-db stackr-plane_plane-mq   # deletes the upgraded database
+git checkout <the older version>
+docker compose --env-file .env -f trackers/plane/compose.yaml up -d --wait plane-db
+docker compose -p stackr-plane exec -T plane-db pg_restore -U plane -d plane < ~/plane.dump
+make tracker-up TRACKER=plane
+```
 
 ## Provision a tenant on Vikunja
 
@@ -127,6 +159,7 @@ Then `make tracker-check TENANT=acme TRACKER=vikunja APP_ENV=../my-app/.env`.
 ok: the key is relayr-acme's
 ok: relayr-acme is a member of workspace acme
 ok: relayr-acme is a member of project Ops
+ok: project Ops has its binding's labels
 ok: relayr-acme is not in globex's workspace, globex
 skip: Plane's API keys can't read webhooks: check it in the workspace's settings, ...
 ok: every change in the last hour came with its webhook
@@ -136,6 +169,7 @@ ok: every change in the last hour came with its webhook
 |---|---|---|
 | The key | Works, and is `relayr-<tenant>`'s | Works, and is `relayr-<tenant>`'s |
 | Membership | An ordinary member of the tenant's workspace, and of each bound project | Each bound project is the user's |
+| Labels | Each bound project has its binding's `labels` | relayr makes them |
 | Isolation | A member of no project that isn't bound, and refused in every other tenant's workspace the credentials name | Sees no project another user owns, such as one shared with it |
 | The webhook | Not readable with an API key: it says so | Each bound project's webhook goes to the application's route, with relayr's events |
 | Expiry | | Warns 14 days before `expires_at` |

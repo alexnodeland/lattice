@@ -175,6 +175,13 @@
       "allowedVersions": "/^15(\\..*)?$/"
     },
     {
+      "description": "Plane's recipe keeps RabbitMQ at 4.4: Plane's worker needs two deprecated features that a later minor may remove, and no check starts Plane (stackr ADR-0039).",
+      "matchFileNames": ["packages/stackr/trackers/plane/compose.yaml"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["rabbitmq"],
+      "allowedVersions": "/^4\\.4\\./"
+    },
+    {
       "description": "proto, which every CI job installs, waits three days too; its digests in .github/actions/toolchain/proto.sha256 move by hand (lattice ADR-0017).",
       "matchDepNames": ["proto"],
       "minimumReleaseAge": "3 days"

@@ -24,7 +24,7 @@ import inspect
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import KW_ONLY, dataclass, field
-from typing import Any, TypeVar, get_args, get_origin, get_type_hints
+from typing import Any, ClassVar, TypeVar, get_args, get_origin, get_type_hints
 
 from opentelemetry import trace
 from pydantic import (
@@ -57,7 +57,7 @@ from pydantic_graph.id_types import ForkStackItem, NodeID, NodeRunID
 from pydantic_graph.paths import DestinationMarker, TransformMarker
 
 from reflexr.telemetry import attributes as a
-from reflexr.workspace import Reaction
+from reflexr.workspace import ActionKind, Reaction
 
 CHECKPOINT_VERSION = 1
 """The version of the checkpoint format, stored in each checkpoint."""
@@ -105,6 +105,7 @@ class GraphAction[D, S, I, O]:
             fork after a transform. An explicit type wins over an annotation or an inferred one.
         params: The model of the params rules pass the action. Its steps, and ``state`` and
             ``inputs``, read them with ``reaction.params_as(Model)``, naming the model again.
+        description: What the action does, for the catalog (``list_actions``).
 
     Raises:
         ValueError: If the action has no name, or ``input_types`` names a node that is not a
@@ -118,6 +119,7 @@ class GraphAction[D, S, I, O]:
     inputs: Callable[[Reaction[D]], I] | None = None
     input_types: Mapping[str, Any] = field(default_factory=dict[str, Any])
     params: type[BaseModel] | None = None
+    description: str = ""
     _types: dict[str, TypeAdapter[Any]] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -125,6 +127,17 @@ class GraphAction[D, S, I, O]:
         if not self.name:
             raise ValueError("name the action, or the graph")
         self._types = _input_adapters(self.graph, self.input_types)
+
+    kind: ClassVar[ActionKind] = "graph"
+
+    @property
+    def emits(self) -> Sequence[str]:
+        """A graph's steps emit through the reaction, which declares none."""
+        return []
+
+    def mermaid(self) -> str:
+        """The graph as a Mermaid diagram."""
+        return self.graph.render()
 
     async def __call__(self, reaction: Reaction[D]) -> JsonValue:
         """Run the graph for one attempt, resuming from the run's checkpoint if it has one."""

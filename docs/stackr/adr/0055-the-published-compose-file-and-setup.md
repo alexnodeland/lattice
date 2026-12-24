@@ -39,6 +39,7 @@ On 2026-12-24, with Docker 29.10.1 and Compose 5.8.1, on macOS, with `scripts/ch
 | Does Compose read `${X:?}` in a service of a profile that is off? | **Yes**: `docker compose config` fails on it. So a secret can't be made when its part is added: `setup` makes every secret once, as `make env` does, and a part is switched on by name alone. |
 | Does `--profile` add to `COMPOSE_PROFILES`? | No, it replaces it. The printed stop command names services, not profiles. |
 | Does `up --wait` accept a one-off job? | **Only if another service waits for it.** Run as plain services, `clickhouse-init` and `umami-init` made `up --wait` fail with `exited (0)`; `db-init` and `vikunja-files` don't, since a service depends on each. `ONE_SHOT_WAITERS` gives each of the two one. |
+| Does the application's service start? | Not usefully, yet. With `LATTICE_IMAGE=portal:local`, an image the template made on this machine earlier (not built for this check), and its profile on, the container started on the file's network beside the core and then exited: it looked for local Supabase's database by name (`stackr.env`'s default), and the Collector, which isn't on. The settings `scripts/wire-app` writes for an application on the postgres adapter (`STACK_DATABASE_URL`, `STACK_AUTH_JWKS_URL`) are `provision`'s, which this slice leaves out. |
 | Can `setup` run from `packages/stackr/` alone? | No: Grafana's dashboards of artifactr and reflexr are `../artifactr/deploy/grafana/dashboards`. Found by running it in a container that had stackr's folder only. |
 | On Linux, with another user and a umask of 077? | `setup`, `add vikunja` and `check`, as uid 4242 writing to a Docker volume, left `.env` 4242's and 0600, `compose.yaml` 0644, `config/` 0755 and its files 0644. As uids 65534 (Prometheus), 101 (ClickHouse), 70 (PostgreSQL) and 1000 (Vikunja), all of `config/` was readable and `.env` was not. |
 
@@ -55,7 +56,7 @@ Each part's memory at rest is the sum of the median `docker stats` figure of its
 
 Each row is that part's services alone: `db-init` and the other one-off jobs have exited and use nothing. ClickHouse is in both `model-traces` and `analytics`, and its figure is each run's own (527 MiB under Langfuse, 284 MiB under Umami), so the two parts together are less than the sum. PostgreSQL is in the core, which grows by 40 to 90 MiB when a part that keeps data in it is on. These are one run on Docker Desktop for macOS, the figures to check against a Linux runner in CI (RFC-0019's tracking); the limits held each service to 512 MiB, or more where `check-published` says.
 
-**Not tried:** the application's service starting (its image isn't built here; `docker compose config` accepts it with and without its profile); any part on a Linux Docker engine (the Docker here is Docker Desktop's VM); the second architecture; an upgrade from an earlier folder; `domain`.
+**Not tried:** the application running healthy (it needs `provision`); an image built from the template for this check (none could be: the image installs the libraries from GitHub at a pushed commit); any part on a Linux Docker engine (the Docker here is Docker Desktop's VM); the second architecture; an upgrade from an earlier folder; `domain`.
 
 ## Options considered
 

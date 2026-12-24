@@ -124,5 +124,5 @@ variable "final_snapshot" {
 variable "aws_cli_image" {
   description = "The AWS CLI's image, pinned, which the user data reads the secret with."
   type        = string
-  default     = "amazon/aws-cli:2.37.13@sha256:d32864c20087d486f5988c3e70817d67a73f584a47535cada9ad97e0ea1e5196"
+  default     = "amazon/aws-cli:2.44.8@sha256:907b541299a1205cec6fb80ac7c4aec3c7bff7159b1cf5e2241a03fe253e60a1"
 }

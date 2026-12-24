@@ -94,6 +94,7 @@ from relayr.trackers.reads import (
     filed_in,
     following_in,
 )
+from relayr.trackers.tools import TRACKER_CAPABILITIES, TRACKER_TOOLS
 
 __all__ = [
     "CLAIM_TTL",
@@ -101,6 +102,8 @@ __all__ = [
     "LOOK_BACK",
     "LOOP_CAP",
     "LOOP_WINDOW",
+    "TRACKER_CAPABILITIES",
+    "TRACKER_TOOLS",
     "WRITING",
     "Budget",
     "Comment",

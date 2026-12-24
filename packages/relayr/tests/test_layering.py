@@ -64,6 +64,8 @@ LAYERS: dict[str, tuple[set[str], set[str]]] = {
             "httpx",
             "opentelemetry",
             "lattice_core.integrations",
+            # The capabilities the agent's tools are, for the enforcer (lattice ADR-0050).
+            "lattice_core.capabilities",
         },
     ),
     # The trackers' webhooks' route and the connector's reads, on FastAPI and lattice-core's
@@ -88,7 +90,7 @@ LAYERS: dict[str, tuple[set[str], set[str]]] = {
     "excalidraw": ({"relayr.events", "relayr.excalidraw"}, {*LIBRARIES, "pydantic"}),
     "rules": (
         {"relayr.events", "relayr.outbound", "relayr.rules"},
-        {*LIBRARIES, "pydantic", "pydantic_ai"},
+        {*LIBRARIES, "pydantic", "pydantic_ai", "lattice_core.capabilities"},
     ),
     # relayr's provider (lattice RFC-0014): its catalog bound to the connector's reads, each asked
     # of reflexr's `authorize`, as relayr's routes ask it.

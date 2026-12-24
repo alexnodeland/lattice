@@ -1,7 +1,7 @@
 """The tools [`ArtifactrCapability`][relayr.outbound.ArtifactrCapability] gives an agent."""
 
 import json
-from typing import Any
+from typing import Any, Final
 
 from pydantic import JsonValue
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext
@@ -9,6 +9,20 @@ from pydantic_ai import FunctionToolset, ModelRetry, RunContext
 import artifactr.core as a
 from reflexr.workspace import Reaction
 from relayr.outbound.actions import NotAllowed, Outbound, Refused
+
+ARTIFACTR_TOOLS: Final = {
+    "read_artifact": "artifactr.read_artifact",
+    "create_artifact": "artifactr.create_artifact",
+    "edit_artifact": "artifactr.edit_artifact",
+    "post_notice": "artifactr.post_message",
+    "create_thread": "artifactr.create_thread",
+    "send_message": "artifactr.post_message",
+}
+"""The capability each of ``artifactr_tools``' tools is, for lattice-core's ``Enforced``.
+
+Each is a command of artifactr's catalog (``artifactr.CATALOG``), so a registry with its
+provider offers them, gated as the command is. ``post_notice`` and ``send_message`` both post a
+message: one that starts no turn, and one that starts the assistant's."""
 
 # Tools annotate their context as RunContext[...] literally: pydantic-ai detects context-taking
 # tools by that annotation, and a type alias would hide it.

@@ -3,14 +3,67 @@
 An agent names an item by the key it filed it by, which the ledger maps to the item.
 """
 
-from typing import Any
+from typing import Any, Final
 
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext
 
+from artifactr.agent import own_capability
+from lattice_core.capabilities import Capability
 from reflexr.workspace import Reaction
 from relayr.outbound import NotAllowed
 from relayr.trackers.actions import Deleted, TrackerActions, TrackerRefused, Trackers
 from relayr.trackers.port import ItemDraft, ItemRef, Priority, State
+
+TRACKER_TOOLS: Final = {
+    "file_item": "relayr.file_item",
+    "comment_on_item": "relayr.comment_on_item",
+    "set_item_state": "relayr.set_item_state",
+    "read_item": "relayr.read_item",
+}
+"""The capability each of ``tracker_tools``' tools is, for lattice-core's ``Enforced``."""
+
+TRACKER_CAPABILITIES: Final[tuple[Capability, ...]] = (
+    own_capability(
+        "relayr.file_item",
+        "File an item in the workspace's tracker, or find the one filed by the same key.",
+        tier="outbound",
+        action="reflexr:publish",
+        effects=frozenset({"sends_out"}),
+        reversibility="compensable",
+    ),
+    own_capability(
+        "relayr.comment_on_item",
+        "Comment on an item the workspace filed in its tracker.",
+        tier="outbound",
+        action="reflexr:publish",
+        effects=frozenset({"sends_out"}),
+        reversibility="irreversible",
+    ),
+    own_capability(
+        "relayr.set_item_state",
+        "Move an item the workspace filed in its tracker to a state.",
+        tier="outbound",
+        action="reflexr:publish",
+        effects=frozenset({"sends_out"}),
+        reversibility="compensable",
+    ),
+    own_capability(
+        "relayr.read_item",
+        "Read an item the workspace filed in its tracker.",
+        tier="outbound",
+        action="reflexr:read_runs",
+        effects=frozenset({"reads_untrusted"}),
+    ),
+)
+"""The capabilities :data:`TRACKER_TOOLS` are, for lattice-core's ``OwnTools``.
+
+All four reach the tracker, outside the deployment, so tier ``outbound``. The three writes
+send the model's words out (``sends_out``), so a run that has read untrusted content is asked
+before them. ``read_item`` reads what anyone with access to the tracker may have written, a
+title, a body, a state a stranger set: untrusted (``reads_untrusted``), so a run that read an item
+is asked before it sends anything out. They are gated by reflexr's actions for what a run writes
+and reads (``reflexr:publish``, ``reflexr:read_runs``), for lack of a tracker action of grantr's;
+the connector's own integration switch and rule allowlist still apply inside each tool."""
 
 # Tools annotate their context as RunContext[...] literally: pydantic-ai detects context-taking
 # tools by that annotation, and a type alias would hide it.

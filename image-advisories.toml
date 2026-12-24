@@ -186,8 +186,3 @@ reason = "3.13.18 has the fix."
 image = "supabase/gotrue:v2.197.0"
 until = 2027-01-15
 reason = "2.200.0 has the fixes, and follows the Supabase CLI's version."
-
-[[updating]]
-image = "vikunja/vikunja:2.7.0"
-until = 2027-01-15
-reason = "2.9.1 has the fixes. It moves data, so it is tested on an older version's first."

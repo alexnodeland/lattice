@@ -17,13 +17,26 @@ from opentelemetry import context, trace
 from pydantic import BaseModel
 
 from artifactr.agent import EndedTurn, TurnOutcome
-from artifactr.core import EvaluatorActor, Feedback, GiveFeedback, ThreadTarget, TurnTarget
+from artifactr.core import (
+    ArtifactArchived,
+    ArtifactChanged,
+    ArtifactCreated,
+    ArtifactTarget,
+    EvaluatorActor,
+    Feedback,
+    GiveFeedback,
+    ThreadTarget,
+    TurnTarget,
+)
 from artifactr.evals.context import BuildTurnInput, target_context
 from artifactr.workspace import Workspace
 from evalr.core import Evaluator, ScoreSink, Verdict
 from evalr.online import Budget, OnlineEvaluation, OnlineResult
 
 logger = logging.getLogger("artifactr.evals")
+
+_CHANGES = (ArtifactCreated, ArtifactChanged, ArtifactArchived)
+"""The events that make an artifact version."""
 
 
 class OnlineEvaluator[InputT: BaseModel]:
@@ -41,12 +54,17 @@ class OnlineEvaluator[InputT: BaseModel]:
 
     When a turn ends, and it is sampled, the evaluator builds the input from the turn's
     :class:`~artifactr.evals.TargetContext` and has evalr judge it, in the background: the turn
-    is neither slowed nor failed. Each verdict is given as feedback on the turn (or its thread)
-    by an ``EvaluatorActor`` with the verdict's evaluator name and version, so a
-    ``FeedbackMirror`` scores it like people's feedback, and the two can be compared.
+    is neither slowed nor failed. Each verdict is given as feedback on the turn (or its thread,
+    or each artifact revision it made) by an ``EvaluatorActor`` with the verdict's evaluator
+    name and version, so a ``FeedbackMirror`` scores it like people's feedback, and the two can
+    be compared.
 
     Sampling is by the run's id (the thread's, when judging threads), and the budget is spent
-    per evaluation, both by evalr's ``OnlineEvaluation``. Failures are recorded on the results
+    per evaluation, both by evalr's ``OnlineEvaluation``. With ``on="revision"`` each revision
+    the turn made is judged on its own: sampled by ``run_id:artifact_id:version``, and each
+    evaluation spends the one shared budget. The task ``submit`` returns then holds one result
+    for the turn, with the revisions' verdicts together and each error prefixed by its
+    revision, ``artifact_id@version``. Failures are recorded on the results
     and logged on the ``artifactr.evals`` logger, never raised; an evaluator's own failure is
     also recorded on its span, in the turn's trace.
 
@@ -54,7 +72,9 @@ class OnlineEvaluator[InputT: BaseModel]:
         evaluators: evalr evaluators whose verdicts are feedback types that can be given on
             ``on``.
         input: Builds the evaluators' input from the turn's context.
-        on: What the verdicts are about: the turn, or its whole thread.
+        on: What the verdicts are about: the turn, its whole thread, or each artifact revision
+            the turn made (the input is built from the revision's context, and the feedback types
+            must be given on artifacts).
         outcomes: The turns to judge, by how they ended; completed ones by default.
         sample_rate: The share of turns (or threads) to judge, from 0 to 1.
         budget: Limits evaluations and cost per period.
@@ -70,7 +90,7 @@ class OnlineEvaluator[InputT: BaseModel]:
         evaluators: Sequence[Evaluator[InputT, Feedback]],
         *,
         input: BuildTurnInput[InputT],
-        on: Literal["turn", "thread"] = "turn",
+        on: Literal["turn", "thread", "revision"] = "turn",
         outcomes: Collection[TurnOutcome] = ("completed",),
         sample_rate: float = 1.0,
         budget: Budget | None = None,
@@ -103,8 +123,10 @@ class OnlineEvaluator[InputT: BaseModel]:
             The evaluation, or ``None`` when the turn is not judged.
         """
         session = turn.session
+        if turn.outcome not in self._outcomes:
+            return None
         key = session.thread_id if self._on == "thread" else session.run_id
-        if turn.outcome not in self._outcomes or not self.evaluation.sampled(key):
+        if self._on != "revision" and not self.evaluation.sampled(key):
             return None
         task = asyncio.create_task(self._evaluate(turn, key))
         self._pending.add(task)
@@ -119,7 +141,11 @@ class OnlineEvaluator[InputT: BaseModel]:
         # Everything the evaluation does, its commits included, is in the turn's trace.
         token = context.attach(trace.set_span_in_context(trace.NonRecordingSpan(turn.span)))
         try:
-            result = await self._judge(turn, key)
+            result = (
+                await self._judge_revisions(turn, key)
+                if self._on == "revision"
+                else await self._judge(turn, key)
+            )
         finally:
             context.detach(token)
         for error in result.errors:
@@ -128,18 +154,55 @@ class OnlineEvaluator[InputT: BaseModel]:
 
     async def _judge(self, turn: EndedTurn, key: str) -> OnlineResult:
         session = turn.session
+        run = TurnTarget(run_id=session.run_id)
+        target = ThreadTarget(thread_id=session.thread_id) if self._on == "thread" else run
+        return await self._judge_target(turn, key, about=run, target=target)
+
+    async def _judge_revisions(self, turn: EndedTurn, run_key: str) -> OnlineResult:
+        """Judge each revision the turn made, sampled and budgeted one by one."""
+        session = turn.session
+        made = dict.fromkeys(
+            (envelope.event.artifact_id, envelope.event.version)
+            for envelope in await session.workspace.read()
+            if envelope.run_id == session.run_id and isinstance(envelope.event, _CHANGES)
+        )
+        sampled = [
+            (target, f"{session.run_id}:{target.artifact_id}:{target.version}")
+            for target in (ArtifactTarget(artifact_id=a, version=v) for a, v in made)
+        ]
+        sampled = [(target, key) for target, key in sampled if self.evaluation.sampled(key)]
+        results = await asyncio.gather(
+            *(self._judge_target(turn, key, about=target, target=target) for target, key in sampled)
+        )
+        return OnlineResult(
+            key=run_key,
+            sampled=bool(results),
+            verdicts=tuple(v for result in results for v in result.verdicts),
+            skipped=tuple(s for result in results for s in result.skipped),
+            handed_off=tuple(h for result in results for h in result.handed_off),
+            errors=tuple(
+                f"{target.artifact_id}@{target.version}: {error}"
+                for (target, _), result in zip(sampled, results, strict=True)
+                for error in result.errors
+            ),
+        )
+
+    async def _judge_target(
+        self,
+        turn: EndedTurn,
+        key: str,
+        *,
+        about: ArtifactTarget | TurnTarget,
+        target: ArtifactTarget | ThreadTarget | TurnTarget,
+    ) -> OnlineResult:
+        """Judge the input built from ``about``'s context; give the verdicts on ``target``."""
+        session = turn.session
         try:
-            about = await target_context(session.workspace, TurnTarget(run_id=session.run_id))
-            built = self._input(about)
+            built = self._input(await target_context(session.workspace, about))
             judged = await built if isawaitable(built) else built
         except Exception as error:
             return OnlineResult(key=key, sampled=True, errors=(_describe("input", error),))
         result = await self.evaluation.submit(judged, key=key, span=turn.span)
-        target = (
-            ThreadTarget(thread_id=session.thread_id)
-            if self._on == "thread"
-            else TurnTarget(run_id=session.run_id)
-        )
         errors: list[str] = []
         for verdict in result.verdicts:
             try:
@@ -150,7 +213,9 @@ class OnlineEvaluator[InputT: BaseModel]:
 
 
 async def _give(
-    workspace: Workspace, verdict: Verdict[BaseModel], target: ThreadTarget | TurnTarget
+    workspace: Workspace,
+    verdict: Verdict[BaseModel],
+    target: ArtifactTarget | ThreadTarget | TurnTarget,
 ) -> None:
     """Give a verdict as feedback, from its evaluator's version."""
     value = verdict.value

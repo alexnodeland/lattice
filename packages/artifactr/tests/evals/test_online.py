@@ -10,6 +10,9 @@ from pydantic_ai import DeferredToolRequests
 
 from artifactr.agent import EndedTurn, Runner
 from artifactr.core import (
+    ArtifactChanged,
+    ArtifactCreated,
+    ArtifactTarget,
     EvaluatorActor,
     FeedbackGiven,
     Thread,
@@ -274,3 +277,159 @@ async def test_threads_are_judged_for_task_completion(
     assert who == EvaluatorActor(name="completion", version="1").participant
     assert given.target == ThreadTarget(thread_id=thread.id)
     assert given.value == {"completed": True, "quality": 4, "reason": "Drafted"}
+
+
+class Revised(BaseModel):
+    version: int
+    text: str
+
+
+def revision(context: TargetContext) -> Revised:
+    assert context.revision is not None
+    assert isinstance(context.target, ArtifactTarget)
+    return Revised(version=context.revision.version, text=str(context.revision.data.get("text")))
+
+
+def accurate(judged: Revised) -> Accuracy:
+    return Accuracy(correct=judged.text != "Wrong")
+
+
+def revision_judge(recorder: Recorder) -> FunctionEvaluator[Revised, Accuracy]:
+    return FunctionEvaluator(
+        accurate, verdict_type=Accuracy, name="accurate", tracer_provider=recorder.tracer_provider
+    )
+
+
+def drafting(*texts: str) -> Script:
+    """A turn that creates a note for each text."""
+    created = [
+        call("create_artifact", call_id=f"c{n}", kind="note", data={"text": text})
+        for n, text in enumerate(texts)
+    ]
+    return Script(*created, say("Done."))
+
+
+async def revisions_of(workspace: Workspace, run_id: str) -> list[ArtifactTarget]:
+    return [
+        ArtifactTarget(artifact_id=envelope.event.artifact_id, version=envelope.event.version)
+        for envelope in await workspace.read()
+        if envelope.run_id == run_id
+        and isinstance(envelope.event, ArtifactCreated | ArtifactChanged)
+    ]
+
+
+async def test_each_revision_a_turn_made_is_judged_and_given_feedback(
+    traced: Workspace, recorder: Recorder
+) -> None:
+    thread = await traced.create_thread("Launch")
+    online = OnlineEvaluator([revision_judge(recorder)], input=revision, on="revision")
+    kept = Kept(online)
+    runner = Runner(
+        make_agent(drafting("Ship Monday", "Wrong")),
+        app=Gate(),
+        evaluators=[kept],
+        **recorder.providers,
+    )
+    handle = started(await runner.send(traced, thread.id, "Draft"))
+    await handle.wait()
+    [result] = await kept.results()
+    first, second = await revisions_of(traced, handle.run_id)
+    assert (result.key, result.sampled, result.errors) == (handle.run_id, True, ())
+    assert len(result.verdicts) == 2
+    given = await verdicts(traced)
+    assert [(who, event.target, event.value["correct"]) for who, event in given] == [
+        ("evaluator:accurate@1", first, True),
+        ("evaluator:accurate@1", second, False),
+    ]
+    assert {event.feedback_type for _, event in given} == {"accuracy"}
+    # The evaluation, and the feedback, are in the turn's trace, as for a turn.
+    turn = trace_id(recorder.span("invoke_workflow turn"))
+    assert trace_id(recorder.spans("evalr.evaluate accurate")[0]) == turn
+
+
+async def test_a_turn_that_made_no_revision_is_not_judged_on_any(
+    traced: Workspace, recorder: Recorder
+) -> None:
+    thread = await traced.create_thread("Launch")
+    kept = Kept(OnlineEvaluator([revision_judge(recorder)], input=revision, on="revision"))
+    runner = Runner(make_agent(Script(say("Done."))), app=Gate(), evaluators=[kept])
+    handle = started(await runner.send(traced, thread.id, "Hello"))
+    await handle.wait()
+    [result] = await kept.results()
+    assert (result.key, result.sampled, result.verdicts) == (handle.run_id, False, ())
+    assert await verdicts(traced) == []
+
+
+async def test_revisions_are_sampled_one_by_one_by_run_artifact_and_version(
+    traced: Workspace, recorder: Recorder
+) -> None:
+    thread = await traced.create_thread("Launch")
+    online = OnlineEvaluator(
+        [revision_judge(recorder)], input=revision, on="revision", sample_rate=0.5
+    )
+    kept = Kept(online)
+    runner = Runner(
+        make_agent(drafting("a", "b", "c", "d", "e", "f")), app=Gate(), evaluators=[kept]
+    )
+    handle = started(await runner.send(traced, thread.id, "Draft"))
+    await handle.wait()
+    [result] = await kept.results()
+    made = await revisions_of(traced, handle.run_id)
+    chosen = [
+        target
+        for target in made
+        if online.evaluation.sampled(f"{handle.run_id}:{target.artifact_id}:{target.version}")
+    ]
+    assert 0 < len(chosen) < len(made)
+    assert [event.target for _, event in await verdicts(traced)] == chosen
+    assert len(result.verdicts) == len(chosen)
+
+
+async def test_one_budget_is_shared_by_the_revisions(traced: Workspace, recorder: Recorder) -> None:
+    thread = await traced.create_thread("Launch")
+    online = OnlineEvaluator(
+        [revision_judge(recorder)],
+        input=revision,
+        on="revision",
+        budget=Budget(max_evaluations=1),
+    )
+    kept = Kept(online)
+    runner = Runner(make_agent(drafting("a", "b", "c")), app=Gate(), evaluators=[kept])
+    await started(await runner.send(traced, thread.id, "Draft")).wait()
+    [result] = await kept.results()
+    assert len(result.verdicts) == 1
+    assert result.skipped == ("accurate", "accurate")
+    assert len(await verdicts(traced)) == 1
+
+
+async def test_a_revision_failure_is_recorded_with_its_revision(
+    traced: Workspace, recorder: Recorder, caplog: pytest.LogCaptureFixture
+) -> None:
+    thread = await traced.create_thread("Launch")
+
+    def input_for(context: TargetContext) -> Revised:
+        if str(context.revision and context.revision.data.get("text")) == "Wrong":
+            raise LookupError("no text")
+        return revision(context)
+
+    def not_on_artifacts(judged: Revised) -> Helpfulness:
+        return Helpfulness(rating=3)
+
+    online = OnlineEvaluator(
+        [FunctionEvaluator(not_on_artifacts, verdict_type=Helpfulness, name="turn-only")],
+        input=input_for,
+        on="revision",
+    )
+    kept = Kept(online)
+    runner = Runner(make_agent(drafting("Wrong", "Fine")), app=Gate(), evaluators=[kept])
+    with caplog.at_level(logging.WARNING, logger="artifactr.evals"):
+        handle = started(await runner.send(traced, thread.id, "Draft"))
+        await handle.wait()
+        [result] = await kept.results()
+    wrong, fine = await revisions_of(traced, handle.run_id)
+    assert result.errors == (
+        f"{wrong.artifact_id}@1: input: LookupError: no text",
+        f"{fine.artifact_id}@1: turn-only: ValidationFailed: "
+        "helpfulness feedback is given on message, thread, turn, not on a artifact",
+    )
+    assert await verdicts(traced) == []

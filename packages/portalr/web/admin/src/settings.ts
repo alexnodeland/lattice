@@ -61,6 +61,9 @@ const LABELS: Readonly<Record<string, string>> = {
   "agent-writes:direct": "Kinds the agent edits directly in Auto",
   "approve:tiers": "Tiers that need approval",
   "approve-within": "Minutes an approval waits for an answer",
+  "taint:ask": "Calls a tainted run needs approval for",
+  "taint:narrow": "Calls a tainted run may make only narrowed",
+  "taint:deny": "Calls a tainted run may not make",
   "admin-high:different-approver": "Admin actions a second person approves",
 };
 

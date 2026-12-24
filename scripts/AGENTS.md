@@ -12,6 +12,7 @@ The root [AGENTS.md](../AGENTS.md) applies; this adds what is specific to the re
 | `pypi.py`, `attach-assets`, `verify-attestation` | Release workflow: what PyPI serves, release assets, attestations |
 | `standalone.py`, `lowest_direct.py` | Install a wheel outside the workspace, at built or floor versions, and import it |
 | `generate.py` | Writes a generator module's output, and only its output, to a file (the `schema` tasks) |
+| `image_advisories.py` | Checks the images stackr runs against the flaws published for them (Nightly, `image-advisories.toml`) |
 | `check_site.py` | Finds lists in the built site that rendered as text (`lattice:docs`) |
 | `check_spec.py` | Holds each formal spec in `docs/<package>/spec/` to its README, code and tests |
 | `griffe_sphinx_roles.py` | Griffe extension: Sphinx roles in docstrings become mkdocstrings links |
@@ -21,6 +22,7 @@ The root [AGENTS.md](../AGENTS.md) applies; this adds what is specific to the re
 | `dev`, `check-dev` | `make dev`'s stack and application; `check-dev` checks `dev` against fakes |
 | `bun-install` | `make install`'s web packages: the pinned Bun, `--frozen-lockfile`, `bun.lock` unchanged |
 | `tlc`, `tlc.sha256` | Model-check a TLA+ spec with the pinned, checksummed `tla2tools.jar` |
+| `tlc-fails` | Check that TLC finds a named property violated in each broken configuration of a spec |
 | `craft`, `crafts/*.sha256` | Fetch a crafting app at its pinned release and checksum |
 
 ## Rules

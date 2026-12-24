@@ -30,7 +30,7 @@ Outside its own series, a record is named with its package, as in "reflexr ADR-0
 | [0022](0022-litellm-requests-carry-the-propagated-trace-tags.md) | LiteLLM requests carry the propagated trace tags | Accepted |
 | [0023](0023-publishing-to-pypi-from-the-release-workflow.md) | Publishing to PyPI from the release workflow | Accepted, amended by [0026](0026-a-distribution-needs-a-reason-integrations-are-extras.md); approval rule superseded by [0031](0031-one-approval-publishes-every-package-a-release-made.md) |
 | [0024](0024-a-parallel-batched-merge-queue.md) | A parallel, batched merge queue | Accepted, amended 2026-10-30; amended by [0045](0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md) |
-| [0025](0025-formal-specs-in-tla-and-lean.md) | Formal specs in TLA+ and Lean | Accepted |
+| [0025](0025-formal-specs-in-tla-and-lean.md) | Formal specs in TLA+ and Lean | Accepted, amended 2026-12-24 |
 | [0026](0026-a-distribution-needs-a-reason-integrations-are-extras.md) | A distribution needs a reason; integrations are extras | Accepted |
 | [0027](0027-integrations-switched-per-workspace-through-one-port.md) | Integrations switched per workspace, through one port | Accepted |
 | [0028](0028-a-stuck-test-fails-by-a-signal-and-its-worker-carries-on.md) | A stuck test fails by a signal, and its worker carries on | Accepted |
@@ -51,5 +51,6 @@ Outside its own series, a record is named with its package, as in "reflexr ADR-0
 | [0043](0043-portr-a-package-of-its-own-on-lattice-core-reaching-commands-only-through-the-registry.md) | portr, a package of its own on lattice-core, reaching commands only through the registry | Accepted |
 | [0044](0044-tenant-wide-commands-called-with-no-workspace-and-checked-on-the-tenant.md) | Tenant-wide commands, called with no workspace and checked on the tenant | Accepted |
 | [0045](0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md) | Pull requests run the checks, and the merge queue runs the jobs that build and start | Accepted, amended 2026-12-23 |
+| [0046](0046-stackrs-images-checked-each-night-against-the-advisories-their-projects-publish.md) | stackr's images, checked each night against the advisories their projects publish | Accepted |
 
 To add a record, copy [`template.md`](template.md) to the next number and add a row above. Each package's series uses the same template.

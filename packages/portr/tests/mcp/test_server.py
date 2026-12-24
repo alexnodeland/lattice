@@ -14,7 +14,7 @@ from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
-from mcp.types import CallToolResult, TextContent
+from mcp.types import CallToolResult, TextContent, TextResourceContents
 from starlette.applications import Starlette
 
 from lattice_core.approvals import Answerers, FakeApprovals, NoCoverage
@@ -77,14 +77,27 @@ def command(name: str, **changes: Any) -> Command:
 
 NOTE = {"type": "object", "properties": {"note_id": {"type": "string"}}, "required": ["note_id"]}
 COMMANDS = (
-    command("notes.list_spaces", tenant_wide=True, route=APP),
-    command("notes.read_note", input_schema=NOTE, route=f"{APP}/w/{{workspace}}/notes/{{note_id}}"),
+    command(
+        "notes.list_spaces",
+        tenant_wide=True,
+        route=APP,
+        exposure="both",
+        resource="notes://{tenant}/spaces",
+    ),
+    command(
+        "notes.read_note",
+        input_schema=NOTE,
+        route=f"{APP}/w/{{workspace}}/notes/{{note_id}}",
+        exposure="both",
+        resource="notes://{tenant}/{workspace}/notes/{note_id}",
+    ),
     command("notes.post", tier="write", effects=frozenset({"sends_out"}), route=None),
     command("notes.erase", tier="write", reversibility="irreversible"),
-    command("notes.forbidden"),
-    command("notes.broken"),
-    command("notes.sensitive", tier="write"),
-    command("notes.audit_all", toolset="admin"),
+    command("notes.forbidden", exposure="both", resource="notes://{tenant}/{workspace}/forbidden"),
+    command("notes.broken", exposure="both", resource="notes://{tenant}/{workspace}/broken"),
+    command("notes.sensitive", exposure="both", resource="notes://{tenant}/{workspace}/sensitive"),
+    command("notes.plain", route=None, exposure="resource", resource="notes://{tenant}/plain"),
+    command("notes.audit_all", toolset="admin", exposure="both", resource="notes://{tenant}/audit"),
 )
 
 
@@ -97,6 +110,7 @@ class Built:
             *(c.capability for c in COMMANDS),
             results={
                 "notes.list_spaces": ToolResult(output="docs\nplans"),
+                "notes.plain": ToolResult(output="just text"),
                 "notes.read_note": ToolResult(output={"text": "Hello."}),
                 "notes.broken": ValueError("the note is gone"),
             },
@@ -264,6 +278,104 @@ async def test_only_an_offered_tool_is_called_and_only_on_a_live_connection() ->
                 await client.list_tools()
             with pytest.raises(MCPError, match="no live connection"):
                 await client.call_tool("notes_list_spaces", {})
+
+
+async def test_a_connection_is_offered_the_resource_templates_of_its_toolsets() -> None:
+    async with Client(Built().mcp.server) as client:
+        templates = (await client.list_resource_templates()).resource_templates
+    assert [(t.name, t.uri_template) for t in templates] == [
+        ("notes_list_spaces", "notes://{tenant}/spaces"),
+        ("notes_read_note", "notes://{tenant}/{workspace}/notes/{note_id}"),
+        ("notes_forbidden", "notes://{tenant}/{workspace}/forbidden"),
+        ("notes_broken", "notes://{tenant}/{workspace}/broken"),
+        ("notes_sensitive", "notes://{tenant}/{workspace}/sensitive"),
+        ("notes_plain", "notes://{tenant}/plain"),
+    ], "admin's isn't among the connection's toolsets"
+    assert templates[0].mime_type == "application/json"
+    with_admin = Built(connected=ALEX.model_copy(update={"toolsets": frozenset({"admin"})}))
+    async with Client(with_admin.mcp.server) as client:
+        listed = await client.list_resource_templates()
+    assert "notes://{tenant}/audit" in {t.uri_template for t in listed.resource_templates}
+
+
+async def test_a_resource_is_read_through_the_enforcer_with_the_uris_workspace_and_arguments() -> (
+    None
+):
+    built = Built()
+    async with Client(built.mcp.server) as client:
+        note = await client.read_resource("notes://acme/docs/notes/n%201")
+        spaces = await client.read_resource("notes://acme/spaces")
+        plain = await client.read_resource("notes://acme/plain")
+    [body, link] = note.contents
+    assert isinstance(body, TextResourceContents)
+    assert (body.uri, body.mime_type, body.text) == (
+        "notes://acme/docs/notes/n%201",
+        "application/json",
+        '{"text": "Hello."}',
+    )
+    assert isinstance(link, TextResourceContents)
+    assert (link.mime_type, link.text) == (
+        "text/uri-list",
+        f"{PORTAL}/portalr/app/t/acme/w/docs/notes/n 1",
+    )
+    listing = spaces.contents[0]
+    assert isinstance(listing, TextResourceContents)
+    assert (listing.mime_type, listing.text) == ("text/plain", "docs\nplans")
+    assert len(spaces.contents) == 2, "a tenant-wide read links its route too"
+    assert len(plain.contents) == 1, "no route, no link"
+    [reading, listed, _plain] = built.provider.calls
+    assert reading.arguments == {"note_id": "n 1"}, "the tenant and workspace are the scope's"
+    assert (reading.context.scope.tenant_id, reading.context.scope.workspace_id) == ("acme", "docs")
+    assert listed.context.scope.workspace_id is None
+    assert reading.context.caller.id == "alex"
+    assert reading.context.surface == "mcp"
+    via = reading.context.via
+    assert via is not None
+    assert (via.connection_id, via.client_name, via.surface) == (
+        ALEX.connection_id,
+        "Claude",
+        "mcp",
+    )
+
+
+async def test_a_resource_read_has_no_link_without_a_portal() -> None:
+    built = Built()
+    unlinked = PortrMcp(
+        built.enforcer, COMMANDS, lambda _token: _alex(), access_token=lambda: CLAUDE
+    )
+    async with Client(unlinked.server) as client:
+        read = await client.read_resource("notes://acme/docs/notes/n1")
+    assert len(read.contents) == 1
+
+
+@pytest.mark.parametrize(
+    ("uri", "message"),
+    [
+        ("notes://acme/docs/nothing", "no resource notes://acme/docs/nothing"),
+        ("notes://acme/audit", "no resource notes://acme/audit"),
+        ("notes://other/docs/notes/n1", "it is another tenant's"),
+        ("notes://acme/docs/forbidden", "the caller doesn't hold notes:forbidden"),
+        ("notes://acme/docs/broken", "the note is gone"),
+        ("notes://acme/docs/sensitive", "This call waits for approval"),
+    ],
+)
+async def test_a_resource_read_that_is_not_offered_or_refused_or_failed_is_an_error(
+    uri: str, message: str
+) -> None:
+    built = Built()
+    async with Client(built.mcp.server) as client:
+        with pytest.raises(MCPError, match=message):
+            await client.read_resource(uri)
+    assert all(call.context.scope.tenant_id == "acme" for call in built.provider.calls)
+
+
+async def test_resources_are_read_only_on_a_live_connection() -> None:
+    for built in (Built(connected=None), Built(token=None)):
+        async with Client(built.mcp.server) as client:
+            with pytest.raises(MCPError, match="no live connection"):
+                await client.list_resource_templates()
+            with pytest.raises(MCPError, match="no live connection"):
+                await client.read_resource("notes://acme/spaces")
 
 
 class Verifier:

@@ -7,6 +7,7 @@ from datetime import timedelta
 
 from oncall.events import AlertFired, Heartbeat, IncidentOpened
 from reflexr import F, RetryPolicy, Rule, by, on, run
+from reflexr.core import RunSucceeded
 from reflexr.workspace import Schedule
 
 SILENCE = timedelta(minutes=2)
@@ -43,8 +44,18 @@ silence_rule = Rule(
     then=run("page"),
 )
 
+judge_rule = Rule(
+    name="oncall:judge-triage",
+    description=(
+        "A triage run succeeded. Judge whether it was right about the alerts, and record the "
+        "verdict as feedback from the judge, beside the engineers' (oncall.evals)."
+    ),
+    when=on(RunSucceeded).where(rule="oncall:triage"),
+    then=run("judge-triage"),
+)
+
 heartbeat_check = Schedule(name="heartbeat-check", every=timedelta(seconds=30))
 """Ticks move rules' clocks in a quiet workspace, so a silence is noticed on time."""
 
-RULES = [triage_rule, runbook_rule, silence_rule]
+RULES = [triage_rule, runbook_rule, silence_rule, judge_rule]
 SCHEDULES = [heartbeat_check]

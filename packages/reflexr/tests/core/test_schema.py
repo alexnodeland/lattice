@@ -37,9 +37,11 @@ from reflexr.core import (
 from reflexr.core.schema import (
     PROTOCOL_SCHEMA_ID,
     RULES_SCHEMA_ID,
+    WORKFLOWS_SCHEMA_ID,
     main,
     protocol_schema,
     rules_schema,
+    workflows_schema,
 )
 from tests.event_types import ServiceError
 
@@ -49,6 +51,9 @@ SCHEMAS = Path(__file__).parent.parent.parent / "schemas"
 def test_the_checked_in_schemas_are_current() -> None:
     rules = json.loads((SCHEMAS / "reflexr.rules.v1.json").read_text())
     assert rules == rules_schema(), "run `make schema`"
+    workflows = json.loads((SCHEMAS / "reflexr.workflows.v1.json").read_text())
+    assert workflows == workflows_schema(), "run `make schema`"
+    assert workflows["$id"] == WORKFLOWS_SCHEMA_ID
     protocol = json.loads((SCHEMAS / "reflexr.v1.json").read_text())
     assert protocol == protocol_schema(), "run `make schema`"
     assert (rules["$id"], protocol["$id"]) == (RULES_SCHEMA_ID, PROTOCOL_SCHEMA_ID)
@@ -60,6 +65,8 @@ def test_either_schema_can_be_printed(capsys: pytest.CaptureFixture[str]) -> Non
     assert json.loads(capsys.readouterr().out) == protocol_schema()
     main(["rules"])
     assert json.loads(capsys.readouterr().out) == rules_schema()
+    main(["workflows"])
+    assert json.loads(capsys.readouterr().out) == workflows_schema()
 
 
 @pytest.mark.filterwarnings("ignore:.*found in sys.modules:RuntimeWarning")
@@ -149,3 +156,20 @@ def test_every_kind_of_event_on_the_wire_matches_the_schema() -> None:
     wrong = _frame(RunSucceeded(run_id="fir_1", rule="app:r"))
     del wrong["event"]["run_id"]
     assert not frames.is_valid(wrong), "a reflexr event is checked against its own schema"
+
+
+def test_the_workflow_schema_names_its_one_step_and_asks_for_its_tags() -> None:
+    defs = workflows_schema()["$defs"]
+    step = defs["Step"]
+    assert step["properties"]["kind"] == {
+        "const": "agent_task",
+        "default": "agent_task",
+        "title": "Kind",
+        "type": "string",
+    }
+    assert {"kind", "id", "agent", "task"} <= set(step["required"])
+    assert "with" in step["properties"], "validated by its alias"
+    for name in ("AllCondition", "AnyCondition", "NotCondition"):
+        assert "kind" in defs[name]["required"]
+    assert "OnFilter" not in defs, "a workflow's condition has no on or predicate"
+    assert "PredicateFilter" not in defs

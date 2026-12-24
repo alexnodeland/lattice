@@ -106,6 +106,7 @@ nav:
     - adr/0067-reflexrs-commands-every-action-a-command-or-listed-with-its-reason.md
     - adr/0068-reflexrs-provider-each-call-in-its-workspace-as-its-actor.md
     - adr/0069-the-catalog-two-reads-under-one-action.md
+    - adr/0070-the-workflow-spec-in-core-conditions-shared-with-rules-and-one-step-kind-to-start.md
   - RFCs:
     - rfcs/README.md
     - rfcs/0001-v0.1-implementation-plan.md

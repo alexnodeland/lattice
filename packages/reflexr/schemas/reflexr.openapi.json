@@ -2981,7 +2981,7 @@
       },
       "WhereFilter": {
         "additionalProperties": false,
-        "description": "Envelopes whose event field ``field`` compares with ``value`` by ``op``.\n\nA missing field matches nothing, except ``exists`` with ``value=False``.",
+        "description": "Envelopes whose event field ``field`` compares with ``value`` by ``op``.\n\nA missing field matches nothing, except ``exists`` with ``value=False``. With ``to_field``,\nthe field is compared with another field of the same event (or, in a workflow's condition,\nof the run document) in place of a value.",
         "properties": {
           "field": {
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
@@ -3009,6 +3009,18 @@
             ],
             "title": "Op",
             "type": "string"
+          },
+          "to_field": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Field"
           },
           "value": {
             "$ref": "#/components/schemas/JsonValue"

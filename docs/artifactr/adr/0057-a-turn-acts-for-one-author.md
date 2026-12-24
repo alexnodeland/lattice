@@ -1,6 +1,6 @@
 # ADR-0057: A turn acts for one author
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0107](0107-a-run-resumed-on-an-enforcers-approval-goes-on-for-whom-it-asked.md) (a run resumed on an enforcer's approval goes on for whom it asked)
 **Date:** 2026-10-12
 **Deciders:** Alex Nodeland
 

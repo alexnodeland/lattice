@@ -194,7 +194,7 @@ A runner's `evaluators` judge each turn as it ends, in the background, and recor
 
 A run acts for the person, or the person's MCP client, whose message or answer started it: its agent's `AgentActor.on_behalf_of`, which `Session.on_behalf_of` reads and every `authorize` check sees ([ADR-0057](../adr/0057-a-turn-acts-for-one-author.md)). The log records it on every write of the run, starting with `run_started`. A run started by the system, or by another agent, acts for no one.
 
-So a turn takes messages only up to the first from another author, whose messages start the next turn. A paused run resumed by answers acts for whoever answered it last, and the messages waiting for it join it only up to the first from someone else. One person's message never rides on another's rights, and a person cannot accept their own proposal through a run acting for them.
+So a turn takes messages only up to the first from another author, whose messages start the next turn. A paused run resumed by answers acts for whoever answered it last, and the messages waiting for it join it only up to the first from someone else. An approval lattice's enforcer asked is the exception: whoever approves it only decides the call, so the run goes on for whom it asked ([ADR-0107](../adr/0107-a-run-resumed-on-an-enforcers-approval-goes-on-for-whom-it-asked.md)). One person's message never rides on another's rights, and a person cannot accept their own proposal through a run acting for them.
 
 The runner's own work, claiming the thread and keeping its place in the log, acts as `SystemActor(name="runner")`, so `authorize` hears it apart from the person.
 

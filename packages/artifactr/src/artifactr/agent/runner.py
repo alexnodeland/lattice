@@ -95,6 +95,7 @@ from artifactr.agent.results import CommandKey, CommandResults, InMemoryCommandR
 from artifactr.agent.session import Session, Trigger, last_seen, load_history
 from artifactr.core import (
     ASK_USER,
+    Actor,
     AgentActor,
     AnswerDeferred,
     Command,
@@ -116,6 +117,7 @@ from artifactr.core import (
     Run,
     RunEnded,
     RunId,
+    RunPaused,
     StopRun,
     SystemActor,
     TenantId,
@@ -608,10 +610,10 @@ class Runner[AppDepsT]:
     ) -> None:
         """Commit in the thread how the store settled the approval a request waits on.
 
-        It is committed as the person who answered it, so the run resumes for them, as if they
-        had answered in the thread (ADR-0057); one that expired or was withdrawn, or that a
-        service principal answered, as the person it was asked for. One the thread refuses that
-        person is committed as the Runner. One answered in the thread already is left as it is.
+        It is committed as the person who answered it, which the log then says; one that expired
+        or was withdrawn, or that a service principal answered, as the person it was asked for.
+        One the thread refuses that person is committed as the Runner. Whoever answered, the run
+        goes on for whom it asked (ADR-0107). One answered in the thread already is left as it is.
         """
         given = approval.answer
         command = AnswerDeferred(
@@ -908,12 +910,12 @@ class Runner[AppDepsT]:
         if paused:
             run = paused[-1]
             if run.all_answered:
-                # Resumed for whoever answered last, unless a resume that failed before it began
-                # took the answers: then for the author of the oldest message not taken, or,
-                # with neither, for no one.
+                # It carries out the last answer, unless a resume that failed before it began took
+                # the answers: then the oldest message not taken, or, with neither, nothing.
                 answers = [e for e in log if isinstance(e.event, DeferredAnswered)]
                 by = answers[-1] if answers else next(iter(untaken), None)
-                turn = _resume(run, taken, asked, through, untaken, by)
+                author = await _resumed_for(workspace, run, by)
+                turn = _resume(run, taken, asked, through, untaken, by, author)
                 return await self._allowed(workspace, claim, turn)
             if untaken:
                 reply = untaken[0]
@@ -930,7 +932,7 @@ class Runner[AppDepsT]:
                     return None  # a form or an enforcer's approval is open: its answer resumes it
                 if not replied:
                     return await self._plan(workspace, claim)  # answers came first
-                turn = _resume(run, taken, asked, reply.seq, [], reply)
+                turn = _resume(run, taken, asked, reply.seq, [], reply, reply.actor)
                 return await self._allowed(workspace, claim, turn)
         elif untaken:
             first = untaken[0]
@@ -1365,6 +1367,44 @@ class _Turn:
     """Whether ``model`` is the resumed run's own, its reply naming none."""
 
 
+async def _resumed_for(workspace: Workspace, run: Run, by: Envelope | None) -> Actor | None:
+    """Whose work a run whose requests are all answered goes on with (ADR-0107).
+
+    The author of ``by``, the last answer or the message it carries out. But an answer to an
+    approval lattice's enforcer asked only decides a call, which stays that of whom the run
+    acted for as it asked, and the enforcer lets it through for no one else. So a run that
+    paused on one goes on for whoever answered its other requests last, or, with none, for whom
+    it acted for as it paused.
+    """
+    approvals = {r.tool_call_id for r in run.pending if r.approval is not None}
+    if not approvals:
+        return None if by is None else by.actor
+    paused, *since = await _since_pause(workspace, run)
+    others = [
+        e.actor
+        for e in since
+        if isinstance(e.event, DeferredAnswered) and e.event.tool_call_id not in approvals
+    ]
+    return others[-1] if others else paused.actor
+
+
+async def _since_pause(workspace: Workspace, run: Run) -> list[Envelope]:
+    """A paused run's latest ``run_paused``, and what its thread's log holds after it.
+
+    It is read back from the thread's end, and found: the log holds one for every paused run.
+    """
+    since: list[Envelope] = []
+    before: int | None = None
+    while True:
+        page = await workspace.read(threads={run.thread_id}, before_seq=before, last=_LOOK_BACK)
+        since = [*page, *since]
+        for at in reversed(range(len(page))):
+            event = page[at].event
+            if isinstance(event, RunPaused) and event.run_id == run.id:
+                return since[at:]
+        before = page[0].seq
+
+
 def _resume(
     run: Run,
     taken: int,
@@ -1372,18 +1412,19 @@ def _resume(
     through: int,
     untaken: list[Envelope],
     by: Envelope | None,
+    author: Actor | None,
 ) -> _Turn:
     """The turn that resumes a paused run whose requests are all answered.
 
-    It acts for whoever committed ``by``. The messages no turn has taken are its prompt, beside
-    the answers, so they reach the model as the run resumes: up to the first from someone it
-    does not act for, which the thread's next turn takes. Otherwise it takes the log through
-    ``through``. The messages it carries out are its prompt's, or, with no prompt, ``by``, when
-    that is the message that answered the run.
+    It carries out ``by``, and acts for ``author``. The messages no turn has taken are its
+    prompt, beside the answers, so they reach the model as the run resumes: up to the first from
+    someone it does not act for, which the thread's next turn takes. Otherwise it takes the log
+    through ``through``. The messages it carries out are its prompt's, or, with no prompt,
+    ``by``, when that is the message that answered the run.
     """
     ours = (
-        list(itertools.takewhile(lambda e: same_principal(e.actor, by.actor), untaken))
-        if by is not None
+        list(itertools.takewhile(lambda e: same_principal(e.actor, author), untaken))
+        if author is not None
         else []
     )
     rest = untaken[len(ours) :]
@@ -1412,7 +1453,7 @@ def _resume(
         watch_after=rest[0].seq - 1 if rest else through,
         taken=taken,
         asked=asked,
-        on_behalf_of=None if by is None else acting_for(by.actor),
+        on_behalf_of=None if author is None else acting_for(author),
         traceparent=None if by is None else by.traceparent,
         message_ids=tuple(e.message_id for e in carried if isinstance(e, MessagePosted)),
         model=chosen or run.model,
@@ -1474,6 +1515,10 @@ def _from_others(envelope: Envelope, thread_id: ThreadId) -> bool:
         and event.kind == "message"
         and envelope.actor.participant != AgentActor(thread_id=thread_id).participant
     )
+
+
+_LOOK_BACK = 100
+"""How many envelopes of a thread a look for a run's latest pause reads at a time."""
 
 
 def _taken(thread_id: ThreadId) -> str:

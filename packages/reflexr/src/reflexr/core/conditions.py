@@ -21,7 +21,15 @@ from collections.abc import Iterator, Mapping
 from datetime import timedelta
 from typing import Annotated, Any, Literal, Self, cast, get_args, get_origin, override
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from reflexr.core.events import DEFAULT_REGISTRY, Event, EventName
 from reflexr.core.tagged import tag_required
@@ -29,7 +37,7 @@ from reflexr.core.tagged import tag_required
 Op = Literal["eq", "ne", "lt", "le", "gt", "ge", "in", "contains", "matches", "exists"]
 """How a :class:`WhereFilter` compares a field with its value."""
 
-_FIELD_PATH = r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$"
+FIELD_PATH = r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$"
 
 type Filter = Annotated[
     OnFilter | WhereFilter | AllFilter | AnyFilter | NotFilter | PredicateFilter,
@@ -64,18 +72,38 @@ class OnFilter(_Stage):
 class WhereFilter(_Stage):
     """Envelopes whose event field ``field`` compares with ``value`` by ``op``.
 
-    A missing field matches nothing, except ``exists`` with ``value=False``.
+    A missing field matches nothing, except ``exists`` with ``value=False``. With ``to_field``,
+    the field is compared with another field of the same event (or, in a workflow's condition,
+    of the run document) in place of a value.
     """
 
     kind: Literal["where"] = "where"
-    field: str = Field(pattern=_FIELD_PATH)
+    field: str = Field(pattern=FIELD_PATH)
     """A dotted path into the event's fields, such as ``labels.env``."""
 
     op: Op
     value: JsonValue = None
+    to_field: str | None = Field(default=None, pattern=FIELD_PATH)
+    """A dotted path compared with in place of ``value``, which it excludes. If that path is
+    missing, nothing matches."""
+
+    @model_serializer(mode="wrap")
+    def _omit_unused_to_field(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # A rule's definition digest hashes its JSON: a rule that doesn't use to_field keeps its
+        # digest, so its state is not reset.
+        data: dict[str, Any] = handler(self)
+        if data.get("to_field") is None:
+            data.pop("to_field", None)
+        return data
 
     @model_validator(mode="after")
     def _check_value(self) -> Self:
+        if self.to_field is not None:
+            if self.value is not None:
+                raise ValueError("'to_field' and 'value' exclude each other")
+            if self.op == "exists":
+                raise ValueError("'exists' compares with true or false, not a field")
+            return self
         if self.op == "in" and not isinstance(self.value, list):
             raise ValueError("'in' compares with a list of values")
         if self.op == "matches":

@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.11.2...artifactr-v0.12.0) (2026-12-24)
+
+
+### Features
+
+* **evals:** judge the artifact revisions a turn made with OnlineEvaluator ([#1524](https://github.com/alexnodeland/lattice/issues/1524)) ([9061959](https://github.com/alexnodeland/lattice/commit/9061959e463e27eac524f05debba7341154be54f))
+
 ## [0.11.2](https://github.com/alexnodeland/lattice/compare/artifactr-v0.11.1...artifactr-v0.11.2) (2026-12-24)
 
 

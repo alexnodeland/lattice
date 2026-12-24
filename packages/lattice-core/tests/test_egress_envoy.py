@@ -233,3 +233,13 @@ def test_a_configuration_the_operator_got_wrong_is_refused(
     given: dict[str, Any] = {"ports": PORTS, "credentials": ()} | arguments
     with pytest.raises(ValueError, match=says):
         render([GITHUB, REGISTRIES], given.pop("ports"), **given)
+
+
+def test_a_request_is_cut_off_and_only_a_tunnel_has_no_limit() -> None:
+    plain = manager(REGISTRIES.key)["route_config"]["virtual_hosts"][0]["routes"]
+    assert [route["route"]["timeout"] for route in plain] == ["0s", "60s"]
+    secret = manager(GITHUB.key)["route_config"]["virtual_hosts"][0]["routes"]
+    assert [route["route"]["timeout"] for route in secret] == ["60s"]
+    custom = config(request_timeout="5s")["static_resources"]["listeners"][0]
+    routes = custom["filter_chains"][0]["filters"][0]["typed_config"]["route_config"]
+    assert [r["route"]["timeout"] for r in routes["virtual_hosts"][0]["routes"]] == ["5s"]

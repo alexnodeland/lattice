@@ -19,6 +19,7 @@ with no Envoy dependency. stackr writes it where Envoy reads it. What it renders
   that carries credentials is called as a plain-HTTP forward-proxy request, so its cluster
   originates TLS with ``auto_sni`` and ``auto_san_validation`` against the trust store, and has
   no CONNECT route; any other purpose's cluster is plain, and may tunnel.
+- **A request has a time limit,** ``request_timeout``; only a CONNECT tunnel has none.
 - **The router suppresses Envoy's headers,** and the JSON access log writes the authorizer's
   metadata, and never bodies, headers or credentials.
 """
@@ -85,8 +86,13 @@ def _access_log() -> Json:
     }
 
 
-def _listener(purpose: Purpose, port: int, *, credentials: bool, timeout: str) -> Json:
-    action: Json = {"cluster": TLS_CLUSTER if credentials else PLAIN_CLUSTER, "timeout": "0s"}
+def _listener(
+    purpose: Purpose, port: int, *, credentials: bool, timeout: str, request_timeout: str
+) -> Json:
+    action: Json = {
+        "cluster": TLS_CLUSTER if credentials else PLAIN_CLUSTER,
+        "timeout": request_timeout,
+    }
     per_route: Json = {
         "@type": f"{_TYPE}.filters.http.ext_authz.v3.ExtAuthzPerRoute",
         "check_settings": {"context_extensions": {"purpose": purpose.key}},
@@ -102,7 +108,7 @@ def _listener(purpose: Purpose, port: int, *, credentials: bool, timeout: str) -
     routes: list[JsonValue] = [route({"prefix": "/"}, action)]
     if not credentials:
         tunnel: Json = {"upgrade_configs": [{"upgrade_type": "CONNECT", "connect_config": {}}]}
-        routes.insert(0, route({"connect_matcher": {}}, action | tunnel))
+        routes.insert(0, route({"connect_matcher": {}}, action | tunnel | {"timeout": "0s"}))
     manager: Json = {
         "@type": f"{_TYPE}.network.http_connection_manager.v3.HttpConnectionManager",
         "stat_prefix": f"egress_{port}",
@@ -221,6 +227,7 @@ def render(
     credentials: Collection[str] = (),
     authorizer: tuple[str, int] = ("authorizer", 9001),
     timeout: str = "0.5s",
+    request_timeout: str = "60s",
     trust_store: str = "/etc/ssl/certs/ca-certificates.crt",
 ) -> Json:
     """Render Envoy's bootstrap for the operator's purposes.
@@ -232,6 +239,8 @@ def render(
             forward-proxy requests that Envoy opens TLS for.
         authorizer: The authorizer's host and port, serving gRPC.
         timeout: How long the authorizer has to answer a check, as Envoy writes a duration.
+        request_timeout: How long a request may take, answer included, before Envoy cuts it off.
+            A CONNECT tunnel has none, as it lives as long as the connection it carries.
         trust_store: The deployment's trust store, which an upstream's certificate is checked
             against.
 
@@ -251,7 +260,13 @@ def render(
     ordered = sorted(purposes, key=lambda purpose: purpose.key)
     secret = set(credentials)
     listeners: list[JsonValue] = [
-        _listener(purpose, ports[purpose.key], credentials=purpose.key in secret, timeout=timeout)
+        _listener(
+            purpose,
+            ports[purpose.key],
+            credentials=purpose.key in secret,
+            timeout=timeout,
+            request_timeout=request_timeout,
+        )
         for purpose in ordered
     ]
     clusters: list[JsonValue] = [_authorizer_cluster(*authorizer)]

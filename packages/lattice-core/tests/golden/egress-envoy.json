@@ -65,7 +65,7 @@
                             },
                             "route": {
                               "cluster": "egress-tls",
-                              "timeout": "0s"
+                              "timeout": "60s"
                             },
                             "typed_per_filter_config": {
                               "envoy.filters.http.ext_authz": {
@@ -219,7 +219,7 @@
                             },
                             "route": {
                               "cluster": "egress-plain",
-                              "timeout": "0s"
+                              "timeout": "60s"
                             },
                             "typed_per_filter_config": {
                               "envoy.filters.http.ext_authz": {

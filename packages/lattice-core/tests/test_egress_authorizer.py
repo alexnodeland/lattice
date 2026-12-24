@@ -5,6 +5,9 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from ipaddress import ip_address
 
+import pytest
+from pydantic import ValidationError
+
 from lattice_core.egress import Address, Purpose
 from lattice_core.egress.authorizer import (
     METADATA,
@@ -61,8 +64,28 @@ def test_an_ipv6_address_is_bracketed() -> None:
     assert ask("2606:50c0:8000::154").headers == {UPSTREAM_HEADER: "[2606:50c0:8000::154]:443"}
 
 
-def test_the_proxys_own_headers_are_removed_and_the_callers_authorization_is_left() -> None:
-    assert ask(PUBLIC).remove == ("proxy-authorization", "x-lattice-secret")
+def test_the_callers_own_credentials_never_reach_the_upstream() -> None:
+    assert ask(PUBLIC).remove == (
+        "proxy-authorization",
+        "x-lattice-secret",
+        "authorization",
+        "x-api-key",
+    )
+
+
+def test_a_credentials_header_is_lowercased_so_it_is_set_and_not_removed() -> None:
+    answer = ask(PUBLIC, credential=Credential(header="Authorization", value="v"))
+    assert answer.headers == {UPSTREAM_HEADER: f"{PUBLIC}:443", "authorization": "v"}
+    assert "authorization" not in answer.remove
+
+
+@pytest.mark.parametrize(
+    "header",
+    ["x-lattice-upstream", "X-Lattice-Upstream-IP", "proxy-authorization", "Host", ":path"],
+)
+def test_a_credential_cant_be_in_the_routing_proxy_or_pseudo_headers(header: str) -> None:
+    with pytest.raises(ValidationError):
+        Credential(header=header, value="v")
 
 
 def test_a_credential_is_set_over_the_callers_and_the_other_places_for_one_are_removed() -> None:

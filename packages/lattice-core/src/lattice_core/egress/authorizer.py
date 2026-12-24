@@ -11,15 +11,15 @@ turns the one into the other's reply.
   one checked address and port, which Envoy's ``ORIGINAL_DST`` cluster connects to and nothing
   else, so DNS rebinding can't swap it. A refusal sets none.
 - **Credentials don't reach the caller, and the caller's don't reach the upstream.** The proxy's
-  own headers are always removed; when the purpose carries a credential, the header it names is
-  set, overwriting the caller's, and the other places a caller might put one are removed.
+  own headers and the places a caller might put a credential are always removed; when the
+  purpose carries a credential, the header it names is set in their stead.
 - **Bodies, and request headers, are never in the answer's metadata.**
 """
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from lattice_core.egress import Address, Destination, Purpose, decide
 from lattice_core.taint import Taint
@@ -90,9 +90,18 @@ class Credential(BaseModel):
     model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
 
     header: str
-    """The header the purpose names, lowercase: ``authorization``, a forge's own."""
+    """The header the purpose names, lowercased: ``authorization``, a forge's own. The routing,
+    proxy, ``host`` and pseudo headers are refused."""
     value: str = Field(repr=False)
     """Its value, never logged and never answered to the caller."""
+
+    @field_validator("header")
+    @classmethod
+    def _header(cls, header: str) -> str:
+        name = header.lower()
+        if name in UPSTREAM_HEADERS or name in PROXY_HEADERS or name == "host" or name[:1] == ":":
+            raise ValueError(f"{header} can't carry a credential")
+        return name
 
 
 class Authorization(BaseModel):
@@ -165,10 +174,10 @@ def authorize(
         return Authorization(allowed=False, reason=verdict.reason, status=403, metadata=metadata)
     checked = _origin(verdict.address, call.port)
     headers = {UPSTREAM_HEADER: checked}
-    remove = list(PROXY_HEADERS)
+    own = credential.header if credential is not None else None
     if credential is not None:
         headers[credential.header] = credential.value
-        remove += [name for name in CALLER_CREDENTIALS if name != credential.header]
+    remove = [*PROXY_HEADERS, *(name for name in CALLER_CREDENTIALS if name != own)]
     return Authorization(
         allowed=True,
         reason=verdict.reason,

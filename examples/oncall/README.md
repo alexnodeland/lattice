@@ -18,6 +18,7 @@ It is a small, complete application built only on reflexr's public API:
 | Paging | [`actions.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/actions.py) | Plain async functions, idempotent by their run id: `page`, and `notify`, which takes params |
 | Services | [`services.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/services.py) | The pager and deployer the workflows act on: in-memory fakes, given to every action as `reaction.deps` |
 | Server | [`app.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/app.py) | FastAPI with REST and the WebSocket stream at `/v1` and MCP at `/mcp`, running the `Reactor` in its lifespan, over in-memory or SQL storage, with OpenTelemetry, Langfuse and a LiteLLM proxy when configured, and the `StoredRules` that let people install rules |
+| Evaluation | [`evals.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/evals.py) | The `[evals]` extra's loop: engineers' `TriageQuality` feedback as an evalr dataset, a judge run as the `oncall:judge-triage` rule, replays against a candidate triage agent, and rule outcomes and time to resolution from the log |
 | Terminal client | [`cli.py`](https://github.com/alexnodeland/lattice/blob/main/examples/oncall/src/oncall/cli.py) | Publishes events, follows the stream live, and operates runs |
 
 ## How it fits together
@@ -56,6 +57,32 @@ graph LR
 `diagnose` looks in the log for a deploy of the service in the 30 minutes before the incident,
 and the version before it. `verify` fails the attempt if the service is still unhealthy; the
 retry resumes at `verify` from the checkpoint, so the service is not rolled back twice.
+
+## Evaluate the triage agent
+
+oncall closes reflexr's evaluation loop with the `[evals]` extra, in
+[`evals.py`](src/oncall/evals.py). Nothing here calls a model but the triage agent, and the tests
+script that.
+
+1. **Feedback.** An on-call engineer says whether a triage run got its alerts right, with a
+   `TriageQuality` (`correct: bool`) given on the run through reflexr's `give_feedback` command.
+2. **A judge, as a rule.** `oncall:judge-triage` fires when `oncall:triage` succeeds and runs a
+   function judge through `EvaluatorAction`: an incident is right for a burst that says different
+   things, with a severity within two of the worst alert's, and wrong for one check repeating
+   itself. The verdict is recorded as `TriageQuality` feedback from an `EvaluatorActor`
+   (`triage-judge@1`), beside the engineers'. A real application swaps in a model's judge.
+3. **A dataset.** `dataset(workspace)` is a `LogFeedbackSource(include_evaluators=False)` over the
+   log: each engineer's feedback, with the alerts and incident of its run as the input. The
+   judge's verdicts are left out, so it is never measured against itself.
+4. **An experiment.** `replay(action, examples)` is `replay_task` over the dataset: each example's
+   alerts are published into an isolated workspace with the candidate triage action, and the same
+   judge judges what it did, so a new prompt or model is compared before it is deployed:
+   `replay(triage_action("anthropic:..."), await dataset(workspace))`.
+5. **Measures.** `measures(workspace)` is `rule_outcomes` (runs, retries, dead letters and
+   interventions of each rule) and `time_to_resolution` (from a chain's first event to its
+   `oncall:incident.resolved`).
+
+[`tests/test_evals.py`](tests/test_evals.py) runs the whole loop offline.
 
 ## Run it
 

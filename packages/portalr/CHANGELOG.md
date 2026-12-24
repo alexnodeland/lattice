@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.12.2...portalr-v0.13.0) (2026-12-24)
+
+
+### Features
+
+* **reflexr:** describe a workflow as data, and check it ([#1520](https://github.com/alexnodeland/lattice/issues/1520)) ([170d20e](https://github.com/alexnodeland/lattice/commit/170d20e976301236eae51cc2d8d1ba7a694bd5c7))
+
 ## [0.12.2](https://github.com/alexnodeland/lattice/compare/portalr-v0.12.1...portalr-v0.12.2) (2026-12-24)
 
 

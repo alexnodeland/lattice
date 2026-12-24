@@ -24,6 +24,79 @@
         "title": "AbsencePattern",
         "type": "object"
       },
+      "ActionInfo": {
+        "additionalProperties": false,
+        "description": "One action rules may run, as the catalog describes it.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "emits": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Emits",
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ActionKind"
+          },
+          "mermaid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mermaid"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Params"
+          },
+          "rules": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RuleName"
+            },
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "description"
+        ],
+        "title": "ActionInfo",
+        "type": "object"
+      },
+      "ActionKind": {
+        "enum": [
+          "function",
+          "agent",
+          "graph"
+        ],
+        "type": "string"
+      },
       "ActionRef": {
         "additionalProperties": false,
         "description": "The action a rule runs, by name, and the params the rule passes it.",
@@ -729,6 +802,47 @@
       },
       "EventId": {
         "type": "string"
+      },
+      "EventTypeInfo": {
+        "additionalProperties": false,
+        "description": "One event type of a workspace's registry, as the catalog describes it.",
+        "properties": {
+          "emitted": {
+            "title": "Emitted",
+            "type": "boolean"
+          },
+          "json_schema": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Json Schema",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "namespace": {
+            "title": "Namespace",
+            "type": "string"
+          },
+          "publishers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Publishers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "namespace",
+          "json_schema",
+          "publishers",
+          "emitted"
+        ],
+        "title": "EventTypeInfo",
+        "type": "object"
       },
       "ExternalAgentActor": {
         "description": "An agent outside reflexr, connected over MCP.\n\nA person who connects a client with their own credentials acts through it: their actor is\nits ``on_behalf_of``, and an application's ``authorize`` checks it as them, as artifactr's\ndoes. A client with credentials of its own acts for no one.",
@@ -2867,7 +2981,7 @@
       },
       "WhereFilter": {
         "additionalProperties": false,
-        "description": "Envelopes whose event field ``field`` compares with ``value`` by ``op``.\n\nA missing field matches nothing, except ``exists`` with ``value=False``.",
+        "description": "Envelopes whose event field ``field`` compares with ``value`` by ``op``.\n\nA missing field matches nothing, except ``exists`` with ``value=False``. With ``to_field``,\nthe field is compared with another field of the same event (or, in a workflow's condition,\nof the run document) in place of a value.",
         "properties": {
           "field": {
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
@@ -2895,6 +3009,18 @@
             ],
             "title": "Op",
             "type": "string"
+          },
+          "to_field": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Field"
           },
           "value": {
             "$ref": "#/components/schemas/JsonValue"
@@ -3223,6 +3349,102 @@
         "x-lattice-command": "reflexr.schedule_status"
       }
     },
+    "/workspaces/{workspace_id}/actions": {
+      "get": {
+        "description": "Return the actions rules may run, ordered by name.\n\nEach has its kind (function, agent or graph), description, params schema, the events an\nagent may emit, the workspace's rules that run it, and a graph's diagram as Mermaid.",
+        "operationId": "list_actions_workspaces__workspace_id__actions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ActionInfo"
+                  },
+                  "title": "Response List Actions Workspaces  Workspace Id  Actions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          }
+        },
+        "summary": "List Actions",
+        "x-lattice-command": "reflexr.list_actions"
+      }
+    },
     "/workspaces/{workspace_id}/commands": {
       "post": {
         "description": "Submit one command. The body is the same frame as over the WebSocket.",
@@ -3478,6 +3700,102 @@
         },
         "summary": "List Dead Letters",
         "x-lattice-command": "reflexr.list_dead_letters"
+      }
+    },
+    "/workspaces/{workspace_id}/event-types": {
+      "get": {
+        "description": "Return the event types the workspace's rules may watch, ordered by name.\n\nEach has its namespace, JSON Schema, the publishers reserved to it, and whether only\nruns may publish it.",
+        "operationId": "list_event_types_workspaces__workspace_id__event_types_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EventTypeInfo"
+                  },
+                  "title": "Response List Event Types Workspaces  Workspace Id  Event Types Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          }
+        },
+        "summary": "List Event Types",
+        "x-lattice-command": "reflexr.list_event_types"
       }
     },
     "/workspaces/{workspace_id}/events": {

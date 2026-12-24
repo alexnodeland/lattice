@@ -14,7 +14,7 @@ from mcp.server.subscriptions import InMemorySubscriptionBus, ResourceUpdated, S
 from mcp.shared.exceptions import MCPError
 from mcp.types import INVALID_PARAMS, SubscriptionsListenRequestParams
 from opentelemetry import trace
-from pydantic import Field, JsonValue
+from pydantic import BaseModel, Field, JsonValue
 from starlette.applications import Starlette
 from starlette.requests import Request
 
@@ -347,6 +347,26 @@ class ReflexrMcp:
             return "\n".join(e.model_dump_json() for e in found) or f"{rule} has no versions."
 
         @server.tool()
+        async def list_event_types(workspace_id: str, ctx: Context) -> str:
+            """List the event types a workspace's rules may watch, as JSON.
+
+            Each has its namespace, JSON Schema, the publishers reserved to it, and whether
+            only runs may publish it.
+            """
+            workspace = await self._workspace(ctx, workspace_id)
+            return _json(await _tool(workspace.list_event_types()))
+
+        @server.tool()
+        async def list_actions(workspace_id: str, ctx: Context) -> str:
+            """List the actions a workspace's rules may run, as JSON.
+
+            Each has its kind (function, agent or graph), description, params schema, the
+            events an agent may emit, the rules that run it, and a graph's diagram as Mermaid.
+            """
+            workspace = await self._workspace(ctx, workspace_id)
+            return _json(await _tool(workspace.list_actions()))
+
+        @server.tool()
         async def schedule_status(workspace_id: str, ctx: Context) -> str:
             """Show each schedule that ticks in a workspace: when it last ticked and ticks next."""
             workspace = await self._workspace(ctx, workspace_id)
@@ -536,6 +556,10 @@ def _refused(uri: str, rejection: Rejection) -> MCPError:
     """
     data = {"uri": uri, "rejection": rejection.payload()}
     return MCPError(INVALID_PARAMS, rejection.message, data=data)
+
+
+def _json(found: Sequence[BaseModel]) -> str:
+    return json.dumps([item.model_dump(mode="json") for item in found])
 
 
 def _rule_line(status: RuleStatus) -> str:

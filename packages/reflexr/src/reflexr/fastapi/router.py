@@ -31,6 +31,8 @@ from reflexr.fastapi.stream import Stream
 from reflexr.telemetry import actor_attributes, workspace_attributes
 from reflexr.workspace import (
     MAX_COUNT,
+    ActionInfo,
+    EventTypeInfo,
     RuleStatus,
     Schedule,
     ScheduleStatus,
@@ -201,6 +203,26 @@ def reflexr_router(
         and its cursor, lag, generation and dead letters.
         """
         return await _or_http(workspace.rule_statuses())
+
+    @router.get(
+        "/workspaces/{workspace_id}/event-types", openapi_extra=calls("reflexr.list_event_types")
+    )
+    async def list_event_types(workspace: Workspace = current_workspace) -> list[EventTypeInfo]:
+        """Return the event types the workspace's rules may watch, ordered by name.
+
+        Each has its namespace, JSON Schema, the publishers reserved to it, and whether only
+        runs may publish it.
+        """
+        return await _or_http(workspace.list_event_types())
+
+    @router.get("/workspaces/{workspace_id}/actions", openapi_extra=calls("reflexr.list_actions"))
+    async def list_actions(workspace: Workspace = current_workspace) -> list[ActionInfo]:
+        """Return the actions rules may run, ordered by name.
+
+        Each has its kind (function, agent or graph), description, params schema, the events an
+        agent may emit, the workspace's rules that run it, and a graph's diagram as Mermaid.
+        """
+        return await _or_http(workspace.list_actions())
 
     @router.get("/workspaces/{workspace_id}/rules/{rule}", openapi_extra=calls("reflexr.get_rule"))
     async def get_rule(rule: PathId, workspace: Workspace = current_workspace) -> WorkspaceRule:

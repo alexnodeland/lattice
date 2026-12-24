@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.2](https://github.com/alexnodeland/lattice/compare/stackr-v0.8.1...stackr-v0.8.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **stackr:** run Plane v1.5.3, on PostgreSQL 15.20 and RabbitMQ 4.4.2 ([#1535](https://github.com/alexnodeland/lattice/issues/1535)) ([7cab037](https://github.com/alexnodeland/lattice/commit/7cab037cea15dceab7aeba7b8df587b3de881ad2))
+
 ## [0.8.1](https://github.com/alexnodeland/lattice/compare/stackr-v0.8.0...stackr-v0.8.1) (2026-12-24)
 
 

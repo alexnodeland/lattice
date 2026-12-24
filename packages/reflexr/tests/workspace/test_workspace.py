@@ -676,6 +676,9 @@ TEXTLESS = {
     "subscribe": "takes a seq",
     "rule_progress": "takes nothing",
     "rule_statuses": "takes nothing",
+    "list_event_types": "takes nothing",
+    "list_actions": "takes nothing",
+    "describe_actions": "takes descriptions the reactor built, not text",
     "schedule_statuses": "takes nothing",
     "schedule_ticks": "takes nothing",
 }

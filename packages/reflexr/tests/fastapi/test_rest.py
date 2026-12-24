@@ -574,3 +574,28 @@ async def test_refusals_answer_as_the_document_says(app: App) -> None:
     detail = Refused.model_validate(invalid.json()).detail
     assert isinstance(detail, list)
     assert [error.loc for error in detail] == [["query", "limit"]]
+
+
+async def test_the_catalog_lists_event_types_and_actions(app: App) -> None:
+    client, _, _ = app
+    types = (await client.get("/workspaces/prod/event-types")).json()
+    assert [(t["name"], t["namespace"], t["publishers"], t["emitted"]) for t in types] == [
+        ("app:deploy.finished", "app", [], False),
+        ("app:heartbeat", "app", [], False),
+        ("app:service.error", "app", [], False),
+    ]
+    assert types[0]["json_schema"]["title"] == "Deploy"
+
+
+async def test_the_catalog_lists_the_actions_a_reactor_runs(app: App) -> None:
+    client, _, _ = app
+    [action] = (await client.get("/workspaces/prod/actions")).json()
+    assert action == {
+        "name": "page",
+        "kind": "function",
+        "description": "",
+        "params": None,
+        "emits": [],
+        "rules": ["app:spike"],
+        "mermaid": None,
+    }

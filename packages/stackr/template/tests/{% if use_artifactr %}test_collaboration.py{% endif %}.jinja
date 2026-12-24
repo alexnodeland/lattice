@@ -2,6 +2,10 @@
 
 import asyncio
 import contextlib
+{% if access == 'none' -%}
+import json
+import logging
+{% endif -%}
 from typing import Any
 
 import httpx
@@ -26,7 +30,18 @@ from {{ package_name }}.files import Files
 from {{ package_name }}.settings import FilesSettings
 {%- endif %}
 
-from conftest import TENANT, TENANT_KEY, Script, bearer, call, nobody, say, settings, wait_for
+from conftest import (
+    TENANT,
+    TENANT_KEY,
+    Script,
+    bearer,
+    call,
+    controls,
+    nobody,
+    say,
+    settings,
+    wait_for,
+)
 
 BASE = "/artifactr/v1/workspaces/main"
 {%- if use_ui %}
@@ -119,6 +134,7 @@ async def test_mcp_clients_in_process_are_refused(script: Script) -> None:
 {%- if use_files %}
         files=Files(FilesSettings(), integrations=Defaults()),
 {%- endif %}
+        controls=controls(),
         model=script.model,
         gateway=config.gateway,
     )
@@ -146,6 +162,7 @@ async def test_a_workspace_is_recovered_once_as_it_first_opens(
 {%- if use_files %}
         files=Files(FilesSettings(), integrations=Defaults()),
 {%- endif %}
+        controls=controls(),
         model=script.model,
         gateway=config.gateway,
     )
@@ -180,6 +197,7 @@ async def test_a_recovery_that_fails_is_logged_and_the_open_still_succeeds(
 {%- if use_files %}
         files=Files(FilesSettings(), integrations=Defaults()),
 {%- endif %}
+        controls=controls(),
         model=script.model,
         gateway=config.gateway,
     )
@@ -221,6 +239,7 @@ async def test_a_recovery_still_going_at_shutdown_is_cancelled(
 {%- if use_files %}
         files=Files(FilesSettings(), integrations=Defaults()),
 {%- endif %}
+        controls=controls(),
         model=script.model,
         gateway=config.gateway,
     )
@@ -256,4 +275,26 @@ def test_the_agent_asks_a_form_whose_answer_is_checked(client: TestClient, scrip
     wait_for(lambda: events(client, "run_ended"))
     [returned] = [p for p in script.requests[-1][-1].parts if isinstance(p, ToolReturnPart)]
     assert returned.content == {"day": "2026-10-23"}
+{%- endif %}
+
+{%- if access == 'none' %}
+
+
+def test_an_application_without_access_logs_each_call_of_the_agent_and_never_its_arguments(
+    client: TestClient, script: Script, caplog: pytest.LogCaptureFixture
+) -> None:
+    command(client, type="create_thread", thread_id="t1")
+    script.steps += [
+        call("create_artifact", kind="note", data={"title": "Launch plan", "text": "Quarter-end."}),
+        say("Done."),
+    ]
+    with caplog.at_level(logging.INFO, logger="lattice.calls"):
+        ask(client, "Start a note")
+    [note] = client.get(f"{BASE}/artifacts").json()
+    assert note["data"]["title"] == "Launch plan", "the edit works with no one to ask"
+    [record] = [r for r in caplog.records if r.name == "lattice.calls"]
+    line = json.loads(record.getMessage())
+    assert (line["capability"], line["outcome"]) == ("artifactr.create_artifact", "called")
+    assert "Launch plan" not in record.getMessage()
+    assert "Quarter-end." not in record.getMessage()
 {%- endif %}

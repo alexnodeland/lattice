@@ -33,6 +33,7 @@ from lattice_core.capabilities import (
 )
 from lattice_core.enforcement import (
     STEPS,
+    AgentCeilings,
     ApprovalClosed,
     ApprovalPending,
     Called,
@@ -46,6 +47,8 @@ from lattice_core.enforcement import (
     Forbidden,
     LimitReached,
     LoggedCalls,
+    NoLimits,
+    NoLimitsToCount,
     NotEnabled,
     RefusedApprovals,
     Step,
@@ -833,3 +836,29 @@ async def test_a_call_made_with_a_principals_own_key_is_audited_with_it() -> Non
     await built.call(caller=PersonCaller(id="alex"))
     await built.call()
     assert [entry.client for entry in built.audit.entries] == ["ci", None, None]
+
+
+# ─── Each agent's own ceiling, and no limits to count ─────────────────────────
+
+
+async def test_each_agent_has_the_tiers_its_ceiling_names_and_an_unnamed_agent_has_none() -> None:
+    ceilings = AgentCeilings({"mailer": ["read", "outbound"], "notes": ("read", "write")})
+    assert await ceilings.tiers("mailer", HERE) == {"read", "outbound"}
+    assert await ceilings.tiers("notes", Scope(tenant_id="other")) == {"read", "write"}
+    assert await ceilings.tiers("someone-new", HERE) == frozenset()
+    built = Built(capability(), ceilings=ceilings)
+    assert await built.call(), "the mailer calls an outbound tool"
+    with pytest.raises(TierRefused, match="stranger may not call outbound tools"):
+        await built.call(caller=RunCaller(id="run_2", agent="stranger"))
+    with pytest.raises(TierRefused, match="notes may not call outbound tools"):
+        await built.call(caller=RunCaller(id="run_3", agent="notes"))
+
+
+async def test_a_counter_with_no_limits_refuses_a_limit_and_a_call_without_one_never_asks() -> None:
+    with pytest.raises(NoLimitsToCount, match="no limits to count, so calls-per-hour:mail"):
+        await NoLimits().count(PER_HOUR.key, context())
+    limited = Built(capability(limits=(PER_HOUR.key,)), counter=NoLimits())
+    with pytest.raises(LimitReached, match="calls-per-hour:mail couldn't be read: NoLimitsToCount"):
+        await limited.call()
+    assert [step.name for step in limited.audit.entries[-1].steps if not step.passed] == ["limits"]
+    assert await Built(capability(), counter=NoLimits()).call(), "no limit, nothing to count"

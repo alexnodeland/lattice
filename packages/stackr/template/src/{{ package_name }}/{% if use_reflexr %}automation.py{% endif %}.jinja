@@ -64,6 +64,7 @@ from {{ package_name }}.auth import Authenticate, RequireToken, Unauthenticated
 {%- if use_relayr %}
 from {{ package_name }}.chat_rules import BRIDGE_RULES, STORED_RULES
 {%- endif %}
+from {{ package_name }}.controls import TRIAGE, Controls
 from {{ package_name }}.database import Database
 from {{ package_name }}.gateway import Guardrails, TenantKeys
 {%- if use_relayr %}
@@ -101,6 +102,8 @@ class Automation:
         authenticate: Says who each request comes from, and in which tenant.
         identify: Checks a request's credentials alone, for the MCP server's door.
         authorize: Whether an actor may take an action; without one, everything is allowed.
+        controls: What every call of the agents' tools goes through: the enforcer. An agent
+            that can't wait is refused a call that needs a person's approval.
         model: The agents' model.
         gateway: The gateway's settings: tenant keys and guardrails.
         database: The database; without one, workspaces live in memory.
@@ -133,6 +136,7 @@ class Automation:
         authenticate: Authenticate,
         identify: Callable[[HTTPConnection], Awaitable[object]],
         authorize: Authorize | None = None,
+        controls: Controls,
         model: Model,
         gateway: GatewaySettings,
         database: Database | None = None,
@@ -207,10 +211,13 @@ class Automation:
         ]
         if telemetry is not None:
             capabilities.append(telemetry.capability())
-        agent = build_triage_agent(model, capabilities=capabilities)
+        # Innermost, whatever its place here: every tool the agent runs goes through it.
+        capabilities.append(controls.triage(self.workspaces))
+        self.agent = build_triage_agent(model, capabilities=capabilities)
+        """The triage agent, as composed: its tools, each named as a capability."""
         self.reactor = Reactor[None](
             self.workspaces,
-            actions={"triage": triage_action(agent){% if use_relayr %}, **(actions or {}){% endif %}},
+            actions={TRIAGE: triage_action(self.agent){% if use_relayr %}, **(actions or {}){% endif %}},
             run_context={% if use_relayr %}run_context{% else %}langfuse_run if langfuse else None{% endif %},
         )
         self.mcp = ReflexrMcp(self.workspaces, resolve=self._resolve_client, name=name)

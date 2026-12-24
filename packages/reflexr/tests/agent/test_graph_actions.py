@@ -26,6 +26,7 @@ from reflexr.workspace import (
     WorkspaceRef,
     Workspaces,
 )
+from reflexr.workspace.actions import describe
 from tests.clock import FakeClock
 from tests.event_types import Deploy
 
@@ -945,3 +946,11 @@ async def test_a_cancelled_and_retried_run_restores_new_ids(
     [done] = await it.workspace.runs()
     assert (done.status, done.attempts, done.epoch) == ("succeeded", 1, 2)
     assert restored == [(1, ["e1:a1:n1", "e1:n2"]), (2, ["e2:a1:n1", "e2:n2"])]
+
+
+def test_the_catalog_describes_a_graph_with_its_diagram() -> None:
+    info = describe("runbook", GraphAction(runbook, description="Walks the runbook."))
+    assert (info.kind, info.description, info.emits) == ("graph", "Walks the runbook.", [])
+    assert info.mermaid is not None
+    assert info.mermaid.startswith("stateDiagram-v2")
+    assert "diagnose" in info.mermaid

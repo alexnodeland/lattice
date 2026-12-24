@@ -40,6 +40,8 @@ def test_the_commands_are_the_tools_reflexrs_own_server_serves() -> None:
         "rule_status",
         "get_rule",
         "rule_history",
+        "list_event_types",
+        "list_actions",
         "schedule_status",
         "replay_rule",
         "install_rule",

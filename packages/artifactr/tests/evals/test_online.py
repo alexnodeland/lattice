@@ -364,11 +364,16 @@ async def test_a_turn_that_made_no_revision_is_not_judged_on_any(
 
 
 async def test_revisions_are_sampled_one_by_one_by_run_artifact_and_version(
-    traced: Workspace, recorder: Recorder
+    traced: Workspace, recorder: Recorder, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     thread = await traced.create_thread("Launch")
     online = OnlineEvaluator(
         [revision_judge(recorder)], input=revision, on="revision", sample_rate=0.5
+    )
+    # The ids are random, so a real sample is now and then all of them, or none: take every other.
+    asked: dict[str, bool] = {}
+    monkeypatch.setattr(
+        online.evaluation, "sampled", lambda key: asked.setdefault(key, len(asked) % 2 == 0)
     )
     kept = Kept(online)
     runner = Runner(
@@ -378,12 +383,10 @@ async def test_revisions_are_sampled_one_by_one_by_run_artifact_and_version(
     await handle.wait()
     [result] = await kept.results()
     made = await revisions_of(traced, handle.run_id)
-    chosen = [
-        target
-        for target in made
-        if online.evaluation.sampled(f"{handle.run_id}:{target.artifact_id}:{target.version}")
-    ]
-    assert 0 < len(chosen) < len(made)
+    keys = [f"{handle.run_id}:{target.artifact_id}:{target.version}" for target in made]
+    assert list(asked) == keys
+    chosen = [target for target, key in zip(made, keys, strict=True) if asked[key]]
+    assert len(chosen) == len(made) // 2
     assert [event.target for _, event in await verdicts(traced)] == chosen
     assert len(result.verdicts) == len(chosen)
 

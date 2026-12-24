@@ -1,0 +1,6 @@
+# codr, distributed as codr-ai: code sessions on a repository's clone, behind four ports.
+language: 'python'
+layer: 'library'
+tags: ['distribution']
+dependsOn:
+  - 'lattice-core'

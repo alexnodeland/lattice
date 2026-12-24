@@ -47,7 +47,7 @@ from reflexr.telemetry.metrics import (
     SCHEDULE_TICKS,
 )
 from reflexr.telemetry.telemetry import Attributes
-from reflexr.workspace.actions import Action, RunContext, params_model
+from reflexr.workspace.actions import Action, RunContext, describe, params_model
 from reflexr.workspace.executor import REACTOR, Executor
 from reflexr.workspace.schedules import SCHEDULER, Schedule, tick_id
 from reflexr.workspace.storage import Entry, Transaction, WorkspaceRef
@@ -167,6 +167,7 @@ class Reactor[D]:
             load_params(rule, params_model(action))
         if workspaces.stored_rules is not None:
             _check_stored_actions(workspaces.stored_rules, chosen)
+        workspaces.describe_actions({name: describe(name, a) for name, a in chosen.items()})
         self._workspaces = workspaces
         self._holder = holder or new_id("reactor")
         self._batch_size = batch_size

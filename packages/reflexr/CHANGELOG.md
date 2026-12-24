@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.2](https://github.com/alexnodeland/lattice/compare/reflexr-v0.6.1...reflexr-v0.6.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** require lattice-core-ai 0.12.2, the first on PyPI with what the packages import ([#1495](https://github.com/alexnodeland/lattice/issues/1495)) ([eeb3e47](https://github.com/alexnodeland/lattice/commit/eeb3e4796d79b480441fd06d1702ebd52e54d9b5))
+
 ## [0.6.1](https://github.com/alexnodeland/lattice/compare/reflexr-v0.6.0...reflexr-v0.6.1) (2026-12-23)
 
 

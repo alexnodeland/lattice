@@ -35,17 +35,21 @@ def matches(patterns: list[str], value: str) -> bool:
     return any(p == value or (p.endswith("/**") and value.startswith(p[:-2])) for p in patterns)
 
 
-def outcome(update: dict[str, str]) -> tuple[str | None, list[str]]:
-    """The group and the labels an update ends up with."""
-    group: str | None = None
-    labels: list[str] = []
+def settings(update: dict[str, str]) -> dict[str, Any]:
+    """The settings an update ends up with, of those the rules set."""
+    found: dict[str, Any] = {}
     for rule in RULES:
         wanted = {key: value for key, value in rule.items() if key.startswith("match")}
         assert wanted.keys() <= MATCHERS.keys(), rule["description"]
         if all(matches(p, update.get(MATCHERS[key], "")) for key, p in wanted.items()):
-            group = rule.get("groupName", group)
-            labels = rule.get("labels", labels)
-    return group, labels
+            found |= rule
+    return found
+
+
+def outcome(update: dict[str, str]) -> tuple[str | None, list[str]]:
+    """The group and the labels an update ends up with."""
+    found = settings(update)
+    return found.get("groupName"), found.get("labels", [])
 
 
 def python(name: str, kind: str) -> dict[str, str]:
@@ -79,6 +83,8 @@ def action(name: str, kind: str) -> dict[str, str]:
 )
 def test_a_routine_update_is_queued(update: dict[str, str], group: str) -> None:
     assert outcome(update) == (group, ["queue"])
+    # It opens even when the pull requests that wait for a person have taken every place.
+    assert settings(update)["prConcurrentLimit"] == 0
 
 
 @pytest.mark.parametrize(

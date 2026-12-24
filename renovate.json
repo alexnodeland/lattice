@@ -59,12 +59,13 @@
   ],
   "packageRules": [
     {
-      "description": "Routine updates come together, one pull request a week for each ecosystem (lattice ADR-0005): one by one they waited on each other's lockfile. The rules below take some out into groups of their own; majors, and security updates, which Renovate opens at once, are never in these. They come first when places are short (prPriority). The label puts them in the merge queue, which merges what passes every check. A group takes the labels of everything in it, so what a person must read is in a group of its own. This one is uv.lock's.",
+      "description": "Routine updates come together, one pull request a week for each ecosystem (lattice ADR-0005): one by one they waited on each other's lockfile. The rules below take some out into groups of their own; majors, and security updates, which Renovate opens at once, are never in these. They come first (prPriority), and open however many wait for a person (prConcurrentLimit). The label puts them in the merge queue, which merges what passes every check. A group takes the labels of everything in it, so what a person must read is in a group of its own. This one is uv.lock's.",
       "matchManagers": ["pep621"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "Python packages",
       "labels": ["queue"],
       "prPriority": 10,
+      "prConcurrentLimit": 0,
       "schedule": ["* * * * 1"]
     },
     {
@@ -74,6 +75,7 @@
       "groupName": "web packages",
       "labels": ["queue"],
       "prPriority": 10,
+      "prConcurrentLimit": 0,
       "schedule": ["* * * * 1"]
     },
     {
@@ -84,6 +86,7 @@
       "groupName": "GitHub Actions",
       "labels": ["queue"],
       "prPriority": 10,
+      "prConcurrentLimit": 0,
       "schedule": ["* * * * 1"]
     },
     {
@@ -94,6 +97,7 @@
       "groupName": "images that keep data",
       "labels": [],
       "prPriority": 10,
+      "prConcurrentLimit": 0,
       "schedule": ["* * * * 1"]
     },
     {

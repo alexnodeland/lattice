@@ -64,3 +64,5 @@ The owner decided on 2026-12-23 that a routine update merges once every check ha
 To go back, remove `"labels": ["queue"]` from `renovate.json`.
 
 **Corrected the same day,** before the first weekly group: the list of actions that wait was too short. An update to the actions alone touches no package, so CI skips the jobs that build images and test packages, and `Full CI` rightly passes without them. An action that only those jobs use would have merged with nothing having run it. So `actions/setup-java`, `supabase/setup-cli`, `actions/upload-artifact` and `actions/download-artifact` wait for a person too, and the last point above holds for `actions/checkout` alone. `tests/test_renovate.py` now counts an action as checked only where a job that such an update runs uses it, in a step that doesn't wait for a failure.
+
+The weekly groups also have no limit on how many pull requests may be open (`prConcurrentLimit: 0`). Coming first wasn't enough: Renovate's first run under these rules opened twenty updates that wait for a person, which is every place there is, and a Monday's groups couldn't have opened until some were merged.

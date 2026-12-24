@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.14.0...lattice-core-v0.14.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ui:** halve what a request sends, and let strict local models answer it ([#1582](https://github.com/alexnodeland/lattice/issues/1582)) ([d335a91](https://github.com/alexnodeland/lattice/commit/d335a91c68ebe4218b745ec5187532cbb580cede))
+
 ## [0.14.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.13.0...lattice-core-v0.14.0) (2026-12-24)
 
 

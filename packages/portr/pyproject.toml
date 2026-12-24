@@ -21,7 +21,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "lattice-core-ai>=0.2.0",
+    "lattice-core-ai>=0.12.2",
     "pydantic>=2.13",
 ]
 

@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Write lattice's published Compose file, and add or remove the parts it starts.
+
+Usage: scripts/setup [--dir DIR] [write | add PART... | remove PART... | check | list]
+
+`write` (the default) makes DIR (default: here) hold `compose.yaml`, `config/` and `.env`, so that
+plain `docker compose up --detach --wait` starts lattice's own services with no clone and no
+`make`. It is made from stackr's own files (_published.py); the secrets are `setup-env`'s
+(_setup_env.py). Run again, it writes the file and `config/` anew, and keeps `.env`.
+
+`add` and `remove` switch a part on or off in COMPOSE_PROFILES in `.env`, by its name or one of its
+apps' (`add freecad`). `remove` keeps the part's data and says the command that stops its
+containers. `check` looks at the folder's files. `list` names every part. None of them starts, stops
+or asks Docker for anything: you run `docker compose` yourself.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from _env import ROOT
+from _setup import Report, SetupError, add, check, listing, remove, write_all
+
+
+def run(args: argparse.Namespace) -> Report:
+    folder: Path = args.dir.resolve()
+    stackr: Path = args.stackr.resolve()
+    match args.command:
+        case "add":
+            return add(folder, args.parts, stackr)
+        case "remove":
+            return remove(folder, args.parts, stackr)
+        case "check":
+            return check(folder, stackr)
+        case "list":
+            return listing(folder)
+        case _:
+            return write_all(folder, stackr)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--dir", type=Path, default=Path("."), help="the folder (default: here)")
+    parser.add_argument("--stackr", type=Path, default=ROOT, help="stackr's files (default: these)")
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("write", help="write compose.yaml, config/ and .env (the default)")
+    for name, help_text in (("add", "turn parts on"), ("remove", "turn parts off, keeping data")):
+        command = commands.add_parser(name, help=help_text)
+        command.add_argument("parts", nargs="+", metavar="PART", help="a part's name, or an app's")
+    commands.add_parser("check", help="check the folder's files")
+    commands.add_parser("list", help="every part")
+    args = parser.parse_args(argv)
+    try:
+        report = run(args)
+    except SetupError as error:
+        print(f"setup: {error}", file=sys.stderr)
+        return 2
+    for line in report.said:
+        print(line)
+    for problem in report.problems:
+        print(f"problem: {problem}", file=sys.stderr)
+    return 1 if report.problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

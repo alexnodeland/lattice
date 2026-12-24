@@ -19,63 +19,18 @@ Usage: scripts/setup-env [--example PATH] [--env-file PATH]
 - Any other value is copied as it is.
 
 Keys in `.env` that `.env.example` doesn't have (provider API keys you added,
-for example) are kept at the end. The file is written with mode 0600.
+for example) are kept at the end. The file is written with mode 0600, all or nothing (a file
+made beside it replaces it), and the logic is in _setup_env.py, which `setup` uses too.
 """
 
 from __future__ import annotations
 
 import argparse
-import base64
-import os
-import secrets
 import sys
-import uuid
 from pathlib import Path
 
-from _auth_keys import key_set, service_role_key, signed_by
-from _env import LINE, read_env
-
-LOCAL_HEADER = "# Local additions: keys that are not in .env.example."
-
-
-def generate(spec: str, values: dict[str, str]) -> str:
-    """Make a secret from a `generate:KIND[:PREFIX]` spec, with the values resolved so far."""
-    _, kind, *rest = spec.split(":", 2)
-    prefix = rest[0] if rest else ""
-    if kind == "auth-keys":
-        return key_set()
-    if kind == "auth-service-role":
-        if prefix not in values:
-            raise SystemExit(f"setup-env: {spec!r} needs {prefix} earlier in the file")
-        return service_role_key(values[prefix])
-    if kind == "hex":
-        return prefix + secrets.token_hex(32)
-    if kind == "token":
-        return prefix + secrets.token_urlsafe(32)
-    if kind == "uuid":
-        return prefix + str(uuid.uuid4())
-    raise SystemExit(f"setup-env: unknown generator {spec!r}")
-
-
-def stale(spec: str, value: str, values: dict[str, str]) -> bool:
-    """Whether a kept value no longer matches the values it was made from: a service role's key
-    signed with a key the key set no longer has."""
-    if not spec.startswith("generate:auth-service-role:"):
-        return False
-    keys = values.get(spec.rsplit(":", 1)[1], "")
-    return not signed_by(value, keys)
-
-
-def derive(spec: str, values: dict[str, str]) -> str:
-    """Compute a `basic-auth:USER_KEY:PASSWORD_KEY` value from other keys."""
-    kind, *keys = spec.split(":")
-    if kind != "basic-auth" or len(keys) != 2:
-        raise SystemExit(f"setup-env: unknown derivation {spec!r}")
-    missing = [key for key in keys if key not in values]
-    if missing:
-        raise SystemExit(f"setup-env: {spec!r} needs {', '.join(missing)} earlier in the file")
-    user, password = (values[key] for key in keys)
-    return base64.b64encode(f"{user}:{password}".encode()).decode()
+from _env import read_env
+from _setup_env import resolve, write_private
 
 
 def main() -> int:
@@ -84,47 +39,15 @@ def main() -> int:
     parser.add_argument("--env-file", type=Path, default=Path(".env"))
     args = parser.parse_args()
 
-    existing = read_env(args.env_file)
-    resolved: dict[str, str] = {}
-    lines: list[str] = []
-    added: list[str] = []
-    generated: list[str] = []
-
-    for line in args.example.read_text().splitlines():
-        match = LINE.match(line.strip())
-        if not match:
-            lines.append(line)
-            continue
-        key, template = match["key"], match["value"]
-        if template.startswith("basic-auth:"):
-            value = derive(template, resolved)
-        elif key in existing and not stale(template, existing[key], resolved):
-            value = existing[key]
-        elif template.startswith("generate:"):
-            value = generate(template, resolved)
-            generated.append(key)
-        else:
-            value = template
-        if key not in existing:
-            added.append(key)
-        resolved[key] = value
-        lines.append(f"{key}={value}")
-
-    extra = {key: value for key, value in existing.items() if key not in resolved}
-    if extra:
-        lines += ["", LOCAL_HEADER, *(f"{key}={value}" for key, value in extra.items())]
-
+    result = resolve(args.example.read_text(), read_env(args.env_file))
     created = not args.env_file.exists()
-    fd = os.open(args.env_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as out:
-        out.write("\n".join(lines).rstrip() + "\n")
-    os.chmod(args.env_file, 0o600)
+    write_private(args.env_file, result.text)
 
     print(f"setup-env: {'created' if created else 'updated'} {args.env_file}", file=sys.stderr)
-    if added and not created:
-        print(f"  added: {', '.join(added)}", file=sys.stderr)
-    if generated:
-        print(f"  generated: {', '.join(generated)}", file=sys.stderr)
+    if result.added and not created:
+        print(f"  added: {', '.join(result.added)}", file=sys.stderr)
+    if result.generated:
+        print(f"  generated: {', '.join(result.generated)}", file=sys.stderr)
     return 0
 
 

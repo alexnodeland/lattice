@@ -102,7 +102,7 @@ services:
   # The telemetry port: every application, and the LiteLLM proxy, sends OTLP
   # here. Swapping a backend changes the Collector's exporters only.
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.161.0@sha256:fd328de2552466ad78385e1b1289c3f2402b1c45f265b252aab1955b42845ac1
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
     profiles: [observability]
     restart: unless-stopped
     command: ["--config=/etc/otelcol-contrib/config.yaml"]

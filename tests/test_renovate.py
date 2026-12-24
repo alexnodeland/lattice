@@ -7,6 +7,7 @@ are known here, and a rule with another fails the test rather than being passed 
 
 import json
 import re
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -123,6 +124,15 @@ def test_a_routine_update_is_queued(update: dict[str, str], group: str) -> None:
 )
 def test_what_a_check_cant_vouch_for_waits(update: dict[str, str]) -> None:
     assert outcome(update)[1] == []
+
+
+def test_the_oldest_python_supported_moves_by_hand() -> None:
+    """`.python-version` is the oldest Python the packages support; an image's Python is its own."""
+    oldest = {"manager": "pyenv", "datasource": "docker", "name": "python", "type": "minor"}
+    assert settings(oldest)["enabled"] is False
+    assert settings(image("python", "minor")).get("enabled", True) is True
+    wanted = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["requires-python"]
+    assert wanted == f">={(ROOT / '.python-version').read_text().strip()}"
 
 
 def test_no_group_holds_both() -> None:

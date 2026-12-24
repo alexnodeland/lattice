@@ -8,7 +8,7 @@ The root [AGENTS.md](../../AGENTS.md) applies; this adds what is specific to sta
 |---|---|
 | `compose.yaml`, `Makefile`, `versions.env` | The local stack, its commands, and versions pinned outside compose |
 | `deploy/` | Each service's configuration; `deploy/host/` (single host) and `deploy/aws/` (OpenTofu recipe) |
-| `scripts/` | Python (`uv run`) and bash tools: validate, smoke, check-app, docs-reference, access-matrix |
+| `scripts/` | Python (`uv run`) and bash tools: validate, smoke, check-app, docs-reference, access-matrix; `setup` and its modules (`_published.py`, `_setup.py`, `_setup_env.py`) write the published Compose file |
 | `template/` | The copier template's files; `copier.yml` holds its questions |
 | `workers/diagrams/` | The diagrams worker, a Bun project (`diagrams-worker`) |
 | `supabase/`, `trackers/` | Local Supabase's CLI config, and Plane and Vikunja compose files |
@@ -35,13 +35,14 @@ moon run stackr:aws                   # deploy/aws tier 1 (needs Docker)
 moon run stackr:template              # generate an application and run its checks
 ```
 
-`images`, `aws-tier2`, `gotrue`, `files`, `umami-retention`, `smoke` and `smoke-app` need Docker or the network and are not part of `check`; run them when you change what their `inputs` in `moon.yml` list.
+`images`, `aws-tier2`, `gotrue`, `files`, `published`, `umami-retention`, `smoke` and `smoke-app` need Docker or the network and are not part of `check`; run them when you change what their `inputs` in `moon.yml` list.
 
 ## Rules
 
 - When you change a file the reference pages describe (compose, Grafana provisioning, `deploy/`), run `make docs-reference` and commit the regenerated `docs/stackr/reference/` pages; `stackr:reference` fails on drift.
 - YAML here passes `yamllint --strict -c packages/stackr/.yamllint.yaml`, and shell scripts pass `shellcheck --external-sources` (with `.shellcheckrc`); both run in pre-commit. Many scripts have no extension: keep their shebang so `types: [shell]` finds them.
 - `versions.env` is not read by Renovate. Bump a version there by hand, then run `make smoke`. GoTrue's image in `compose.yaml` and `deploy/aws/modules/stack/locals.tf` must match the pinned Supabase CLI (`moon run stackr:gotrue`); `EXCALIDRAW_VERSION` is held to the worker's `package.json` by `scripts/check-template`.
+- The published Compose file is made from `compose.yaml`, `trackers/` and the template's `app` service (`scripts/_published.py`): change a service there, not in a copy. A new service needs its profile in `PROFILE_PARTS`; a new difference needs its reason in `DIFFERENCES` (`tests/test_stackr_published.py`).
 - Bind every published port to `STACKR_BIND` (127.0.0.1 by default). Never publish on all interfaces (ADR-0045).
 - The root `copier.yml` includes `packages/stackr/copier.yml` and sets `_subdirectory`; keep both in step.
 

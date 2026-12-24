@@ -6,9 +6,16 @@ allows it, `connect-code:<app>` is on too, and the person the run acts for holds
 `artifactr:run_connected_code`; each call then pauses for a person's approval, with the full code
 and what a scan found in it. An answer resumes the run for whoever gave it, so the check again
 before the call runs is of the approver: one who doesn't hold the action runs nothing, nor does
-an approval older than the connection's `approval_ttl`, or given in another process. No `host`
-tool, no tool the entry doesn't name, and none whose digest no longer matches its entry's, is
-ever offered (ADR-0085).
+an approval older than the connection's `approval_ttl`, or given in another process. An `edit`
+tool the operator names (`Connection(ask=...)`, by default the entry's edits that delete)
+waits for a person the same way, with a review of what it changes, and needs no code key, no
+`artifactr:run_connected_code` and takes nothing from the hour's limit. No `host` tool, no tool
+the entry doesn't name, and none whose digest no longer matches its entry's, is ever offered
+(ADR-0085).
+
+:func:`connected_app_review` gives the same review to lattice's enforcer, which asks first where
+an agent's tools go through it, so that its one approval shows what the app's own would
+(lattice ADR-0050).
 
 Replies are the app's data, never instructions: capped, stripped of controls, and framed between
 marks of the reply's own, refusals too.
@@ -21,7 +28,7 @@ import json
 import logging
 import re
 import secrets
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, cast
 
@@ -59,10 +66,14 @@ __all__ = [
     "REPLY_CHARS",
     "RUN_CODE",
     "connected_app_capabilities",
+    "connected_app_review",
     "connected_app_tools",
 ]
 
 logger = logging.getLogger("artifactr.connect")
+
+REVIEW: Final = "review"
+"""The key of a paused call's review in its metadata, which a card shows beside its arguments."""
 
 CALLED: Final = "artifactr.connect.called"
 """The `app_event` a code or network call records in its workspace's log as it runs, which the
@@ -184,7 +195,9 @@ def connected_app_capabilities(
                 action=_ACTIONS[vetted.risk],
                 effects=_EFFECTS[vetted.risk],
                 integration=server.code_key if vetted.risk in PROTECTED else server.key,
-                reversibility=_REVERSIBILITY[vetted.risk],
+                reversibility=(
+                    "irreversible" if tool in server.asks else _REVERSIBILITY[vetted.risk]
+                ),
             )
         )
     return names, tuple(capabilities)
@@ -206,6 +219,47 @@ def connected_app_tools(
             as the workspace's log keeps it.
     """
     return _ConnectedApp(connection, integrations, clock)
+
+
+type Review = Callable[
+    [RunContext[Session[Any]], str, dict[str, Any]], Awaitable[dict[str, Any] | None]
+]
+"""What lattice-core's `Enforced` is given as its `review`."""
+
+
+def connected_app_review(
+    *connections: Connection,
+    integrations: Integrations,
+    clock: Callable[[], datetime] = _utc_now,
+) -> Review:
+    """Return the review a connected app's own question would hold, for lattice's `Enforced`.
+
+    Where an agent's tools go through the enforcer, it asks first, for the tiers its policy
+    names, so the person is asked once; given as `Enforced(..., review=...)`, this puts into
+    that one request what the app's own question shows: what the call runs as, the code and
+    what a scan found in it, where a download reaches, and the hour's count. A call the app
+    wouldn't ask about has none. Arguments the review refuses, such as no code or code too long
+    to show, are sent back to the model before any approval is asked, as the toolset does.
+
+    Args:
+        connections: The operator's connection to each app, as given to `connected_app_tools`.
+        integrations: Whether the app's keys are on in the run's workspace.
+        clock: The current time, which the hour's count is read by.
+
+    Returns:
+        The review, given the run's context, a tool's name (`<app>_<tool>`) and its arguments:
+        the review, or `None` for a tool that isn't one of these apps', or isn't asked about.
+    """
+    apps = {c.server.app: _ConnectedApp(c, integrations, clock) for c in connections}
+
+    async def review(
+        ctx: RunContext[Session[Any]], name: str, tool_args: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        app, _, own = name.partition("_")
+        found = apps.get(app)
+        return None if found is None else await found.review(ctx, own, tool_args)
+
+    return review
 
 
 class _ConnectedApp(AbstractToolset[Session[Any]]):
@@ -281,6 +335,47 @@ class _ConnectedApp(AbstractToolset[Session[Any]]):
         )
         if own not in offers:
             raise ToolFailed(f"{name} isn't offered in this workspace")
+        self._plain(own, tool_args)
+        asked = risk == "edit" and own in self._connection.ask
+        if risk in PROTECTED or asked:
+            await self._may(workspace, own, risk)
+            if not ctx.tool_call_approved:
+                raise ApprovalRequired(
+                    metadata={REVIEW: await self._question(ctx, own, risk, tool_args)}
+                )
+            if not await self._fresh(ctx, tool_args):
+                raise ToolFailed("the approval is too old, or not of these arguments: ask again")
+            if risk in PROTECTED:
+                limit = await self._connection.per_hour(workspace.tenant_id, workspace.workspace_id)
+                await self._take(ctx, own, limit)
+        try:
+            reply = await self._connection.call(own, tool_args)
+        except ConnectionFailed as failed:
+            raise ToolFailed(f"{server.title} didn't answer: {failed}") from failed
+        return self._reply(reply)
+
+    async def review(
+        self, ctx: RunContext[Session[Any]], own: str, tool_args: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """The review the app's own question would hold for a call of its tool, if it asks.
+
+        Raises:
+            ModelRetry: If the arguments can't be shown to an approver, or aren't plain ones.
+            ToolFailed: If the call isn't allowed here, or the hour's limit is spent.
+        """
+        vetted = self._server.tools.get(own)
+        if vetted is None or vetted.risk == "host":
+            return None
+        self._plain(own, tool_args)
+        asked = vetted.risk == "edit" and own in self._connection.ask
+        if vetted.risk not in PROTECTED and not asked:
+            return None
+        await self._may(ctx.deps.workspace, own, vetted.risk)
+        return await self._question(ctx, own, vetted.risk, tool_args)
+
+    def _plain(self, own: str, tool_args: dict[str, Any]) -> None:
+        """Refuse a tool's properties that aren't an object of plain names."""
+        server = self._server
         if own in server.properties:
             given = tool_args.get(server.properties[own])
             if given is not None and not isinstance(given, dict):
@@ -290,28 +385,59 @@ class _ConnectedApp(AbstractToolset[Session[Any]]):
                     f"set properties by their plain names: not {', '.join(unset)}, which aren't"
                     " set here"
                 )
+
+    async def _may(self, workspace: Workspace, own: str, risk: Risk) -> None:
+        """Refuse a call that waits for a person, where the person it acts for couldn't.
+
+        Code and network calls need the operator's allowance, the code key and the person's
+        `artifactr:run_connected_code`; an edit that asks needs only `artifactr:edit_artifact`.
+
+        Raises:
+            ToolFailed: If it isn't allowed here.
+        """
         if risk in PROTECTED:
             if own not in self._connection.allow or not await self._protected(workspace):
-                raise ToolFailed(f"running code or fetching in {server.title} isn't allowed here")
-            limit = await self._connection.per_hour(workspace.tenant_id, workspace.workspace_id)
-            if not ctx.tool_call_approved:
-                used = len(await self._calls(workspace))
-                if used >= limit:
-                    raise ToolFailed(self._spent(limit))
-                review = self._review(own, risk, tool_args)
-                review["hour"] = (
-                    f"{used} of the {limit} tries at calls to {server.title} this workspace may"
-                    " make an hour are used."
+                raise ToolFailed(
+                    f"running code or fetching in {self._server.title} isn't allowed here"
                 )
-                raise ApprovalRequired(metadata={"review": review})
-            if not await self._fresh(ctx, tool_args):
-                raise ToolFailed("the approval is too old, or not of these arguments: ask again")
-            await self._take(ctx, own, limit)
+            return
         try:
-            reply = await self._connection.call(own, tool_args)
-        except ConnectionFailed as failed:
-            raise ToolFailed(f"{server.title} didn't answer: {failed}") from failed
-        return self._reply(reply)
+            await workspace.check(Access(action=_ACTIONS["edit"]))
+        except Forbidden:
+            raise ToolFailed(f"changing {self._server.title} isn't allowed here") from None
+
+    async def _question(
+        self, ctx: RunContext[Session[Any]], own: str, risk: Risk, tool_args: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The review of a call that waits for a person: the hour's count too, for code."""
+        if risk == "edit":
+            return self._edit_review(own)
+        workspace = ctx.deps.workspace
+        limit = await self._connection.per_hour(workspace.tenant_id, workspace.workspace_id)
+        used = len(await self._calls(workspace))
+        if used >= limit:
+            raise ToolFailed(self._spent(limit))
+        review = self._review(own, risk, tool_args)
+        review["hour"] = (
+            f"{used} of the {limit} tries at calls to {self._server.title} this workspace may"
+            " make an hour are used."
+        )
+        return review
+
+    def _edit_review(self, tool: str) -> dict[str, Any]:
+        """What the approver of an edit is shown: what it changes, and that it stays changed."""
+        title = self._server.title
+        minutes = f"{self._connection.approval_ttl / 60:g}"
+        return {
+            "app": title,
+            "risk": "edit",
+            "runs": (
+                f"Changes what is open in your {title} with {tool}, at once and with your own"
+                f" privileges. It can't be undone from here, and {title}'s own Undo may not take"
+                " it back."
+            ),
+            "holds": f"An approval holds for {minutes} minutes, for this call alone.",
+        }
 
     def _spent(self, limit: int) -> str:
         return (

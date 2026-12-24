@@ -86,6 +86,7 @@ DIGESTS = {
     "get_objects": "87d00691f105187b0c9da09adb30e60b91d6a37ad2229c5169ec5f9c6eba9b00",
     "get_view": "32b9cccdc840a6c433235d6a093900dd09ce04f5fbd2bf962999eca3e7dff9af",
     "create_object": "3025210bd99070d1c52d28cf5af720e61e27f35528cd50b01b7b7171e927aba8",
+    "delete_object": "71a616362ea9c37979a266fc962d11f6b3ad02b248d49fe761232a2b8b5fe700",
     "execute_code": "7c30b993f946832ec7c6d4652fedd5e782e0686f49f456cd291869d42c745f75",
     "search_assets": "35f1eb943dc960fd8c0b997d29b8e3cc60baf597e7df0cc85fb35646d13db6b4",
     "execute_code_headless": "a718fa4967bfcd7da566c6ca358453a83bca9719a4d9a324b18af519b8f143ca",
@@ -105,6 +106,7 @@ RISKS: dict[str, Risk] = {
     "search_assets": "network",
     "execute_code_headless": "host",
     "create_object": "edit",
+    "delete_object": "edit",
 }
 
 
@@ -122,6 +124,7 @@ def entry(**changed: str) -> ConnectedServer:
         },
         code={"execute_code": "code"},
         properties={"create_object": "properties"},
+        asks=frozenset({"delete_object"}),
         reaches={
             "search_assets": (
                 "source",
@@ -139,6 +142,7 @@ SAFE = {
     "fake_get_objects",
     "fake_get_view",
     "fake_create_object",
+    "fake_delete_object",
     *("fake_huge", "fake_inject", "fake_slow", "fake_refuse", "fake_odd", "fake_ask"),
     *("fake_stamp", "fake_environ", "fake_many", "fake_pictures", "fake_sizes"),
 }
@@ -1348,3 +1352,159 @@ async def test_a_code_tool_the_workspace_drops_is_neither_offered_nor_run(world:
     store.broken = True
     with pytest.raises(ToolFailed, match="isn't offered in this workspace"):
         await tools.call_tool("fake_execute_code", {"code": CODE}, approved, code)
+
+
+# ─── an edit that deletes asks ────────────────────────────────────────────────
+
+
+def test_freecads_delete_asks_by_default_and_the_operator_decides_over_it() -> None:
+    command = ("freecad-mcp",)
+    assert FREECAD.asks == {"delete_object"}
+    assert Connection(FREECAD, command=command).ask == {"delete_object"}, "the entry's default"
+    assert Connection(FREECAD, command=command, ask=()).ask == frozenset(), "none"
+    edits = ("create_document", "create_object", "edit_object", "delete_object")
+    assert Connection(FREECAD, command=command, ask=edits).ask == set(edits), "every edit"
+    assert Connection(FREECAD, command=command, ask=("edit_object",)).ask == {"edit_object"}
+    assert BLENDER.asks == frozenset(), "Blender has no edit tool"
+
+
+@pytest.mark.parametrize("named", ["get_objects", "execute_code", "execute_code_headless", "nope"])
+def test_a_tool_that_isnt_an_edit_cant_be_asked_about(named: str) -> None:
+    with pytest.raises(ValueError, match="only FreeCAD's edit tools are asked about"):
+        Connection(FREECAD, command=("freecad-mcp",), ask=(named,))
+    with pytest.raises(ValueError, match="only an edit tool is asked about"):
+        replace(FREECAD, asks=frozenset({named}))
+
+
+def _delete(call_id: str = "d1", name: str = "Box") -> ModelResponse:
+    return call("fake_delete_object", call_id, name=name)
+
+
+async def _answer(
+    world: World, runner: Runner[None], run_id: str, call_id: str, *, ok: bool
+) -> None:
+    given = AnswerDeferred(run_id=run_id, tool_call_id=call_id, approved=ok)
+    handle = (await runner.answer(world.ws, given)).run
+    assert handle is not None
+    await handle.wait()
+
+
+async def test_an_edit_that_deletes_pauses_with_a_review_and_another_edit_does_not(
+    world: World,
+) -> None:
+    world.switch.on.add(FAKE.key)
+    script = Script(call("fake_create_object", "c1", name="Box"), _delete(), say("Done."))
+    _, run_id = await world.pause(script, connected())
+    [request] = await world.pending(run_id)
+    assert (request.tool_call_id, request.kind, request.args) == ("d1", "approval", {"name": "Box"})
+    assert {k: v for k, v in request.review.items() if k not in ("runs", "holds")} == {
+        "app": "Fake",
+        "risk": "edit",
+    }
+    assert "delete_object" in str(request.review["runs"])
+    assert "can't be undone from here" in str(request.review["runs"])
+    assert request.review["holds"] == "An approval holds for 15 minutes, for this call alone."
+
+
+async def test_the_operator_may_ask_for_no_edit_or_for_every_one(world: World) -> None:
+    world.switch.on.add(FAKE.key)
+    script = Script(_delete(), say("Done."))
+    await world.run(script, connected(ask=()))
+    assert "deleted Box" in seen(script), "ask=() asks for none"
+    script = Script(call("fake_create_object", "c1", name="Box"), say("Done."))
+    _, run_id = await world.pause(script, connected(ask=("create_object", "delete_object")))
+    [request] = await world.pending(run_id)
+    assert (request.tool_name, request.review["risk"]) == ("fake_create_object", "edit")
+
+
+async def test_an_approved_delete_runs_once_with_exactly_its_arguments(world: World) -> None:
+    world.switch.on.add(FAKE.key)
+    script = Script(_delete(), say("Done."))
+    runner, run_id = await world.pause(script, connected())
+    assert not script.answers(), "nothing ran before the answer"
+    await _answer(world, runner, run_id, "d1", ok=True)
+    assert len([a for a in script.answers() if "deleted Box" in a]) == 1
+    assert (await world.ws.run(run_id)).pending == ()
+
+
+async def test_a_denied_delete_runs_nothing(world: World) -> None:
+    world.switch.on.add(FAKE.key)
+    script = Script(_delete(), say("Done."))
+    runner, run_id = await world.pause(script, connected())
+    await _answer(world, runner, run_id, "d1", ok=False)
+    assert not [a for a in script.answers() if "deleted" in a]
+
+
+async def test_an_approval_older_than_its_time_runs_no_delete(world: World) -> None:
+    world.switch.on.add(FAKE.key)
+    script = Script(_delete(), say("Done."))
+    runner, run_id = await world.pause(script, connected(approval_ttl=0))
+    await _answer(world, runner, run_id, "d1", ok=True)
+    assert "the approval is too old, or not of these arguments: ask again" in seen(script)
+    assert not [a for a in script.answers() if "deleted Box" in a]
+
+
+async def test_changed_arguments_run_no_delete(world: World) -> None:
+    world.switch.on.add(FAKE.key)
+    tools, ctx = await _direct(world, connected())
+    ctx = replace(ctx, tool_call_id="d1")
+    tool = (await tools.get_tools(ctx))["fake_delete_object"]
+    with pytest.raises(ApprovalRequired):
+        await tools.call_tool("fake_delete_object", {"name": "Box"}, ctx, tool)
+    session = ctx.deps
+    await session.workspace.record(RunStarted(run_id=session.run_id, thread_id=world.thread.id))
+    asked = DeferredRequest(
+        tool_call_id="d1", tool_name="fake_delete_object", kind="approval", args={"name": "Box"}
+    )
+    await session.workspace.record(
+        RunPaused(run_id=session.run_id, thread_id=world.thread.id, requests=(asked,))
+    )
+    approved = replace(ctx, tool_call_approved=True)
+    with pytest.raises(ToolFailed, match="the approval is too old, or not of these arguments"):
+        await tools.call_tool("fake_delete_object", {"name": "Other"}, approved, tool)
+    reply = await tools.call_tool("fake_delete_object", {"name": "Box"}, approved, tool)
+    assert "deleted Box" in str(reply)
+
+
+async def test_an_asked_edit_needs_neither_the_code_key_nor_the_code_action_and_isnt_counted(
+    world: World,
+) -> None:
+    world.switch.on.add(FAKE.key)  # the code key is off
+    world.holders.clear()  # and the person doesn't hold run_connected_code
+    script = Script(_delete(), say("Done."))
+    runner, run_id = await world.pause(script, connected(per_hour=0))
+    [request] = await world.pending(run_id)
+    assert "hour" not in request.review, "the hour's limit has nothing to say of it"
+    await _answer(world, runner, run_id, "d1", ok=True)
+    assert len([a for a in script.answers() if "deleted Box" in a]) == 1
+    assert not [e for e in await world.ws.read() if isinstance(e.event, AppEvent)], "no try taken"
+
+
+async def test_a_person_who_cant_edit_is_not_asked_about_a_delete_and_nothing_runs() -> None:
+    switch = Switch({FAKE.key})
+
+    async def authorize(_t: str, _w: str | None, _actor: Actor, access: Access) -> bool:
+        return access.action != "artifactr:edit_artifact"
+
+    ws = await Workspaces(InMemoryStorage(), authorize=authorize).open("acme", "w1", actor=ALICE)
+    thread = await ws.create_thread("Bracket")
+    world = World(ws, thread, switch, set(), Workspaces(InMemoryStorage()))
+    tools, ctx = await _direct(world, connected())
+    tool = (await tools.get_tools(ctx))["fake_delete_object"]
+    with pytest.raises(ToolFailed, match="changing Fake isn't allowed here"):
+        await tools.call_tool("fake_delete_object", {"name": "Box"}, ctx, tool)
+    other = (await tools.get_tools(ctx))["fake_create_object"]
+    assert "made Box" in str(
+        await tools.call_tool("fake_create_object", {"name": "Box"}, ctx, other)
+    )
+
+
+async def test_an_asked_edit_with_properties_that_arent_plain_is_sent_back_before_it_asks(
+    world: World,
+) -> None:
+    world.switch.on.add(FAKE.key)
+    script = Script(
+        call("fake_create_object", "c1", name="Box", properties={"_x": 1}), say("Done.")
+    )
+    await world.run(script, connected(ask=("create_object",)))
+    assert "set properties by their plain names" in seen(script)

@@ -38,7 +38,7 @@ from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.native_tools import AbstractNativeTool, WebSearchTool
 
-from lattice_core.agents import APPROVAL, Enforced
+from lattice_core.agents import APPROVAL, REVIEW, Enforced
 from lattice_core.approvals import Answer, Answerers, FakeApprovals, NoCoverage, Subject
 from lattice_core.approvals import arguments_digest as digest
 from lattice_core.capabilities import (
@@ -158,7 +158,9 @@ class World:
         store: Any = None,
         names: dict[str, str] | None = None,
         extra: tuple[Capability, ...] = (),
+        review: Any = None,
     ) -> None:
+        self.review = review
         self.tools = Tools()
         self.audit = FakeAudit()
         self.store = store or FakeApprovals(clock=lambda: NOW)
@@ -209,7 +211,9 @@ class World:
             self.seen.append(list(messages))
             return script.pop(0)
 
-        enforced = Enforced(self.enforcer, self.context, self.names, pauses=self.pauses)
+        enforced = Enforced(
+            self.enforcer, self.context, self.names, pauses=self.pauses, review=self.review
+        )
         return Agent(
             FunctionModel(respond),
             deps_type=type(None),
@@ -483,6 +487,84 @@ async def test_with_nobody_to_ask_a_call_that_needs_a_person_is_refused_saying_s
     assert "nobody to ask" in world.told()
     [entry] = world.audit.entries
     assert (entry.outcome, entry.steps[-2].name) == ("refused", "approval")
+
+
+class Reviews:
+    """A review of a call: what it was asked, and what it gives or raises."""
+
+    def __init__(self, gives: Any = None) -> None:
+        self.asked: list[tuple[str, dict[str, Any]]] = []
+        self.gives = gives
+
+    async def __call__(
+        self, _ctx: RunContext[None], tool: str, arguments: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        self.asked.append((tool, arguments))
+        if isinstance(self.gives, Exception):
+            raise self.gives
+        return self.gives
+
+
+async def test_a_review_goes_in_the_paused_calls_metadata_beside_its_approval() -> None:
+    review = Reviews({"app": "Mail", "runs": "Sends a mail."})
+    world = World(needing=("mail.send",), review=review)
+    _, paused, approval = await _pause(world)
+    assert isinstance(paused.output, DeferredToolRequests)
+    assert paused.output.metadata["c1"] == {
+        APPROVAL: approval,
+        REVIEW: {"app": "Mail", "runs": "Sends a mail."},
+    }
+    assert review.asked == [("send", {"to": "a@example.com"})]
+    assert [a.state for a in world.store.all()] == ["pending"], "one approval"
+
+
+async def test_a_review_with_nothing_to_show_leaves_the_metadata_as_it_was() -> None:
+    world = World(needing=("mail.send",), review=Reviews(None))
+    _, paused, approval = await _pause(world)
+    assert isinstance(paused.output, DeferredToolRequests)
+    assert paused.output.metadata["c1"] == {APPROVAL: approval}
+
+
+async def test_a_call_nobody_is_asked_about_is_not_reviewed_and_goes_ahead() -> None:
+    review = Reviews({"app": "Mail"})
+    world = World(review=review)
+    result = await world.agent(call("send", to="a@example.com"), say("Sent.")).run("Mail")
+    assert (result.output, world.tools.done) == ("Sent.", [("send", {"to": "a@example.com"})])
+    assert list(world.store.all()) == []
+    assert review.asked == []
+
+
+@pytest.mark.parametrize("refusal", [ModelRetry("give the code"), ToolFailed("spent")])
+async def test_a_call_its_review_refuses_goes_back_to_the_model_and_its_approval_is_withdrawn(
+    refusal: Exception,
+) -> None:
+    world = World(needing=("mail.send",), review=Reviews(refusal))
+    result = await world.agent(call("send", to="a@example.com"), say("Oh.")).run("Mail")
+    assert result.output == "Oh."
+    assert world.tools.done == []
+    [approval] = world.store.all()
+    assert (approval.state, approval.reason) == (
+        "withdrawn",
+        "the call couldn't be shown to a person",
+    )
+    assert str(refusal) in world.told()
+    assert [entry.outcome for entry in world.audit.entries] == ["pending"], "the try is audited"
+
+
+async def test_a_resumed_call_is_not_reviewed_again() -> None:
+    review = Reviews({"app": "Mail"})
+    world = World(needing=("mail.send",), review=review)
+    agent, paused, approval = await _pause(world)
+    await _answered(world, approval, approved=True)
+    resumed = await agent.run(
+        message_history=paused.all_messages(),
+        deferred_tool_results=DeferredToolResults(
+            approvals={"c1": True}, metadata={"c1": {APPROVAL: approval}}
+        ),
+    )
+    assert resumed.output == "Sent."
+    assert len(review.asked) == 1
+    assert world.tools.done == [("send", {"to": "a@example.com"})]
 
 
 # ─── Taint, read from the messages ────────────────────────────────────────────

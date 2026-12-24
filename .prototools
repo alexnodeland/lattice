@@ -3,7 +3,7 @@
 # proto also needs its digests in .github/actions/toolchain/proto.sha256.
 proto = "0.63.1"
 bun = "1.4.3"
-moon = "2.5.6"
+moon = "2.6.10"
 uv = "0.12.12"
 # stackr's AWS recipe (RFC-0004), from plugins of lattice's own, which proto loads once you trust
 # this file: `proto trust .prototools`. Renovate moves these two by its custom managers.

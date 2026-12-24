@@ -10,7 +10,7 @@ import asyncio
 import contextlib
 import socket
 import time
-from collections.abc import AsyncIterator, Callable, {% if access == 'grantr' %}Coroutine, {% endif %}Iterator{% if access == 'grantr' and use_files %}, Sequence{% endif %}
+from collections.abc import AsyncIterator, Awaitable, Callable, {% if access == 'grantr' %}Coroutine, {% endif %}Iterator{% if access == 'grantr' and use_files %}, Sequence{% endif %}
 {%- if access == 'grantr' %}
 from concurrent.futures import ThreadPoolExecutor
 {%- endif %}
@@ -32,16 +32,18 @@ from starlette.requests import HTTPConnection
 from artifactr.agent import function_model
 {% endif -%}
 {% if access == 'grantr' -%}
-from grantr import Grants, InMemoryStorage
+from grantr import Grants, InMemoryStorage, User
+from grantr.core import AuditFilter, CapabilityCalled
 {% endif -%}
 {% if not use_artifactr -%}
 from reflexr.agent import function_model
 {% endif %}
 {% if access == 'grantr' -%}
-from {{ package_name }}.access import build_grants
+from {{ package_name }}.access import Access, build_grants
 {% endif -%}
 from {{ package_name }}.app import create_app
-from {{ package_name }}.auth import Principal, Unauthenticated
+from {{ package_name }}.auth import Principal, {% if access == 'grantr' %}TokenVerifier, {% endif %}Unauthenticated
+from {{ package_name }}.controls import Controls
 from {{ package_name }}.settings import AuthSettings, GatewaySettings, Settings
 
 SECRET = "a-secret-for-the-tests-at-least-32-characters-long"
@@ -112,6 +114,12 @@ def call(tool: str, **args: Any) -> ModelResponse:
     return ModelResponse(parts=[ToolCallPart(tool_name=tool, args=args)])
 
 
+type Step = ModelResponse | Callable[[], Awaitable[ModelResponse]]
+"""What the model answers: a response, or a function that does something as the model answers,
+such as a workspace's admin switching an integration off while the agent is deciding, and then
+gives it."""
+
+
 class Script:
     """A model that answers each request with the next step, and records the requests.
 
@@ -119,7 +127,7 @@ class Script:
     long. The agents stream their requests, and ``function_model`` streams each step.
     """
 
-    def __init__(self, *steps: ModelResponse) -> None:
+    def __init__(self, *steps: Step) -> None:
         self.steps = list(steps)
         self.settings: list[dict[str, Any]] = []
         self.requests: list[list[ModelMessage]] = []
@@ -136,7 +144,8 @@ class Script:
         self.requests.append(messages)
         self.tools.append([tool.name for tool in info.function_tools])
         await asyncio.sleep(self.delay)
-        return self.steps.pop(0)
+        step = self.steps.pop(0)
+        return step if isinstance(step, ModelResponse) else await step()
 
 
 def settings(**gateway: Any) -> Settings:
@@ -172,6 +181,26 @@ def in_thread(work: Coroutine[Any, Any, object]) -> None:
     """Run ``work`` to its end in a thread of its own: grantr's seeding, from any test."""
     with ThreadPoolExecutor(1) as thread:
         thread.submit(asyncio.run, work).result()
+{%- endif %}
+{%- if access == 'grantr' %}
+
+
+async def calls(grants: Grants) -> list[CapabilityCalled]:
+    """Each call of an agent's tool that acme's audit log holds, oldest first."""
+    only = AuditFilter(types=frozenset({"capability_called"}))
+    entries = await grants.audit(TENANT, by=User(id="alice"), keep=only)
+    return [entry.event for entry in entries if isinstance(entry.event, CapabilityCalled)]
+{%- endif %}
+
+
+def controls({% if access == 'grantr' %}grants: Grants | None = None{% endif %}) -> Controls:
+    """The controls of an application, for a part a test builds apart from it{% if access == 'grantr' %}: over grantr in
+    memory, seeded, or the ``grants`` given{% endif %}."""
+{%- if access == 'grantr' %}
+    verifier = TokenVerifier(audience="authenticated", secret=SECRET)
+    return Controls(Access(name=Settings().service_name, verifier=verifier, grants=grants or seeded()))
+{%- else %}
+    return Controls()
 {%- endif %}
 
 

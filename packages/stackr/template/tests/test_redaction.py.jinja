@@ -92,9 +92,11 @@ def test_the_records_that_are_kept_reach_the_root_handlers_at_info(
     assert logging.getLogger().getEffectiveLevel() >= logging.WARNING
     logging.getLogger("grantr.audit").info("%s", "an audit entry")
     logging.getLogger("portalr.access").info("%s", "an operator's links")
+    logging.getLogger("lattice.calls").info("%s", "a call of an agent's tool")
     assert [(record.name, record.getMessage()) for record in at_root] == [
         ("grantr.audit", "an audit entry"),
         ("portalr.access", "an operator's links"),
+        ("lattice.calls", "a call of an agent's tool"),
     ]
 
 

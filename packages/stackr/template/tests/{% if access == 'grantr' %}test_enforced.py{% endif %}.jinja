@@ -1,0 +1,415 @@
+"""The agents' calls go through lattice's enforcer, which grantr decides and audits (ADR-0050).
+
+Each test drives an agent's tool as a person's turn or a rule's run, and reads what became of the
+call in grantr's audit log: the step that stopped it, or the steps it passed.
+"""
+
+import asyncio
+import logging
+{% if use_artifactr -%}
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+{% endif -%}
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import httpx
+import pytest
+{%- if use_artifactr %}
+from pydantic_ai import RetryPromptPart, RunContext, ToolReturnPart
+from pydantic_ai.models.test import TestModel
+from pydantic_ai.usage import RunUsage
+{%- endif %}
+
+{% if use_artifactr -%}
+import artifactr.core as artifactr
+from artifactr import SystemActor, new_id
+from artifactr.agent import Session
+from artifactr.workspace import InMemoryStorage as ArtifactrStorage
+from artifactr.workspace import Workspaces
+{% endif -%}
+from grantr import Agent, {% if use_artifactr %}Resource, {% endif %}{% if use_relayr %}RulePrincipal, {% endif %}{% if use_artifactr %}ServicePrincipal, {% endif %}User
+{%- if use_artifactr %}
+from grantr.core import Role
+{%- endif %}
+from lattice_core.approvals import (
+{%- if use_artifactr %}
+    Answer,
+{%- endif %}
+    Answerers,
+    ApprovalRequest,
+    Rendering,
+{%- if use_artifactr %}
+    Subject,
+{%- endif %}
+    arguments_digest,
+)
+from lattice_core.capabilities import CallContext, JsonObject, PersonCaller, RunCaller, Scope
+from lattice_core.taint import Clean
+{%- if use_reflexr %}
+from reflexr import core as reflexr
+{%- endif %}
+{%- if use_relayr %}
+from relayr.outbound import rule_actor
+{%- endif %}
+
+from {{ package_name }}.access import Access
+from {{ package_name }}.auth import TokenVerifier
+{%- if use_artifactr %}
+from {{ package_name }}.controls import thread_context
+{%- endif %}
+
+from conftest import (
+{%- if use_reflexr %}
+    OPENED,
+{%- endif %}
+    SECRET,
+    TENANT,
+{%- if use_reflexr %}
+    TRIAGE,
+    TRIAGED,
+{%- endif %}
+    Script,
+    app,
+    bearer,
+    call,
+    calls,
+    say,
+    seeded,
+    serving,
+)
+
+ALICE, BOB = User(id="alice"), User(id="bob")
+HERE = Scope(tenant_id=TENANT, workspace_id="main")
+{%- if use_artifactr %}
+ARTIFACTR = "/artifactr/v1/workspaces/main"
+{%- endif %}
+{%- if use_reflexr %}
+REFLEXR = "/reflexr/v1/workspaces/main"
+{%- endif %}
+{%- if use_artifactr %}
+
+
+@asynccontextmanager
+async def thread_of(
+    script: Script, grants: Any, user: str = "alice"
+) -> AsyncIterator[httpx.AsyncClient]:
+    """The application, served, and a person's client of its main workspace, in thread ``t1``."""
+    async with (
+        serving(app(script, grants=grants)) as server,
+        httpx.AsyncClient(base_url=f"{server}{ARTIFACTR}", headers=bearer(user)) as client,
+    ):
+        await post(client, type="create_thread", thread_id="t1")
+        yield client
+
+
+async def post(client: httpx.AsyncClient, **command: Any) -> None:
+    frame = {"type": "command", "command_id": new_id("cmd"), "command": command}
+    answer = await client.post("/commands", json=frame)
+    assert answer.json()["ok"], answer.json()
+
+
+async def run_ended(client: httpx.AsyncClient) -> None:
+    """Wait until the log holds an ended run."""
+    for _ in range(3000):  # thirty seconds at most
+        if "run_ended" in (await client.get("/events")).text:
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("timed out")
+
+
+def told(script: Script) -> list[Any]:
+    """What the agent's tools answered, in the last request to its model."""
+    return [
+        part.content
+        for message in script.requests[-1]
+        for part in message.parts
+        if isinstance(part, ToolReturnPart | RetryPromptPart)
+    ]
+
+
+NOTE = call("create_artifact", kind="note", data={"title": "Mine"})
+"""A step: the agent writes a note, a call of the ``write`` tier."""
+
+
+async def titles(client: httpx.AsyncClient) -> list[str]:
+    return [a["data"]["title"] for a in (await client.get("/artifacts")).json()]
+{%- if use_ui %}
+
+
+async def test_a_tool_whose_integration_is_off_in_the_workspace_is_refused_and_audited() -> None:
+    grants = seeded()
+
+    async def forms_off() -> Any:
+        """The workspace's admin switches forms off as the agent decides to make one."""
+        await grants.set_integration(TENANT, "ui:forms", False, workspace="main", by=BOB)
+        schema = {"type": "object", "properties": {}}
+        return call("create_form", title="Lunch", schema=schema)
+
+    script = Script(forms_off, say("I couldn't."))
+    async with thread_of(script, grants) as client:
+        await post(client, type="post_message", thread_id="t1", content="Ask about lunch")
+        await run_ended(client)
+        assert told(script) == ["refused: ui:forms is off in this workspace"]
+        assert await titles(client) == []
+    [entry] = await calls(grants)
+    assert (entry.capability, entry.outcome) == ("artifactr.create_form", "refused")
+    stopped = [step for step in entry.steps if not step.passed]
+    assert [(step.name, step.note) for step in stopped] == [
+        ("integration", "ui:forms is off in this workspace")
+    ]
+{%- endif %}
+
+
+async def test_an_agent_acts_for_a_person_and_holds_no_more_than_they_do() -> None:
+    grants = seeded()
+    erin = User(id="erin")
+    await grants.add_member(TENANT, erin, by=ALICE)
+    held = {a for a in grants.catalog().custom_actions if a.startswith("artifactr:")}
+    talker = Role(name="talker", actions=frozenset(held - {"artifactr:create_artifact"}))
+    await grants.define_role(TENANT, talker, by=ALICE)
+    main = Resource(kind="workspace", workspace="main")
+    await grants.grant(TENANT, "talker", on=main, to=erin, by=ALICE)
+    script = Script(NOTE, say("I couldn't."))
+    async with thread_of(script, grants, "erin") as client:
+        await post(client, type="post_message", thread_id="t1", content="Write a note")
+        await run_ended(client)
+        assert told(script) == ["refused: the caller doesn't hold artifactr:create_artifact"]
+        assert await titles(client) == []
+    [entry] = await calls(grants)
+    assert (entry.capability, entry.outcome) == ("artifactr.create_artifact", "refused")
+    assert [step.name for step in entry.steps if not step.passed] == ["grant"]
+
+
+@pytest.mark.parametrize("approved", [True, False])
+async def test_a_tier_a_workspace_asks_approval_for_waits_for_a_person(approved: bool) -> None:
+    grants = seeded()
+    tiers = ["outbound", "run_code", "write"]
+    await grants.set_setting(TENANT, "approve:tiers", tiers, workspace="main", by=BOB)
+    script = Script(NOTE, say("Done."))
+    async with thread_of(script, grants) as client:
+        await post(client, type="post_message", thread_id="t1", content="Write a note")
+        store = grants.approvals()
+        asked = []
+        for _ in range(3000):  # thirty seconds at most
+            if asked := await store.pending(HERE, Subject(id="alice")):
+                break
+            await asyncio.sleep(0.01)
+        [pending] = asked
+        assert pending.capability == "artifactr.create_artifact"
+        assert await titles(client) == [], "the note waits for the person"
+        digest = pending.arguments_digest
+        answer = Answer(approved=approved, arguments_digest=digest, surface="tests")
+        await store.answer(pending.id, answer, subject=Subject(id="alice"))
+        await run_ended(client)
+        assert await titles(client) == (["Mine"] if approved else []), "made once, or not at all"
+    entries = await calls(grants)
+    assert [(e.outcome, e.approval) for e in entries] == (
+        [("pending", pending.id), ("called", pending.id)] if approved else [("pending", pending.id)]
+    )
+    [result] = told(script)
+    assert str(result).startswith("Done: art_") if approved else result == "The tool call was denied."
+{%- if use_relayr %}
+
+
+async def test_a_turn_a_rule_started_calls_as_the_rule_for_no_one() -> None:
+    access = Access(
+        name="{{ project_slug }}",
+        verifier=TokenVerifier(audience="authenticated", secret=SECRET),
+        grants=seeded(),
+    )
+    workspaces = Workspaces(ArtifactrStorage())
+    ws = await workspaces.open(TENANT, "main", actor=SystemActor())
+    await ws.create_thread("t1")
+    for rule, subject in [
+        (TRIAGE, access.application),
+        ("ops:stored", RulePrincipal(workspace="main", rule="ops:stored")),
+    ]:
+        session = Session.start(
+            ws, "t1", app=None, run_id="run_1", agent_name="assistant", on_behalf_of=rule_actor(rule)
+        )
+        context = await thread_context(RunContext(deps=session, model=TestModel(), usage=RunUsage()))
+        assert context.caller == RunCaller(id="run_1", agent="assistant", on_behalf_of=None, rule=rule)
+        assert access.call_subject(context) == subject
+{%- endif %}
+
+
+@pytest.mark.parametrize(
+    ("behalf", "subject"),
+    [
+        (None, Agent()),
+        (artifactr.UserActor(id="alice"), User(id="alice")),
+        (
+            artifactr.ExternalAgentActor(client_id="x", on_behalf_of=artifactr.UserActor(id="bob")),
+            User(id="bob"),
+        ),
+{%- if use_relayr %}
+        (rule_actor("ops:stored"), RulePrincipal(workspace="main", rule="ops:stored")),
+        (
+            rule_actor("ops:stored").model_copy(update={"on_behalf_of": artifactr.UserActor(id="bob")}),
+            User(id="bob"),
+        ),
+{%- endif %}
+    ],
+)
+async def test_a_call_is_checked_as_the_actor_it_acts_for_is_in_artifactr(
+    behalf: artifactr.UserActor | artifactr.ExternalAgentActor | None, subject: Any
+) -> None:
+    access = Access(
+        name="{{ project_slug }}",
+        verifier=TokenVerifier(audience="authenticated", secret=SECRET),
+        grants=seeded(),
+    )
+    workspaces = Workspaces(ArtifactrStorage())
+    ws = await workspaces.open(TENANT, "main", actor=SystemActor())
+    await ws.create_thread("t1")
+    session = Session.start(
+        ws, "t1", app=None, run_id="run_1", agent_name="assistant", on_behalf_of=behalf
+    )
+    context = await thread_context(RunContext(deps=session, model=TestModel(), usage=RunUsage()))
+    actor = artifactr.AgentActor(thread_id="t1", on_behalf_of=behalf)
+    assert access.call_subject(context) == access.artifactr_subject(TENANT, "main", actor) == subject
+
+
+async def test_a_turn_a_service_principals_key_started_holds_nothing() -> None:
+    """The one actor ``call_subject`` and ``artifactr_subject`` don't agree on, on purpose.
+
+    A call's caller names the person it acts for, and a principal isn't one, so its turn is the
+    agent's: it holds less than the principal does, never more.
+    """
+    access = Access(
+        name="{{ project_slug }}",
+        verifier=TokenVerifier(audience="authenticated", secret=SECRET),
+        grants=seeded(),
+    )
+    workspaces = Workspaces(ArtifactrStorage())
+    ws = await workspaces.open(TENANT, "main", actor=SystemActor())
+    await ws.create_thread("t1")
+    key = artifactr.ExternalAgentActor(client_id="ci")
+    session = Session.start(
+        ws, "t1", app=None, run_id="run_1", agent_name="assistant", on_behalf_of=key
+    )
+    context = await thread_context(RunContext(deps=session, model=TestModel(), usage=RunUsage()))
+    actor = artifactr.AgentActor(thread_id="t1", on_behalf_of=key)
+    assert access.artifactr_subject(TENANT, "main", actor) == ServicePrincipal(id="ci")
+    assert access.call_subject(context) == Agent()
+{%- endif %}
+{%- if use_reflexr %}
+
+
+async def test_an_opened_ticket_is_triaged_by_a_rule_whose_one_event_is_audited() -> None:
+    grants = seeded()
+    triaged = {"priority": "urgent", "summary": "Checkout is down"}
+    script = Script(call("emit_event", type=TRIAGED, fields=triaged), say("Urgent."))
+    async with (
+        serving(app(script, grants=grants)) as server,
+        httpx.AsyncClient(base_url=f"{server}{REFLEXR}", headers=bearer()) as client,
+    ):
+        event = {"type": OPENED, "subject": "Checkout fails", "body": "Every payment errors."}
+        assert (await client.post("/events", json={"event": event})).status_code == 200
+        for _ in range(3000):  # thirty seconds at most
+            if [run["status"] for run in (await client.get("/runs")).json()] == ["succeeded"]:
+                break
+            await asyncio.sleep(0.01)
+        [envelope] = (await client.get("/events", params={"type": TRIAGED})).json()
+        assert envelope["actor"]["rule"] == TRIAGE
+    [entry] = await calls(grants)
+    assert (entry.capability, entry.outcome, entry.rule) == ("reflexr.publish_event", "called", TRIAGE)
+    assert entry.surface == "reflexr"
+
+
+@pytest.mark.parametrize("rule", [TRIAGE, "ops:stored"])
+def test_a_rules_run_is_checked_as_it_is_in_reflexr(rule: str) -> None:
+    access = Access(
+        name="{{ project_slug }}",
+        verifier=TokenVerifier(audience="authenticated", secret=SECRET),
+        grants=seeded(),
+    )
+    context = CallContext(
+        scope=HERE,
+        caller=RunCaller(id="fir_1", agent="triage", rule=rule),
+        taint=Clean(),
+        correlation_id="fir_1",
+        surface="reflexr",
+    )
+    actor = reflexr.AgentActor(rule=rule, run_id="fir_1", name="triage")
+    assert access.call_subject(context) == access.reflexr_subject(TENANT, "main", actor)
+    assert access.call_subject(context) != Agent()
+{%- endif %}
+
+
+def test_a_person_and_a_run_for_no_rule_are_checked_as_the_person_or_the_agent() -> None:
+    access = Access(
+        name="{{ project_slug }}",
+        verifier=TokenVerifier(audience="authenticated", secret=SECRET),
+        grants=seeded(),
+    )
+
+    def checked(caller: PersonCaller | RunCaller) -> Any:
+        context = CallContext(
+            scope=HERE, caller=caller, taint=Clean(), correlation_id="c_1", surface="tests"
+        )
+        return access.call_subject(context)
+
+    assert checked(PersonCaller(id="alice")) == ALICE
+    assert checked(RunCaller(id="run_1", agent="assistant", on_behalf_of="alice")) == ALICE
+    assert checked(RunCaller(id="run_1", agent="assistant")) == Agent()
+
+
+async def test_an_approval_past_its_deadline_is_closed_by_the_sweep() -> None:
+    grants = seeded()
+    args: JsonObject = {"title": "Mine"}
+    past = datetime.now(UTC) - timedelta(minutes=1)
+    store = grants.approvals()
+    asked = await store.ask(
+        ApprovalRequest(
+            scope=HERE,
+            capability="{% if use_artifactr %}artifactr.create_artifact{% else %}reflexr.publish_event{% endif %}",
+            version="1.0.0",
+            rendering=Rendering(title="Make a note", arguments=args),
+            arguments_digest=arguments_digest(args),
+            asked_by=PersonCaller(id="alice"),
+            answerers=Answerers(subjects=frozenset({"alice"})),
+            deadline=past,
+        )
+    )
+    assert (await store.get(asked.id)).state == "pending", "nothing closes it by itself"
+    async with serving(app(Script(), grants=grants, sweep=timedelta(milliseconds=10))):
+        for _ in range(3000):  # thirty seconds at most
+            if (await store.get(asked.id)).state != "pending":
+                break
+            await asyncio.sleep(0.01)
+    assert (await store.get(asked.id)).state == "expired"
+
+
+async def test_a_failed_sweep_is_logged_and_tried_again_and_stops_with_the_application(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    access = Access(
+        name="{{ project_slug }}",
+        verifier=TokenVerifier(audience="authenticated", secret=SECRET),
+        grants=seeded(),
+        sweep=timedelta(milliseconds=5),
+    )
+    sweeps: list[int] = []
+    real = access.approvals.expire_due
+
+    async def flaky() -> Any:
+        sweeps.append(1)
+        if len(sweeps) == 1:
+            raise RuntimeError("the store is down")
+        return await real()
+
+    monkeypatch.setattr(access.approvals, "expire_due", flaky)
+    with caplog.at_level(logging.ERROR):
+        async with access.lifespan():
+            for _ in range(3000):  # thirty seconds at most
+                if len(sweeps) >= 3:
+                    break
+                await asyncio.sleep(0.01)
+        assert len(sweeps) >= 3, "it tried again after it failed"
+        stopped = len(sweeps)
+        await asyncio.sleep(0.05)
+        assert len(sweeps) == stopped, "it stops with the application"
+    [failure] = [r for r in caplog.records if "past their deadline failed" in r.message]
+    assert failure.exc_info is not None

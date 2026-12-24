@@ -866,7 +866,7 @@
             "not": "#/components/schemas/NotFilter-Input",
             "on": "#/components/schemas/OnFilter",
             "predicate": "#/components/schemas/PredicateFilter",
-            "where": "#/components/schemas/WhereFilter"
+            "where": "#/components/schemas/WhereFilter-Input"
           },
           "propertyName": "kind"
         },
@@ -875,7 +875,7 @@
             "$ref": "#/components/schemas/OnFilter"
           },
           {
-            "$ref": "#/components/schemas/WhereFilter"
+            "$ref": "#/components/schemas/WhereFilter-Input"
           },
           {
             "$ref": "#/components/schemas/AllFilter-Input"
@@ -899,7 +899,7 @@
             "not": "#/components/schemas/NotFilter-Output",
             "on": "#/components/schemas/OnFilter",
             "predicate": "#/components/schemas/PredicateFilter",
-            "where": "#/components/schemas/WhereFilter"
+            "where": "#/components/schemas/WhereFilter-Output"
           },
           "propertyName": "kind"
         },
@@ -908,7 +908,7 @@
             "$ref": "#/components/schemas/OnFilter"
           },
           {
-            "$ref": "#/components/schemas/WhereFilter"
+            "$ref": "#/components/schemas/WhereFilter-Output"
           },
           {
             "$ref": "#/components/schemas/AllFilter-Output"
@@ -2865,9 +2865,9 @@
         "title": "UserActor",
         "type": "object"
       },
-      "WhereFilter": {
+      "WhereFilter-Input": {
         "additionalProperties": false,
-        "description": "Envelopes whose event field ``field`` compares with ``value`` by ``op``.\n\nA missing field matches nothing, except ``exists`` with ``value=False``.",
+        "description": "Envelopes whose event field ``field`` compares with ``value`` by ``op``.\n\nA missing field matches nothing, except ``exists`` with ``value=False``. With ``to_field``,\nthe field is compared with another field of the same event (or, in a workflow's condition,\nof the run document) in place of a value.",
         "properties": {
           "field": {
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
@@ -2896,6 +2896,18 @@
             "title": "Op",
             "type": "string"
           },
+          "to_field": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Field"
+          },
           "value": {
             "$ref": "#/components/schemas/JsonValue"
           }
@@ -2906,6 +2918,10 @@
           "kind"
         ],
         "title": "WhereFilter",
+        "type": "object"
+      },
+      "WhereFilter-Output": {
+        "additionalProperties": true,
         "type": "object"
       },
       "WorkspaceId": {

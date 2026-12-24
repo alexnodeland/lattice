@@ -39,6 +39,8 @@ The proxy reaches servers on this machine through `host.docker.internal`, which 
 | `lmstudio` | `LM_STUDIO_API_BASE` | `http://host.docker.internal:1234/v1`, LM Studio's server |
 | `omlx/<model>` | `OMLX_API_BASE` | `http://host.docker.internal:4243/v1`, oMLX's OpenAI-compatible server |
 
+An application from the template treats a local model differently in two ways: it waits longer for its first words, and sends its instructions as one system message, where a hosted model gets several. Some local models refuse more than one; Qwen3.5's server answers `System message must be at the beginning.` The application tells a local model by its name (`ollama/`, `lm_studio/`, `omlx/`, `llamacpp/`, `vllm/`, `local` and the like). If a group with another name, such as `lmstudio` or `default`, is served on your own hardware, name it in the application's `LITELLM_LOCAL_MODELS`.
+
 ### An upstream gateway
 
 `default` and `fast` can be another OpenAI-compatible API's models instead of the providers': a gateway of your own in front of your own models, for example ([ADR-0047](../adr/0047-an-upstream-gateway-for-the-model-groups.md)). Set, in `.env`:

@@ -6,8 +6,11 @@ from typing import Final, cast
 import httpx2
 from opentelemetry import context
 from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.profiles.openai import OpenAIModelProfile
 from pydantic_ai.providers.litellm import LiteLLMProvider
 from pydantic_ai.settings import ModelSettings
+
+from lattice_core.models import is_local_model
 
 __all__ = ["PROPAGATED_TAG_PREFIXES", "add_propagated_tags", "litellm_model"]
 
@@ -33,6 +36,7 @@ def litellm_model(
     api_key: str | None = None,
     http_client: httpx2.AsyncClient | None = None,
     settings: ModelSettings | None = None,
+    local: bool | None = None,
 ) -> OpenAIChatModel:
     """Return a pydantic-ai model that calls a LiteLLM proxy's model group.
 
@@ -48,12 +52,19 @@ def litellm_model(
         settings: The model's default settings, as every pydantic-ai model takes them, such as
             a ``temperature``. An agent's or a run's ``model_settings`` override them key by
             key.
+        local: Whether the group is served on the operator's own hardware; told by its name
+            (:func:`~lattice_core.models.is_local_model`) if omitted. An agent's instructions
+            are several system messages, which some local models' chat templates refuse, so a
+            local model is sent them as one. A hosted model is sent them apart, since a
+            provider's prompt cache can then keep those that never change.
     """
     if http_client is None:
         provider = LiteLLMProvider(api_key=api_key, api_base=api_base)
     else:
         provider = LiteLLMProvider(api_key=api_key, api_base=api_base, http_client=http_client)
-    return OpenAIChatModel(model, provider=provider, settings=settings)
+    merged = is_local_model(model) if local is None else local
+    profile = OpenAIModelProfile(openai_chat_supports_multiple_system_messages=not merged)
+    return OpenAIChatModel(model, provider=provider, settings=settings, profile=profile)
 
 
 def add_propagated_tags(tags: Sequence[str]) -> list[str]:

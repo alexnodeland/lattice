@@ -48,6 +48,36 @@ async def test_a_model_calls_the_proxy_through_its_http_client_with_its_settings
     assert (body["model"], body["temperature"]) == ("claude-sonnet", 0.0)
 
 
+@pytest.mark.parametrize(
+    ("group", "local", "system"),
+    [
+        ("claude-sonnet", None, ["Be brief.", "It is Friday."]),
+        ("ollama/qwen", None, ["Be brief.\n\nIt is Friday."]),
+        ("default", True, ["Be brief.\n\nIt is Friday."]),
+        ("ollama/qwen", False, ["Be brief.", "It is Friday."]),
+    ],
+)
+async def test_a_local_model_is_sent_its_instructions_as_one_system_message(
+    group: str, local: bool | None, system: list[str]
+) -> None:
+    sent: list[dict[str, str]] = []
+
+    def proxy(request: httpx2.Request) -> httpx2.Response:
+        sent.extend(json.loads(request.content)["messages"])
+        choice = {"index": 0, "message": {"role": "assistant", "content": "Done."}}
+        reply = {"id": "chatcmpl-1", "object": "chat.completion", "created": 0, "model": group}
+        return httpx2.Response(
+            200, json={**reply, "choices": [{**choice, "finish_reason": "stop"}]}
+        )
+
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(proxy))
+    model = litellm_model(group, api_base="http://litellm.test", http_client=client, local=local)
+    agent = Agent(model, instructions=["Be brief.", lambda: "It is Friday."])
+    await agent.run("Hello")
+    assert [m["content"] for m in sent if m["role"] == "system"] == system
+    assert sent[-1]["content"] == "Hello"
+
+
 def test_only_the_bounded_trace_tags_follow_a_requests_own_each_once() -> None:
     own = ["lib", "tenant:acme", "rule:page"]
     assert add_propagated_tags(own) == own, "outside a propagate_attributes block"

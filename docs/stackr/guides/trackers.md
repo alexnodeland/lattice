@@ -83,7 +83,7 @@ A new version of the recipe can bring a new Plane, whose migrations run when it 
 
 ```bash
 docker compose -p stackr-plane stop plane-proxy plane-api plane-worker plane-beat-worker
-docker compose -p stackr-plane exec -T plane-db pg_dump -U plane -d plane -Fc > plane.dump
+docker compose -p stackr-plane exec -T plane-db pg_dump -U plane -d plane -Fc > ~/plane.dump
 make tracker-down TRACKER=plane
 git pull                           # or however you update lattice
 make tracker-up TRACKER=plane
@@ -105,7 +105,7 @@ make tracker-down TRACKER=plane
 docker volume rm stackr-plane_plane-db stackr-plane_plane-mq   # deletes the upgraded database
 git checkout <the older version>
 docker compose --env-file .env -f trackers/plane/compose.yaml up -d --wait plane-db
-docker compose -p stackr-plane exec -T plane-db pg_restore -U plane -d plane < plane.dump
+docker compose -p stackr-plane exec -T plane-db pg_restore -U plane -d plane < ~/plane.dump
 make tracker-up TRACKER=plane
 ```
 

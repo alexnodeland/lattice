@@ -74,8 +74,13 @@ def _node(old: dict[str, Any], new: dict[str, Any], path: str, output: bool) -> 
     """The breaks in one schema-like object, and everything inside it."""
     found: list[Break] = []
     old_types, new_types = _types(old.get("type")), _types(new.get("type"))
-    if old_types is not None and new_types is not None and not old_types <= new_types:
-        dropped = ", ".join(sorted(old_types - new_types))
+    if old_types is not None and new_types is not None:
+        # Every integer is a number, so `number` still admits what `integer` did.
+        admitted = new_types | {"integer"} if "number" in new_types else new_types
+        dropped = ", ".join(sorted(old_types - admitted))
+    else:
+        dropped = ""
+    if dropped:
         found.append(Break(path, "type narrowed", f"no longer admits {dropped}"))
     old_enum, new_enum = _list(old.get("enum")), _list(new.get("enum"))
     if old_enum is not None and new_enum is not None:

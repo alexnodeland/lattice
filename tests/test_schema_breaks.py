@@ -145,3 +145,14 @@ def test_a_file_the_base_removed_is_new_to_the_base(repo: Path) -> None:
     (repo / "packages" / "p" / "schemas" / "gone.v1.json").unlink()
     git(repo, "commit", "-qam", "remove")
     assert breaks._schemas_added("p", "main") == []
+
+
+def test_integer_widened_to_number_is_not_a_break_but_the_reverse_is() -> None:
+    integer, number = (
+        {"$schema": "s", "properties": {"n": {"type": "integer"}}},
+        {"$schema": "s", "properties": {"n": {"type": "number"}}},
+    )
+    assert sb.diff(integer, number) == []
+    assert [str(item) for item in sb.diff(number, integer)] == [
+        "/properties/n: type narrowed: no longer admits number"
+    ]

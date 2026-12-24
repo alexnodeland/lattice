@@ -266,8 +266,9 @@ BeginWait(w) ==
        /\ wdl' = [wdl EXCEPT ![s] = Min(now + Timeout, MaxTime)]
        /\ sig' = [sig EXCEPT ![s] = FALSE]
        /\ Park(w, r, <<"signal", s>>)
+       /\ bad' = IF <<s, Dig(ver, s)>> \in completed THEN bad \cup {s} ELSE bad
        /\ UNCHANGED <<epoch, att, doneDig, ver, spent, grants, bud, ap, pre, now, wep, wdig, dead,
-                      applied, seen, unauth, bad, completed>>
+                      applied, seen, unauth, completed>>
        /\ Quiet
 
 \* A fork step: each branch becomes a sub-run of its own, and the run parks until they end.
@@ -281,8 +282,9 @@ BeginFork(w) ==
        /\ lease' = [lease EXCEPT ![r] = "none"]
        /\ wrun' = [wrun EXCEPT ![w] = "none"] /\ wph' = [wph EXCEPT ![w] = "none"]
        /\ wstep' = [wstep EXCEPT ![w] = "none"]
+       /\ bad' = IF <<s, Dig(ver, s)>> \in completed THEN bad \cup {s} ELSE bad
        /\ UNCHANGED <<epoch, att, doneDig, ver, spent, grants, bud, ap, pre, wdl, sig, now, wep, wdig,
-                      dead, applied, seen, unauth, bad, completed>>
+                      dead, applied, seen, unauth, completed>>
        /\ Quiet
 
 \* ---- An attempt's effect, its checkpoint, and its failure ---------------------------------------
@@ -573,6 +575,12 @@ WaitSeq == "r0" :> <<"w", "o">>
 WaitKind == ("w" :> "wait") @@ ("o" :> "outbound")
 WaitKids == ("w" :> {}) @@ ("o" :> {})
 
+\* A fork of two sub-runs that work, then an outbound step: a replan that changes only the last
+\* step keeps the fork, and its sub-runs, done.
+JoinSeq == ("r0" :> <<"f", "o">>) @@ ("r1" :> <<"k1">>) @@ ("r2" :> <<"k2">>)
+JoinKind == ("f" :> "fork") @@ ("o" :> "outbound") @@ ("k1" :> "work") @@ ("k2" :> "work")
+JoinKids == ("f" :> {"r1", "r2"}) @@ ("o" :> {}) @@ ("k1" :> {}) @@ ("k2" :> {})
+
 \* ---- The properties ------------------------------------------------------------------------
 
 \* I1: an effect takes effect at most once, though an attempt may send it again: the outside
@@ -625,4 +633,5 @@ NeverExpired == \A s \in Steps : ap[s].st # "expired"
 NeverInvalidated == \A s \in Steps : ap[s].st # "invalidated"
 NeverBeganOnPlan == \A s \in Steps : Kind[s] # "outbound" \/ st[s] # "running" \/ ap[s].st # "none"
 NeverCompleted == rst[Root] # "done"
+NeverKeptBranches == \A r \in Runs \ {Root} : ~(replanned /\ rst[r] = "done")
 =============================================================================

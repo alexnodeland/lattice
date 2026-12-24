@@ -33,7 +33,7 @@ tasks:
     description: "Model-check the workflow runs' TLA+ spec with TLC, and that each property can fail"
     script: >-
       $workspaceRoot/scripts/tlc $workspaceRoot/docs/reflexr/spec/WorkflowRun.tla
-      WorkflowRun.cfg WorkflowRunPlan.cfg WorkflowRunReplan.cfg WorkflowRunBranches.cfg WorkflowRunBranchPlan.cfg WorkflowRunWaits.cfg WorkflowRunWaitReplan.cfg WorkflowRunSettle.cfg WorkflowRunSettleWaits.cfg WorkflowRunSettleBranches.cfg
+      WorkflowRun.cfg WorkflowRunPlan.cfg WorkflowRunReplan.cfg WorkflowRunBranches.cfg WorkflowRunBranchPlan.cfg WorkflowRunJoinPlan.cfg WorkflowRunWaits.cfg WorkflowRunWaitReplan.cfg WorkflowRunSettle.cfg WorkflowRunSettleWaits.cfg WorkflowRunSettleBranches.cfg
       && $workspaceRoot/scripts/tlc-fails $workspaceRoot/docs/reflexr/spec/WorkflowRun.tla
       breaks/BreakKey.cfg=I1_EffectOnceByKey breaks/BreakRecheck.cfg=I2_OutboundIsApproved breaks/BreakFence.cfg=I3_CancelledStartsNothing breaks/BreakReplan.cfg=I4_ReplanKeepsDoneSteps breaks/BreakNamed.cfg=I5_WaitIsNamed breaks/BreakTimeout.cfg=I5_RunsSettle breaks/BreakBudget.cfg=I6_BudgetIsAsked
     inputs:
@@ -51,7 +51,7 @@ tasks:
     description: "Check that the workflow runs' TLA+ spec reaches each behaviour its properties are checked over"
     command: >-
       $workspaceRoot/scripts/tlc-fails $workspaceRoot/docs/reflexr/spec/WorkflowRun.tla
-      witnesses/NeverRetried.cfg=NeverRetried witnesses/NeverDeadLettered.cfg=NeverDeadLettered witnesses/NeverCompleted.cfg=NeverCompleted witnesses/NeverCancelled.cfg=NeverCancelled witnesses/NeverStale.cfg=NeverStale witnesses/NeverExtended.cfg=NeverExtended witnesses/NeverExpired.cfg=NeverExpired witnesses/NeverInvalidated.cfg=NeverInvalidated witnesses/NeverCarriedOver.cfg=NeverCarriedOver witnesses/NeverBeganOnPlan.cfg=NeverBeganOnPlan witnesses/NeverSignalled.cfg=NeverSignalled witnesses/NeverTimedOut.cfg=NeverTimedOut witnesses/NeverJoined.cfg=NeverJoined
+      witnesses/NeverRetried.cfg=NeverRetried witnesses/NeverDeadLettered.cfg=NeverDeadLettered witnesses/NeverCompleted.cfg=NeverCompleted witnesses/NeverCancelled.cfg=NeverCancelled witnesses/NeverStale.cfg=NeverStale witnesses/NeverExtended.cfg=NeverExtended witnesses/NeverExpired.cfg=NeverExpired witnesses/NeverInvalidated.cfg=NeverInvalidated witnesses/NeverCarriedOver.cfg=NeverCarriedOver witnesses/NeverBeganOnPlan.cfg=NeverBeganOnPlan witnesses/NeverSignalled.cfg=NeverSignalled witnesses/NeverTimedOut.cfg=NeverTimedOut witnesses/NeverJoined.cfg=NeverJoined witnesses/NeverKeptBranches.cfg=NeverKeptBranches
     inputs:
       - '/docs/reflexr/spec/**/*'
       - '/scripts/tlc'

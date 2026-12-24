@@ -520,7 +520,7 @@ Python 3.12+. Runtime: `pydantic` and `lattice-core-ai` (core, and workspace's N
 - **Surfaces:** contract tests for every frame and endpoint, and an MCP client round trip.
 - **Scores:** the mirror against evalr's in-memory sink and store, and against evalr's Langfuse sink over a fake of Langfuse's API; the adapters' contract suites run in evalr.
 - **Reference implementation:** the real server and client end to end, with a scripted model.
-- **Workflow runs:** a TLA+ spec of how the multi-step executor will run a workflow (leases and epochs, checkpoints, retries, sub-runs, waits, approvals, cancellation, replanning and budgets), model-checked by TLC in CI, each of its six properties shown to fail when broken ([`spec/`](spec/README.md), [lattice ADR-0025](../adr/0025-formal-specs-in-tla-and-lean.md)). The executor's conformance traces are generated from it.
+- **Workflow runs:** a TLA+ spec of how the multi-step executor will run a workflow (leases and epochs, checkpoints, retries, sub-runs, waits, approvals, cancellation, replanning and budgets), model-checked by TLC in CI, each of its six properties shown to fail when broken ([`spec/`](spec/README.md), [lattice ADR-0025](../adr/0025-formal-specs-in-tla-and-lean.md)). The executor's conformance traces will be generated from it, once the executor exists.
 
 Coverage is 100% of lines and branches, and pyright runs in strict mode with no suppressions ([ADR-0013](adr/0013-quality-gates.md)).
 

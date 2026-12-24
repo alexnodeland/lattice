@@ -20,20 +20,21 @@ The [action table](#the-actions-and-the-code-they-model) maps each step of the m
 
 ## What a run of TLC shows
 
-TLC explores every behaviour within the bounds each configuration sets, and no other. A property that holds there is a small-scope claim, not a proof: two executors, a run of two steps, one fault of each kind. Nothing beyond the bounds is checked, and the bounds are small so that a pull request waits about four minutes for all of them. Faults are split among configurations, as a crash with a replan and a plan's approval together reaches too many states for a pull request.
+TLC explores every behaviour within the bounds each configuration sets, and no other. A property that holds there is a small-scope claim, not a proof: two executors, a run of two steps, one fault of each kind. Nothing beyond the bounds is checked, and the bounds are small so that a pull request waits about two minutes for all of them, and each configuration is timed on four cores (TLC's workers follow the cores it finds), as CI has. Faults are split among configurations, as a crash with a replan and a plan's approval together reaches too many states for a pull request.
 
 | Configuration | Where it runs | Steps and bounds | Checks |
 |---|---|---|---|
-| [`WorkflowRun.cfg`](WorkflowRun.cfg) | CI, when the spec or what it models changes (about 30 seconds) | A work step, then an outbound one; a crash, a lease that lapses under a live holder, a cancellation, a budget of 2 that a retry exceeds; no replan | I1 to I3, I5's names, I6 |
-| [`WorkflowRunPlan.cfg`](WorkflowRunPlan.cfg) | CI, likewise (about 30 seconds) | The same, replanned once, with a plan's approval; no crash, lapse or cancellation | I1 to I6, with a replan and a pre-approval |
-| [`WorkflowRunReplan.cfg`](WorkflowRunReplan.cfg) | CI, likewise (about 30 seconds) | The same, replanned once, with a crash | The same, with a stale attempt beside a replan |
-| [`WorkflowRunBranches.cfg`](WorkflowRunBranches.cfg) | CI, likewise (about 30 seconds) | A work step, then a fork of two sub-runs (one works, one sends); a crash, a cancellation; one attempt | The same, with sub-runs |
-| [`WorkflowRunBranchPlan.cfg`](WorkflowRunBranchPlan.cfg) | CI, likewise (about 30 seconds) | The fork, replanned once | The same, with sub-runs carried over or reset |
-| [`WorkflowRunWaits.cfg`](WorkflowRunWaits.cfg) | CI, likewise (a few seconds) | A wait with a timeout, then an outbound step; a crash, a cancellation | The same, with a wait |
-| [`WorkflowRunWaitReplan.cfg`](WorkflowRunWaitReplan.cfg) | CI, likewise (a few seconds) | The wait, replanned once | The same, with a wait that a replan resets |
-| [`WorkflowRunSettle.cfg`](WorkflowRunSettle.cfg) | CI, likewise (about 10 seconds) | The work and outbound steps; a crash | I5: every run ends |
-| [`WorkflowRunSettleWaits.cfg`](WorkflowRunSettleWaits.cfg) | CI, likewise (a few seconds) | The wait and the outbound step; a crash | I5: every run ends |
-| [`WorkflowRunSettleBranches.cfg`](WorkflowRunSettleBranches.cfg) | CI, likewise (about 30 seconds) | The fork; a crash | I5: every run ends |
+| [`WorkflowRun.cfg`](WorkflowRun.cfg) | CI, when the spec or what it models changes (about 10 seconds) | A work step, then an outbound one; a crash, a lease that lapses under a live holder, a cancellation, a budget of 2 that a retry exceeds; no replan | I1 to I3, I5's names, I6 |
+| [`WorkflowRunPlan.cfg`](WorkflowRunPlan.cfg) | CI, likewise (about 15 seconds) | The same, replanned once, with a plan's approval; no crash, lapse or cancellation | I1 to I6, with a replan and a pre-approval |
+| [`WorkflowRunReplan.cfg`](WorkflowRunReplan.cfg) | CI, likewise (about 15 seconds) | The same, replanned once, with a crash | The same, with a stale attempt beside a replan |
+| [`WorkflowRunBranches.cfg`](WorkflowRunBranches.cfg) | CI, likewise (about 12 seconds) | A work step, then a fork of two sub-runs (one works, one sends); a crash, a cancellation; one attempt | The same, with sub-runs |
+| [`WorkflowRunBranchPlan.cfg`](WorkflowRunBranchPlan.cfg) | CI, likewise (about 15 seconds) | The fork, replanned once | The same, with every sub-run reset, since the fork changed |
+| [`WorkflowRunJoinPlan.cfg`](WorkflowRunJoinPlan.cfg) | CI, likewise (about 15 seconds) | A fork of two sub-runs that work, then an outbound step, replanned once; a crash | I4 with sub-runs: a fork done and unchanged keeps its sub-runs done |
+| [`WorkflowRunWaits.cfg`](WorkflowRunWaits.cfg) | CI, likewise (a second) | A wait with a timeout, then an outbound step; a crash, a cancellation | The same, with a wait |
+| [`WorkflowRunWaitReplan.cfg`](WorkflowRunWaitReplan.cfg) | CI, likewise (about 2 seconds) | The wait, replanned once | The same, with a wait that a replan resets |
+| [`WorkflowRunSettle.cfg`](WorkflowRunSettle.cfg) | CI, likewise (about 5 seconds) | The work and outbound steps; a crash | I5: every run ends |
+| [`WorkflowRunSettleWaits.cfg`](WorkflowRunSettleWaits.cfg) | CI, likewise (about 2 seconds) | The wait and the outbound step; a crash | I5: every run ends |
+| [`WorkflowRunSettleBranches.cfg`](WorkflowRunSettleBranches.cfg) | CI, likewise (about 12 seconds) | The fork; a crash | I5: every run ends |
 
 I5's second property is a liveness property, so it has configurations of its own: it holds only under the fairness `Fair` states, that what the system does on its own (claiming, beginning, sending, resuming, a deadline passing, the clock) is done. What the world does (a crash, a cancellation, an answer, a replan) is never assumed to happen.
 
@@ -50,7 +51,7 @@ Each is one of the six properties RFC-0012 and [#967](https://github.com/alexnod
 | `I3_CancelledStartsNothing` | I3: a cancelled run starts no new steps | none yet | action property | Holds, since a step starts only under the fence, which a cancel breaks; a write already in flight may still reach the outside |
 | `I4_ReplanKeepsDoneSteps` | I4: replanning never re-runs an unchanged completed step | none yet | invariant | Holds, with a crash and a stale attempt beside the replan, and with sub-runs |
 | `I5_WaitIsNamed` | I5: every run waits on something named | none yet | invariant | Holds: a run parks only on a signal, an approval, a budget ask or its sub-runs, and each exists |
-| `I5_RunsSettle` | I5: every run terminates | none yet | liveness | Holds once the world stops crashing, cancelling and replanning, under `Fair` |
+| `I5_RunsSettle` | I5: every run terminates | none yet | liveness | Holds under `Fair`, with one crash, on each shape of run (`WorkflowRunSettle.cfg`, `...SettleWaits.cfg`, `...SettleBranches.cfg`). Not checked with a lapse, a cancellation or a replan |
 | `I6_BudgetIsAsked` | I6: budgets are never exceeded without an ask | none yet | invariant | Holds: only a granted extension raises a run's budget |
 
 The test column says "none yet": the code that would be held to these properties does not exist. When the executor lands, its conformance traces, generated from this spec, will be replayed against it (the part of #967 that comes after the executor), and each property gets the test that holds the code to it. The `-` in the spec's header table is replaced by that test's name, and `check_spec.py` then holds the name.
@@ -60,7 +61,7 @@ What each says exactly:
 - **I1.** The outside system is modelled as one that has seen a key or not. An attempt that sends again, after a retry, a resume under a new epoch, or a stale attempt, sends the same key, so the effect is applied once. The key is the step and the definition it ran under, which a replan changes only when the step changes.
 - **I2.** Recorded when an outbound effect is sent: it must be covered by the step's own approval (granted, open, bound to this definition) or by a plan's approval that covers this definition and has not lapsed. The enforcer checks again at the call (RFC-0011), which is what makes an approval that lapsed after the step began count.
 - **I3.** A step moves from `pending` to `running` or `waiting` only while its run is not cancelled. Cancelling takes a run, and its sub-runs, to `cancelled` in one write.
-- **I4.** A step that completed under a definition never begins under that definition again. A replan keeps a done step if the digest of its definition (itself and the steps before it) is the same.
+- **I4.** A step that completed under a definition never begins under that definition again, whether it is a work or outbound step, a wait or a fork. A replan keeps a done step if the digest of its definition (itself and the steps before it) is the same, and with it a fork's sub-runs; a changed fork resets them (RFC-0012: "unchanged finished steps keep their outputs, and changed and later steps run again").
 - **I5.** `I5_WaitIsNamed` holds in every state: a waiting run records what it waits on, and that thing exists, and a run that does not wait names nothing. `I5_RunsSettle` says that, given fair execution, every run ends as `done`, `dead` or `cancelled`, or was never spawned because its parent ended first. So no run waits on something that cannot come: an approval lapses, a wait times out, a budget ask lapses, and the backstop resumes the run.
 - **I6.** A run's spending never exceeds its cap plus the extensions granted to it.
 
@@ -95,6 +96,7 @@ And the behaviours the properties are checked over are reached. Each witness in 
 | `NeverSignalled` | A wait's event arrives |
 | `NeverTimedOut` | A wait ends by its timeout |
 | `NeverJoined` | A fork's sub-runs are all done, and so is the fork |
+| `NeverKeptBranches` | A replan leaves a fork's sub-runs done |
 
 ## The actions, and the code they model
 
@@ -130,12 +132,16 @@ Where the code is not written yet, the right column says what it will be, from t
 - **Sub-runs are runs.** A branch is a run of its own with a parent, under the same lease, epoch, retry and cancel rules; the parent parks, holding no lease, until its branches end. One fork nests no deeper than two levels.
 - **An effect has one outcome.** The outside system applies a key once, whatever else happens: the spec does not say what an effect is, or that the capability deduplicates by the key it is given (RFC-0012: "beyond what the key deduplicates"), only that the run gives every attempt of a step the same key.
 - **A write is one transaction.** Claiming, a checkpoint, a park, a resume, a cancellation (of a run and every sub-run) and a replan are each one write, as the epoch's fence is one transaction ([ADR-0066](../adr/0066-an-epoch-fences-each-attempt.md)). The effect, the call to the outside, is not fenced: an attempt whose lease lapsed may still send, once, under the key.
-- **A digest covers a step and the steps before it,** so a change to a step changes each step after it: the data a step reads is the output of those before it. A step that is done and unchanged is exactly a prefix of the steps, which `DonePrefix` checks.
-- **A replan is once, of the root,** and does not add or remove steps, or change a sub-run's steps apart from its fork's. The first plan's approval covers the first version; the replan's plan approval covers the second.
+- **A digest covers a step and the steps before it,** so a change to a step changes each step after it. RFC-0012 compares a step by its own digest and those of the steps it references, transitively; the spec takes every earlier step as referenced, which keeps less and so is the safe side of the RFC's rule. A step that is done and unchanged is exactly a prefix of the steps, which `DonePrefix` checks.
+- **A replan is once, of the root,** and does not add or remove steps, or change a sub-run's steps apart from its fork's. It takes effect in one write that bumps the run's epoch, so an attempt in flight is fenced; the RFC applies it at the next checkpoint, which this is the strictest case of. The first plan's approval covers the first version; the replan's plan approval covers the second. The RFC asks for "the changed ones in one new plan approval" before a step that needs them runs: the spec lets a changed outbound step ask for an approval of its own as well, which is the same check at the step.
+- **Pre-approval is its digest and its window.** A pre-approval covers a step whose definition it records and whose window has not ended. RFC-0012's other exclusions (`max_calls`, an ask that comes from taint, an action that needs a different approver, a call after the run's budget) are not modelled.
+- **A wait ends one way.** A wait that times out is done, with `{timed_out: true}`, and the run goes on: RFC-0012's default. `on_timeout: fail`, and `on_failure: continue`, are not modelled.
+- **A fork joins on all.** A sub-run that dies dead-letters the fork's run (RFC-0012's `join_failed`), and the spec also cancels the other sub-runs, which the RFC does not say. `join: any` and a count are not modelled.
+- **A sub-run has a budget of its own.** RFC-0012 sets a budget per run and per step, and says nothing of whether a branch draws on its parent's. `I6_BudgetIsAsked` holds for each run on its own, so a fork may spend the cap again in each branch with no ask. If the executor shares one budget across a run and its sub-runs, `I6` changes to a sum over them.
 - **An approval is answered by a person,** at any time before its deadline, and the answer is not the model's concern; the spec says only what the run does with each.
 - **The clock is a counter** that ticks up to `MaxTime + 1`. A deadline is `MaxTime` at the latest, so everything pending lapses before the clock ends.
 - **The retry's backoff is zero:** a failed attempt may be retried at once. A backoff only delays, and the spec has no use of the delay.
-- **Left out:** an operator's retry or skip of a dead run (a dead run is final); a step's `when`, `branch` and `loop` (which choose among steps the model has); code steps; the `emit` step; a run's timeout, as a wait's is modelled and the whole run's would be a second clock; and the cancellation of one sub-run's descendants one at a time.
+- **Left out:** `human_task` and `emit` steps, and `map` as such (a `map` is a fork with a sub-run for each item); an operator's retry or skip of a dead run (a dead run is final); a step's `when`, `branch` and `loop` (which choose among steps the model has); code steps; a run's timeout, as a wait's is modelled and the whole run's would be a second clock; and the cancellation of one sub-run's descendants one at a time.
 
 ## When the protocol changes
 

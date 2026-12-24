@@ -11,6 +11,10 @@
   "pre-commit": {
     "enabled": true
   },
+  "vulnerabilityAlerts": {
+    "description": "A security update comes at once, without the three days a release otherwise waits, so a person reads it: its label replaces the routine rules' `queue` (lattice ADR-0005).",
+    "labels": ["security"]
+  },
   "customDatasources": {
     "grafana-plugins": {
       "description": "A Grafana plugin's versions, from grafana.com's list of them.",
@@ -55,10 +59,11 @@
   ],
   "packageRules": [
     {
-      "description": "Routine updates come together, one pull request a week for each ecosystem (lattice ADR-0005): one by one they waited on each other's lockfile. The rules below take some out into groups of their own; majors, and security updates, which Renovate opens at once, are never in these. They come first when places are short (prPriority). This one is uv.lock's.",
+      "description": "Routine updates come together, one pull request a week for each ecosystem (lattice ADR-0005): one by one they waited on each other's lockfile. The rules below take some out into groups of their own; majors, and security updates, which Renovate opens at once, are never in these. They come first when places are short (prPriority). The label puts them in the merge queue, which merges what passes every check. A group takes the labels of everything in it, so what a person must read is in a group of its own. This one is uv.lock's.",
       "matchManagers": ["pep621"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "Python packages",
+      "labels": ["queue"],
       "prPriority": 10,
       "schedule": ["* * * * 1"]
     },
@@ -67,6 +72,7 @@
       "matchManagers": ["bun", "npm"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "web packages",
+      "labels": ["queue"],
       "prPriority": 10,
       "schedule": ["* * * * 1"]
     },
@@ -76,17 +82,41 @@
       "matchDepTypes": ["action"],
       "matchUpdateTypes": ["minor", "patch", "digest"],
       "groupName": "GitHub Actions",
+      "labels": ["queue"],
       "prPriority": 10,
       "schedule": ["* * * * 1"]
     },
     {
-      "description": "The images' patches and rebuilds, weekly. A minor version of a service comes alone: it can change what the service stores. MinIO's digest has a schedule of its own, below.",
+      "description": "The images' patches and rebuilds, weekly, for a person to read and queue: a service that keeps data, or changes a database's tables as it starts, does so on an empty one in every check. A minor version of a service comes alone: it can change what the service stores. MinIO's digest has a schedule of its own, below.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["!cgr.dev/chainguard/minio"],
       "matchUpdateTypes": ["patch", "digest"],
-      "groupName": "container images",
+      "groupName": "images that keep data",
+      "labels": [],
       "prPriority": 10,
       "schedule": ["* * * * 1"]
+    },
+    {
+      "description": "Of those, the images that keep nothing, which a check can vouch for. A new image waits for a person until it is added here.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["amazon/aws-cli", "caddy", "curlimages/curl", "floci/floci", "ghcr.io/astral-sh/uv", "ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen", "moby/buildkit", "otel/opentelemetry-collector-contrib", "oven/bun", "python", "quay.io/prometheuscommunity/prom-label-proxy", "registry"],
+      "matchUpdateTypes": ["patch", "digest"],
+      "groupName": "container images",
+      "labels": ["queue"]
+    },
+    {
+      "description": "Actions that no pull request's checks run: a release, the docs' deployment, a nightly job or Renovate itself is their first run, and some hold a token that can publish. A person reads these and queues them (lattice ADR-0005); tests/test_renovate.py holds the list to the workflows.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["actions/attest", "actions/configure-pages", "actions/create-github-app-token", "actions/deploy-pages", "actions/upload-pages-artifact", "googleapis/release-please-action", "lycheeverse/lychee-action", "ossf/scorecard-action", "pypa/gh-action-pypi-publish", "renovatebot/github-action"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "unchecked actions",
+      "labels": []
+    },
+    {
+      "description": "An action's release waits three days too, by the date of its tag or the tag's commit, which its author sets. One with no date comes anyway: held for a date that never comes, it would be missed.",
+      "matchManagers": ["github-actions"],
+      "minimumReleaseAge": "3 days",
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
       "description": "Python ranges stay as written: the lockfile moves, and the packages' floors move by hand, with the code that needs them.",
@@ -120,6 +150,7 @@
       "description": "Bun's version is in .prototools and in package.json's packageManager field: they move together, after the same three days.",
       "matchDepNames": ["bun"],
       "groupName": "Bun",
+      "labels": [],
       "minimumReleaseAge": "3 days"
     },
     {
@@ -152,13 +183,15 @@
       "description": "Langfuse's web and worker are pinned to the same exact version and move together (stackr ADR-0008).",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["langfuse/langfuse", "langfuse/langfuse-worker"],
-      "groupName": "Langfuse"
+      "groupName": "Langfuse",
+      "labels": []
     },
     {
       "description": "Plane's images are one release of it and move together (stackr ADR-0039).",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["makeplane/**"],
-      "groupName": "Plane"
+      "groupName": "Plane",
+      "labels": []
     },
     {
       "description": "A Grafana plugin's new version is listed on the Dependency Dashboard and waits there: a pull request only when it is ticked, and then it moves the version alone, so it fails the sha256 check until both architectures' digests are moved by hand, from grafana.com's list and checked against the downloads (stackr ADR-0048).",

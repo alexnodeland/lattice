@@ -126,7 +126,9 @@ def test_add_writes_the_part_into_the_profiles_and_what_follows_from_it(
     assert env["STACKR_TRACES_EXPORTERS"] == "[otlp_grpc/tempo, otlp_http/langfuse]"
     assert {k: env[k] for k in secrets_before} == secrets_before
     assert stat.S_IMODE((folder / ".env").stat().st_mode) == 0o600
-    assert "added monitoring, model-traces" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "added monitoring, model-traces" in said
+    assert _setup.GATEWAY_RESTART in said
 
 
 def test_add_twice_is_harmless(folder: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -175,9 +177,19 @@ def test_remove_turns_the_part_off_keeps_its_data_and_says_how_to_stop_it(
     said = capsys.readouterr().out
     assert env_of(folder)["COMPOSE_PROFILES"] == "monitoring"
     assert "its data stays in its volumes" in said
+    assert _setup.GATEWAY_RESTART not in said
     assert "to stop its containers: docker compose stop vikunja-db vikunja-files vikunja\n" in said
     assert "docker volume" not in said
     assert "--volumes" not in said
+
+
+def test_remove_of_monitoring_says_the_gateway_restarts(
+    folder: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(folder, "add", "monitoring")
+    capsys.readouterr()
+    assert run(folder, "remove", "monitoring") == 0
+    assert _setup.GATEWAY_RESTART in capsys.readouterr().out
 
 
 def test_remove_does_not_stop_what_another_part_still_uses(

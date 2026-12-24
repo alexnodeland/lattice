@@ -2,6 +2,7 @@
 """Start the published Compose file for real, from an empty folder, and try each part.
 
 Usage: scripts/check-published [--sample SECONDS] [--report FILE] [--alone PART ...]
+       scripts/check-published --linux-files
 
 It makes a folder with `setup`, then, in a Compose project named at random (set through
 COMPOSE_PROJECT_NAME, so it is never one that exists), with every service held to a memory limit,
@@ -14,6 +15,10 @@ every network given a subnet of its own in 10.231-236.x.0/24, and every publishe
    checks the part's containers stopped and the others did not, adds it back, and finds the marker;
 4. with --alone, each named part by itself beside the core (a part that needs more memory than
    the others).
+
+With --linux-files it does only the last: `setup` run as another user than root, with umask 077, in
+a container writing to a Docker volume (a Linux file system, where a file's owner and mode show),
+then that the users the containers run as can read all of `config/` and not `.env`.
 
 Each stage's services have their memory sampled with `docker stats` for --sample seconds
 (default 180) once they are up and have settled; the report (JSON) has each service's median and
@@ -103,6 +108,11 @@ MARKERS: dict[str, tuple[str, list[str], list[str]]] = {
 run in, the command that writes a marker, and the one that reads it."""
 
 AMOUNT = re.compile(r"(?P<value>[\d.]+)(?P<unit>[A-Za-z]+)")
+RESTARTS = {"monitoring": {"litellm"}}
+"""What adding a part restarts besides the part's own services, and why: `setup add monitoring`
+sets STACKR_GATEWAY_TELEMETRY=true, as `make up` does, so the gateway sends its traces to the
+Collector, and Compose recreates the gateway for its new environment."""
+
 failures: list[str] = []
 
 
@@ -278,8 +288,12 @@ def summary(series: dict[str, list[float]]) -> dict[str, dict[str, float]]:
 def add_part(project: Project, part: str) -> None:
     result = project.setup("add", part)
     check(f"setup add {part}", result.returncode == 0, result.stderr)
-    project.up(f"add {part}")
-    project.answers(part)
+    if project.up(f"add {part}"):
+        project.answers(part)
+        running = project.containers()
+        project.up(f"add {part}, again")
+        again = project.containers()
+        check(f"{part}: up a second time changes nothing that runs", running == again)
 
 
 def stop_part(project: Project, part: str) -> None:
@@ -319,8 +333,13 @@ def scenario(project: Project, sample: int, alone: list[str]) -> None:
         add_part(project, part)
         beside = project.containers()
         check(
-            f"{part} started beside the running containers, which were not restarted",
-            all(beside.get(name) == started for name, started in core.items()),
+            f"{part} started beside the running containers, which were not restarted "
+            f"(but {', '.join(sorted(RESTARTS.get(part, set()))) or 'none'})",
+            all(
+                beside.get(name) == started
+                for name, started in core.items()
+                if name not in RESTARTS.get(part, set())
+            ),
         )
         time.sleep(30)
         project.sample(f"core + {part}", sample)
@@ -354,6 +373,104 @@ def marker(project: Project, part: str, *, write: bool) -> None:
         )
 
 
+OWNER = 4242
+READERS = {
+    65534: "Prometheus (nobody)",
+    101: "ClickHouse",
+    70: "PostgreSQL's alpine image",
+    1000: "Vikunja",
+}
+"""Users other than the person's own, as the containers that read `config/` run."""
+
+PYTHON = "python:3.12-slim"
+SETUP_IN_CONTAINER = (
+    "export HOME=/tmp PYTHONDONTWRITEBYTECODE=1 PIP_CACHE_DIR=/tmp/pip "
+    "PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONPATH=/tmp/deps && "
+    "pip install --quiet --target /tmp/deps pyyaml jinja2 cryptography pyjwt && "
+    "umask 077 && python /packages/stackr/scripts/setup --dir /out && "
+    "python /packages/stackr/scripts/setup --dir /out add vikunja && "
+    "python /packages/stackr/scripts/setup --dir /out check"
+)
+READ_ALL = (
+    'find /out/config -type f | while read -r f; do cat "$f" > /dev/null || exit 1; done && '
+    'find /out/config -type d | while read -r d; do ls "$d" > /dev/null || exit 1; done && '
+    "test ! -r /out/.env"
+)
+
+
+def docker(*args: str, timeout: int = 600) -> subprocess.CompletedProcess[str]:
+    env = {k: v for k, v in os.environ.items() if k != "DOCKER_DEFAULT_PLATFORM"}
+    return subprocess.run(
+        ["docker", *args], env=env, capture_output=True, text=True, timeout=timeout
+    )
+
+
+def linux_files() -> None:
+    """`setup` as another user than root, on a Linux file system (a Docker volume of a random
+    name, not a bind mount of this machine's, where a file's owner and mode are not its own), with
+    a umask of 077: then what the containers that read `config/` run as can read all of it, and
+    `.env` is the owner's alone."""
+    volume = f"pcfiles{secrets.token_hex(4)}"
+    say(f"volume {volume}")
+    created = docker("volume", "create", volume)
+    check("a volume for the files", created.returncode == 0, created.stderr)
+    try:
+        chown = docker(
+            "run",
+            "--rm",
+            "-v",
+            f"{volume}:/out",
+            "alpine:latest",
+            "chown",
+            f"{OWNER}:{OWNER}",
+            "/out",
+        )
+        check("the volume is the person's", chown.returncode == 0, chown.stderr)
+        made = docker(
+            "run", "--rm", "--user", f"{OWNER}:{OWNER}", "-v", f"{volume}:/out",
+            "-v", f"{ROOT.parent}:/packages:ro", PYTHON, "sh", "-c", SETUP_IN_CONTAINER,
+        )  # fmt: skip
+        check(
+            "setup, add vikunja and check run as another user, with umask 077",
+            made.returncode == 0,
+            made.stdout[-800:] + made.stderr[-800:],
+        )
+        stat = docker(
+            "run", "--rm", "-v", f"{volume}:/out:ro", "alpine:latest", "sh", "-c",
+            "stat -c '%n %u %a' /out/.env /out/compose.yaml /out/config /out/config/prometheus "
+            "/out/config/prometheus/prometheus.yml",
+        )  # fmt: skip
+        modes = {line.split()[0]: line.split()[1:] for line in stat.stdout.splitlines()}
+        check(
+            ".env is the owner's, mode 600",
+            modes.get("/out/.env") == [str(OWNER), "600"],
+            stat.stdout,
+        )
+        check(
+            "compose.yaml is 644", modes.get("/out/compose.yaml", [""])[1:] == ["644"], stat.stdout
+        )
+        check(
+            "config/ and its folders are 755, its files 644",
+            modes.get("/out/config", [""])[1:] == ["755"]
+            and modes.get("/out/config/prometheus", [""])[1:] == ["755"]
+            and modes.get("/out/config/prometheus/prometheus.yml", [""])[1:] == ["644"],
+            stat.stdout,
+        )
+        for user, who in READERS.items():
+            read = docker(
+                "run", "--rm", "--user", f"{user}:{user}", "-v", f"{volume}:/out:ro",
+                "alpine:latest", "sh", "-c", READ_ALL,
+            )  # fmt: skip
+            check(
+                f"as {who} (uid {user}): all of config/ is readable, and .env is not",
+                read.returncode == 0,
+                read.stderr,
+            )
+    finally:
+        removed = docker("volume", "rm", volume)
+        check(f"the volume {volume} is removed", removed.returncode == 0, removed.stderr)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -361,9 +478,18 @@ def main() -> int:
     )
     parser.add_argument("--report", type=Path, help="write the memory figures here, as JSON")
     parser.add_argument(
+        "--linux-files",
+        action="store_true",
+        help="only the file owners' and modes' check, on Linux",
+    )
+    parser.add_argument(
         "--alone", nargs="*", default=[], help="parts to try one at a time beside the core"
     )
     args = parser.parse_args()
+    if args.linux_files:
+        linux_files()
+        say(f"{len(failures)} failed: {', '.join(failures)}" if failures else "all ok")
+        return 1 if failures else 0
     with tempfile.TemporaryDirectory(prefix="lattice-published-") as folder:
         project = Project(Path(folder))
         say(f"project {project.name}, in {folder}")

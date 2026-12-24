@@ -31,6 +31,12 @@ EXPORTERS = ("otlp_grpc/tempo", "otlp_http/langfuse")
 (`TRACES_EXPORTERS`) chooses the same way, since Compose can't."""
 
 
+GATEWAY_RESTART = (
+    "the model gateway (litellm) restarts at the next `up`: monitoring decides whether it sends "
+    "its traces to the Collector"
+)
+
+
 class SetupError(Exception):
     """Something `setup` refuses, in words for the person."""
 
@@ -134,6 +140,8 @@ def add(folder: Path, names: list[str], stackr: Path = ROOT) -> Report:
         profiles = [part.name for part in PARTS if part.name in {*on, *new}]
         write_private(folder / ".env", make_env(folder, stackr, profiles).text)
         report.said.append(f"added {', '.join(new)}")
+        if "monitoring" in new:
+            report.said.append(GATEWAY_RESTART)
         report.said.append("next: docker compose up --detach --wait")
     already = [part.name for part in wanted if part.name in on]
     if already:
@@ -166,6 +174,8 @@ def remove(folder: Path, names: list[str], stackr: Path = ROOT) -> Report:
     after = [name for name in on if name not in going]
     write_private(folder / ".env", make_env(folder, stackr, after).text)
     report.said.append(f"removed {', '.join(going)}; its data stays in its volumes")
+    if "monitoring" in going:
+        report.said.append(GATEWAY_RESTART)
     stopping = stops(generate(stackr).compose, on, after)
     if stopping:
         report.said.append("to stop its containers: docker compose stop " + " ".join(stopping))

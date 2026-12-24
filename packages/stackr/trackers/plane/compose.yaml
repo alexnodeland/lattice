@@ -103,7 +103,7 @@ services:
       retries: 30
 
   plane-migrator:
-    image: makeplane/plane-backend:v1.4.2@sha256:90032ce088708889b60c00d491897916f4deb882facda27db59fd10fb68729ef
+    image: makeplane/plane-backend:v1.5.3@sha256:089694ff9a074367a621fcf535d5b855b8a15d03cdac77fd3ff0c50a44030f6a
     command: ./bin/docker-entrypoint-migrator.sh
     environment: *plane-env
     depends_on:
@@ -111,7 +111,7 @@ services:
         condition: service_healthy
 
   plane-api:
-    image: makeplane/plane-backend:v1.4.2@sha256:90032ce088708889b60c00d491897916f4deb882facda27db59fd10fb68729ef
+    image: makeplane/plane-backend:v1.5.3@sha256:089694ff9a074367a621fcf535d5b855b8a15d03cdac77fd3ff0c50a44030f6a
     restart: unless-stopped
     command: ./bin/docker-entrypoint-api.sh
     environment: *plane-env
@@ -133,7 +133,7 @@ services:
   # Celery's worker, which delivers webhooks. Its entrypoint's steps, with a concurrency: Celery
   # forks a process per CPU by default, 1.25 GiB on 16 of them.
   plane-worker:
-    image: makeplane/plane-backend:v1.4.2@sha256:90032ce088708889b60c00d491897916f4deb882facda27db59fd10fb68729ef
+    image: makeplane/plane-backend:v1.5.3@sha256:089694ff9a074367a621fcf535d5b855b8a15d03cdac77fd3ff0c50a44030f6a
     restart: unless-stopped
     command:
       - sh
@@ -146,14 +146,14 @@ services:
     depends_on: *plane-depends-on
 
   plane-beat-worker:
-    image: makeplane/plane-backend:v1.4.2@sha256:90032ce088708889b60c00d491897916f4deb882facda27db59fd10fb68729ef
+    image: makeplane/plane-backend:v1.5.3@sha256:089694ff9a074367a621fcf535d5b855b8a15d03cdac77fd3ff0c50a44030f6a
     restart: unless-stopped
     command: ./bin/docker-entrypoint-beat.sh
     environment: *plane-env
     depends_on: *plane-depends-on
 
   plane-web:
-    image: makeplane/plane-frontend:v1.4.2@sha256:22fd2434fb8d6658439f669ab72f999ce0773abe587663da21a77d70bd63ff61
+    image: makeplane/plane-frontend:v1.5.3@sha256:bcc142874c9aafc9d44e21348cce55482f5fbc896bf1d09c136dea70eaa04445
     restart: unless-stopped
     networks:
       default:
@@ -163,7 +163,7 @@ services:
 
   # The instance's admin, at /god-mode/: where its first admin is made, and telemetry turned off.
   plane-admin:
-    image: makeplane/plane-admin:v1.4.2@sha256:6e1bb1d800d3c7ce84a09f810d5588db8613b35d4464e722a1bec12556ca0ebb
+    image: makeplane/plane-admin:v1.5.3@sha256:1fddfeb4deb2f48f0cfa1c5f94da50bb152ee4454440f0c4e69702f6c43ec9fa
     restart: unless-stopped
     networks:
       default:
@@ -174,7 +174,7 @@ services:
   # Caddy, routing Plane's paths to its services. Its certificate settings stay unset: set but
   # empty, they break its configuration.
   plane-proxy:
-    image: makeplane/plane-proxy:v1.4.2@sha256:47e651c56749c287710cc26f82dc5d1046a2af76a332aa048ab7adb881cc4cd0
+    image: makeplane/plane-proxy:v1.5.3@sha256:8b363d89c35954f28974ea1c2c65de12102ffe92cda9bfa111dd28299454573a
     restart: unless-stopped
     environment:
       SITE_ADDRESS: ":80"

@@ -45,6 +45,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace_id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Actions
+         * @description Return the actions rules may run, ordered by name.
+         *
+         *     Each has its kind (function, agent or graph), description, params schema, the events an
+         *     agent may emit, the workspace's rules that run it, and a graph's diagram as Mermaid.
+         */
+        get: operations["list_actions_workspaces__workspace_id__actions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspace_id}/commands": {
         parameters: {
             query?: never;
@@ -77,6 +100,29 @@ export interface paths {
          * @description Return the envelopes rules could not evaluate, oldest first.
          */
         get: operations["list_dead_letters_workspaces__workspace_id__dead_letters_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/event-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Event Types
+         * @description Return the event types the workspace's rules may watch, ordered by name.
+         *
+         *     Each has its namespace, JSON Schema, the publishers reserved to it, and whether only
+         *     runs may publish it.
+         */
+        get: operations["list_event_types_workspaces__workspace_id__event_types_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -260,6 +306,35 @@ export interface components {
              */
             within: string;
         };
+        /**
+         * ActionInfo
+         * @description One action rules may run, as the catalog describes it.
+         */
+        ActionInfo: {
+            /** Description */
+            description: string;
+            /**
+             * Emits
+             * @default []
+             */
+            emits: string[];
+            kind: components["schemas"]["ActionKind"];
+            /** Mermaid */
+            mermaid?: string | null;
+            /** Name */
+            name: string;
+            /** Params */
+            params?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /**
+             * Rules
+             * @default []
+             */
+            rules: components["schemas"]["RuleName"][];
+        };
+        /** @enum {string} */
+        ActionKind: "function" | "agent" | "graph";
         /**
          * ActionRef
          * @description The action a rule runs, by name, and the params the rule passes it.
@@ -563,6 +638,24 @@ export interface components {
          */
         Event: Record<string, never>;
         EventId: string;
+        /**
+         * EventTypeInfo
+         * @description One event type of a workspace's registry, as the catalog describes it.
+         */
+        EventTypeInfo: {
+            /** Emitted */
+            emitted: boolean;
+            /** Json Schema */
+            json_schema: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Name */
+            name: string;
+            /** Namespace */
+            namespace: string;
+            /** Publishers */
+            publishers: string[];
+        };
         /**
          * ExternalAgentActor
          * @description An agent outside reflexr, connected over MCP.
@@ -1809,6 +1902,82 @@ export interface operations {
             };
         };
     };
+    list_actions_workspaces__workspace_id__actions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionInfo"][];
+                };
+            };
+            /** @description Refused */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+        };
+    };
     post_command_workspaces__workspace_id__commands_post: {
         parameters: {
             query?: never;
@@ -1909,6 +2078,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvaluationError"][];
+                };
+            };
+            /** @description Refused */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+        };
+    };
+    list_event_types_workspaces__workspace_id__event_types_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventTypeInfo"][];
                 };
             };
             /** @description Refused */

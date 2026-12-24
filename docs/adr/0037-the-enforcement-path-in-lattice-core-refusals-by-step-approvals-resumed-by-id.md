@@ -1,6 +1,6 @@
 # ADR-0037: The enforcement path in lattice-core: refusals by step, approvals resumed by id
 
-**Status:** Accepted, amended 2026-10-31 (see Amendment)
+**Status:** Accepted, amended 2026-10-31 and 2026-12-24 (see Amendment)
 **Date:** 2026-10-31
 **Deciders:** Alex Nodeland
 **Records:** how [lattice RFC-0011](../rfcs/0011-the-v0-3-platform-capabilities-approvals-secrets-egress-and-adapters.md)'s "One enforcement path" and its agents bridge are built in `lattice_core.enforcement` and `lattice_core.agents`, where the RFC leaves the shape open
@@ -48,3 +48,9 @@ RFC-0011 makes `Enforcer.call(name, arguments, context)` the only way a capabili
 ## Amendment (2026-10-31)
 
 **An approval lets through only the call that asked it.** The enforcer also checks that a resumed call is the one that asked: the same scope, caller and outside client (`via`) as the approval holds, beside its capability and arguments' digest. Otherwise it refuses with `WrongApproval`, and the approval stays for its own call. Before this, an id answered in one tenant could let the same capability and arguments through in another, or for another person or client in the same workspace, since an id is all a caller gives back. Whether a store's ids name their tenant is the store's business; the enforcer checks either way.
+
+## Amendment (2026-12-24)
+
+**A run can call as a service principal's own key.** `RunCaller` gains `client`, the id of the service principal whose own credentials the run acts for when it acts for no person (an optional field, serialized only when set, so a stored caller, a digest or a schema of another caller doesn't change). It is the id the application authenticated, never a name a client chose for itself: nothing in artifactr's or reflexr's actors says that a key was verified, so `thread_caller` names nobody unless the application passes it. A `RunCaller` refuses `client` together with `on_behalf_of` (a run acts for a person or for a key, not both) and together with `rule` (a rule's run acts as the rule; no case needs both, and one that appears gets its own decision), and refuses an empty id. The enforcer's audit entry carries it as `client`.
+
+**A principal never approves what its own key asked.** The asker is left out of a different approver by kind and id: a service principal whose own key asked is never an answerer of that approval, whether or not a different approver is asked, and `alone` never applies to it (a person's `alone` is for the person who asked and nobody else could answer). A person's exclusion is unchanged: whoever carries the person's id is left out, so a person can't approve through a principal they made with their own id. `FakeApprovals` keeps the same semantics. A resumed call is the one that asked as before: `asked_by` is compared whole, so a paused turn of a principal's resumes only as that principal, and not as another principal, a run for no one, or a person with its id.

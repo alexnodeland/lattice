@@ -49,6 +49,7 @@ from lattice_core.capabilities import (
     Capability,
     JsonObject,
     PersonCaller,
+    RunCaller,
     Scope,
     Tier,
     Via,
@@ -352,6 +353,11 @@ class ApprovalRequest(BaseModel):
 def _person(caller: Caller) -> str | None:
     """Return the id of the person a caller is or acts for, if any."""
     return caller.id if isinstance(caller, PersonCaller) else caller.on_behalf_of
+
+
+def _client(caller: Caller) -> str | None:
+    """Return the id of the service principal a caller acts as with its own key, if any."""
+    return caller.client if isinstance(caller, RunCaller) else None
 
 
 class Subject(BaseModel):
@@ -791,6 +797,8 @@ class FakeApprovals:
     def may_answer(self, approval: Approval, subject: Subject) -> bool:
         """Whether the subject may answer the approval, on some surface."""
         answerers = approval.answerers
+        if subject.service and subject.id == _client(approval.asked_by):
+            return False
         if answerers.different_approver and subject.id == _person(approval.asked_by):
             return answerers.alone and not subject.service and not self._others(approval)
         if answerers.confirmation:

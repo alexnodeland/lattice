@@ -1,6 +1,6 @@
 # ADR-0039: The enforcer's gate and audit answered by grantr, each call as the person it is for
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-24 (see Amendment)
 **Date:** 2026-11-01
 **Deciders:** Alex Nodeland
 **Implements:** lattice [RFC-0011](../../rfcs/0011-the-v0-3-platform-capabilities-approvals-secrets-egress-and-adapters.md)'s grantr row, `Authorize` and `Audit` for the enforcer; beside [ADR-0038](0038-approvals-stored-per-tenant-answered-by-grantrs-subjects-groups-and-grants.md)
@@ -53,3 +53,9 @@ RFC-0011 has grantr answer both. A call's caller is a person, or an agent's run 
 1. [x] `authorize`, `capability_audit` and the `capability_called` event, tested on memory, SQLite and PostgreSQL with row-level security, and admin's sentence.
 2. [ ] reflexr's provider, with a `subject_of` that knows its stored rules' principals.
 3. [ ] `secret_read`, with the Supabase Vault adapter.
+
+## Amendment (2026-12-24)
+
+**A turn started with a service principal's own key is that principal.** `subject_of_call` answers `ServicePrincipal(id=client)` for a `RunCaller` with a `client` and no person (lattice [ADR-0037](../../adr/0037-the-enforcement-path-in-lattice-core-refusals-by-step-approvals-resumed-by-id.md)'s amendment of this date), so the principal's own grants decide, checked at each call: revoking one refuses the turn's next call. An id that can't be a principal's, and a lattice-core older than the field, answer the agent as before, which holds nothing. The call's audit entry is made by the principal and names it in `principal`; admin says "with the service principal ci's own key".
+
+**It never approves its own ask.** `GrantrApprovals` leaves the asker out by kind and id for a principal too: a service principal whose own key asked an approval isn't among its answerers whatever it holds, with or without a different approver and never `alone`, so another member answers it. A person and a principal of one id are different parties here: a principal's id doesn't exclude the person who has it. The person asker's exclusion keeps its older, wider reach (anyone carrying the person's id), since a person who can create a principal could otherwise approve through it. The approval's ask is audited as the principal.

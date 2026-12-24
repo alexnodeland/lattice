@@ -7,7 +7,7 @@ but the agent, which holds nothing, or a group. Each is a frozen model, discrimi
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from grantr.core.ids import PrincipalId, UserId, WorkspaceId
 
@@ -28,6 +28,14 @@ class ServicePrincipal(BaseModel):
 
     kind: Literal["service_principal"] = "service_principal"
     id: PrincipalId
+
+
+def principal_named(id: str) -> ServicePrincipal | None:
+    """The service principal of the id, or None where the id can't be a principal's."""
+    try:
+        return ServicePrincipal(id=id)
+    except ValidationError:
+        return None
 
 
 class RulePrincipal(BaseModel):

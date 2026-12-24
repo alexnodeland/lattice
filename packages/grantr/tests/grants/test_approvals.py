@@ -712,3 +712,86 @@ async def test_the_default_clock_is_the_systems() -> None:
     before = datetime.now(NOW.tzinfo)
     asked = await approvals.ask(_request(deadline=before + timedelta(hours=1)))
     assert before <= asked.asked_at <= datetime.now(NOW.tzinfo)
+
+
+AS_BOT = RunCaller(id="run_7", agent="helper", client=BOT.id)
+"""A turn started with bot's own key, which acts for no person."""
+
+
+async def _bot_holds_the_action(grants: Grants, tenant: str = "acme") -> None:
+    approver = Role(name="approver", actions=frozenset({"grantr:answer_approval"}))
+    await grants.define_role(tenant, approver, by=ALICE if tenant == "acme" else HANNAH)
+    await grants.grant(tenant, "approver", on=W1, to=BOT, by=ALICE if tenant == "acme" else HANNAH)
+
+
+@pytest.mark.parametrize(
+    "answerers",
+    [
+        BY_ACTION,
+        Answerers(action="grantr:answer_approval", different_approver=True),
+        APPROVE,
+    ],
+    ids=["no different approver", "a different approver", "alone"],
+)
+async def test_a_principal_never_answers_an_approval_its_own_key_asked(
+    storage: Storage, answerers: Answerers
+) -> None:
+    grants = await _grants(storage)
+    approvals = _store(grants, Clock())
+    await _bot_holds_the_action(grants)
+    asked = await approvals.ask(_request(answerers, asked_by=AS_BOT))
+    assert not await approvals.may_answer(asked, _as(BOT)), "it holds the action, and asked"
+    with pytest.raises(NotAnAnswerer):
+        await approvals.answer(asked.id, _answer(), subject=_as(BOT))
+    assert await approvals.may_answer(asked, _as(BOB)), "another member can"
+    assert await approvals.pending(Scope(tenant_id="acme", workspace_id="w1"), _as(BOT)) == []
+    answered = await approvals.answer(asked.id, _answer(), subject=_as(BOB))
+    assert answered.state == "approved"
+    entry = (await grants.audit("acme", by=ALICE, keep=APPROVALS))[-1]
+    assert entry.by == BOB
+    assert isinstance(entry.event, ApprovalAnswered)
+    assert not entry.event.alone
+
+
+async def test_the_principal_that_asked_is_in_the_audit_of_its_ask(storage: Storage) -> None:
+    grants = await _grants(storage)
+    approvals = _store(grants, Clock())
+    await approvals.ask(_request(asked_by=AS_BOT))
+    await approvals.ask(_request(asked_by=RunCaller(id="run_8", agent="helper", client="Bad Id")))
+    first, second = await grants.audit("acme", by=ALICE, keep=APPROVALS)
+    assert first.by == BOT, "the principal asked"
+    assert second.by is None, "an id that is no principal's is nobody's"
+
+
+async def test_a_principal_and_a_person_with_one_id_are_never_confused(storage: Storage) -> None:
+    grants = await _grants(storage)
+    approvals = _store(grants, Clock())
+    await _bot_holds_the_action(grants)
+    twin = User(id=BOT.id)
+    await grants.add_member("acme", twin, by=ALICE)
+    await grants.grant("acme", "approver", on=W1, to=twin, by=ALICE)
+    by_the_principal = await approvals.ask(_request(APPROVE, asked_by=AS_BOT))
+    assert not await approvals.may_answer(by_the_principal, _as(BOT))
+    assert await approvals.may_answer(by_the_principal, _as(twin)), "a person is no principal"
+    # The other way keeps its older rule: whoever has the person's id is left out of a
+    # different approver, so a person can't approve through a principal they made.
+    by_the_person = await approvals.ask(
+        _request(
+            Answerers(action="grantr:answer_approval", different_approver=True),
+            asked_by=PersonCaller(id=twin.id),
+        )
+    )
+    assert not await approvals.may_answer(by_the_person, _as(twin))
+    assert not await approvals.may_answer(by_the_person, _as(BOT))
+    assert await approvals.may_answer(by_the_person, _as(BOB))
+
+
+async def test_a_principal_is_never_alone_even_where_no_one_else_could_answer(
+    storage: Storage,
+) -> None:
+    grants, approvals, _ = await _solo(storage)
+    await grants.add_member("solo", BOT, by=HANNAH)
+    await _bot_holds_the_action(grants, "solo")
+    asked = await approvals.ask(_request(APPROVE, tenant="solo", asked_by=AS_BOT))
+    assert not await approvals.may_answer(asked, _as(BOT))
+    assert await approvals.may_answer(asked, _as(HANNAH)), "the owner holds the action"

@@ -260,6 +260,20 @@ class RunCaller(BaseModel):
     """The rule whose run calls, or whose run started the turn that calls, if one did: audit
     names it, and an approval may be given to one rule. A caller with no rule serializes as it
     did before the field existed."""
+    client: str | None = Field(default=None, exclude_if=_is_none, min_length=1)
+    """The id of the service principal whose own credentials the run acts for, when it acts for
+    no person: the id the application authenticated, never a name a client gave itself. It is
+    checked and audited as that principal, and is never the person who may approve its own call.
+    It excludes ``on_behalf_of`` and ``rule``. A caller with no client serializes as it did
+    before the field existed."""
+
+    @model_validator(mode="after")
+    def _one_authority(self) -> Self:
+        if self.client is not None and self.on_behalf_of is not None:
+            raise ValueError("a run acts for a person or a client's own key, not both")
+        if self.client is not None and self.rule is not None:
+            raise ValueError("a rule's run acts as the rule, not as a client's own key")
+        return self
 
 
 class SessionCaller(BaseModel):

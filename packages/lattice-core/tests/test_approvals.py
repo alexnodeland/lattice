@@ -468,6 +468,31 @@ async def test_a_different_approver_is_never_the_person_who_asked() -> None:
         await store.answer(asked.id, answer(), subject=ALEX)
 
 
+@pytest.mark.parametrize(
+    "answerers",
+    [
+        Answerers(action="grantr:answer_approval"),
+        Answerers(action="grantr:answer_approval", different_approver=True),
+        Answerers(action="grantr:answer_approval", different_approver=True, alone=True),
+    ],
+    ids=["no different approver", "a different approver", "alone"],
+)
+async def test_a_principal_never_answers_the_approval_its_own_key_asked(
+    answerers: Answerers,
+) -> None:
+    store = FakeApprovals(holds=lambda _subject, _action: True, others=lambda _approval: False)
+    asked = await store.ask(
+        request(asked_by=RunCaller(id="run_1", agent="reporter", client="ci"), answerers=answerers)
+    )
+    ci = Subject(id="ci", service=True)
+    assert not store.may_answer(asked, ci)
+    assert await store.pending(HERE, ci) == []
+    with pytest.raises(NotAnAnswerer):
+        await store.answer(asked.id, answer(), subject=ci)
+    assert store.may_answer(asked, SAM), "another can"
+    assert store.may_answer(asked, Subject(id="ci")), "a person with the principal's id is another"
+
+
 ALONE = Answerers(subjects=frozenset({"alex", "sam"}), different_approver=True, alone=True)
 
 

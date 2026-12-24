@@ -535,6 +535,33 @@ async def test_an_approval_asked_by_another_caller_lets_nothing_through(
     assert len(built.provider.calls) == 1
 
 
+@pytest.mark.parametrize(
+    "caller",
+    [
+        RunCaller(id="run_1", agent="mailer", client="other"),
+        RunCaller(id="run_1", agent="mailer"),
+        RunCaller(id="run_1", agent="mailer", on_behalf_of="ci"),
+        PersonCaller(id="ci"),
+    ],
+    ids=["another principal", "no one", "a person's run with its id", "the person with its id"],
+)
+async def test_a_paused_turn_of_a_principals_own_key_resumes_as_the_same_principal(
+    caller: RunCaller | PersonCaller,
+) -> None:
+    sam = Answerers(subjects=frozenset({"sam"}))
+    built = Built(capability(), approvals=Policy(sam), results={"mail.send": ToolResult()})
+    ci = RunCaller(id="run_1", agent="mailer", client="ci")
+    with pytest.raises(ApprovalPending):
+        await built.call(caller=ci)
+    yes = Answer(approved=True, arguments_digest=arguments_digest(ARGUMENTS), surface="portalr")
+    await built.store.answer("apr_1", yes, subject=Subject(id="sam"))
+    with pytest.raises(WrongApproval, match="apr_1 was asked by another caller"):
+        await built.call(approval="apr_1", caller=caller)
+    assert built.provider.calls == []
+    await built.call(approval="apr_1", caller=ci)
+    assert len(built.provider.calls) == 1
+
+
 async def test_a_plan_that_covers_the_call_lets_it_go_ahead_without_asking() -> None:
     coverage = Covers()
     built = Built(capability(), approvals=Policy(Answerers(action="x:y")), coverage=coverage)
@@ -798,3 +825,11 @@ async def test_a_call_made_by_a_rules_run_is_audited_with_the_rule() -> None:
     await built.call(caller=PersonCaller(id="alex"))
     await built.call()
     assert [entry.rule for entry in built.audit.entries] == ["weekly-report", None, None]
+
+
+async def test_a_call_made_with_a_principals_own_key_is_audited_with_it() -> None:
+    built = Built(capability())
+    await built.call(caller=RunCaller(id="run_1", agent="mailer", client="ci"))
+    await built.call(caller=PersonCaller(id="alex"))
+    await built.call()
+    assert [entry.client for entry in built.audit.entries] == ["ci", None, None]

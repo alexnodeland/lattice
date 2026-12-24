@@ -27,9 +27,6 @@ from pydantic_ai import (
 
 from artifactr.core import Artifact, ArtifactId, Proposal, ProposalId, ThreadMode, Versioned
 
-SUGGEST = "This thread is in suggest mode: your changes are recorded as proposals for review."
-EDIT = "This thread is no longer in suggest mode."
-
 
 class _Mark(BaseModel):
     """What one message shows: an artifact at a version, the thread's mode, or proposals."""
@@ -97,9 +94,9 @@ def without(messages: list[ModelMessage], hidden: Collection[ArtifactId]) -> lis
     return kept
 
 
-def mode_told(mode: ThreadMode) -> UserPromptPart:
-    """Tell the thread's mode."""
-    return _told(SUGGEST if mode == "suggest" else EDIT, _Mark(mode=mode))
+def mode_told(mode: ThreadMode, words: str) -> UserPromptPart:
+    """Tell the thread's mode, in these words."""
+    return _told(words, _Mark(mode=mode))
 
 
 def proposals_told(proposals: Sequence[Proposal]) -> UserPromptPart:

@@ -12,7 +12,6 @@ from pydantic_ai import (
     ModelRequest,
     ModelResponse,
     ToolReturnPart,
-    UserPromptPart,
 )
 from pydantic_ai.capabilities import AbstractCapability, Instrumentation
 from pydantic_ai.models.instrumented import InstrumentationSettings
@@ -321,14 +320,9 @@ async def test_the_run_isnt_told_of_its_own_file_as_its_persons() -> None:
     assert handle is not None
     await handle.wait()
     await runner.drain()
-    told = [
-        part.content
-        for message in script.requests[1]
-        if isinstance(message, ModelRequest)
-        for part in message.parts
-        if isinstance(part, UserPromptPart)
-    ]
-    assert told == ["Make a document"], "the tool's answer is all it hears of its file"
+    assert script.prompt_texts(1) == ["Make a document"], "no note says a person made its file"
+    [shown] = script.told(1)
+    assert "Trip.docx" in shown, "it follows the file it made, and is shown it"
 
 
 async def test_refused_attempts_spend_none_of_the_runs_files() -> None:

@@ -131,6 +131,8 @@ INTRO = (
     "is how it is now. The application adds both to help you, and they need no answer. Read an "
     "artifact before changing it, and prefer small, precise edits."
 )
+SUGGEST = "This thread is in suggest mode: your changes are recorded as proposals for review."
+EDIT = "This thread is no longer in suggest mode."
 
 
 @dataclass
@@ -336,7 +338,9 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         workspace = session.workspace
         known = shown(messages)
         thread = await workspace.thread(session.thread_id)
-        news = [mode_told(thread.mode)] if thread.mode != known.mode else []
+        news: list[UserPromptPart] = []
+        if thread.mode != known.mode:
+            news.append(mode_told(thread.mode, SUGGEST if thread.mode == "suggest" else EDIT))
         for artifact_id in thread.focus:
             artifact = await workspace.artifact(artifact_id)
             text = _clip(artifact.data.render_for_agent(), self.max_render_chars)

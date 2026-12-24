@@ -12,6 +12,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+import yaml
 
 STACKR = Path(__file__).parent.parent / "packages" / "stackr"
 SCRIPTS = STACKR / "scripts"
@@ -78,6 +79,7 @@ def test_every_setting_the_file_requires_has_a_value_in_the_env(folder: Path) ->
     env = env_of(folder)
     assert all(env[name] for name in _published.required(compose))
     assert env["COMPOSE_PROFILES"] == ""
+    assert env["STACKR_DATABASE"] == "postgres"
     assert env["STACKR_GATEWAY_TELEMETRY"] == "false"
     assert env["STACKR_TRACES_EXPORTERS"] == "[otlp_grpc/tempo]"
 
@@ -508,3 +510,10 @@ def test_each_command_runs_as_a_program(
         runpy.run_path(str(SCRIPTS / name), run_name="__main__")
     assert stopped.value.code == 0
     assert capsys.readouterr()
+
+
+def test_every_crafting_app_the_template_pins_is_in_a_part_or_is_one() -> None:
+    crafts = yaml.safe_load((STACKR / "copier.yml").read_text())["crafts"]["default"]
+    parts = {part.name for part in _published.PARTS}
+    assert set(crafts) <= set(_published.APPS) | parts
+    assert set(_published.APPS.values()) <= parts

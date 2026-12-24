@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Start the published Compose file for real, from an empty folder, and try each part.
 
-Usage: scripts/check-published [--sample SECONDS] [--report FILE] [--alone PART ...]
+Usage: scripts/check-published [--sample SECONDS] [--report FILE] [--alone PART ...] [--alone-only]
        scripts/check-published --linux-files
 
 It makes a folder with `setup`, then, in a Compose project named at random (set through
@@ -16,9 +16,9 @@ every network given a subnet of its own in 10.231-236.x.0/24, and every publishe
 4. with --alone, each named part by itself beside the core (a part that needs more memory than
    the others).
 
-With --linux-files it does only the last: `setup` run as another user than root, with umask 077, in
-a container writing to a Docker volume (a Linux file system, where a file's owner and mode show),
-then that the users the containers run as can read all of `config/` and not `.env`.
+5. last, as `--linux-files` does alone: `setup` run as another user than root, with umask 077, in
+   a container writing to a Docker volume (a Linux file system, where a file's owner and mode
+   show), then that the users the containers run as can read all of `config/` and not `.env`.
 
 Each stage's services have their memory sampled with `docker stats` for --sample seconds
 (default 180) once they are up and have settled; the report (JSON) has each service's median and
@@ -47,6 +47,7 @@ from pathlib import Path
 import yaml
 
 from _env import ROOT
+from _published import generate
 
 MEMORY = {
     "clickhouse": "1g",
@@ -380,6 +381,11 @@ def marker(project: Project, part: str, *, write: bool) -> None:
         )
 
 
+def alpine() -> str:
+    """An image with a shell, `find`, `stat` and `cat`: the PostgreSQL one the file pins."""
+    return str(generate(ROOT).compose["services"]["postgres"]["image"])
+
+
 OWNER = 4242
 READERS = {
     65534: "Prometheus (nobody)",
@@ -390,6 +396,7 @@ READERS = {
 """Users other than the person's own, as the containers that read `config/` run."""
 
 PYTHON = "python:3.12-slim"
+"""Not pinned by digest: the container only installs `setup`'s four dependencies and runs it."""
 SETUP_IN_CONTAINER = (
     "export HOME=/tmp PYTHONDONTWRITEBYTECODE=1 PIP_CACHE_DIR=/tmp/pip "
     "PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONPATH=/tmp/deps && "
@@ -427,26 +434,42 @@ def linux_files() -> None:
             "--rm",
             "-v",
             f"{volume}:/out",
-            "alpine:latest",
+            alpine(),
             "chown",
             f"{OWNER}:{OWNER}",
             "/out",
         )
         check("the volume is the person's", chown.returncode == 0, chown.stderr)
         made = docker(
-            "run", "--rm", "--user", f"{OWNER}:{OWNER}", "-v", f"{volume}:/out",
-            "-v", f"{ROOT.parent}:/packages:ro", PYTHON, "sh", "-c", SETUP_IN_CONTAINER,
-        )  # fmt: skip
+            "run",
+            "--rm",
+            "--user",
+            f"{OWNER}:{OWNER}",
+            "-v",
+            f"{volume}:/out",
+            "-v",
+            f"{ROOT.parent}:/packages:ro",
+            PYTHON,
+            "sh",
+            "-c",
+            SETUP_IN_CONTAINER,
+        )
         check(
             "setup, add vikunja and check run as another user, with umask 077",
             made.returncode == 0,
             made.stdout[-800:] + made.stderr[-800:],
         )
         stat = docker(
-            "run", "--rm", "-v", f"{volume}:/out:ro", "alpine:latest", "sh", "-c",
+            "run",
+            "--rm",
+            "-v",
+            f"{volume}:/out:ro",
+            alpine(),
+            "sh",
+            "-c",
             "stat -c '%n %u %a' /out/.env /out/compose.yaml /out/config /out/config/prometheus "
             "/out/config/prometheus/prometheus.yml",
-        )  # fmt: skip
+        )
         modes = {line.split()[0]: line.split()[1:] for line in stat.stdout.splitlines()}
         check(
             ".env is the owner's, mode 600",
@@ -465,9 +488,17 @@ def linux_files() -> None:
         )
         for user, who in READERS.items():
             read = docker(
-                "run", "--rm", "--user", f"{user}:{user}", "-v", f"{volume}:/out:ro",
-                "alpine:latest", "sh", "-c", READ_ALL,
-            )  # fmt: skip
+                "run",
+                "--rm",
+                "--user",
+                f"{user}:{user}",
+                "-v",
+                f"{volume}:/out:ro",
+                alpine(),
+                "sh",
+                "-c",
+                READ_ALL,
+            )
             check(
                 f"as {who} (uid {user}): all of config/ is readable, and .env is not",
                 read.returncode == 0,
@@ -505,6 +536,7 @@ def main() -> int:
         say(f"project {project.name}, in {folder}")
         try:
             scenario(project, args.sample, args.alone, together=not args.alone_only)
+            linux_files()
         finally:
             project.teardown()
             if args.report:

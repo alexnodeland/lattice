@@ -19,7 +19,7 @@ from _setup_env import Resolved, resolve, write_private
 
 ENV_BLOCK = """
 # --- set by `setup`: the parts that are on, and what follows from them ---------
-# `setup add` and `setup remove` write these three. Don't edit them.
+# `setup add` and `setup remove` write these (STACKR_DATABASE is above). Don't edit them.
 COMPOSE_PROFILES=
 STACKR_TRACES_EXPORTERS=
 STACKR_GATEWAY_TELEMETRY=
@@ -92,6 +92,9 @@ def follows_from(profiles: list[str]) -> dict[str, str]:
     """The settings that follow from which parts are on, as `make up` sets them."""
     exporters = EXPORTERS if "model-traces" in profiles else EXPORTERS[:1]
     return {
+        # The file runs on plain PostgreSQL, never local Supabase: what reads .env
+        # (scripts/wire-app) takes the adapter from here.
+        "STACKR_DATABASE": "postgres",
         "COMPOSE_PROFILES": ",".join(profiles),
         "STACKR_TRACES_EXPORTERS": f"[{', '.join(exporters)}]",
         "STACKR_GATEWAY_TELEMETRY": "true" if "monitoring" in profiles else "false",

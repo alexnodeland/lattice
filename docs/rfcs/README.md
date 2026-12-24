@@ -16,9 +16,9 @@ Outside this series, an RFC is named as "lattice RFC-0001".
 | [0008](0008-portalr-product-analytics.md) | portalr product analytics | Draft |
 | [0011](0011-the-v0-3-platform-capabilities-approvals-secrets-egress-and-adapters.md) | The v0.3 platform: capabilities, approvals, secrets, egress and adapters | Accepted, amended by lattice ADR-0033 and ADR-0034 |
 | [0012](0012-the-six-primitives-and-the-workflow-spec.md) | The six primitives and the workflow spec | Accepted |
-| [0013](0013-event-sources-stored-workflows-and-reflexrs-catalog.md) | Event sources, stored workflows and reflexr's catalog | Accepted |
+| [0013](0013-event-sources-stored-workflows-and-reflexrs-catalog.md) | Event sources, stored workflows and reflexr's catalog | Accepted, amended by lattice RFC-0016 |
 | [0014](0014-portr-the-command-catalog-and-the-mcp-acp-gateway.md) | portr, the command catalog and the MCP/ACP gateway | Accepted |
 | [0015](0015-ports-and-adapters-for-code-sessions-forge-coding-agent-ide-and-sandbox.md) | Ports and adapters for code sessions: forge, coding agent, IDE and sandbox | Accepted, amended by lattice RFC-0016 |
-| [0016](0016-connectors-connections-actions-and-neutral-event-types.md) | Connectors: connections, actions and neutral event types | Accepted |
+| [0016](0016-connectors-connections-actions-and-neutral-event-types.md) | Connectors: connections, actions and neutral event types | Accepted, amended on 2026-12-23 |
 
 To propose one, copy [`template.md`](template.md) to the next number. Each package's series uses the same template.

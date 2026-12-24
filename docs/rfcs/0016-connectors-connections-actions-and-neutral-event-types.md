@@ -1,6 +1,6 @@
 # RFC-0016: Connectors: connections, actions and neutral event types
 
-**Status:** Accepted
+**Status:** Accepted, amended on 2026-12-23 ([Amendment](#amendment-2026-12-23-connections-that-belong-to-a-person))
 **Author:** Alex Nodeland
 **Created:** 2026-10-31
 **Discussion:** the pull request that adds this file
@@ -456,12 +456,12 @@ Decided by the owner on 2026-10-31, on accepting this RFC:
 
 | # | Question | Decided | Instead of |
 |---|---|---|---|
-| K1 | What a connection is | One per connector per owner (a tenant or the deployment), shared by both sides, completing [RFC-0013][rfc-0013]'s minimal `Connection`; `pending`, `connected`, `failing`, `revoked`, with a health check on connect, every 15 minutes and on an unauthorized refusal | A connection per side, two credentials for one system (#925's rejected alternative); a workspace's own connections |
+| K1 | What a connection is | One per connector per owner (a tenant or the deployment), shared by both sides, completing [RFC-0013][rfc-0013]'s minimal `Connection`; `pending`, `connected`, `failing`, `revoked`, with a health check on connect, every 15 minutes and on an unauthorized refusal | A connection per side, two credentials for one system (#925's rejected alternative); a workspace's own connections *Amended 2026-12-23 ([Amendment](#amendment-2026-12-23-connections-that-belong-to-a-person)): or a person (K15)* |
 | K2 | Where connections live | `lattice_core.connectors`, the operator's in configuration and a tenant's in grantr's `grantr_connector_connections`, `cxn_` ids; `codr`'s forge connections there too, amending [RFC-0015][rfc-0015]'s `codr.sql` row | `codr`'s table for forges beside grantr's for the rest, so admin and the forge source read two stores; one `Connection` type with [RFC-0014][rfc-0014]'s client connections |
 | K3 | Credentials and auth kinds | A tenant's as `SecretRef`s, the operator's as `ConfigRef`s in its configuration; values read at use, generated ones shown once, rotated with a grace; seven kinds declared, four built in 0.3.0 (`none`, `token`, `webhook_secret`, `app`) | A deployment owner in [RFC-0011][rfc-0011]'s `Owner`, putting the operator's credentials in the vault; OAuth in 0.3.0 with nothing to use it |
-| K4 | grantr actions | `grantr:manage_connectors` and `grantr:read_connectors`, a spec naming its own (`code:manage_forges`); no `connectors:` namespace and no aliases for `bind` and `pause` | #926's four `connectors:*` actions |
-| K5 | The action side | An `ActionSpec` per action, a `connector_action` capability `<namespace>.<action>`, gated by `action:<connector>` and one grantr action per tier; the connection from the binding or a `connection` argument; every write keyed; reads `read`, writes `write` with `sends_out`, never `outbound` | Tools in each connector's own toolset, as the trackers' are; writes as `outbound` |
-| K6 | Integration keys | `source:<connector>` and `action:<connector>`, declared by each connector; `tracker:plane` and `tracker:vikunja` split by a migration that copies their switches, kept in `KNOWN` as deprecated aliases through 0.3 and removed in 0.4; `dataset:<connector>` reserved | One key per connector for both sides, as today; removing the old keys in 0.3.0, a break of lattice-core's public constant that no check would flag |
+| K4 | grantr actions | `grantr:manage_connectors` and `grantr:read_connectors`, a spec naming its own (`code:manage_forges`); no `connectors:` namespace and no aliases for `bind` and `pause` | #926's four `connectors:*` actions *Amended 2026-12-23 ([Amendment](#amendment-2026-12-23-connections-that-belong-to-a-person)): `grantr:manage_own_connectors` too (K17)* |
+| K5 | The action side | An `ActionSpec` per action, a `connector_action` capability `<namespace>.<action>`, gated by `action:<connector>` and one grantr action per tier; the connection from the binding or a `connection` argument; every write keyed; reads `read`, writes `write` with `sends_out`, never `outbound` | Tools in each connector's own toolset, as the trackers' are; writes as `outbound` *Amended 2026-12-23 ([Amendment](#amendment-2026-12-23-connections-that-belong-to-a-person)): a person's own connection is found from the call, and its reads have both effects (K18)* |
+| K6 | Integration keys | `source:<connector>` and `action:<connector>`, declared by each connector; `tracker:plane` and `tracker:vikunja` split by a migration that copies their switches, kept in `KNOWN` as deprecated aliases through 0.3 and removed in 0.4; `dataset:<connector>` reserved | One key per connector for both sides, as today; removing the old keys in 0.3.0, a break of lattice-core's public constant that no check would flag *Amended 2026-12-23 ([Amendment](#amendment-2026-12-23-connections-that-belong-to-a-person)): `personal:<connector>` too (K16)* |
 | K7 | Hosts a connection declares | A narrowing only: derived from its configuration, refused outside the operator's universe, and each connection's requests allowed only to its own hosts; O6 stands | Tenants adding hosts through a connection |
 | K8 | A connection's total | `connection-requests:<connector>` a minute, shared by its sides, actions first, the tenant lowering it; `calls-per-hour:<connector>` per action | Quotas per binding only, so one tenant's actions and polls exhaust a remote's limit for every workspace |
 | K9 | The neutral registry | A `Domain` beside each neutral namespace, naming the fields that play connector, id, URL and actor; `alert`, `tracker` and `forge` in 0.3.0, the rest reserved; `tracker` kept, not renamed `ticket` | A shared base with renamed fields, a break for `tracker:`; `ticket:` beside `tracker:` |
@@ -533,6 +533,11 @@ Each is settled in its phase, or carried as an exit criterion.
 - [ ] lattice ADR: where connectors live in 0.3.0, the forge source staying in `relayr.forge` (K11; [RFC-0013][rfc-0013]'s R10, [RFC-0015][rfc-0015]'s C13)
 - [ ] reflexr ADR (0.3.x): raising a connection's trust, the operator's alone (K13)
 - [ ] lattice ADR (with the knowledge release): the dataset side on the connection, `dataset:<connector>` and the shared budget (K14; #1003)
+- [ ] 0.3.x, a person's connections ([Amendment](#amendment-2026-12-23-connections-that-belong-to-a-person), #937): its phases 1 to 5
+- [ ] lattice ADR: a person's connections in `lattice_core.connectors`, found from the call, and the `personal:` switch (K15, K16, K18)
+- [ ] grantr ADR: `grantr:manage_own_connectors`, consents, and what an admin's list of people's connections leaves out (K17, K19, K20, K23)
+- [ ] artifactr and portalr ADRs: a thread any member may start private, and the question a first read asks (K19)
+- [ ] reflexr ADR: a rule's reads through a consent, and `calendar:` events that carry no content, bound by their person, amending [RFC-0013][rfc-0013]'s D8 (K20, K21)
 - [ ] Docs: relayr's and reflexr's architecture docs, lattice-core's connectors guide, the upgrade note's tracker keys and `TrackerCapability` (#946)
 
 ## Evidence
@@ -557,6 +562,188 @@ Gathered on 2026-10-31, with lattice read at `origin/main` (`811f3dbf`), and RFC
 | #931's acceptance asks for a Supabase row change in the smoke tests; #848 is `v0.3`, not `v0.3-core` | the issues, read 2026-10-31 | Verified |
 | #929's guide uses the generic webhook and an OAuth connector as its worked examples | #929 | Verified |
 | Health endpoints, Vikunja's token expiry, ECS's rolling updates | their documentation, not read here | Unverified |
+
+## Amendment (2026-12-23): connections that belong to a person
+
+The owner decided on 2026-12-23 that each person connects their own calendar ([#937](https://github.com/alexnodeland/lattice/issues/937)). K1 gives a connection to a tenant or to the deployment, and K4 lets only a tenant's owners and admins make one, so this adds a third owner: a person. Calendars are its first use, and the rules are the same for any app where the account is a person's own.
+
+**The owner decided K15 to K24 on 2026-12-23.** Nothing here moves into 0.3.0 (K12): it is built with OAuth (#927) and #937, in 0.3.x. `lattice_core.connectors` isn't built yet, so its types can have a person from the start.
+
+### What private means here
+
+#937 asks that a person's connection be "visible only to them unless shared". Three things in lattice today limit what that can promise:
+
+- **A workspace's log is read whole.** Every viewer of a workspace holds its `read_` actions, a tenant's owners and admins hold them in every workspace, and no event can be restricted as a thread can.
+- **A thread keeps what a tool returned:** a summary in `tool_returned`, and the whole answer in the model's history beside the log. Whoever reads the thread reads the summary.
+- **A restricted thread isn't closed to admins.** Whoever holds `grantr:restrict` around it sees it ([grantr ADR-0024](../grantr/adr/0024-who-sees-a-restricted-item.md)), and an ordinary member can't restrict one.
+
+So this is the promise, which the page where a person connects says in these terms:
+
+| Who | Can learn | Can't |
+|---|---|---|
+| The person | Everything the connection reads, and each use of it | |
+| Other members of a workspace | When an event starts, if the person sends events there (K21); what an agent wrote in a thread they can read | See the calendar, its events' titles, guests or text, or use the connection |
+| The tenant's owners and admins | The same, in every workspace and in restricted threads; that the connection exists, whose it is, its scopes and its state (K17) | See its settings or its account, read through it, or use it |
+| The operator | Anything, since they run the database, the vault and the logs | This is a promise the operator makes, not a barrier |
+| The model's provider | What an agent reads through it, as with everything an agent reads | |
+
+### The owner is a person (K15)
+
+```python
+class Connection(BaseModel, frozen=True):
+    ...
+    layer: Literal["operator", "tenant", "person"]
+    person: str | None      # a grantr user's id, set exactly when layer is "person"
+
+class ConnectorSpec(BaseModel, frozen=True):
+    ...
+    owners: frozenset[Literal["operator", "tenant", "person"]]
+
+class Connections(Protocol):
+    ...
+    async def for_person(self, tenant_id: str, person: str, /, *, connector: str | None = None) -> Sequence[Connection]: ...
+```
+
+- **In one tenant.** A person in two tenants connects in each, as they do for an outside client ([grantr ADR-0043](../grantr/adr/0043-connections-grantr-objects-one-tenant-each-read-on-every-call-revoked-at-once.md)). K1's rule stays: one per connector per owner.
+- **`for_tenant` never returns a person's,** so code that lists a tenant's connections can't come upon one.
+- **Its credential is a `SecretRef`** owned by the tenant and the connection, as any tenant connection's is. [RFC-0011][rfc-0011]'s `Owner` doesn't change: the connection knows its person.
+
+### Who may do what (K16, K17)
+
+- **A third switch, `personal:<connector>`,** beside `source:` and `action:` (K6), on by default. It says whether people may use their own accounts in a tenant, or in one of its workspaces, and an admin may switch it off for either. The operator has already chosen: a connector appears only once its OAuth app is configured (K24). Switched off, nothing new connects, events stop and calls are refused; the connections stay, and work again when it is switched on.
+- **One new action, `grantr:manage_own_connectors`,** which every member holds: to connect, reconfigure, bind, consent, revoke and delete one's own, and to read them. No command does any of these for someone else.
+- **An admin may see that it exists, and stop it.** Whoever holds `grantr:manage_connectors` lists people's connections and may revoke one, which is `admin_high`, as revoking another member's client is. The list is a type of its own, which holds the person, the connector, the scopes, the state, when it was made and last checked, and has no field for the label, the settings, the account or `Health.detail`. `grantr:read_connectors` isn't enough, since workspace admins hold it.
+- **Audited:** connecting, consenting, revoking and each change, without the settings' values. Each use is a `capability_called` entry, which already leaves out the arguments and the answer.
+
+### Only its person acts through it (K18)
+
+- **A call finds the connection from the person it is for:** the caller, or the person a run or a code session acts for. Nobody names a person's connection in an argument.
+- **Offered by workspace, found at the call.** `Provider.capabilities(scope)` isn't told who calls, so an action whose connector allows people is offered wherever `personal:<connector>` is on. Where the tenant has a connection too, K5's `connection` argument gains one value, `mine`, the same for everyone, so no label shows in a schema.
+- **No connection, or no person,** is `not_connected`, with a link to connect where there is a person. It is decided before an approval is asked, so nobody approves a call that can't be made.
+- **A read is both `reads_private` and `reads_untrusted`.** K5's table gives a read one or the other, but anyone can write an invitation. So a turn that read a calendar is tainted, and what it then sends out is narrowed or asked about.
+
+### A person consents to where it lands (K19, K20)
+
+What an agent reads goes into the thread, and a rule acts as itself, for no one ([grantr ADR-0029](../grantr/adr/0029-a-stored-rule-acts-as-itself-in-its-own-workspace.md)). Each needs the person's word, and one object holds both:
+
+```python
+class Consent(BaseModel, frozen=True):
+    connection: ConnectionId
+    workspace_id: str
+    to: ToThread | ToRule       # a thread's id; or a rule's id, with its version and its workflow's
+    actions: frozenset[str]     # reads only, never a write
+    given_at: datetime
+    withdrawn_at: datetime | None
+```
+
+- **In a chat (K19):** the first read in a thread that other members can read asks the person, saying who can read it: "Your calendar will be read into this thread, which everyone in Sales can see." A yes holds for that thread. In a thread that no other member can read, nothing is asked.
+- **Sharing a thread later shares what is in it,** as it does today. A withdrawn consent stops the next read and removes nothing already written.
+- **A private thread for every member** is needed first: whoever starts a thread may restrict it then. grantr ADR-0024 left that to the application, as a role granted on the thread.
+- **In an automation (K20):** the person consents to one rule at one version, and the page shows its steps and where its results go. The run still acts as the rule, with the rule's narrow role, and the consent opens the named reads of this one connection and nothing else of the person's. A new version of the rule or its workflow has no consent until the person gives it. So nobody who may install rules can point one at a colleague's calendar, or change one that was trusted.
+
+### What a workspace is told (K21)
+
+- **An event carries no content:** a reference that lattice makes up, the start, the end, whether it lasts all day, and its status. It has no title, guests, text, place or link, and no id from the calendar's own system. The `calendar` domain (K9) keeps its link and actor fields empty for a person's connection. The rule's run reads the rest through its consent (K20).
+- **Conditions on content run in the source.** "Only meetings with guests from outside" is part of the binding's `select`, which the follower checks in memory as it reads the calendar.
+- **The follower keeps** its position in the calendar and, for "starts soon", upcoming references and times. There is no backfill.
+- **Only the person binds it,** to a workspace they can edit where `personal:<connector>` is on. Whoever holds `grantr:manage_bindings` may remove that binding and can't make one. This amends [RFC-0013][rfc-0013]'s D8 for people's connections.
+- **What still shows:** that something starts at 14:00, to everyone in that workspace.
+
+### An agent's write asks its person, every time (K22)
+
+Creating or changing an event with guests can send them mail in the person's name. So an agent's write always asks, and only that person can answer: not an admin, not a second approver. No setting loosens it, and no consent covers it, in the first release.
+
+### When it ends (K23)
+
+- **Revoking** does what K1's `revoked` does, withdraws every consent, and asks the provider to end lattice's access where it has a way to. Where it has none that an app may use, the page links to the provider's own list of connected apps.
+- **Leaving the tenant** revokes and deletes a person's connections, with their consents, bindings and the follower's state, as it removes their keys. The provider is told afterwards, and that call is kept owed until it succeeds.
+- **A failing connection notifies its person,** not the admins ([#952](https://github.com/alexnodeland/lattice/issues/952)).
+- **What agents already wrote stays** where it was written, under that workspace's retention. Finding and erasing it for one person is [#1045](https://github.com/alexnodeland/lattice/issues/1045)'s.
+
+### Signing in, and hearing of changes (K24)
+
+- **The OAuth app is the operator's,** a client id and secret in the deployment's configuration (`ConfigRef`), and the person's token is theirs (`SecretRef`, `connector:oauth`). Without the app, the connector shows as not installed.
+- **The least scope first:** reading one's own events, then writing only when a person turns writing on. Google has no scope for creating alone: its narrowest also changes and deletes.
+- **Polling is the default, and push an extra.** Both Google's and Microsoft's push need an address on the public internet with a valid certificate, which a home deployment may not have, and both send only a nudge, so the follower reads the calendar either way. Subscriptions run out, so the follower renews them.
+- **The connect page warns** when the deployment records content in its traces (`include_content`, off by default), since what is read is then kept there too.
+- **The guide says** that a Google app left in "Testing" loses each person's sign-in after seven days, and that a company's own administrators can block the app.
+
+### Decisions
+
+Decided by the owner on 2026-12-23:
+
+| # | Question | Decided | Instead of |
+|---|---|---|---|
+| K15 | Whose a connection can be | A person's too, in one tenant, in the same port and store, with a read of its own that `for_tenant` never repeats. Amends K1 and K2 | A second store for people's; a person's connection held by a workspace |
+| K16 | Whether people may connect | A switch per connector, `personal:<connector>`, on by default, which an admin may turn off for the tenant or a workspace. Amends K6 | Off until an admin allows it, as this first proposed; one switch for every connector |
+| K17 | An admin's reach | See that it exists, and stop it, never its settings or content; `grantr:manage_own_connectors` for every member. Amends K4 | Admins see the settings too; admins see nothing |
+| K18 | Who acts through it | Only the person, found from the call; a personal read is both private and untrusted. Amends K5 | Anyone the person names; the agent of a workspace |
+| K19 | What an agent reads in a chat | Asked once per thread that other members can read; free in a thread they can't. Admins can still open it | Never outside a private thread; threads that admins can't open either |
+| K20 | Automations | By a consent to one rule at one version, reads only, the run still acting as the rule | No automations on a person's connection; the run acting as the person, with everything they hold |
+| K21 | What the log holds | A reference and its times, bound by the person alone. Amends RFC-0013's D8 | The event's content; nothing at all, so no automation starts from a calendar |
+| K22 | An agent's writes | Asked of the person every time | Asked by the usual tiers, which a setting may loosen |
+| K23 | The end | Revoked and deleted with the membership; what agents wrote stays | Kept for a period; the written results deleted too |
+| K24 | Signing in and changes | The operator's OAuth app, the least scope first, polling with push as an extra | An app per tenant; push only |
+
+### What it costs
+
+- **grantr** gains the person on `grantr_connector_connections`, a consents table, one action and the admins' list.
+- **lattice-core** gains the types above, and a step that finds the connection before an approval is asked.
+- **artifactr and portalr** gain private threads that any member can start, the question a first read asks, and a person's own Connections page.
+- **reflexr and relayr** gain consents checked per run, and the `calendar` domain with its two adapters.
+
+### Phases
+
+| Phase | Deliverable | Exit criteria |
+|---|---|---|
+| 1. Contracts and store | The types, the switch, the action, consents, the admins' list | One member can't read, use or change another's, tested for every command and role |
+| 2. Private threads | Any member starts one | The access matrix covers it |
+| 3. Reading, Google | Connecting, reading in a chat, the question | **The marked-title test:** an event with a unique title is read, and the title is then found only in that thread, and never in the log, the audit log, the admins' list or the deployment's logs |
+| 4. Events and automations | The follower, `calendar:` events, consent to a rule | "Brief me before each meeting" works end to end; a changed rule stops until its person consents |
+| 5. Writes, then Microsoft | Creating and changing events; Microsoft 365 | Each write asks; both adapters pass the kit |
+
+### Alternatives
+
+- **One connection by a company's administrator to everyone's calendar** (Google's domain-wide delegation, Microsoft's application permissions): nobody consents, and one credential opens every calendar.
+- **Each person's own MCP server for their calendar** ([#921](https://github.com/alexnodeland/lattice/issues/921)): it has actions and no events, which #937 rejects.
+- **A workspace of one's own for calendar events,** such as [RFC-0012][rfc-0012]'s library workspace per person: a tenant's admins read it as they read any. It is a good place to bind to, and no promise by itself.
+- **Encrypting with a key only the person holds:** an automation that runs while they sleep couldn't read anything.
+
+### Unresolved questions
+
+- **A second account** of one person at the same provider, such as work and home: K1's rule allows one for now.
+- **Which step of the enforcer finds the connection:** its ADR's. It comes after the switches and before the approval.
+- **How a run names its rule and version:** `RunCaller` has the run's and the agent's ids only.
+- **Sharing a connection** with named people or a group, which "unless shared" could also mean. Here only what is read is shared, thread by thread.
+
+### Evidence
+
+Read on 2026-12-23, lattice at `origin/main` (`d155971e`).
+
+| Claim | Where | |
+|---|---|---|
+| No `connectors` module exists in lattice-core yet | `packages/lattice-core/src/lattice_core/` | Verified |
+| A viewer holds every `read_` action in a workspace; a tenant's owner and admin hold every library's actions | `grantr/core/roles.py`, `Roles` | Verified |
+| `tool_returned` holds a `summary` of the answer; the model's history is stored per thread | `artifactr/core/events.py`; `docs/artifactr/architecture.md` | Verified |
+| `grantr:restrict` is held by workspace admins and the tenant's owners and admins | `grantr/core/roles.py`; the template's `access.md` | Verified |
+| `Provider.capabilities` takes a scope and no caller; `RunCaller` has `id`, `agent` and `on_behalf_of` | `lattice_core/capabilities.py` | Verified |
+| `include_content` is off by default | `lattice_core/otel/configure.py` | Verified |
+| Google's push needs HTTPS with a valid certificate, carries no event data, can be missed, and its channels aren't renewed by themselves | [Push notifications](https://developers.google.com/workspace/calendar/api/guides/push) | Read |
+| Google's sync tokens can be invalidated, answered with 410 and a full sync | [Synchronize resources](https://developers.google.com/workspace/calendar/api/guides/sync) | Read |
+| Google's narrowest scopes: `calendar.events.owned.readonly` to read one's own events, `calendar.events.owned` to create, change and delete them | [Choose scopes](https://developers.google.com/workspace/calendar/api/auth) | Read |
+| A Google app in "Testing" has refresh tokens that expire after 7 days; an app for one organization, or for a few people known to its maker, needs no verification | [OAuth 2.0](https://developers.google.com/identity/protocols/oauth2#expiration), [Sensitive scopes](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification) | Read |
+| A Google Workspace administrator can restrict which apps read Calendar | [Control which apps access data](https://knowledge.workspace.google.com/admin/apps/control-which-apps-access-google-workspace-data) | Read |
+| Microsoft's subscriptions to events last at most 10,080 minutes; a basic notification holds only the changed item's id | [Subscription](https://learn.microsoft.com/en-us/graph/api/resources/subscription), [Change notifications](https://learn.microsoft.com/en-us/graph/change-notifications-overview) | Read |
+| Microsoft's push needs a public HTTPS address that answers a validation within 10 seconds | [Webhook delivery](https://learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks) | Read |
+| Microsoft's delta query can ask for a full resync | [Delta query](https://learn.microsoft.com/en-us/graph/delta-query-overview) | Read |
+| Microsoft's administrators can turn off people's consent to apps | [User consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/configure-user-consent) | Read |
+
+Unverified, each to settle in its phase:
+
+- Google's revoke endpoint ends a refresh token and its access tokens: its page was read only in part.
+- `Calendars.Read` and `Calendars.ReadWrite` need no administrator's consent when a person grants them: Microsoft's permissions page was read only in part.
+- Microsoft has no way for an app to revoke its own access for one person: none was on the pages read, and deleting a grant there asks for an administrator's role.
+- Google's id for a person's main calendar is their email address: from memory. It is one reason K21 carries no remote id.
 
 [rfc-0011]: 0011-the-v0-3-platform-capabilities-approvals-secrets-egress-and-adapters.md
 [rfc-0012]: 0012-the-six-primitives-and-the-workflow-spec.md

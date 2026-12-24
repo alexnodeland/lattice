@@ -25,9 +25,11 @@ and takes each call through the enforcer where it runs, the tool's own work bein
     agent = Agent(model, deps_type=Session, capabilities=[Enforced(enforcer, context_of, names)])
 
 - **Each tool is named as a capability,** by ``names``, ``{tool: capability}``. A tool without a
-  name stops the run before the model is asked.
+  name stops the run before the model is asked, and so does one the model's provider would run,
+  such as its web search, which never reaches the enforcer.
 - **Taint is read from the run's messages,** joined with the starting taint ``context`` gives:
-  a result from a tool whose capability ``reads_untrusted``, or from a tool it doesn't know,
+  a result from a tool whose capability ``reads_untrusted``, or from a tool it doesn't know or
+  the provider ran,
   taints every later call, whether the run is this one, a later turn or a resumed one.
 - **What the tool raises to pydantic-ai reaches it as it was raised:** a retry, a failure, a
   deferral. A deferral isn't audited as a failure. A result of any type reaches the model
@@ -43,7 +45,7 @@ from pydantic import JsonValue, TypeAdapter
 from pydantic_ai import (
     ApprovalRequired,
     CallDeferred,
-    ModelRequest,
+    NativeToolReturnPart,
     RetryPromptPart,
     RunContext,
     SkipToolExecution,
@@ -55,6 +57,7 @@ from pydantic_ai import (
 )
 from pydantic_ai.capabilities import AbstractCapability, CapabilityOrdering
 from pydantic_ai.capabilities.abstract import ValidatedToolArgs, WrapToolExecuteHandler
+from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.toolsets import DynamicToolset, FunctionToolset
 
 from lattice_core.capabilities import CallContext, Capability, ToolResult
@@ -135,6 +138,9 @@ def _tool[D](
 
 _JSON: Final[TypeAdapter[dict[str, Any]]] = TypeAdapter(dict[str, Any])
 
+_TOOL_SEARCH: Final = "tool_search"
+"""The one tool a provider may run: it finds the agent's own tools, and reads nothing else."""
+
 
 @dataclass
 class Enforced[D](AbstractCapability[D]):
@@ -193,6 +199,27 @@ class Enforced[D](AbstractCapability[D]):
         return tool_defs
 
     @override
+    async def before_model_request(
+        self, ctx: RunContext[D], request_context: ModelRequestContext
+    ) -> ModelRequestContext:
+        """Stop the run, before the model is asked, at a tool its provider would run.
+
+        Such a call is made and answered inside the provider's own response: there is nothing
+        to check, to ask approval of or to audit.
+
+        Raises:
+            ValueError: If the agent offers one, other than the search of its own tools.
+        """
+        for tool in request_context.model_request_parameters.native_tools:
+            if tool.kind != _TOOL_SEARCH:
+                raise ValueError(
+                    f"the model's provider would run {tool.kind!r} itself, where the enforcer "
+                    "can't check it: give the agent a tool of its own that does this, named as "
+                    "a capability"
+                )
+        return request_context
+
+    @override
     async def wrap_tool_execute(
         self,
         ctx: RunContext[D],
@@ -245,16 +272,20 @@ class Enforced[D](AbstractCapability[D]):
         """The starting taint, and the results the run's messages hold from tools that read.
 
         A result counts by its tool's name, whatever its content now is: one cleared to save room
-        still taints. A tool no capability is named for, and that isn't an output tool, taints.
+        still taints. A tool no capability is named for, and that isn't an output tool, taints,
+        and so does one the model's provider ran, in a turn before this agent had an enforcer.
         """
         start = context.taint
         causes = list(start.causes) if isinstance(start, Tainted) else []
         read = (
             (part.tool_name, part.timestamp)
             for message in ctx.messages
-            if isinstance(message, ModelRequest)
             for part in message.parts
-            if isinstance(part, ToolReturnPart | RetryPromptPart) and part.tool_name
+            if (
+                isinstance(part, ToolReturnPart | RetryPromptPart | NativeToolReturnPart)
+                and part.tool_name
+                and part.tool_name != _TOOL_SEARCH
+            )
         )
         causes.extend(cause for tool, at in read if (cause := self._cause(context, tool, at)))
         distinct = list(dict.fromkeys(causes))

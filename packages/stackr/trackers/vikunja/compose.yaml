@@ -1,4 +1,4 @@
-# Vikunja v2.7.0 beside stackr's stack: the opt-in recipe for relayr's tracker connector
+# Vikunja v2.9.1 beside stackr's stack: the opt-in recipe for relayr's tracker connector
 # (lattice RFC-0004, ADR-0039). Vikunja's own image, unmodified; NOTICE.md names it and
 # PostgreSQL, with their licences and sources.
 #
@@ -21,7 +21,7 @@ volumes:
 
 services:
   vikunja-db:
-    image: postgres:17.11-alpine@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     restart: unless-stopped
     environment:
       POSTGRES_USER: vikunja
@@ -38,13 +38,13 @@ services:
   # Docker makes a new volume root's, and Vikunja runs as uid 1000: this gives uid 1000 the files'
   # volume, with the PostgreSQL image the recipe already pulls.
   vikunja-files:
-    image: postgres:17.11-alpine@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     command: ["chown", "1000", "/files"]
     volumes:
       - vikunja-files:/files
 
   vikunja:
-    image: vikunja/vikunja:2.7.0@sha256:e2204a1c1c6a81e833c2b3a5442be182ca2335b54c2e7e37578cc3fe12a27cfc
+    image: vikunja/vikunja:2.9.1@sha256:16a1048ae97df4a591b5f58e7481445c96a1fbc66bf63c0d76533259612f200a
     restart: unless-stopped
     environment:
       VIKUNJA_SERVICE_SECRET: ${VIKUNJA_SECRET:?run make env}

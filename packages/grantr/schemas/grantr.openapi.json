@@ -976,6 +976,17 @@
             "title": "Outcome",
             "type": "string"
           },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
           "steps": {
             "items": {
               "$ref": "#/components/schemas/CapabilityStep"

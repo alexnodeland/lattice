@@ -1265,6 +1265,8 @@ export interface components {
              * @enum {string}
              */
             outcome: "called" | "failed" | "refused" | "pending";
+            /** Rule */
+            rule?: string | null;
             /** Steps */
             steps: components["schemas"]["CapabilityStep"][];
             /** Surface */

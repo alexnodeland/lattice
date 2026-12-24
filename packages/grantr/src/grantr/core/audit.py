@@ -357,6 +357,9 @@ class CapabilityCalled(BaseModel):
     client: str | None = None
     """The outside client it came through, by name and connection, if any."""
 
+    rule: str | None = None
+    """The rule whose run called, or started the turn that called, if one did."""
+
     correlation_id: str
     """The id of the turn, run or session that made it."""
 

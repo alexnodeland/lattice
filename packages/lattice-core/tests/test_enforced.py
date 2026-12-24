@@ -13,14 +13,18 @@ from pydantic_ai import (
     CallDeferred,
     DeferredToolRequests,
     DeferredToolResults,
+    FunctionToolset,
     ModelMessage,
     ModelRequest,
     ModelResponse,
     ModelRetry,
+    NativeToolCallPart,
+    NativeToolReturnPart,
     RetryPromptPart,
     RunContext,
     SkipToolExecution,
     TextPart,
+    Tool,
     ToolApproved,
     ToolCallPart,
     ToolDenied,
@@ -29,8 +33,10 @@ from pydantic_ai import (
     ToolReturnPart,
     UserPromptPart,
 )
-from pydantic_ai.capabilities import AbstractCapability
+from pydantic_ai.capabilities import AbstractCapability, NativeTool, ToolSearch, Toolset
+from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.native_tools import WebSearchTool
 
 from lattice_core.agents import APPROVAL, Enforced
 from lattice_core.approvals import Answer, Answerers, FakeApprovals, NoCoverage, Subject
@@ -261,6 +267,38 @@ async def test_a_tool_with_no_capabilitys_name_stops_the_run_before_the_model_is
     assert world.seen == []
 
 
+async def test_a_tool_the_models_provider_would_run_stops_the_run_before_the_model_is_asked() -> (
+    None
+):
+    world = World()
+    agent = world.agent(say("Never."), others=(NativeTool(WebSearchTool()),))
+    with pytest.raises(ValueError, match="would run 'web_search' itself, where the enforcer can't"):
+        await agent.run("Search")
+    assert (world.seen, world.audit.entries) == ([], [])
+
+
+async def test_the_provider_may_search_the_agents_own_tools() -> None:
+    world = World(names={**NAMES, "rare": "notes.add"})
+    offered: list[str] = []
+
+    class Offered(AbstractCapability[None]):
+        async def before_model_request(
+            self, ctx: RunContext[None], request_context: ModelRequestContext
+        ) -> ModelRequestContext:
+            parameters = request_context.model_request_parameters
+            offered.extend(tool.kind for tool in parameters.native_tools)
+            return request_context
+
+    async def rare() -> str:
+        """Do something rare."""
+        raise AssertionError("never called")
+
+    rarely = Toolset(FunctionToolset[None]([Tool(rare, defer_loading=True)]))
+    others = (rarely, ToolSearch[None](), Offered())
+    result = await world.agent(say("Hello."), others=others).run("Hi")
+    assert (result.output, offered) == ("Hello.", ["tool_search"])
+
+
 async def test_a_named_tool_runs_as_its_capability_and_its_result_reaches_the_model() -> None:
     world = World()
     result = await world.agent(call("note", text="hi"), say("Done.")).run("Note it")
@@ -444,6 +482,25 @@ async def test_a_tool_the_names_do_not_know_taints_whoever_reads_its_result() ->
     )
     assert isinstance(result.output, DeferredToolRequests)
     assert world.policy.taints == [Tainted(causes=(Cause(capability="old_tool", at=EARLIER),))]
+
+
+@pytest.mark.parametrize(("tool", "taints"), [("web_search", True), ("tool_search", False)])
+async def test_a_result_the_models_provider_read_taints_unless_it_only_found_the_agents_tools(
+    tool: str, taints: bool
+) -> None:
+    world = World()
+    ran = NativeToolCallPart(tool_name=tool, args={}, tool_call_id="n1")
+    read = NativeToolReturnPart(tool_name=tool, content="x", tool_call_id="n1", timestamp=EARLIER)
+    earlier: list[ModelMessage] = [
+        ModelRequest(parts=[UserPromptPart("Look it up.")]),
+        ModelResponse(parts=[ran, read, TextPart("Found.")]),
+    ]
+    result = await world.agent(call("send", to="a@b.c"), say("Sent.")).run(
+        "Mail", message_history=earlier
+    )
+    assert isinstance(result.output, DeferredToolRequests) is taints
+    causes = (Cause(capability=tool, at=EARLIER),)
+    assert world.policy.taints == [Tainted(causes=causes) if taints else Clean()]
 
 
 async def test_a_tool_that_reads_nothing_untrusted_taints_nobody() -> None:

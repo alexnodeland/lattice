@@ -286,6 +286,22 @@ jobs:
         --recursive
         ./
 
+  # The services stackr runs, which no lockfile names (ADR-0046).
+  image-advisories:
+    name: Image advisories
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/image_advisories.py
+        env:
+          GH_TOKEN: ${{ github.token }} # reads public advisories, at a higher rate limit
+
   links:
     name: Links
     runs-on: ubuntu-latest

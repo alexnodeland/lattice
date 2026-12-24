@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.9.3...stackr-v0.10.0) (2026-12-24)
+
+
+### Features
+
+* **core:** know how much a model holds, and how full a chat is ([#1637](https://github.com/alexnodeland/lattice/issues/1637)) ([eee97ed](https://github.com/alexnodeland/lattice/commit/eee97ed2471f3439adc43ab87939f0587cad6cba))
+* **stackr:** install lattice from one published Compose file, with setup to add and remove parts ([#1640](https://github.com/alexnodeland/lattice/issues/1640)) ([7604596](https://github.com/alexnodeland/lattice/commit/760459664cb251a5a64f7f15476ea359a059248d))
+* **stackr:** send the template's agents' tools through the enforcer ([#1641](https://github.com/alexnodeland/lattice/issues/1641)) ([d0edcc7](https://github.com/alexnodeland/lattice/commit/d0edcc771c999bcb3e4164177d99580fe2d3b70e))
+
 ## [0.9.3](https://github.com/alexnodeland/lattice/compare/stackr-v0.9.2...stackr-v0.9.3) (2026-12-24)
 
 

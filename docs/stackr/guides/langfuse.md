@@ -76,7 +76,7 @@ sends a trace with a known id to the Collector's HTTP port, then finds it in Lan
 Langfuse changes its tables in PostgreSQL and ClickHouse as a new version starts, and has no way to change them back.
 
 - **Back up first,** with everything stopped or by your databases' own backups: PostgreSQL, ClickHouse and MinIO together, since a trace is spread over them. On a single host, [its backups](single-host.md#backups) cover PostgreSQL and ClickHouse.
-- **To go back, restore that backup.** Setting the old version's tag isn't enough: from 4.104.0, 4.101.0's web server stops as it starts, with `no migration found for version 63`.
+- **To go back, restore that backup.** Setting the old version's tag isn't enough: from 4.105.0, 4.104.0's web server stops as it starts, with `no migration found for version 64`, and so does 4.101.0's from 4.104.0.
 - **Without a backup,** 4.101.0 does run on 4.104.0's tables with `LANGFUSE_AUTO_CLICKHOUSE_MIGRATION_DISABLED=true` set on the web server. Treat it as a stopgap: a blob storage export made for a whole organization, which only the newer version can make, then stops every project's export.
 
 ## Swapping it

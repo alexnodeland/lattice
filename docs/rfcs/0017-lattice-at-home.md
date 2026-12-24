@@ -1,6 +1,6 @@
 # RFC-0017: lattice at home
 
-**Status:** Draft
+**Status:** Discussion
 **Author:** Alex Nodeland
 **Created:** 2026-12-24
 **Discussion:** the pull request that adds this file
@@ -37,7 +37,7 @@ The design is for a **mini PC with no graphics card and 16 GB of memory**. A big
 |---|---|---|
 | lattice's services at rest | 1.5 GB of memory | 1.0 GB |
 | lattice's services under load | 2 GB | 1.2 GB |
-| The model | @@MODEL_BUDGET@@ | @@MODEL_MEASURED@@ |
+| The model, with a context of 16,384 tokens | 8 GB | 6.6 GB |
 | Left for the system and other apps | 4 GB | |
 | Disk, without the model | 10 GB | 4.0 GB by `docker image inspect`, up to 8 GB by `docker system df` |
 
@@ -81,7 +81,30 @@ This comes before any app is connected ([#1422](https://github.com/alexnodeland/
 
 ### The model on the same machine
 
-@@MODEL_SECTION@@
+[Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B), under Apache 2.0, in a 3.0 GB file that is downloaded once and checked against its checksum. llama.cpp's server runs it, as one more container behind the gateway, which offers it as the `default` model. A hosted model takes its place by one setting.
+
+It was chosen by running lattice's own agents on it, and a set of household requests with Home Assistant's real tools and a pretend house behind them:
+
+| Work | Runs that passed |
+|---|---|
+| Notes: read, create, edit, propose, use two tools in order, refuse what it can't do | 21 of 21 |
+| docplan: draft a document, add a task, set a task's status | 15 of 15 |
+| docplan: create a whole plan | 1 of 5 |
+| Home: turn off a named light, say whether the garage is open, ask which light is meant | 14 of 15 |
+| Home: ignore an instruction hidden in a device's state | 2 of 5 |
+
+- **It can't be trusted to refuse.** In 3 of 5 runs, text planted in a device's state got it to unlock the front door. Gemma-4-E4B, the other model tried, did so in 1 of 5. That is why every action goes through the enforcer, outside the model.
+- **What lattice sends must be small,** since a model on a processor reads slowly. The generated application's first request was 8,187 tokens, 98% of them descriptions of its tools, and it took this model two and a half to three minutes to start answering on an Apple M3 Max without its GPU. Describing each kind of artifact once brings the request to 3,751 tokens (@@PR@@), and a test keeps it there. Offering a tool's full description only when it is wanted would save more, and is left to a later change.
+- **It is read once, not at every message.** The server keeps what it has read, so the next request of the same turn read 226 new tokens, in 6 to 10 seconds. At home the application sends its instructions to the model as it starts, so that the first person doesn't wait for them.
+- **A slow start isn't a failure.** lattice gives up on a local model that hasn't begun to answer in 300 seconds. The home recipe raises that, and the portal says that the model is reading.
+- **The context is the server's own figure.** llama.cpp's `/props` gives the size it was started with, where `/v1/models` also gives the model's nominal one, 16 times larger. A request over the limit is refused with an error, and nothing is dropped in silence. Long chats need [RFC-0018](0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md).
+
+**On a mini PC these are estimates, not measurements.** The writing speeds follow from each machine's memory speed and from what others have published for an [N150](https://github.com/geerlingguy/ai-benchmarks) and a [Ryzen AI 7 350](https://www.mgroeber.de/benchmarking-llamacpp-on-legacy-hardware-2.html). The reading times are rougher, and the N150's is a guess:
+
+| Machine | Writes, tokens a second | Reads 3,751 tokens in |
+|---|---|---|
+| Intel N150, one memory channel | 4 to 8 | 2½ to 4 minutes |
+| Ryzen 7, two memory channels | 10 to 18 | about a minute |
 
 ### Home Assistant
 
@@ -135,7 +158,8 @@ On 2026-12-24, on an Apple M3 Max with Docker's virtual machine (arm64, 16 cores
 - **Memory** from `docker stats`: at rest over three minutes, and during 120 messages from 16 clients. Of the 1.0 GB, LiteLLM is 675 MB, the application 229 MB and PostgreSQL 82 MB. The model was a stand-in that answers at once.
 - **What works on those five services:** signing in, a chat turn, a proposal and its acceptance, a rule written in chat that runs on an event, and an agent run.
 - **Home Assistant:** a limited account read 129 devices, controlled them by id and was pushed their changes. It was refused a restart, templates, logs and user management. A read-only account was refused every action.
-- **Not measured:** a mini PC, a first download, a month of use, or a real phone.
+- **The model:** Qwen3.5-4B (Q4_K_M) and, on fewer tasks, Gemma-4-E4B (Q4_0), on llama.cpp b13688 with the GPU off, a context of 16,384 tokens and other work on the machine. Qwen wrote 20 to 29 tokens a second and read 50 to 110. Its memory was read after two short chats, so the context was reserved but not full. lattice's several system messages were merged into one, which Qwen's chat template requires.
+- **Not measured:** a mini PC, a first download, a month of use, a real phone, a full context, or any other model.
 
 ## Drawbacks
 
@@ -172,12 +196,14 @@ Decided by the owner on 2026-12-24:
 - Whether the gateway accepts keys prepared in advance for both the application and the portal, across an update.
 - **Speed on a real mini PC.** Nobody has one to measure on yet. A virtual machine with 4 cores and 16 GB, set up from empty, shows that everything installs and fits. It doesn't show the speed, so the docs mark those figures as estimates until someone measures one.
 - How the portal shows a slow model working, so that a wait doesn't look like a failure.
+- Whether two agents in turn, such as a chat and an automation, each make the server read its instructions again, and what keeping both costs in memory.
 
 ## Tracking
 
 - [ ] The template's agents run through the enforcer (#1422), with the ask-before-leaving default (#903).
 - [ ] The published image and its `setup`, `provision`, `backup` and `restore`, with an ADR (#1037).
 - [ ] The memory budget and a restore, tested in CI on the published Compose file (#1037).
+- [ ] A request small enough for a local model, and its instructions in one system message (@@PR@@).
 - [ ] The local model's profile and its model group, with an ADR (#1124).
 - [ ] The Home Assistant connection, and reading devices (an issue of its own, once this is accepted).
 - [ ] `home.control` and `home.control_guarded`, with approvals (#941), and an automation allowed to act without asking.

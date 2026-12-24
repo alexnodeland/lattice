@@ -20,6 +20,6 @@ Outside this series, an RFC is named as "lattice RFC-0001".
 | [0014](0014-portr-the-command-catalog-and-the-mcp-acp-gateway.md) | portr, the command catalog and the MCP/ACP gateway | Accepted |
 | [0015](0015-ports-and-adapters-for-code-sessions-forge-coding-agent-ide-and-sandbox.md) | Ports and adapters for code sessions: forge, coding agent, IDE and sandbox | Accepted, amended by lattice RFC-0016 |
 | [0016](0016-connectors-connections-actions-and-neutral-event-types.md) | Connectors: connections, actions and neutral event types | Accepted, amended on 2026-12-23 |
-| [0017](0017-lattice-at-home.md) | lattice at home | Draft |
+| [0017](0017-lattice-at-home.md) | lattice at home | Discussion |
 
 To propose one, copy [`template.md`](template.md) to the next number. Each package's series uses the same template.

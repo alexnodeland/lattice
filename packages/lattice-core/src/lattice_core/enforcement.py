@@ -19,7 +19,8 @@ through nine steps in order, each answered by a port the application injects:
    :class:`~lattice_core.approvals.Approvals` store, open for the workspace's ``approve-within``
    minutes, and the call is deferred (:class:`ApprovalPending`) until it is answered, and called
    again with its id.
-7. **Call** the provider.
+7. **Call** the provider, or, for an agent's own tool, the agent's ``perform``, which runs the
+   tool where the agent runs it (ADR-0050).
 8. **Mark taint:** a capability that ``reads_untrusted`` taints the caller, even when it raised,
    which comes back as :class:`CallFailed` with the taint.
 9. **Audit:** one :class:`CapabilityCalled` entry for every call, refused or not, through
@@ -30,14 +31,17 @@ enforcer holds no state: the taint a call leaves is returned in :class:`Called`,
 carry to its next call.
 """
 
-from collections.abc import Awaitable, Callable
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Final, Literal, Protocol, runtime_checkable
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from lattice_core.approvals import (
+    Answer,
     Answerers,
+    Approval,
     ApprovalId,
     ApprovalPolicy,
     ApprovalRequest,
@@ -45,6 +49,8 @@ from lattice_core.approvals import (
     Coverage,
     NotApproved,
     Rendering,
+    Subject,
+    UnknownApproval,
     arguments_digest,
 )
 from lattice_core.capabilities import (
@@ -82,6 +88,7 @@ __all__ = [
     "CapabilityCalled",
     "Ceilings",
     "Counter",
+    "Deferred",
     "Enforcer",
     "FakeAudit",
     "FakeCounter",
@@ -89,9 +96,11 @@ __all__ = [
     "FixedTaint",
     "Forbidden",
     "LimitReached",
+    "LoggedCalls",
     "NotEnabled",
     "Outcome",
     "Refused",
+    "RefusedApprovals",
     "SettingsTaint",
     "Step",
     "StepName",
@@ -218,6 +227,8 @@ class CapabilityCalled(BaseModel):
     """Who called, as ``kind:id``, such as ``run:run_1``."""
     on_behalf_of: str | None
     """The person the caller acts for, if any."""
+    rule: str | None = None
+    """The rule whose run called, or started the turn that called, if one did."""
     via: Via | None
     """The outside client it came through, if any."""
     correlation_id: str
@@ -307,6 +318,21 @@ class ApprovalClosed(Refused):
 
 class WrongApproval(Refused):
     """The approval given is for another capability or other arguments."""
+
+
+class Deferred(Exception):
+    """Raised by a call's ``perform`` when its work is deferred: not finished, and not failed.
+
+    The call is audited as pending, and the exception reaches the caller of :meth:`Enforcer.call`
+    with the error the framework deferred with, for it to raise on.
+
+    Args:
+        error: What the work raised to defer.
+    """
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__(f"the call was deferred: {type(error).__name__}")
+        self.error = error
 
 
 class CallFailed(Exception):
@@ -400,6 +426,7 @@ class Enforcer:
         context: CallContext,
         *,
         approval: ApprovalId | None = None,
+        perform: Callable[[], Awaitable[ToolResult]] | None = None,
     ) -> Called:
         """Call a capability by name, through every step, and record it.
 
@@ -408,12 +435,16 @@ class Enforcer:
             arguments: Its arguments.
             context: Who calls, where, with what taint, from where.
             approval: The approval an earlier call of these arguments waited for, now answered.
+            perform: The call's own work, run at step 7 in place of the provider's ``call``: an
+                agent's own tool, run where the agent runs it. The registry must still offer the
+                capability, and every other step is the same.
 
         Raises:
             Refused: The step that refused it, as one of its subclasses: :class:`ApprovalPending`
                 when it waits for an approval.
-            CallFailed: If the provider raised, with the caller's taint, marked, and the error
-                as its cause.
+            CallFailed: If the provider, or ``perform``, raised, with the caller's taint,
+                marked, and the error as its cause.
+            Deferred: If ``perform`` raised it: the call is audited as pending.
         """
         at = self._clock()
         digest = arguments_digest(arguments)
@@ -432,13 +463,22 @@ class Enforcer:
             )
             outcome = "failed"
             try:
-                result = await found.provider.call(found.capability, arguments, context)
+                if perform is None:
+                    result = await found.provider.call(found.capability, arguments, context)
+                else:
+                    result = await perform()
+            except Deferred:
+                raise
             except Exception as error:
                 marked = self._marked(found.capability, context, steps)
                 raise CallFailed(error, marked) from error
             marked = self._marked(found.capability, context, steps)
             outcome = "called"
             return Called(result=result, taint=marked, approval=allowed)
+        except Deferred:
+            outcome = "pending"
+            steps.append(Step(name="call", passed=True, note="deferred"))
+            raise
         except ApprovalPending as pending:
             outcome, allowed = "pending", pending.approval
             steps.append(Step(name="approval", passed=False, note=f"waits for {pending.approval}"))
@@ -455,6 +495,7 @@ class Enforcer:
                     scope=context.scope,
                     caller=f"{context.caller.kind}:{context.caller.id}",
                     on_behalf_of=_person(context),
+                    rule=context.caller.rule if isinstance(context.caller, RunCaller) else None,
                     via=context.via,
                     correlation_id=context.correlation_id,
                     surface=context.surface,
@@ -465,6 +506,15 @@ class Enforcer:
                     at=at,
                 )
             )
+
+    async def withdraw(self, approval: ApprovalId, reason: str) -> None:
+        """Withdraw an approval a call asked, because nobody will wait for its answer.
+
+        Raises:
+            UnknownApproval: If there is no approval of the id.
+            NotPending: If it is settled already.
+        """
+        await self._store.withdraw(approval, reason)
 
     def _marked(self, capability: Capability, context: CallContext, steps: list[Step]) -> Taint:
         """Steps 7 and 8, once the provider answered or raised: the caller's taint, marked."""
@@ -609,6 +659,92 @@ class Enforcer:
             await self._store.take(id)
         except NotApproved as closed:
             raise ApprovalClosed("approval", str(closed)) from closed
+
+
+# ─── Where nobody is asked, and where calls are logged ────────────────────────
+
+
+class RefusedApprovals:
+    """An approvals store for an application with nobody to ask: a call that needs one is refused.
+
+    ``access=none`` is one: everyone is allowed, so no one holds the right to answer. Asking
+    raises :class:`Refused` at the approval step, which the call's audit records; there is never
+    an approval to get, answer, take, withdraw or list.
+    """
+
+    async def ask(self, _request: ApprovalRequest, /) -> Approval:
+        """Refuse: there is nobody to ask.
+
+        Raises:
+            Refused: Always, at the approval step.
+        """
+        raise Refused("approval", "the call needs a person's approval, and there is nobody to ask")
+
+    async def get(self, id: ApprovalId, /) -> Approval:
+        """Raise: no approval was ever asked.
+
+        Raises:
+            UnknownApproval: Always.
+        """
+        raise UnknownApproval(id)
+
+    async def answer(self, id: ApprovalId, _answer: Answer, /, *, subject: Subject) -> Approval:
+        """Raise: no approval was ever asked.
+
+        Raises:
+            UnknownApproval: Always.
+        """
+        del subject
+        raise UnknownApproval(id)
+
+    async def take(self, id: ApprovalId, /) -> Approval:
+        """Raise: no approval was ever asked.
+
+        Raises:
+            UnknownApproval: Always.
+        """
+        raise UnknownApproval(id)
+
+    async def withdraw(self, id: ApprovalId, _reason: str, /) -> Approval:
+        """Raise: no approval was ever asked.
+
+        Raises:
+            UnknownApproval: Always.
+        """
+        raise UnknownApproval(id)
+
+    async def pending(self, _scope: Scope, _subject: Subject, /) -> list[Approval]:
+        """Return no approvals: none was ever asked."""
+        return []
+
+    async def watch(self, id: ApprovalId, /) -> AsyncIterator[Approval]:
+        """Raise: no approval was ever asked.
+
+        Raises:
+            UnknownApproval: Always.
+        """
+        raise UnknownApproval(id)
+        yield  # makes it a generator, as the protocol's ``watch`` is
+
+
+class LoggedCalls:
+    """An audit that writes each call as one structured log line.
+
+    For an application with no audit log of its own.
+
+    The line is the entry as JSON: the capability, the caller, each step, the outcome and the
+    digest of the arguments, never their values.
+
+    Args:
+        logger: Where the line goes, at INFO; the ``lattice.calls`` logger if omitted.
+    """
+
+    def __init__(self, logger: logging.Logger | None = None) -> None:
+        self._logger = logger or logging.getLogger("lattice.calls")
+
+    async def record(self, entry: CapabilityCalled, /) -> None:
+        """Log the entry as one line of JSON."""
+        self._logger.info("%s", entry.model_dump_json())
 
 
 # ─── Fakes, for tests ─────────────────────────────────────────────────────────

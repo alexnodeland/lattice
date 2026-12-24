@@ -14,6 +14,12 @@ class Note(MarkdownArtifact, name="note"):
     title: str = ""
 
 
+class Memo(MarkdownArtifact, name="memo"):
+    """A Markdown memo; agents must propose changes to it."""
+
+    write_policy: ClassVar[WritePolicy] = "propose"
+
+
 class Item(BaseModel):
     title: str
     done: bool = False

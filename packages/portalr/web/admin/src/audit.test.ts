@@ -151,6 +151,7 @@ test("each type of change reads as a sentence", () => {
         version: "1.0.0",
         workspace: "notes",
         caller: "run:run_1",
+        rule: "nightly",
         client: "Claude (conn_1)",
         correlation_id: "run_1",
         surface: "mcp",
@@ -159,7 +160,7 @@ test("each type of change reads as a sentence", () => {
         outcome: "refused",
         called_at: "2026-11-01T01:00:00Z",
       },
-      "called artifactr.edit_text in workspace notes, as run:run_1 through Claude (conn_1): refused",
+      "called artifactr.edit_text in workspace notes, as run:run_1 for the rule nightly through Claude (conn_1): refused",
     ],
     [
       {

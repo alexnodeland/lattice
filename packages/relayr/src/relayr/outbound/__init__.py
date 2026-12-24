@@ -28,9 +28,11 @@ from relayr.outbound.actions import (
 )
 from relayr.outbound.allowlist import Allowlist
 from relayr.outbound.capability import ArtifactrCapability
+from relayr.outbound.tools import ARTIFACTR_TOOLS
 from relayr.outbound.turns import turn_cause
 
 __all__ = [
+    "ARTIFACTR_TOOLS",
     "RULES",
     "Allowlist",
     "ArtifactrCapability",

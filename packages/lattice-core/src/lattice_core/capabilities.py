@@ -55,6 +55,7 @@ __all__ = [
     "FakeProvider",
     "Gate",
     "JsonObject",
+    "OwnTools",
     "PersonCaller",
     "Provider",
     "ProviderKind",
@@ -72,7 +73,7 @@ __all__ = [
     "discover",
 ]
 
-CONTRACT: Final = "1.1.0"
+CONTRACT: Final = "1.2.0"
 """The contract's version. A removed field or a changed meaning is a major version; an optional
 field, a new :data:`Effect` or a new :data:`ProviderKind` is a minor one, and a consumer treats
 a value it doesn't know as the strictest."""
@@ -237,6 +238,10 @@ class PersonCaller(BaseModel):
     id: str
 
 
+def _is_none(value: object) -> bool:
+    return value is None
+
+
 class RunCaller(BaseModel):
     """An agent's run, or a stored workflow's, calling as part of its work."""
 
@@ -251,6 +256,10 @@ class RunCaller(BaseModel):
     """The agent or stored workflow the run runs, whose tier ceiling applies."""
     on_behalf_of: str | None = None
     """The id of the person the run acts for, if it acts for one."""
+    rule: str | None = Field(default=None, exclude_if=_is_none)
+    """The rule whose run calls, or whose run started the turn that calls, if one did: audit
+    names it, and an approval may be given to one rule. A caller with no rule serializes as it
+    did before the field existed."""
 
 
 class SessionCaller(BaseModel):
@@ -492,6 +501,36 @@ class FakeProvider:
         if isinstance(result, Exception):
             raise result
         return result
+
+
+class OwnTools:
+    """A provider for an agent's own tools: the capabilities they are, in every scope.
+
+    Its tools are run by the agent, where it runs them, through
+    :meth:`~lattice_core.enforcement.Enforcer.call`'s ``perform``, so :meth:`call` is never the
+    way to run one.
+
+    Args:
+        *capabilities: The capabilities the agent's own tools are.
+    """
+
+    def __init__(self, *capabilities: Capability) -> None:
+        self.kind: ProviderKind = "builtin"
+        self._capabilities = capabilities
+
+    def capabilities(self, _scope: Scope, /) -> tuple[Capability, ...]:
+        """Return the capabilities it was given, whatever the scope."""
+        return self._capabilities
+
+    async def call(
+        self, capability: Capability, _arguments: JsonObject, _context: CallContext, /
+    ) -> ToolResult:
+        """Refuse: an agent's own tool is run only by the agent, through ``perform``.
+
+        Raises:
+            RuntimeError: Always.
+        """
+        raise RuntimeError(f"{capability.name} is an agent's own tool, called only through perform")
 
 
 class _Contract(BaseModel):

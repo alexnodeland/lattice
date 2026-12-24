@@ -88,7 +88,7 @@ services:
   # The queue the worker takes tasks from, webhooks' deliveries among them. 4.1, not the
   # 3.13-management Plane's compose names, which stops at boot.
   plane-mq:
-    image: rabbitmq:4.1.4-alpine@sha256:b736d649308e1b3e1a116c3f36986b605ee3d03e88f10166be2900083d2e63f2
+    image: rabbitmq:4.4.2-alpine@sha256:7238c0fb55d0f18f338b675113e8d09222a2bf9749cd3bccc74e88a8fae99151
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: plane

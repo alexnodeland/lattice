@@ -48,7 +48,7 @@ from lattice_core.capabilities import (
     SessionCaller,
     Via,
 )
-from lattice_core.taint import Clean
+from lattice_core.taint import Cause, Clean
 
 HERE = Scope(tenant_id="acme", workspace_id="docs")
 THERE = Scope(tenant_id="acme", workspace_id="ops")
@@ -163,6 +163,7 @@ def test_answerers_name_an_action_subjects_or_groups(fields: dict[str, Any]) -> 
             {"subjects": frozenset({"a"}), "different_approver": True, "confirmation": True},
             "one subject",
         ),
+        ({"action": "x:y", "alone": True}, "only a different approver"),
     ],
 )
 def test_answerers_that_name_no_one_or_confirm_for_more_than_one_are_refused(
@@ -465,6 +466,47 @@ async def test_a_different_approver_is_never_the_person_who_asked() -> None:
     assert await store.pending(HERE, ALEX) == []
     with pytest.raises(NotAnAnswerer):
         await store.answer(asked.id, answer(), subject=ALEX)
+
+
+ALONE = Answerers(subjects=frozenset({"alex", "sam"}), different_approver=True, alone=True)
+
+
+async def test_the_asker_answers_alone_only_while_nobody_else_could() -> None:
+    nobody = FakeApprovals(others=lambda _approval: False)
+    asked = await nobody.ask(request(answerers=ALONE))
+    assert nobody.may_answer(asked, ALEX)
+    assert await nobody.pending(HERE, ALEX) == [asked]
+    assert not nobody.may_answer(asked, Subject(id="alex", service=True)), "for themself"
+    assert (await nobody.answer(asked.id, answer(), subject=ALEX)).state == "approved"
+
+    someone = FakeApprovals(others=lambda _approval: True)
+    asked = await someone.ask(request(answerers=ALONE))
+    assert not someone.may_answer(asked, ALEX)
+    with pytest.raises(NotAnAnswerer):
+        await someone.answer(asked.id, answer(), subject=ALEX)
+
+
+async def test_the_asker_is_refused_alone_without_alone_or_an_answer_to_who_else() -> None:
+    nobody = FakeApprovals(others=lambda _approval: False)
+    plain = await nobody.ask(
+        request(answerers=Answerers(subjects=frozenset({"alex"}), different_approver=True))
+    )
+    assert not nobody.may_answer(plain, ALEX), "the approval doesn't say alone"
+    unknown = FakeApprovals()
+    asked = await unknown.ask(request(answerers=ALONE))
+    assert not unknown.may_answer(asked, ALEX), "who else could isn't known: the asker may not"
+
+
+async def test_a_request_carries_what_the_caller_had_read() -> None:
+    cause = Cause(capability="web.fetch", at=NOW)
+    asked = await FakeApprovals().ask(request(read=(cause,)))
+    assert asked.read == (cause,)
+    assert (await FakeApprovals().ask(request())).read == (), "clean: nothing"
+    stored = Approval.model_validate(asked.model_dump(mode="json") | {})
+    assert stored.read == (cause,)
+    old = asked.model_dump(mode="json")
+    del old["read"]
+    assert Approval.model_validate(old).read == (), "an approval stored before it still loads"
 
 
 async def test_a_confirmation_is_the_callers_alone_on_the_confirm_page() -> None:

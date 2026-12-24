@@ -612,6 +612,7 @@ class Enforcer:
                 asked_by=context.caller,
                 via=context.via,
                 answerers=answerers,
+                read=context.taint.causes if isinstance(context.taint, Tainted) else (),
                 deadline=self._clock() + await self._open_for(context.scope),
             )
         )

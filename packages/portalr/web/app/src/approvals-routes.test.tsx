@@ -21,11 +21,18 @@ function approval(id: string, change: Partial<Approval> = {}): Approval {
     rendering: { title: `Publish ${id}`, summary: "", arguments: { note: id } },
     arguments_digest: "a".repeat(64),
     asked_by: { kind: "run", id: "run_1", agent: "notes", on_behalf_of: "bob" },
-    answerers: { subjects: ["alice"], groups: [], confirmation: false, different_approver: false },
+    answerers: {
+      subjects: ["alice"],
+      groups: [],
+      confirmation: false,
+      different_approver: false,
+      alone: false,
+    },
     deadline: "2099-01-01T00:00:00Z",
     asked_at: "2026-11-01T09:00:00Z",
     covers: [],
     scopes_offered: [],
+    read: [],
     state: "pending",
     ...change,
   };
@@ -99,6 +106,7 @@ test("the list has what waits for alice, each opening its page, and her confirma
           groups: [],
           confirmation: true,
           different_approver: false,
+          alone: false,
         },
       }),
     ],
@@ -170,6 +178,7 @@ test("the person it was asked for sees where it stands, with nothing to answer",
     groups: [],
     confirmation: false,
     different_approver: true,
+    alone: false,
   };
   const { screen } = await open(
     "/t/acme/approvals/apr_1",
@@ -185,10 +194,43 @@ test("the person it was asked for sees where it stands, with nothing to answer",
   await expect.element(screen.getByRole("button", { name: "Approve" })).not.toBeInTheDocument();
 });
 
+test("the asker who may answer alone is told what the agent had read before the buttons", async () => {
+  const alone = approval("apr_1", {
+    asked_by: { kind: "run", id: "run_1", agent: "notes", on_behalf_of: "alice" },
+    answerers: {
+      action: "grantr:answer_approval",
+      subjects: [],
+      groups: [],
+      confirmation: false,
+      different_approver: true,
+      alone: true,
+    },
+    read: [{ capability: "web.fetch", at: "2026-11-01T08:00:00Z" }],
+  });
+  const { screen } = await open(
+    "/t/acme/approvals/apr_1",
+    grantr(new Map([["apr_1", alone]]), () => true).serve,
+  );
+  const read = screen.getByRole("region", { name: "What it had read" });
+  await expect.element(read).toBeVisible();
+  await expect.element(screen.getByText(/you, while nobody else can$/u)).toBeVisible();
+  const approve = screen.getByRole("button", { name: "Approve" });
+  await expect.element(approve).toBeVisible();
+  expect(
+    read.element().compareDocumentPosition(approve.element()) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
 test("a confirmation is answered on admin's confirm page alone: its caller is sent there", async () => {
   const confirmation = approval("apr_2", {
     asked_by: { kind: "person", id: "alice" },
-    answerers: { subjects: ["alice"], groups: [], confirmation: true, different_approver: false },
+    answerers: {
+      subjects: ["alice"],
+      groups: [],
+      confirmation: true,
+      different_approver: false,
+      alone: false,
+    },
   });
   const { screen } = await open(
     "/t/acme/approvals/apr_2",
@@ -203,7 +245,13 @@ test("a confirmation is answered on admin's confirm page alone: its caller is se
 test("anyone else sees a confirmation wait for its caller", async () => {
   const confirmation = approval("apr_2", {
     asked_by: { kind: "person", id: "bob" },
-    answerers: { subjects: ["bob"], groups: [], confirmation: true, different_approver: false },
+    answerers: {
+      subjects: ["bob"],
+      groups: [],
+      confirmation: true,
+      different_approver: false,
+      alone: false,
+    },
   });
   const { screen } = await open(
     "/t/acme/approvals/apr_2",

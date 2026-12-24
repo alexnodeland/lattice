@@ -352,6 +352,17 @@ async def test_a_taint_that_asks_asks_the_person_the_run_acts_for() -> None:
     assert asked.answerers == Answerers(subjects=frozenset({"alex"}))
 
 
+async def test_an_approval_carries_what_a_tainted_caller_had_read_and_nothing_if_clean() -> None:
+    sam = Answerers(subjects=frozenset({"sam"}))
+    built = Built(capability(), approvals=Policy(sam))
+    with pytest.raises(ApprovalPending) as pending:
+        await built.call(taint=TAINTED)
+    assert (await built.store.get(pending.value.approval)).read == TAINTED.causes
+    with pytest.raises(ApprovalPending) as clean:
+        await built.call()
+    assert (await built.store.get(clean.value.approval)).read == ()
+
+
 async def test_a_taint_that_asks_with_no_one_to_ask_refuses() -> None:
     built = Built(capability(), taint=FixedTaint("ask"))
     with pytest.raises(TaintDenied, match="needs a person"):

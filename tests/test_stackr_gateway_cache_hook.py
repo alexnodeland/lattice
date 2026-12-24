@@ -9,7 +9,11 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
+
+# Whichever runs first has uv fetch LiteLLM, which can take a slow runner over a minute.
+pytestmark = pytest.mark.timeout(300)
 
 STACKR = Path(__file__).parent.parent / "packages/stackr"
 PROVIDERS = STACKR / "deploy/litellm/groups/providers.yaml"

@@ -87,22 +87,22 @@
       "schedule": ["* * * * 1"]
     },
     {
-      "description": "The images' patches and rebuilds, weekly. A minor version of a service comes alone: it can change what the service stores. MinIO's digest has a schedule of its own, below.",
+      "description": "The images' patches and rebuilds, weekly, for a person to read and queue: a service that keeps data, or changes a database's tables as it starts, does so on an empty one in every check. A minor version of a service comes alone: it can change what the service stores. MinIO's digest has a schedule of its own, below.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["!cgr.dev/chainguard/minio"],
       "matchUpdateTypes": ["patch", "digest"],
-      "groupName": "container images",
-      "labels": ["queue"],
+      "groupName": "images that keep data",
+      "labels": [],
       "prPriority": 10,
       "schedule": ["* * * * 1"]
     },
     {
-      "description": "Images that keep data, or change a database's tables as they start: a person reads these and queues them (lattice ADR-0005). Langfuse and Plane, below, are two more.",
+      "description": "Of those, the images that keep nothing, which a check can vouch for. A new image waits for a person until it is added here.",
       "matchDatasources": ["docker"],
-      "matchPackageNames": ["clickhouse/clickhouse-server", "ghcr.io/umami-software/umami", "postgres", "rabbitmq", "supabase/gotrue", "valkey/valkey", "vikunja/vikunja"],
+      "matchPackageNames": ["amazon/aws-cli", "caddy", "curlimages/curl", "floci/floci", "ghcr.io/astral-sh/uv", "ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen", "moby/buildkit", "otel/opentelemetry-collector-contrib", "oven/bun", "python", "quay.io/prometheuscommunity/prom-label-proxy", "registry"],
       "matchUpdateTypes": ["patch", "digest"],
-      "groupName": "databases",
-      "labels": []
+      "groupName": "container images",
+      "labels": ["queue"]
     },
     {
       "description": "Actions that no pull request's checks run: a release, the docs' deployment, a nightly job or Renovate itself is their first run, and some hold a token that can publish. A person reads these and queues them (lattice ADR-0005); tests/test_renovate.py holds the list to the workflows.",
@@ -113,7 +113,7 @@
       "labels": []
     },
     {
-      "description": "An action's release waits three days too, where GitHub says when it was made. Where it doesn't, the update comes anyway: held for a date that never comes, it would be missed.",
+      "description": "An action's release waits three days too, by the date of its tag or the tag's commit, which its author sets. One with no date comes anyway: held for a date that never comes, it would be missed.",
       "matchManagers": ["github-actions"],
       "minimumReleaseAge": "3 days",
       "minimumReleaseAgeBehaviour": "timestamp-optional"

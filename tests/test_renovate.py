@@ -1,20 +1,132 @@
-"""What Renovate may send to the merge queue without a person reading it (lattice ADR-0005)."""
+"""What Renovate may send to the merge queue without a person reading it (lattice ADR-0005).
+
+`outcome` works out what an update ends up with, as Renovate does: each rule that matches it, in
+order, sets what it names over what an earlier one set. Only the matchers `renovate.json` uses
+are known here, and a rule with another fails the test rather than being passed over.
+"""
 
 import json
 import re
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 ROOT = Path(__file__).parent.parent
+RULES: list[dict[str, Any]] = json.loads((ROOT / "renovate.json").read_text())["packageRules"]
 USES = re.compile(r"^\s*(?:- )?uses: ([\w.-]+/[\w.-]+)[\w./-]*@", re.MULTILINE)
+MATCHERS = {
+    "matchManagers": "manager",
+    "matchDatasources": "datasource",
+    "matchUpdateTypes": "type",
+    "matchDepTypes": "dep_type",
+    "matchFileNames": "file",
+    "matchPackageNames": "name",
+    "matchDepNames": "name",
+}
 
 
-def rules() -> list[dict[str, object]]:
-    return json.loads((ROOT / "renovate.json").read_text())["packageRules"]
+def matches(patterns: list[str], value: str) -> bool:
+    """Whether a value is among the patterns: names, ``prefix/**``, or all but one (``!name``)."""
+    if patterns[0].startswith("!"):
+        return f"!{value}" not in patterns
+    return any(p == value or (p.endswith("/**") and value.startswith(p[:-2])) for p in patterns)
 
 
-def group(name: str) -> dict[str, object]:
-    (rule,) = [rule for rule in rules() if rule.get("groupName") == name]
-    return rule
+def outcome(update: dict[str, str]) -> tuple[str | None, list[str]]:
+    """The group and the labels an update ends up with."""
+    group: str | None = None
+    labels: list[str] = []
+    for rule in RULES:
+        wanted = {key: value for key, value in rule.items() if key.startswith("match")}
+        assert wanted.keys() <= MATCHERS.keys(), rule["description"]
+        if all(matches(p, update.get(MATCHERS[key], "")) for key, p in wanted.items()):
+            group = rule.get("groupName", group)
+            labels = rule.get("labels", labels)
+    return group, labels
+
+
+def python(name: str, kind: str) -> dict[str, str]:
+    return {"manager": "pep621", "datasource": "pypi", "name": name, "type": kind}
+
+
+def web(name: str, kind: str) -> dict[str, str]:
+    return {"manager": "bun", "datasource": "npm", "name": name, "type": kind}
+
+
+def image(name: str, kind: str) -> dict[str, str]:
+    return {"manager": "docker-compose", "datasource": "docker", "name": name, "type": kind}
+
+
+def action(name: str, kind: str) -> dict[str, str]:
+    update = {"manager": "github-actions", "datasource": "github-tags", "dep_type": "action"}
+    return {**update, "name": name, "type": kind}
+
+
+@pytest.mark.parametrize(
+    ("update", "group"),
+    [
+        (python("fastapi", "minor"), "Python packages"),
+        (web("react", "patch"), "web packages"),
+        (web("@tanstack/react-router", "minor"), "TanStack Router"),
+        (web("playwright", "minor"), "Playwright"),
+        (action("actions/checkout", "digest"), "GitHub Actions"),
+        (image("caddy", "patch"), "container images"),
+        (image("moby/buildkit", "digest"), "container images"),
+    ],
+)
+def test_a_routine_update_is_queued(update: dict[str, str], group: str) -> None:
+    assert outcome(update) == (group, ["queue"])
+
+
+@pytest.mark.parametrize(
+    "update",
+    [
+        python("fastapi", "major"),
+        web("react", "major"),
+        web("@tanstack/react-router", "major"),
+        web("playwright", "major"),
+        web("bun", "patch"),
+        action("actions/checkout", "major"),
+        action("pypa/gh-action-pypi-publish", "patch"),
+        image("caddy", "minor"),
+        image("postgres", "digest"),
+        image("clickhouse/clickhouse-server", "patch"),
+        image("grafana/grafana", "patch"),
+        image("langfuse/langfuse", "patch"),
+        image("makeplane/plane-backend", "patch"),
+        image("cgr.dev/chainguard/minio", "digest"),
+        image("an/image-nobody-has-sorted", "patch"),
+        {"manager": "proto", "datasource": "github-releases", "name": "proto", "type": "patch"},
+    ],
+)
+def test_what_a_check_cant_vouch_for_waits(update: dict[str, str]) -> None:
+    assert outcome(update)[1] == []
+
+
+def test_no_group_holds_both() -> None:
+    """Renovate gives a group the labels of everything in it: one routine update queues it all."""
+    named: dict[str, set[str]] = {"docker": {"new/image"}, "github-tags": {"new/action"}}
+    for rule in RULES:
+        source = "docker" if "docker" in rule.get("matchDatasources", []) else "github-tags"
+        if source == "docker" or "github-actions" in rule.get("matchManagers", []):
+            names = [name.lstrip("!") for name in rule.get("matchPackageNames", [])]
+            named[source] |= {name.replace("/**", "/x") for name in names}
+    router = ("@tanstack/react-router", "@tanstack/router-plugin", "@tanstack/router-generator")
+    pages = ("react", "bun", "typescript", "playwright", "@playwright/test", *router)
+    updates = [
+        *(image(name, kind) for name in named["docker"] for kind in ("minor", "patch", "digest")),
+        *(action(name, kind) for name in named["github-tags"] for kind in ("minor", "digest")),
+        *(web(name, kind) for name in pages for kind in ("minor", "patch")),
+        python("fastapi", "minor"),
+    ]
+    queued: dict[str | None, set[bool]] = {}
+    for update in updates:
+        group, labels = outcome(update)
+        queued.setdefault(group, set()).add(bool(labels))
+    assert len(queued) > 8
+    assert queued.pop(None) == {False}
+    assert [group for group, both in queued.items() if len(both) > 1] == []
 
 
 def test_an_action_no_pull_request_runs_waits_for_a_person() -> None:
@@ -29,18 +141,6 @@ def test_an_action_no_pull_request_runs_waits_for_a_person() -> None:
         run = path.name == "action.yml" or re.search(r"^  pull_request:", text, re.MULTILINE)
         (checked if run else unchecked).update(USES.findall(text))
     assert checked
-    assert group("unchecked actions")["matchPackageNames"] == sorted(unchecked - checked)
-
-
-def test_only_the_weekly_groups_are_queued() -> None:
-    queued = {rule.get("groupName") for rule in rules() if rule.get("labels") == ["queue"]}
-    assert queued == {"Python packages", "web packages", "GitHub Actions", "container images"}
-
-
-def test_a_group_that_waits_says_so_after_the_group_it_leaves() -> None:
-    """The last rule to match sets the group and its labels, so these come after the queued ones."""
-    names = [rule.get("groupName") for rule in rules()]
-    last_queued = names.index("container images")
-    for name in ("databases", "unchecked actions", "Bun", "Langfuse", "Plane"):
-        assert group(name)["labels"] == []
-        assert names.index(name) > last_queued
+    (rule,) = [rule for rule in RULES if rule.get("groupName") == "unchecked actions"]
+    assert rule["matchPackageNames"] == sorted(unchecked - checked)
+    assert rule["labels"] == []

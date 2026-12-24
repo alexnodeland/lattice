@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.15.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.14.0...portalr-v0.15.0) (2026-12-24)
+
+
+### Features
+
+* **core:** decide a tainted caller's calls from three settings that only tighten ([#1570](https://github.com/alexnodeland/lattice/issues/1570)) ([8043abe](https://github.com/alexnodeland/lattice/commit/8043abea4e9406ee37f5309baf9c61913ebe0603))
+
+## [0.14.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.13.0...portalr-v0.14.0) (2026-12-24)
+
+
+### Features
+
+* **reflexr:** list a workspace's event types and actions ([#1558](https://github.com/alexnodeland/lattice/issues/1558)) ([14297e9](https://github.com/alexnodeland/lattice/commit/14297e94fdbf0a05ed0ce8f280d0b37a463710aa))
+
 ## [0.13.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.12.2...portalr-v0.13.0) (2026-12-24)
 
 

@@ -13,6 +13,7 @@ resolution-markers = [
 [manifest]
 members = [
     "artifactr-ai",
+    "codr-ai",
     "docplan",
     "evalr",
     "grantr",
@@ -270,7 +271,7 @@ wheels = [
 
 [[package]]
 name = "artifactr-ai"
-version = "0.12.0"
+version = "0.12.1"
 source = { editable = "packages/artifactr" }
 dependencies = [
     { name = "jsonpatch" },
@@ -790,6 +791,57 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/27/fb/576f067976d320f5f0114a8d9fa1215425441bb35627b1993e5afd8111e5/cloudpickle-3.1.2.tar.gz", hash = "sha256:7fda9eb655c9c230dab534f1983763de5835249750e85fbcef43aaa30a9a2414", size = 22330, upload-time = "2025-11-03T09:25:26.604Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/88/39/799be3f2f0f38cc727ee3b4f1445fe6d5e4133064ec2e4115069418a5bb6/cloudpickle-3.1.2-py3-none-any.whl", hash = "sha256:9acb47f6afd73f60dc1df93bb801b472f05ff42fa6c84167d25cb206be1fbf4a", size = 22228, upload-time = "2025-11-03T09:25:25.534Z" },
+]
+
+[[package]]
+name = "codr-ai"
+version = "0.1.0"
+source = { editable = "packages/codr" }
+dependencies = [
+    { name = "lattice-core-ai" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pyright" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "pytest-cov" },
+    { name = "pytest-timeout" },
+    { name = "ruff" },
+]
+lint = [
+    { name = "pyright" },
+    { name = "ruff" },
+]
+test = [
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "pytest-cov" },
+    { name = "pytest-timeout" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "lattice-core-ai", editable = "packages/lattice-core" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pyright", specifier = ">=1.1.414" },
+    { name = "pytest", specifier = ">=9.1" },
+    { name = "pytest-asyncio", specifier = ">=1.4" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "pytest-timeout", specifier = ">=2.4" },
+    { name = "ruff", specifier = ">=0.16" },
+]
+lint = [
+    { name = "pyright", specifier = ">=1.1.414" },
+    { name = "ruff", specifier = ">=0.16" },
+]
+test = [
+    { name = "pytest", specifier = ">=9.1" },
+    { name = "pytest-asyncio", specifier = ">=1.4" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "pytest-timeout", specifier = ">=2.4" },
 ]
 
 [[package]]
@@ -1476,7 +1528,7 @@ wheels = [
 
 [[package]]
 name = "grantr"
-version = "0.11.1"
+version = "0.12.0"
 source = { editable = "packages/grantr" }
 dependencies = [
     { name = "lattice-core-ai" },
@@ -2264,7 +2316,7 @@ workflows = [{ name = "actionlint-py", specifier = ">=1.7.12" }]
 
 [[package]]
 name = "lattice-core-ai"
-version = "0.13.0"
+version = "0.14.0"
 source = { editable = "packages/lattice-core" }
 dependencies = [
     { name = "pydantic" },
@@ -3324,7 +3376,7 @@ wheels = [
 
 [[package]]
 name = "portalr"
-version = "0.13.0"
+version = "0.15.0"
 source = { editable = "packages/portalr" }
 dependencies = [
     { name = "fastapi" },
@@ -4102,7 +4154,7 @@ wheels = [
 
 [[package]]
 name = "reflexr"
-version = "0.7.0"
+version = "0.8.0"
 source = { editable = "packages/reflexr" }
 dependencies = [
     { name = "cronsim" },
@@ -4970,7 +5022,7 @@ wheels = [
 
 [[package]]
 name = "stackr"
-version = "0.8.2"
+version = "0.9.1"
 source = { virtual = "packages/stackr" }
 
 [package.dev-dependencies]

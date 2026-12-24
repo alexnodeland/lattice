@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Final, Literal, Protocol, cast
 
+from lattice_core.capabilities import EFFECTS as CAPABILITY_EFFECTS
 from lattice_core.capabilities import TIERS as CAPABILITY_TIERS
 from lattice_core.integrations import KEY
 
@@ -35,6 +36,9 @@ __all__ = [
     "CONNECTED_TOOL_RISKS",
     "KNOWN_SETTINGS",
     "RISKS",
+    "TAINT_ASK",
+    "TAINT_DENY",
+    "TAINT_NARROW",
     "TIERS",
     "IntRange",
     "Kind",
@@ -403,6 +407,51 @@ _APPROVE_WITHIN = Setting(
     ),
 )
 
+TAINT_ASK: Final = "taint:ask"
+"""The setting that names the tiers and effects a tainted caller's call needs a person's approval
+for (lattice ADR-0049)."""
+
+TAINT_NARROW: Final = "taint:narrow"
+"""The setting that names the tiers and effects a tainted caller's call is narrowed for: it goes
+ahead, but only where egress allows a tainted caller (lattice ADR-0049)."""
+
+TAINT_DENY: Final = "taint:deny"
+"""The setting that names the tiers and effects a tainted caller's call is refused for (lattice
+ADR-0049)."""
+
+_TAINT_NAMES: Final = frozenset((*CAPABILITY_TIERS, *CAPABILITY_EFFECTS))
+_TAINT_LABELS: Final = {
+    "read": "reads",
+    "write": "writes",
+    "run_code": "runs code",
+    "outbound": "reaches outside",
+    "reads_private": "reads private data",
+    "reads_untrusted": "reads untrusted content",
+    "sends_out": "sends data out",
+}
+
+
+def _taint(key: str, verdict: str, default: tuple[str, ...]) -> Setting:
+    return Setting(
+        key,
+        Superset(_TAINT_NAMES),
+        default=default,
+        lowest="workspace",
+        description=(
+            f"Which tiers and effects of capability a tainted caller's call is {verdict} for,"
+            " once it has read untrusted content; a tenant or workspace may add names, never"
+            " take one away."
+        ),
+        labels=_TAINT_LABELS,
+    )
+
+
+_TAINT_ASK = _taint(
+    TAINT_ASK, "held for a person's approval", ("outbound", "run_code", "sends_out")
+)
+_TAINT_NARROW = _taint(TAINT_NARROW, "narrowed", ())
+_TAINT_DENY = _taint(TAINT_DENY, "refused", ())
+
 KNOWN_SETTINGS: Final = registry(
     _per_hour("freecad", "FreeCAD"),
     _per_hour("blender", "Blender"),
@@ -410,6 +459,9 @@ KNOWN_SETTINGS: Final = registry(
     _tools("blender", "Blender"),
     _APPROVE_TIERS,
     _APPROVE_WITHIN,
+    _TAINT_ASK,
+    _TAINT_NARROW,
+    _TAINT_DENY,
 )
 """lattice's settings. A connected app vetted later adds its own ``connect-per-hour:<app>`` and
 ``connect-tools:<app>``; an application with ``admin_high`` capabilities adds

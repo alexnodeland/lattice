@@ -6,7 +6,7 @@ body:
     id: package
     attributes:
       label: Package
-      options: [artifactr, reflexr, evalr, relayr, grantr, portalr, portr, lattice-core, stackr, docplan, oncall, docs, more than one]
+      options: [artifactr, reflexr, evalr, relayr, grantr, portalr, portr, codr, lattice-core, stackr, docplan, oncall, docs, more than one]
     validations:
       required: true
   - type: textarea

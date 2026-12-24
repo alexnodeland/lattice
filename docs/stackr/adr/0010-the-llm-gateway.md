@@ -101,10 +101,18 @@ What follows was seen on the gateway's image, LiteLLM v1.103.0 with no licence, 
 
 ## Amendment (2026-12-23): LiteLLM's long-term line
 
-The gateway runs LiteLLM 1.108.33, up from 1.103.0. LiteLLM published advisories in November and December that 1.103 has no fix for, two of them critical: [GHSA-pr9m-xfj5-j534](https://github.com/advisories/GHSA-pr9m-xfj5-j534) and [GHSA-6g5v-v6mm-qqfv](https://github.com/advisories/GHSA-6g5v-v6mm-qqfv).
+The gateway runs LiteLLM 1.108.33, up from 1.103.0. LiteLLM published advisories in November and December that 1.103 has no fix for, two of them critical: [GHSA-pr9m-xfj5-j534](https://github.com/BerriAI/litellm/security/advisories/GHSA-pr9m-xfj5-j534) and [GHSA-6g5v-v6mm-qqfv](https://github.com/BerriAI/litellm/security/advisories/GHSA-6g5v-v6mm-qqfv).
 
 - **It stays on 1.108,** which LiteLLM maintains as a long-term line: security fixes come to it as patches. Renovate offers only that line's versions. The image stackr runs, `litellm-non_root`, isn't published for the versions after 1.110.4, which has the same flaws, so following the newest version of the image would have kept them.
-- **1.108.33, not the two patches after it,** which came out on the day of this change. The one advisory they add a fix for, [GHSA-w5h5-479w-p5hx](https://github.com/advisories/GHSA-w5h5-479w-p5hx), needs JWT or SSO sign-in to the proxy, which stackr doesn't set up. A deployment that has added either should take 1.108.34 or later.
+- **1.108.33, not the two patches after it,** which came out on the day of this change. The one advisory they add a fix for, [GHSA-w5h5-479w-p5hx](https://github.com/BerriAI/litellm/security/advisories/GHSA-w5h5-479w-p5hx), needs JWT or SSO sign-in to the proxy, which stackr doesn't set up. A deployment that has added either should take 1.108.34 or later.
 - **An existing database upgrades as the proxy starts.** A team, its budget and its key, made on 1.103.0, work on 1.108.33. Its migrations have no way back: back up the `litellm` database first.
 - **Update the applications first, then the gateway.** This version refuses a request whose metadata has a `workspace_id`, which it now reads as a provider's setting, and artifactr up to 0.11.1 and reflexr up to 0.6.2 send one: every model request of theirs gets a 401. The versions after them send `workspace` instead, which the old gateway accepts too. LiteLLM can be told to allow the field, but only together with the setting it protects, so stackr doesn't. A test holds what the libraries send to the pinned version's own check.
 - **To revisit:** the next long-term line, or another image, before LiteLLM stops maintaining 1.108.
+
+## Amendment (2026-12-24): 1.108.35
+
+The gateway runs LiteLLM 1.108.35, the latest patch of the 1.108 line, which has the fix for [GHSA-w5h5-479w-p5hx](https://github.com/BerriAI/litellm/security/advisories/GHSA-w5h5-479w-p5hx) that 1.108.33 lacks.
+
+- **No new migrations.** A database made by 1.108.33 has the same 222 as 1.108.35's, so nothing about the database changes, and the old version starts on it again. The 1.103.0 to 1.108.x warning above, that a migration has no way back, still holds for that move.
+- **Nothing in the settings stackr sets changes.** 1.108.34 changed first SSO and JWT sign-ins to match a user by exact email, and adds `LITELLM_EMAIL_FALLBACK_LINKS_ANY_USER`; stackr sets up neither. 1.108.35's `Action required` is for the built-in PgBouncer with the spend-log collector sidecar, which stackr doesn't run.
+- **Tested** on a database and a Valkey made by 1.108.33: a team, a user and keys with budgets and time limits kept their spend, models and limits; each old key made a request, an expired and an over-budget one were still refused, a response cached before was still a cache hit, and the `workspace_id` refusal above held.

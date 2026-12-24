@@ -138,6 +138,8 @@ The incident's `causation` names the firing and run behind it, and its depth cou
 | `rule_statuses()` | A `RuleStatus` for each of the workspace's rules, code rules first: its `origin`, `code` or `stored`, and a stored rule's `version`, whether it is `enabled`, its `cursor`, its `lag` behind the head, its `generation` and its number of `dead_letters`. A rule that has not evaluated the workspace yet is at cursor 0. |
 | `schedule_ticks()` | When each [schedule](schedules.md) last ticked in the workspace |
 | `schedule_statuses()` | A `ScheduleStatus` for each schedule that targets the workspace: its `last_tick` and `next_tick`, or neither before its first check |
+| `list_event_types()` | An `EventTypeInfo` for each event type the workspace's rules may watch, by name: its namespace, JSON Schema, reserved publishers and `emitted`. Asks `reflexr:read_catalog` |
+| `list_actions()` | An `ActionInfo` for each action rules may run, by name: its kind, description, params schema, emit allowlist, the rules that run it and a graph's Mermaid. The `Reactor` tells the workspaces its actions when it is built; without one the list is empty. Asks `reflexr:read_catalog` |
 
 The statuses are what REST's `GET /v1/workspaces/{workspace_id}/rules` and `GET /v1/workspaces/{workspace_id}/schedules` return ([REST endpoints](serving.md#rest-endpoints)), and what MCP's `rule_status` and `schedule_status` tools report as text ([External agents over MCP](mcp.md#tools)), so the surfaces agree. `get_rule` is what `GET /v1/workspaces/{workspace_id}/rules/{rule}` and MCP's `get_rule` return, and `rule_history` what its `/history` and MCP's `rule_history` do.
 

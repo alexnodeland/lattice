@@ -112,6 +112,7 @@ from reflexr.telemetry import (
 from reflexr.telemetry import attributes as a
 from reflexr.telemetry.metrics import EVENTS_PUBLISHED, FEEDBACK, RUNS
 from reflexr.telemetry.telemetry import Attributes
+from reflexr.workspace.catalog import ActionInfo, EventTypeInfo
 from reflexr.workspace.results import CommandKey, CommandResults, InMemoryCommandResults
 from reflexr.workspace.schedules import Schedule
 from reflexr.workspace.storage import Clock, Entry, Storage, Transaction, WorkspaceRef, utc_now
@@ -141,6 +142,7 @@ ACTIONS: Final = frozenset(
         "reflexr:read_dead_letters",
         "reflexr:read_rules",
         "reflexr:read_schedules",
+        "reflexr:read_catalog",
     }
 )
 """Every action a :class:`Workspace` or :class:`Workspaces` asks ``authorize`` about.
@@ -360,6 +362,7 @@ class Workspaces:
             predicates=chosen,
             stored_rules=stored_rules,
             schedules=timetables,
+            actions={},
             clock=clock,
             max_depth=max_depth,
             authorize=authorize,
@@ -411,6 +414,15 @@ class Workspaces:
     def telemetry(self) -> Telemetry:
         """The tracer and instruments reflexr records with."""
         return self._context.telemetry
+
+    def describe_actions(self, actions: Mapping[str, ActionInfo]) -> None:
+        """Tell the workspaces which actions rules may run, for ``list_actions`` to describe.
+
+        The :class:`~reflexr.workspace.Reactor` calls it with its actions, so applications
+        register them as before; the last call wins. Until one does, the catalog lists none.
+        """
+        self._context.actions.clear()
+        self._context.actions.update(actions)
 
     async def rules_in(self, at: WorkspaceRef | Transaction) -> dict[RuleName, WorkspaceRule]:
         """Return a workspace's rules: the code rules, then its active stored rules, by name.
@@ -530,6 +542,9 @@ class _Context:
     predicates: Predicates
     stored_rules: StoredRules | None
     schedules: Mapping[str, Schedule]
+    actions: dict[str, ActionInfo]
+    """The actions the reactor runs, as the catalog describes them; the reactor fills it in."""
+
     clock: Clock
     max_depth: int
     authorize: Authorize | None
@@ -1214,6 +1229,46 @@ class Workspace:
         _check_text(rule)
         await self.check(Access(action="reflexr:read_rules", rule=rule))
         return await self._context.storage.rule_history(self._ref, rule)
+
+    async def list_event_types(self) -> list[EventTypeInfo]:
+        """Return the event types the workspace's rules may watch, ordered by name.
+
+        They are the types clients may publish and those only runs may. A type reserved to
+        publishers, by its name or its namespace's, lists them (ADR-0057).
+        """
+        await self.check(Access(action="reflexr:read_catalog"))
+        context = self._context
+        found: list[EventTypeInfo] = []
+        for name in sorted(context.known):
+            event_type = context.known[name]
+            namespace = event_type.event_namespace or ""
+            reserved = context.publishers.get(name, context.publishers.get(namespace, frozenset()))
+            found.append(
+                EventTypeInfo(
+                    name=name,
+                    namespace=namespace,
+                    json_schema=event_type.model_json_schema(),
+                    publishers=sorted(reserved),
+                    emitted=name in context.emitted,
+                )
+            )
+        return found
+
+    async def list_actions(self) -> list[ActionInfo]:
+        """Return the actions rules may run, ordered by name, each with the rules that run it.
+
+        The rules are the workspace's own, code rules and its active stored rules, which
+        :meth:`rule_statuses` lists too. Without a reactor to say which actions there are, the
+        list is empty.
+        """
+        await self.check(Access(action="reflexr:read_catalog"))
+        rules = await self._context.rules_in(self._ref)
+        return [
+            info.model_copy(
+                update={"rules": [n for n, r in rules.items() if r.rule.then.action == name]}
+            )
+            for name, info in sorted(self._context.actions.items())
+        ]
 
     async def rule_statuses(self) -> list[RuleStatus]:
         """Return the status of each of the workspace's rules, code rules first.

@@ -689,7 +689,7 @@ run "stack_langfuses_worker_starts_after_the_web_servers_migrations" {
   assert {
     condition = (
       strcontains(one([for container in module.langfuse_worker.containers : container.command[2] if container.name == "wait"]), "http://langfuse-web.stackr.internal:3000/api/public/health")
-      && strcontains(one([for container in module.langfuse_worker.containers : container.command[2] if container.name == "wait"]), "\"version\":\"4.101.0\"")
+      && strcontains(one([for container in module.langfuse_worker.containers : container.command[2] if container.name == "wait"]), "\"version\":\"4.104.0\"")
       && strcontains(one([for container in module.langfuse_worker.containers : container.command[2] if container.name == "wait"]), "--connect-timeout 3 --max-time 5")
     )
     error_message = "It waits, each try bounded, for the web server to answer as the worker's own version, which it does only once migrated."

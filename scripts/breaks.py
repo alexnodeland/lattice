@@ -11,8 +11,14 @@ release yet has no public API to keep, and is skipped.
 
 griffe compares an attribute's value as text, so a union with a new member, or an edited
 string, reads as a break. Those (`Attribute value was changed`) aren't counted.
+
+The package's checked-in `schemas/*.json` are compared the same way, as scripts/schema_breaks.py
+reads them: a file at the last release that the working tree changes in a way that breaks a
+client, or removes, is a break; a file the release didn't have is new, and passes (lattice
+ADR-0047).
 """
 
+import json
 import os
 import re
 import subprocess
@@ -21,6 +27,7 @@ import tomllib
 from pathlib import Path
 
 import griffe
+import schema_breaks
 
 ROOT = Path(__file__).resolve().parent.parent
 MARKED_TITLE = re.compile(r"^\w+(\([^)]*\))?!: ")
@@ -77,6 +84,53 @@ def _added(name: str, module: str, base: str) -> list[griffe.Breakage]:
     return added
 
 
+def _show(ref: str, path: str) -> object | None:
+    """A file as a ref has it, parsed, or None if the ref doesn't have it."""
+    shown = subprocess.run(
+        ["git", "show", f"{ref}:{path}"], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    return json.loads(shown.stdout) if shown.returncode == 0 else None
+
+
+def _schema_breaks(name: str, release: str, ref: str | None) -> dict[tuple[str, str], str]:
+    """What a ref's schemas break of the release's, keyed by break; the tree's if no ref."""
+    prefix = f"packages/{name}/schemas/"
+    listed = subprocess.run(
+        ["git", "ls-tree", "-r", "--name-only", release, prefix],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    found: dict[tuple[str, str], str] = {}
+    for path in (p for p in listed if p.endswith(".json")):
+        old = _show(release, path)
+        if not schema_breaks.is_contract(old):
+            continue
+        if ref is None:
+            new = json.loads((ROOT / path).read_text()) if (ROOT / path).is_file() else None
+        else:
+            new = _show(ref, path)
+        if new is None:
+            found[(path, "file removed")] = f"{path}: the file was removed"
+            continue
+        for item in schema_breaks.diff(old, new):
+            found[(path, str(item))] = f"{path}: {item}"
+    return found
+
+
+def _schemas_added(name: str, base: str) -> list[tuple[str, str]]:
+    """The schema breaks against the package's last release that the working tree adds to BASE's."""
+    release = _last_release(name, base)
+    if release is None:
+        return []
+    before = _schema_breaks(name, release, base)
+    after = _schema_breaks(name, release, None)
+    added = [(key[0], text) for key, text in after.items() if key not in before]
+    sys.stdout.write(f"breaks: {name}'s schemas against {release}: {len(added)} new break(s)\n")
+    return added
+
+
 def main() -> int:
     """Report the change's breaks, and fail if any is unmarked."""
     base = sys.argv[1]
@@ -87,7 +141,10 @@ def main() -> int:
     ]
     for breakage in added:
         sys.stdout.write(breakage.explain(style=griffe.ExplanationStyle.GITHUB) + "\n")
-    if not added:
+    schemas = [item for package in packages for item in _schemas_added(package.name, base)]
+    for file, text in schemas:
+        sys.stdout.write(f"::error file={file}::schema break, {text}\n")
+    if not added and not schemas:
         return 0
     if MARKED_TITLE.match(os.environ.get("TITLE", "")) or MARKED_BODY.search(
         os.environ.get("BODY", "")

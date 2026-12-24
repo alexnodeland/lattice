@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.1](https://github.com/alexnodeland/lattice/compare/artifactr-v0.12.0...artifactr-v0.12.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ci:** let model checks run at once, and a sampling test not rest on chance ([#1557](https://github.com/alexnodeland/lattice/issues/1557)) ([2b30cc9](https://github.com/alexnodeland/lattice/commit/2b30cc960bf8d11a28dc6455da3f79f3c596c836))
+
 ## [0.12.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.11.2...artifactr-v0.12.0) (2026-12-24)
 
 

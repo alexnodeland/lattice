@@ -98,3 +98,12 @@ What follows was seen on the gateway's image, LiteLLM v1.103.0 with no licence, 
 - **A workspace's or rule's policy can't turn it off any more.** Leaving `pii-mask` out of `LITELLM_GUARDRAILS`, or of what a `GuardrailPolicy` returns, no longer stops it: those now only add guardrails. An opt-out per workspace waits for [#1058](https://github.com/alexnodeland/lattice/issues/1058).
 - **The header can mislead.** For a tenant that opted out, a request that still asks for `pii-mask` isn't masked, though `x-litellm-applied-guardrails` names it. The header is evidence only for a guardrail the request didn't ask for, so the smoke test's request no longer asks.
 - **Harder: two of its patterns are broad.** `aws_secret_key` is any 40 letters, digits, `/`, `+` or `=`, so a Git commit's full hash is masked, and `us_phone` is any 10 digits, so a Unix time in seconds is. The libraries' requests were already masked this way. A tenant whose requests carry code or logs may need the opt-out until #1058 narrows them.
+
+## Amendment (2026-12-23): LiteLLM's long-term line
+
+The gateway runs LiteLLM 1.108.33, up from 1.103.0. LiteLLM published advisories in November and December that 1.103 has no fix for, two of them critical: [GHSA-pr9m-xfj5-j534](https://github.com/advisories/GHSA-pr9m-xfj5-j534) and [GHSA-6g5v-v6mm-qqfv](https://github.com/advisories/GHSA-6g5v-v6mm-qqfv).
+
+- **It stays on 1.108,** which LiteLLM maintains as a long-term line: security fixes come to it as patches. Renovate offers only that line's versions. The image stackr runs, `litellm-non_root`, isn't published for the versions after 1.110.4, which has the same flaws, so following the newest version of the image would have kept them.
+- **1.108.33, not the two patches after it,** which came out on the day of this change. The one advisory they add a fix for, [GHSA-w5h5-479w-p5hx](https://github.com/advisories/GHSA-w5h5-479w-p5hx), needs JWT or SSO sign-in to the proxy, which stackr doesn't set up. A deployment that has added either should take 1.108.34 or later.
+- **An existing database upgrades as the proxy starts.** A team, its budget and its key, made on 1.103.0, work on 1.108.33. Its migrations have no way back: back up the `litellm` database first.
+- **To revisit:** the next long-term line, or another image, before LiteLLM stops maintaining 1.108.

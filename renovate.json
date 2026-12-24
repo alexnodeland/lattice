@@ -156,6 +156,12 @@
       "minimumReleaseAge": "3 days"
     },
     {
+      "description": "LiteLLM stays on 1.108, its long-term line, where security fixes come as patches; this image isn't published for the versions after 1.110.4 (stackr ADR-0010).",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/berriai/litellm-non_root"],
+      "allowedVersions": "/^v1\\.108\\./"
+    },
+    {
       "description": "PostgreSQL stays at major 17, the version local Supabase runs.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["postgres"],

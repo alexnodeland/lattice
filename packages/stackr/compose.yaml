@@ -636,7 +636,7 @@ services:
   # The LLM gateway port: an OpenAI-compatible API in front of the providers
   # and local model servers in deploy/litellm/config.yaml (ADR-0010).
   litellm:
-    image: ghcr.io/berriai/litellm-non_root:v1.103.1@sha256:fd1a379ba17f7237f32532484929cdae2b63dabe258d593cfb8f8995e2785c2c
+    image: ghcr.io/berriai/litellm-non_root:v1.108.33@sha256:a733a72e11fd4ceafb27c12185723fe4b54c848ff6ba9eac89e3a430db36027a
     profiles: [gateway]
     restart: unless-stopped
     command: ["--config", "/etc/litellm/config.yaml", "--port", "4000"]

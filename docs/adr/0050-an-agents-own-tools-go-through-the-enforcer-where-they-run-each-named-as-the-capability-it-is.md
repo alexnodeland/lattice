@@ -1,6 +1,6 @@
 # ADR-0050: An agent's own tools go through the enforcer where they run, each named as the capability it is
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-24 (see Amendment)
 **Date:** 2026-12-24
 **Deciders:** Alex Nodeland
 **Implements:** [RFC-0011](../rfcs/0011-the-v0-3-platform-capabilities-approvals-secrets-egress-and-adapters.md)'s "nothing bypasses it" ([#1422](https://github.com/alexnodeland/lattice/issues/1422)); beside [ADR-0037](0037-the-enforcement-path-in-lattice-core-refusals-by-step-approvals-resumed-by-id.md) and [ADR-0049](0049-a-tainted-callers-calls-decided-by-three-union-resolved-settings-that-name-tiers-and-effects.md)
@@ -55,3 +55,11 @@ So giving the template's agents the registry's capabilities in place of these to
 - **Left to other work:** content that came in untrusted and was then saved, in an artifact or an event, doesn't taint whoever reads it later; a run started by a tainted one doesn't carry its taint; a rule's agent can't wait for an approval.
 - **A tool the model's provider runs, such as its own web search, can't be enforced:** its call is made and answered inside the provider's response. `Enforced` stops a run that offers one before the model is asked, except the search of the agent's own tools. A result one left in the messages, from before the agent had an enforcer, taints.
 - **A connected app's code or network call needs one approval, whichever asks it.** Where the enforcer asks, the person sees the whole code, but not what artifactr's own review found in it (artifactr ADR-0085). An application that gives its agents both must first carry that review into the enforcer's question; none of lattice's does yet.
+
+## Amendment (2026-12-24)
+
+The last consequence above is closed: **where the enforcer asks about a connected app's call, the person sees the app's own review, and is asked once** ([#1591](https://github.com/alexnodeland/lattice/issues/1591)).
+
+- **`Enforced` takes an optional `review`,** a callable given the run's context, the tool's name and its arguments, which returns what the person asked is shown, or `None`. It is called once the enforcer asks for an approval, after every check, so a call the checks refuse is refused and audited as before, and a call that needs no one, or is approved already, isn't reviewed. What it returns goes in the paused call's metadata under `REVIEW`, beside the approval's id, and the application shows it beside the arguments as it shows a tool's own question's. If it raises, such as pydantic-ai's `ModelRetry` for arguments it can't show, the approval is withdrawn, the model is told, and nobody is left asked. lattice-core names no application's tools: the review is the application's.
+- **artifactr gives it for connected apps:** `connected_app_review(*connections, integrations=...)` returns the function for the toolsets' own checks, so that the review is the one the app's own question would hold, built by the same code: what the call runs as, the code and what a scan found in it, where a download reaches, the hour's count, and, for an `edit` the operator asks about ([artifactr ADR-0106](../artifactr/adr/0106-a-connected-apps-edit-that-deletes-waits-for-a-person.md)), what it changes. A call that the app wouldn't ask about has no review, and the enforcer's question is as it was.
+- **There is still one approval for each call.** The enforcer asks, and the call it approves is not asked again by the toolset, as before; where the enforcer's policy doesn't ask, the toolset's own question is the only one, and holds the same review.

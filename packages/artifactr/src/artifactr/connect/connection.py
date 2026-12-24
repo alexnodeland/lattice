@@ -201,6 +201,11 @@ class Connection:
             setting its admins narrow. Counted in the workspace's log; 0 if it can't be read.
         offer: The `read` and `edit` tools the operator offers, by the server's name: every one
             by default. With `allow`, the operator's layer of the tools a workspace may offer.
+        ask: The `edit` tools that wait for a person before each call. `None` is the entry's own
+            `asks`, the edits that delete; a list replaces them, so `()` asks for none and
+            every edit's name asks for all. Name them all for an app whose edits act outside
+            it, such as a machine. An approval is for one call, as a code call's is, but doesn't
+            count toward `per_hour`, and needs no code key and no `artifactr:run_connected_code`.
         workspace_tools: Which of the app's tools each workspace offers, by tenant and
             workspace, read each listing and each call: `tools_setting(grants, app)` reads the
             setting its admins narrow. It only ever narrows `offer` and `allow`; none if it
@@ -212,7 +217,7 @@ class Connection:
             if a port is given to a server that takes none; if `allow` names a tool that isn't
             the server's `code` or `network`, or names one without the add-on's token, or, for
             an add-on that takes none, without `unauthenticated`; if `offer` names a tool that
-            isn't its `read` or `edit`.
+            isn't its `read` or `edit`; if `ask` names a tool that isn't its `edit`.
     """
 
     def __init__(
@@ -232,6 +237,7 @@ class Connection:
         lock: AppLock = PROCESS,
         per_hour: int | PerHour = PER_HOUR,
         offer: Sequence[str] | None = None,
+        ask: Sequence[str] | None = None,
         workspace_tools: ToolsFor | None = None,
     ) -> None:
         if len(command) != 1:
@@ -258,6 +264,9 @@ class Connection:
         open_ = {name for name, risk in risks.items() if risk in ("read", "edit")}
         if offer is not None and (wrong := sorted(set(offer) - open_)):
             raise ValueError(f"only {server.title}'s read and edit tools are offered, not {wrong}")
+        edits = {name for name, risk in risks.items() if risk == "edit"}
+        if ask is not None and (wrong := sorted(set(ask) - edits)):
+            raise ValueError(f"only {server.title}'s edit tools are asked about, not {wrong}")
         if allow and not tokened and not (server.token is None and unauthenticated):
             raise ValueError(
                 f"code and network tools need {server.token} in secrets"
@@ -283,6 +292,7 @@ class Connection:
         self._lock = lock
         self._per_hour = per_hour
         self._offer = frozenset(open_ if offer is None else offer)
+        self._ask = frozenset(server.asks if ask is None else ask)
         self._tools_for = workspace_tools
         self._key = "\0".join(("artifactr.connect", server.app, *self._options))
 
@@ -295,6 +305,11 @@ class Connection:
     def allow(self) -> frozenset[str]:
         """The `code` and `network` tools the operator allows."""
         return self._allow
+
+    @property
+    def ask(self) -> frozenset[str]:
+        """The `edit` tools that wait for a person before each call."""
+        return self._ask
 
     async def workspace_offers(self, tenant_id: str, workspace_id: str) -> frozenset[str]:
         """The tools the workspace offers, of the operator's: read now, and none if it can't be.

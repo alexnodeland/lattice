@@ -66,13 +66,30 @@ def own_capability(
     )
 
 
-def thread_caller(session: Session[Any], *, rule: str | None = None) -> RunCaller:
+def thread_caller(
+    session: Session[Any], *, rule: str | None = None, client: str | None = None
+) -> RunCaller:
     """Return the caller a thread's agent calls as in its run.
+
+    A turn acts for the person whose message started it. An outside client's actor
+    (:class:`~artifactr.core.ExternalAgentActor`) that acts for no one names nobody here: its
+    ``client_id`` is whatever the application chose for it, a connection's id or a name the
+    client gave itself, and nothing in the actor says that a grantr service principal's key was
+    verified for it. Such a turn is checked as the agent, which holds nothing, unless the
+    application passes ``client``.
 
     Args:
         session: The run's session.
         rule: The rule that started the turn, if one did: a turn started by a rule's message
             calls as that rule's, whoever it acts for.
+        client: The id of the service principal whose own key started the turn, if one did,
+            as the application authenticated it (grantr's ``authenticate`` answers it): never
+            an id taken from a request or the actor. The run is then checked and audited as that
+            principal, so its grants decide each call. It excludes a person the turn acts for
+            and a ``rule``: such a call raises.
+
+    Raises:
+        ValueError: If ``client`` comes with a person the turn acts for, or with a ``rule``.
     """
     actor = session.workspace.actor
     behalf = acting_for(actor)
@@ -83,6 +100,7 @@ def thread_caller(session: Session[Any], *, rule: str | None = None) -> RunCalle
         agent=actor.name if isinstance(actor, AgentActor) else "assistant",
         on_behalf_of=None if behalf is None else behalf.id,
         rule=rule,
+        client=client,
     )
 
 

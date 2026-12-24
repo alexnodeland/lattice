@@ -18,6 +18,8 @@ from contextlib import AbstractAsyncContextManager
 from datetime import UTC, datetime, timedelta
 from typing import Final, Literal
 
+from pydantic import ValidationError
+
 from grantr.core import (
     MEMBER,
     TENANT,
@@ -35,6 +37,7 @@ from grantr.core import (
     WorkspaceId,
 )
 from grantr.core.ids import TENANT_ID
+from grantr.grants.calls import client_of
 from grantr.grants.storage import Reads, Storage, Transaction
 from lattice_core.approvals import (
     CONFIRM_SURFACE,
@@ -83,6 +86,29 @@ def _person(caller: Caller) -> str | None:
     return caller.id if isinstance(caller, PersonCaller) else caller.on_behalf_of
 
 
+def _asked_by_itself(approval: Approval, answerer: Answerer) -> bool:
+    """Whether the answerer is the service principal whose own key asked the approval.
+
+    Compared by kind and id: a principal's id may be a person's too, and neither is the other.
+    """
+    client = client_of(approval.asked_by)
+    return client is not None and answerer.service and answerer.id == client
+
+
+def _asker(caller: Caller) -> Subject | None:
+    """The subject an approval's asking is audited as: the person, or the principal, if any."""
+    person = _person(caller)
+    if person is not None:
+        return User(id=person)
+    client = client_of(caller)
+    if client is None:
+        return None
+    try:
+        return ServicePrincipal(id=client)
+    except ValidationError:
+        return None
+
+
 def _member(answerer: Answerer) -> Member:
     """The grantr subject an answerer is: a service principal, or a user."""
     return ServicePrincipal(id=answerer.id) if answerer.service else User(id=answerer.id)
@@ -129,7 +155,8 @@ class GrantrApprovals:
 
     - the approval names it, or a group it is in, by grantr's groups; or it holds the
       approval's action on the approval's workspace, by grantr's grants;
-    - never, if a different approver is asked, when it is the person who asked;
+    - never, if a different approver is asked, when it is the person who asked, unless alone;
+    - never, when it is the service principal whose own key asked, whatever is asked;
     - a confirmation only when it is the one person named, on
       :data:`~lattice_core.approvals.CONFIRM_SURFACE`;
     - a service principal only by holding the action through a grant made to it: the
@@ -176,7 +203,13 @@ class GrantrApprovals:
         return await self._may_answer(self._storage, approval, answerer)
 
     async def _may_answer(self, reads: Reads, approval: Approval, answerer: Answerer) -> bool:
-        """Whether the answerer may answer: the rule for everyone, and for the asker the one way."""
+        """Whether the answerer may answer: the rule for everyone, and for the asker the one way.
+
+        A service principal that asked with its own key never answers it: not alone, and not
+        where no different approver is asked either.
+        """
+        if _asked_by_itself(approval, answerer):
+            return False
         if approval.answerers.different_approver and answerer.id == _person(approval.asked_by):
             return await self._asker_alone(reads, approval, answerer)
         return await self._could_answer(reads, approval, answerer)
@@ -244,7 +277,6 @@ class GrantrApprovals:
                 asked_at=self._clock(),
                 state="pending",
             )
-            person = _person(request.asked_by)
             caller = request.asked_by
             event = ApprovalAsked(
                 approval=approval.id,
@@ -252,7 +284,7 @@ class GrantrApprovals:
                 capability=request.capability,
                 caller=f"{caller.kind}:{caller.id}",
             )
-            await record(tenant, None if person is None else User(id=person), event)
+            await record(tenant, _asker(caller), event)
             await tx.put_approval(approval)
             return approval
 

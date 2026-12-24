@@ -229,6 +229,8 @@ class CapabilityCalled(BaseModel):
     """The person the caller acts for, if any."""
     rule: str | None = None
     """The rule whose run called, or started the turn that called, if one did."""
+    client: str | None = None
+    """The service principal whose own key the run called with, if it called as one."""
     via: Via | None
     """The outside client it came through, if any."""
     correlation_id: str
@@ -496,6 +498,7 @@ class Enforcer:
                     caller=f"{context.caller.kind}:{context.caller.id}",
                     on_behalf_of=_person(context),
                     rule=context.caller.rule if isinstance(context.caller, RunCaller) else None,
+                    client=context.caller.client if isinstance(context.caller, RunCaller) else None,
                     via=context.via,
                     correlation_id=context.correlation_id,
                     surface=context.surface,

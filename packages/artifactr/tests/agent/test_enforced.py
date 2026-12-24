@@ -292,6 +292,24 @@ async def test_a_thread_calls_as_its_agents_run_for_the_person_it_acts_for(
     assert thread_caller(bare).agent == "assistant"
 
 
+def test_a_client_with_no_person_names_nobody_unless_the_application_names_its_principal(
+    ws: Workspace, thread: Thread
+) -> None:
+    alone = ExternalAgentActor(client_id="ci", name="ci")
+    session = Session.start(ws, thread.id, app=None, run_id="run_9", on_behalf_of=alone)
+    assert thread_caller(session) == RunCaller(id="run_9", agent="assistant"), "an id it chose"
+    assert thread_caller(session, client="ci") == RunCaller(
+        id="run_9", agent="assistant", client="ci"
+    )
+    for_alice = Session.start(
+        ws, thread.id, app=None, run_id="run_9", agent_name="helper", on_behalf_of=ALICE
+    )
+    with pytest.raises(ValueError, match="a person or a client's own key"):
+        thread_caller(for_alice, client="ci")
+    with pytest.raises(ValueError, match="acts as the rule"):
+        thread_caller(session, client="ci", rule="on-call")
+
+
 def test_a_threads_starting_taint_is_clean_or_what_its_log_records() -> None:
     assert thread_taint() == Clean()
     recorded = (Cause(capability="web.fetch", at=NOW), Cause(event="evt_1", at=NOW))

@@ -188,6 +188,23 @@ test("each type of change reads as a sentence", () => {
       {
         type: "capability_called",
         capability: "artifactr.edit_text",
+        version: "1.0.0",
+        workspace: "notes",
+        caller: "run:run_4",
+        principal: "ci",
+        correlation_id: "run_4",
+        surface: "portalr",
+        arguments_digest: "a".repeat(64),
+        steps: [],
+        outcome: "called",
+        called_at: "2026-11-01T01:00:00Z",
+      },
+      "called artifactr.edit_text in workspace notes, as run:run_4, with the service principal ci's own key: called",
+    ],
+    [
+      {
+        type: "capability_called",
+        capability: "artifactr.edit_text",
         version: null,
         workspace: "notes",
         tenant: "globex",

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.14.0...grantr-v0.15.0) (2026-12-24)
+
+
+### Features
+
+* **core:** let a run act as a service principal's own key ([#1635](https://github.com/alexnodeland/lattice/issues/1635)) ([3032591](https://github.com/alexnodeland/lattice/commit/303259103ce4d547045a5be6643b5880c68e08ee))
+
 ## [0.14.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.13.0...grantr-v0.14.0) (2026-12-24)
 
 

@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.15.1...artifactr-v0.16.0) (2026-12-24)
+
+
+### Features
+
+* **core:** let a run act as a service principal's own key ([#1635](https://github.com/alexnodeland/lattice/issues/1635)) ([3032591](https://github.com/alexnodeland/lattice/commit/303259103ce4d547045a5be6643b5880c68e08ee))
+
 ## [0.15.1](https://github.com/alexnodeland/lattice/compare/artifactr-v0.15.0...artifactr-v0.15.1) (2026-12-24)
 
 

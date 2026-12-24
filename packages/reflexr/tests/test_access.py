@@ -160,6 +160,8 @@ METHODS: dict[str, tuple[Call, Access]] = {
         lambda ws: ws.schedule_statuses(),
         Access(action="reflexr:read_schedules"),
     ),
+    "list_event_types": (lambda ws: ws.list_event_types(), Access(action="reflexr:read_catalog")),
+    "list_actions": (lambda ws: ws.list_actions(), Access(action="reflexr:read_catalog")),
     "rule_progress": (lambda ws: ws.rule_progress(), Access(action="reflexr:read_rules")),
     "rule_statuses": (lambda ws: ws.rule_statuses(), Access(action="reflexr:read_rules")),
     "get_rule": (
@@ -202,6 +204,7 @@ OPEN_WORKSPACES = {
     "telemetry": "configuration: the tracer and instruments",
     "open": "asks reflexr:open, as every surface's request shows below",
     "execute": "carries a command out through the handle's methods, which ask",
+    "describe_actions": "the reactor's: it hands over what it runs, beneath the hook",
     "rules_in": "the reactor's: it reads a workspace's rules for its own work, beneath the hook",
 }
 """The other public ``Workspaces`` methods, and why each asks nothing of its own."""
@@ -276,6 +279,8 @@ ROUTES: dict[tuple[str, str], tuple[str, list[str]]] = {
     ("POST", "/workspaces/{workspace_id}/commands"): ("", ["reflexr:publish"]),
     ("POST", "/workspaces/{workspace_id}/events"): ("", ["reflexr:publish"]),
     ("GET", "/workspaces/{workspace_id}/events"): ("", ["reflexr:read_events"]),
+    ("GET", "/workspaces/{workspace_id}/event-types"): ("", ["reflexr:read_catalog"]),
+    ("GET", "/workspaces/{workspace_id}/actions"): ("", ["reflexr:read_catalog"]),
     ("GET", "/rules"): ("", ["reflexr:read_rules"]),
     ("GET", "/workspaces/{workspace_id}/rules"): ("", ["reflexr:read_rules"]),
     ("GET", "/workspaces/{workspace_id}/rules/{rule}"): ("app:deploys", ["reflexr:read_rules"]),
@@ -390,6 +395,8 @@ def test_every_websocket_command_asks_for_the_action_its_type_names(
 TOOLS: dict[str, tuple[dict[str, Any], list[str]]] = {
     "publish_event": ({"event": DEPLOY}, ["reflexr:publish"]),
     "read_events": ({}, ["reflexr:read_events"]),
+    "list_event_types": ({}, ["reflexr:read_catalog"]),
+    "list_actions": ({}, ["reflexr:read_catalog"]),
     "rule_status": ({}, ["reflexr:read_rules"]),
     "get_rule": ({"rule": "app:deploys"}, ["reflexr:read_rules"]),
     "rule_history": ({"rule": "chat:deploys"}, ["reflexr:read_rules"]),

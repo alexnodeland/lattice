@@ -1,6 +1,6 @@
 # RFC-0018: Long chats: compaction, summaries people can edit, and search over everything said
 
-**Status:** Discussion
+**Status:** Accepted
 **Author:** Alex Nodeland
 **Created:** 2026-12-24
 **Discussion:** the pull request that adds this file

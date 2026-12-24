@@ -3,3 +3,5 @@ nav:
 - Home: index.md
 - Architecture: architecture.md
 - Reference: reference.md
+- Decisions:
+  - adr/README.md

@@ -551,7 +551,7 @@ Each is settled in its phase, or carried as an exit criterion.
 ## Tracking
 
 - [ ] #899's GitHub half, before the GitHub nightly run ships in phase 4 (M3) (C10)
-- [ ] ADR: `codr`, a new library for code sessions, under ADR-0018 and ADR-0026 (C1)
+- [x] ADR: `codr`, a new library for code sessions, under ADR-0018 and ADR-0026 (C1) ([ADR-0048](../adr/0048-codr-a-library-for-code-sessions-on-lattice-core-importing-no-library.md))
 - [ ] codr: the four ports, models, fakes and suites (#893)
 - [ ] codr and stackr: the sandbox port's adapters, the `code` profile and gVisor pinned (#885)
 - [ ] codr and stackr: git state, the gateway, its mirror and ref log (#886)

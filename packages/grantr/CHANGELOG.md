@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.12.0...grantr-v0.13.0) (2026-12-24)
+
+
+### Features
+
+* **core:** take an agent's own tools through the enforcer where they run ([#1592](https://github.com/alexnodeland/lattice/issues/1592)) ([b99290e](https://github.com/alexnodeland/lattice/commit/b99290eed4fbbc345f04763da6fad57a52e27a85))
+
 ## [0.12.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.11.1...grantr-v0.12.0) (2026-12-24)
 
 

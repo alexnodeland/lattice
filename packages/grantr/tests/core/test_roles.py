@@ -39,6 +39,7 @@ def test_a_viewer_reads_opens_and_gives_feedback() -> None:
         "reflexr:read_rules",
         "reflexr:read_runs",
         "reflexr:read_events",
+        "reflexr:read_catalog",
         "reflexr:give_feedback",
     }
 

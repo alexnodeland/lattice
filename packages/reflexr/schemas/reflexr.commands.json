@@ -1006,6 +1006,43 @@
       "tenant_wide": false,
       "toolset": "automations"
     },
+    "reflexr.list_actions": {
+      "capability": {
+        "description": "List the actions rules may run: each with its kind, description, params schema, the events an agent may emit, the rules that run it and a graph's diagram as Mermaid.",
+        "effects": [
+          "reads_private"
+        ],
+        "gate": {
+          "action": "reflexr:read_catalog",
+          "different_approver": false,
+          "integration": null
+        },
+        "input_schema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "limits": [],
+        "name": "reflexr.list_actions",
+        "output_schema": null,
+        "provider": "command",
+        "reversibility": "none",
+        "risk_class": null,
+        "tier": "read",
+        "version": "1.0.0"
+      },
+      "exposure": "tool",
+      "resource": null,
+      "route": null,
+      "surfaces": [
+        "acp",
+        "mcp",
+        "portalr",
+        "webmcp"
+      ],
+      "tenant_wide": false,
+      "toolset": "automations"
+    },
     "reflexr.list_dead_letters": {
       "capability": {
         "description": "List the events the workspace's rules couldn't evaluate, optionally of one rule.",
@@ -1048,6 +1085,43 @@
       "exposure": "tool",
       "resource": null,
       "route": "/portalr/app/t/{tenant}/w/{workspace}/rules",
+      "surfaces": [
+        "acp",
+        "mcp",
+        "portalr",
+        "webmcp"
+      ],
+      "tenant_wide": false,
+      "toolset": "automations"
+    },
+    "reflexr.list_event_types": {
+      "capability": {
+        "description": "List the event types the workspace's rules may watch: each with its namespace, JSON Schema, the publishers reserved to it and whether only runs may publish it.",
+        "effects": [
+          "reads_private"
+        ],
+        "gate": {
+          "action": "reflexr:read_catalog",
+          "different_approver": false,
+          "integration": null
+        },
+        "input_schema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "limits": [],
+        "name": "reflexr.list_event_types",
+        "output_schema": null,
+        "provider": "command",
+        "reversibility": "none",
+        "risk_class": null,
+        "tier": "read",
+        "version": "1.0.0"
+      },
+      "exposure": "tool",
+      "resource": null,
+      "route": null,
       "surfaces": [
         "acp",
         "mcp",

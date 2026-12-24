@@ -70,5 +70,6 @@ Each record captures one decision: the context that forced it, the options consi
 | [0066](0066-an-epoch-fences-each-attempt.md) | An epoch fences each attempt | Accepted |
 | [0067](0067-reflexrs-commands-every-action-a-command-or-listed-with-its-reason.md) | reflexr's commands: every action a command, or listed with its reason | Accepted |
 | [0068](0068-reflexrs-provider-each-call-in-its-workspace-as-its-actor.md) | reflexr's provider: each call in its workspace, as its actor | Accepted |
+| [0069](0069-the-catalog-two-reads-under-one-action.md) | The catalog: two reads under one action | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

@@ -33,12 +33,13 @@ from typing import Any
 
 import uvicorn
 from fastapi import FastAPI
+from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.models import Model
 from sqlalchemy import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from starlette.requests import HTTPConnection
 
-from artifactr import InMemoryStorage, Runner, SystemActor, UserActor, Workspaces
+from artifactr import InMemoryStorage, Runner, Session, SystemActor, UserActor, Workspaces
 from artifactr.core import Actor, ExternalAgentActor, TenantId
 from artifactr.evals import TaskCompletion
 from artifactr.fastapi import artifactr_router
@@ -52,6 +53,7 @@ from artifactr.sql import SqlStorage, create_sqlite_engine, migrate
 from artifactr.workspace import Storage
 from docplan.agent import build_agent
 from docplan.artifacts import Doc, EditSize, Plan, Rating
+from docplan.controls import AGENT, enforced
 from docplan.evals import online_from_environment
 from evalr.langfuse import LangfuseScoreConfigStore, LangfuseScoreSink
 
@@ -111,10 +113,14 @@ def create_app(
     workspaces = Workspaces(storage or InMemoryStorage(), types=types, **providers)
     langfuse = telemetry.langfuse if telemetry else None
     judging = online_from_environment()
+    # Every tool the agent runs goes through the enforcer (see docplan.controls).
+    capabilities: list[AbstractCapability[Session[None]]] = [enforced(workspaces, types)]
+    if telemetry is not None:
+        capabilities.append(telemetry.capability())
     runner = Runner(
-        build_agent(model, capabilities=[telemetry.capability()] if telemetry else []),
+        build_agent(model, capabilities=capabilities),
         app=None,
-        agent_name="docplan",
+        agent_name=AGENT,
         turn_context=langfuse_turn if langfuse else None,
         evaluators=[judging] if judging else [],
         **providers,

@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from starlette.requests import HTTPConnection
 
 from oncall.actions import NotifyParams, build_actions
+from oncall.controls import enforced
 from oncall.events import EVENTS
 from oncall.rules import RULES, SCHEDULES
 from oncall.services import OncallDeps
@@ -133,8 +134,13 @@ class Oncall:
         )
         self.reactor = Reactor(
             self.workspaces,
+            # Every tool the triage agent runs goes through the enforcer (see oncall.controls).
             actions=build_actions(
-                model, capabilities=[telemetry.capability()] if telemetry else []
+                model,
+                capabilities=[
+                    enforced(self.workspaces),
+                    *([telemetry.capability()] if telemetry else []),
+                ],
             ),
             deps=self.deps,
             # Langfuse files each run under its rule, in its causal chain's session.

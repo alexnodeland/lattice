@@ -60,7 +60,7 @@ x-plane-depends-on: &plane-depends-on
 
 services:
   plane-db:
-    image: postgres:15.7-alpine@sha256:468d34fefd6338031787c7b8e94078975b3aaf4d66c7ead25c39cd3ba46a15c6
+    image: postgres:15.20-alpine@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1
     restart: unless-stopped
     command: postgres -c max_connections=200
     environment:

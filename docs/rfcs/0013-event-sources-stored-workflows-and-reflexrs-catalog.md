@@ -64,12 +64,13 @@ graph LR
 ### Trust levels
 
 ```python
-Trust = Literal["untrusted", "authenticated", "internal"]   # in that order, lowest first
+Trust = Literal["untrusted", "authenticated", "internal"]  # in that order, lowest first
 Origin = Literal["live", "backfill", "test"]
 
+
 class Envelope(BaseModel):
-    ...                                  # every field it has today
-    trust: Trust = "untrusted"           # set by reflexr as it appends, never by the publisher
+    ...  # every field it has today
+    trust: Trust = "untrusted"  # set by reflexr as it appends, never by the publisher
     origin: Origin = "live"
 ```
 
@@ -118,36 +119,50 @@ on(AlertFiring).including("backfill")
 
 ```python
 class SourceSpec(BaseModel, frozen=True):
-    name: str                            # its actor is source:<name>, its switch source:<name>
-    events: tuple[type[Event], ...]      # every type it publishes; it is their reserved publisher
-    trust: Trust                         # its level where no one has lowered it
-    max_trust: Trust                     # the most the operator may raise it to
-    delivery: Literal["follow", "push"]  # follow: a webhook nudges, a follower reads; push: the delivery is the data
+    name: str  # its actor is source:<name>, its switch source:<name>
+    events: tuple[type[Event], ...]  # every type it publishes; it is their reserved publisher
+    trust: Trust  # its level where no one has lowered it
+    max_trust: Trust  # the most the operator may raise it to
+    delivery: Literal[
+        "follow", "push"
+    ]  # follow: a webhook nudges, a follower reads; push: the delivery is the data
     driven: Literal["reflexr", "self"] = "reflexr"
-    select: dict[str, JsonValue]         # the JSON Schema of what a binding may select on
-    config: dict[str, JsonValue]         # the JSON Schema of a connection's configuration
+    select: dict[str, JsonValue]  # the JSON Schema of what a binding may select on
+    config: dict[str, JsonValue]  # the JSON Schema of a connection's configuration
     backfill: bool = False
 
+
 class Occurrence(BaseModel, frozen=True):
-    key: str                             # the source's idempotency key: an alert's fingerprint and start, a change's id and version
+    key: str  # the source's idempotency key: an alert's fingerprint and start, a change's id and version
     event: Event
-    tenant_id: str | None                # whose it is, for a deployment's connection; None reaches only the operator's bindings
-    selectors: dict[str, JsonValue]      # what bindings match: {"labels": {...}}, {"repository": "acme/api"}
-    trust: Trust | None = None           # lowers this one event, never raises it
-    size: int                            # bytes as the source received it
+    tenant_id: (
+        str | None
+    )  # whose it is, for a deployment's connection; None reaches only the operator's bindings
+    selectors: dict[
+        str, JsonValue
+    ]  # what bindings match: {"labels": {...}}, {"repository": "acme/api"}
+    trust: Trust | None = None  # lowers this one event, never raises it
+    size: int  # bytes as the source received it
+
 
 class Page(BaseModel, frozen=True):
     occurrences: tuple[Occurrence, ...]
-    cursor: JsonObject                   # opaque to reflexr, at most 256 KiB; saved after the page is published
+    cursor: JsonObject  # opaque to reflexr, at most 256 KiB; saved after the page is published
     more: bool
-    behind: timedelta | None = None      # how far the remote is ahead, where the source can tell
+    behind: timedelta | None = None  # how far the remote is ahead, where the source can tell
+
 
 class Source(Protocol):
     spec: SourceSpec
+
     def streams(self, connection: Connection, /) -> Sequence[StreamKey]: ...
-    async def read(self, connection: Connection, stream: StreamKey, cursor: JsonObject | None, /) -> Page: ...
+    async def read(
+        self, connection: Connection, stream: StreamKey, cursor: JsonObject | None, /
+    ) -> Page: ...
     def verify(self, connection: Connection, delivery: Delivery, /) -> Nudge | Pushed | None: ...
-    async def backfill(self, connection: Connection, stream: StreamKey, since: datetime, /) -> AsyncIterator[Page]: ...
+    async def backfill(
+        self, connection: Connection, stream: StreamKey, since: datetime, /
+    ) -> AsyncIterator[Page]: ...
 ```
 
 - **The types it names:** a `Delivery` is a webhook's headers and raw body; a `Nudge` names the stream to read; `Pushed` holds the delivery's occurrences; a `StreamKey` is the source's name for one stream; a `Connection` is the minimal reference in [the table for #926](#what-this-rfc-fixes-and-what-it-leaves-to-926).
@@ -188,17 +203,18 @@ A binding says which of a source's events reach which workspace. It is a port in
 
 ```python
 class Binding(BaseModel, frozen=True):
-    id: BindingId                        # "bnd_" and 16 hex digits
+    id: BindingId  # "bnd_" and 16 hex digits
     tenant_id: str
     workspace_id: str
-    source: str                          # a SourceSpec's name
-    connection: str                      # the connection's id
-    select: JsonObject                   # validated against the source's select schema
-    types: frozenset[str] | None         # the types it receives; None: all of the source's
-    trust: Trust | None                  # lowers the source's level here, never raises it
-    options: JsonObject                  # the source's own, such as a tracker's default labels
+    source: str  # a SourceSpec's name
+    connection: str  # the connection's id
+    select: JsonObject  # validated against the source's select schema
+    types: frozenset[str] | None  # the types it receives; None: all of the source's
+    trust: Trust | None  # lowers the source's level here, never raises it
+    options: JsonObject  # the source's own, such as a tracker's default labels
     bound_at: datetime
-    by: str                              # the operator, or the grantr subject who bound it
+    by: str  # the operator, or the grantr subject who bound it
+
 
 class Bindings(Protocol):
     async def for_connection(self, source: str, connection: str, /) -> Sequence[Binding]: ...
@@ -253,18 +269,20 @@ The flagship's step 1, and so the first source built.
 ```python
 class AlertEvent(Event, abstract=True, event_namespace="alert"): ...
 
-class AlertFiring(AlertEvent, name="firing"):        # alert:firing
+
+class AlertFiring(AlertEvent, name="firing"):  # alert:firing
     alertname: str
     fingerprint: str
-    severity: str | None                             # the severity label, if any
+    severity: str | None  # the severity label, if any
     labels: dict[str, str]
     annotations: dict[str, str]
     starts_at: AwareDatetime
     generator_url: str | None
     receiver: str
-    via: str                                         # "alertmanager"
+    via: str  # "alertmanager"
 
-class AlertResolved(AlertEvent, name="resolved"):    # alert:resolved, the same fields and ends_at
+
+class AlertResolved(AlertEvent, name="resolved"):  # alert:resolved, the same fields and ends_at
     ...
 ```
 

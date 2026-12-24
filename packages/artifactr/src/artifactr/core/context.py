@@ -47,9 +47,12 @@ def thread_usage(envelopes: Iterable[Envelope]) -> ThreadUsage:
     ``envelopes`` are one thread's, oldest first. The last request is the last step with a
     duration of the latest run that recorded steps, ended or paused: a stopped or failed run's
     extra step for what no response ended isn't a request. Its answer counts with its prompt,
-    since the next request carries it. What the estimate covers is the messages posted after that
-    run's end, notices included; a tool's result is part of a run and so of its measurement, and a
-    message that reached the run after its last request, or posted while it ran, is left out.
+    since the next request carries it, less the tokens the model spent reasoning where the
+    provider says so (``reasoning_tokens``): a reasoning model's thinking is not sent back.
+
+    What the estimate covers is the messages posted after that run's end, notices included. A
+    tool's result is part of a run, and so of its measurement; a message that reached the run
+    after its last request, or was posted while it ran, is left out.
     """
     asked: dict[RunId, str | None] = {}
     measured: tuple[int, str | None, RunId] | None = None
@@ -62,8 +65,9 @@ def thread_usage(envelopes: Iterable[Envelope]) -> ThreadUsage:
             requests = [step for step in event.usage.steps if step.duration_ms is not None]
             if requests:
                 last = requests[-1]
+                carried = max(last.output_tokens - last.reasoning_tokens, 0)
                 measured = (
-                    last.input_tokens + last.output_tokens,
+                    last.input_tokens + carried,
                     asked.get(event.run_id),
                     event.run_id,
                 )

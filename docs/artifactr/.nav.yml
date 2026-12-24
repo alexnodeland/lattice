@@ -150,6 +150,7 @@ nav:
     - adr/0107-a-run-resumed-on-an-enforcers-approval-goes-on-for-whom-it-asked.md
     - adr/0105-a-connected-apps-command-is-its-vetted-releases-own-program-checked-where-it-is-installed.md
     - adr/0106-a-connected-apps-edit-that-deletes-waits-for-a-person.md
+    - adr/0108-what-a-model-holds-and-how-full-a-chat-is.md
   - RFCs:
     - rfcs/README.md
     - rfcs/0001-v0.1-implementation-plan.md

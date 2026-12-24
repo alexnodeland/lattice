@@ -45,8 +45,16 @@ grantr decides that each time the approval is shown, listed or answered, from th
 `grantr:answer_approval` is the action a policy names for the people who may answer in a workspace. A tenant's owners and admins hold it, and a workspace's admins hold it there. To let someone else answer, grant it to them, as a custom role:
 
 ```python
-await grants.define_role("acme", Role(name="approver", actions=frozenset({"grantr:answer_approval"})), by=alice)
-await grants.grant("acme", "approver", on=Resource(kind="workspace", workspace="notes"), to=User(id="sam"), by=alice)
+await grants.define_role(
+    "acme", Role(name="approver", actions=frozenset({"grantr:answer_approval"})), by=alice
+)
+await grants.grant(
+    "acme",
+    "approver",
+    on=Resource(kind="workspace", workspace="notes"),
+    to=User(id="sam"),
+    by=alice,
+)
 ```
 
 Revoking the grant ends it at once. A grant has no expiry yet, so a delegation lasts until it is revoked.

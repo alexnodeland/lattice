@@ -60,9 +60,7 @@ SqlBlobs(
 ```python
 from artifactr.files.blobs import once
 
-outcome = await files.upload(
-    ws, WordDocument, "contract.docx", once(data), media_type=DOCX
-)
+outcome = await files.upload(ws, WordDocument, "contract.docx", once(data), media_type=DOCX)
 ```
 
 The bytes are put first, the app reads their outline, text, review and fingerprint, and then one `create_artifact` is committed. `upload` takes any async iterable of bytes, such as a request body. An agent's upload is a proposal, under the type's write policy.
@@ -100,7 +98,10 @@ A check-in reads its base from the check-out, never from the upload, takes the l
 
 ```python
 outcome = await files.edit(
-    agent_ws, "a1", base_version=3, commands=[AppCommand(name="add_paragraph", args={"text": "Fees"})],
+    agent_ws,
+    "a1",
+    base_version=3,
+    commands=[AppCommand(name="add_paragraph", args={"text": "Fees"})],
     summary="Added the fees",
 )
 ```

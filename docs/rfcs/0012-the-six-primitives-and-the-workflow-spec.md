@@ -80,30 +80,35 @@ A workflow is a Pydantic model in `reflexr.core.workflows`, with a JSON Schema g
 
 ```python
 StepId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,62}$")]
-Ref = Annotated[str, Field(pattern=_FIELD_PATH)]    # reflexr's dotted path: "steps.triage.output.service"
+Ref = Annotated[
+    str, Field(pattern=_FIELD_PATH)
+]  # reflexr's dotted path: "steps.triage.output.service"
+
 
 class Budget(BaseModel, frozen=True):
-    tokens: int | None = None                        # integers, as ADR-0030's IntRange settings are
+    tokens: int | None = None  # integers, as ADR-0030's IntRange settings are
     cost_cents: int | None = None
     seconds: int | None = None
-    steps: int | None = None                         # step attempts, across loops and maps
+    steps: int | None = None  # step attempts, across loops and maps
+
 
 class Workflow(BaseModel, frozen=True):
-    name: WorkflowName                               # qualified like a rule's: "ops:incident"
+    name: WorkflowName  # qualified like a rule's: "ops:incident"
     title: str
     description: str
-    inputs: JsonSchema                               # an object schema; the `/` menu's form (#970)
-    outputs: dict[str, Ref] = {}                     # named outputs, each a reference
-    steps: tuple[Step, ...] = Field(min_length=1)    # in order; control steps nest their own
-    emits: tuple[EventName, ...] = ()                # the event types `emit` steps may publish
+    inputs: JsonSchema  # an object schema; the `/` menu's form (#970)
+    outputs: dict[str, Ref] = {}  # named outputs, each a reference
+    steps: tuple[Step, ...] = Field(min_length=1)  # in order; control steps nest their own
+    emits: tuple[EventName, ...] = ()  # the event types `emit` steps may publish
     budget: Budget
-    timeout: timedelta                               # the whole run, waits included
-    retry: RetryPolicy = RetryPolicy()               # reflexr's, per step attempt
+    timeout: timedelta  # the whole run, waits included
+    retry: RetryPolicy = RetryPolicy()  # reflexr's, per step attempt
+
 
 class StepBase(BaseModel, frozen=True):
-    id: StepId                                       # unique in the workflow
-    title: str | None = None                         # the checklist's words (#971)
-    when: Condition | None = None                    # the step is skipped unless it holds
+    id: StepId  # unique in the workflow
+    title: str | None = None  # the checklist's words (#971)
+    when: Condition | None = None  # the step is skipped unless it holds
     timeout: timedelta | None = None
     retry: RetryPolicy | None = None
     budget: Budget | None = None
@@ -207,30 +212,34 @@ class FiringCause(BaseModel, frozen=True):
     fired_seq: int
     matched: tuple[int, ...]
 
+
 class RequestCause(BaseModel, frozen=True):
     kind: Literal["request"] = "request"
-    requester: Actor                     # a person, or an external agent acting for one
+    requester: Actor  # a person, or an external agent acting for one
     surface: Literal["portalr", "portr", "api", "mcp"]
-    thread: ThreadLink | None = None     # for a chat request: thread and message ids (#969)
+    thread: ThreadLink | None = None  # for a chat request: thread and message ids (#969)
+
 
 class ScheduleCause(BaseModel, frozen=True):
     kind: Literal["schedule"] = "schedule"
     schedule: str
-    tick: str                            # the tick's event id
+    tick: str  # the tick's event id
+
 
 class ParentCause(BaseModel, frozen=True):
     kind: Literal["parent"] = "parent"
     run_id: RunId
     step: StepId
 
-class Run(BaseModel):                    # fields added beside today's
+
+class Run(BaseModel):  # fields added beside today's
     cause: FiringCause | RequestCause | ScheduleCause | ParentCause
-    workflow: WorkflowPin                # name, version, digest
+    workflow: WorkflowPin  # name, version, digest
     inputs: JsonObject
-    status: RunStatus                    # gains "waiting"
-    waiting_on: Wait | None = None       # an approval, a human task, a time or an event filter
-    spent: Budget                        # so far, saved at each checkpoint
-    rule: RuleName | None                # kept, None unless the cause is a firing
+    status: RunStatus  # gains "waiting"
+    waiting_on: Wait | None = None  # an approval, a human task, a time or an event filter
+    spent: Budget  # so far, saved at each checkpoint
+    rule: RuleName | None  # kept, None unless the cause is a firing
 ```
 
 | Cause | Run id | Chain | Ordering | Started by |
@@ -277,12 +286,14 @@ A plan is a workflow version with inputs, shown before it runs (#969). Its **lis
 
 ```python
 class ListedAction(BaseModel, frozen=True):
-    step: StepId                   # the step that may call it; a map's body step stands for each item
-    capability: str                # "forge.mark_ready@1": name and major version
-    tier: Tier                     # RFC-0011's, at save: write, run_code or outbound
-    target: JsonObject | None      # a Condition's JSON, over the call's `arguments` and references; None: any arguments
-    max_calls: int                 # per run; a map's body is counted per item, up to max_items
-    digest: str                    # SHA-256 of all the above, and the capability's definition
+    step: StepId  # the step that may call it; a map's body step stands for each item
+    capability: str  # "forge.mark_ready@1": name and major version
+    tier: Tier  # RFC-0011's, at save: write, run_code or outbound
+    target: (
+        JsonObject | None
+    )  # a Condition's JSON, over the call's `arguments` and references; None: any arguments
+    max_calls: int  # per run; a map's body is counted per item, up to max_items
+    digest: str  # SHA-256 of all the above, and the capability's definition
 ```
 
 - **Where they come from:** a `capability` step lists its call, with `target` the equality of each argument to its literal or reference; an `agent_task` lists each `may` entry as written; a `code_session` lists its push and change request; a `code` step with grants lists `run_code` with its purposes. Reads are never listed.

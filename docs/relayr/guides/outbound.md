@@ -50,10 +50,14 @@ Add `ArtifactrCapability` beside reflexr's `EventContext`:
 ```python
 from relayr.outbound import ArtifactrCapability
 
-agent = Agent(model, deps_type=Reaction[Outbound], capabilities=[
-    EventContext(),
-    ArtifactrCapability(outbound),
-])
+agent = Agent(
+    model,
+    deps_type=Reaction[Outbound],
+    capabilities=[
+        EventContext(),
+        ArtifactrCapability(outbound),
+    ],
+)
 actions = {"runbook": AgentAction(agent)}
 ```
 

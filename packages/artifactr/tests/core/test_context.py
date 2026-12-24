@@ -99,6 +99,15 @@ def test_a_later_run_replaces_an_earlier_one_and_what_was_said_before_it_is_coun
     assert usage.estimated_tokens == 0
 
 
+def test_what_the_model_spent_reasoning_is_not_carried_into_the_next_request() -> None:
+    thinking = StepUsage(
+        model="o", input_tokens=1_000, output_tokens=300, reasoning_tokens=250, duration_ms=9
+    )
+    assert thread_usage(log(started(), ended(thinking))).measured_tokens == 1_050
+    overcounted = StepUsage(input_tokens=10, output_tokens=5, reasoning_tokens=9, duration_ms=1)
+    assert thread_usage(log(started(), ended(overcounted))).measured_tokens == 10, "never below"
+
+
 def test_a_paused_runs_last_request_measures_the_thread() -> None:
     request = DeferredRequest(tool_call_id="c1", tool_name="ask_user", kind="question", args={})
     paused = RunPaused(

@@ -74,8 +74,8 @@ def portalr_router(
     *,
     resolve_actor: ResolveActor,
     grants: Grants,
-    readers: Readers,           # Langfuse, Tempo, Loki, Prometheus and LiteLLM, each optional, with its deep-link base
-    invite: Invite | None,      # Supabase Auth's admin API, from the application's settings
+    readers: Readers,  # Langfuse, Tempo, Loki, Prometheus and LiteLLM, each optional, with its deep-link base
+    invite: Invite | None,  # Supabase Auth's admin API, from the application's settings
 ) -> APIRouter: ...
 ```
 

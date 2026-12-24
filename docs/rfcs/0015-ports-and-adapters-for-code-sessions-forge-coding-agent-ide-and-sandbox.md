@@ -81,22 +81,25 @@ As #893 states them, with what the spike changed:
 
 ```python
 class Native(BaseModel, frozen=True):
-    forge: str                      # the adapter: "github", "forgejo"
-    id: str                         # the forge's own id
-    url: str                        # its page there: "Open on Forgejo"
-    noun: str                       # the forge's word: "pull request", "merge request"
+    forge: str  # the adapter: "github", "forgejo"
+    id: str  # the forge's own id
+    url: str  # its page there: "Open on Forgejo"
+    noun: str  # the forge's word: "pull request", "merge request"
+
 
 class Repository(BaseModel, frozen=True):
     connection: ConnectionId
-    full_name: str                  # "owner/name"
+    full_name: str  # "owner/name"
     default_branch: str
     private: bool
     native: Native
 
+
 class Ref(BaseModel, frozen=True):
     repository: RepositoryId
-    name: str                       # "refs/heads/lattice/ses_3f2a…"
+    name: str  # "refs/heads/lattice/ses_3f2a…"
     sha: str
+
 
 class ChangeRequest(BaseModel, frozen=True):
     repository: RepositoryId
@@ -109,15 +112,17 @@ class ChangeRequest(BaseModel, frozen=True):
     mergeable: Literal["clean", "conflicted", "unknown"]
     native: Native
 
+
 class ReviewComment(BaseModel, frozen=True):
     change_request: ChangeRequestId
     author: ForgeUser
-    body: str                       # untrusted
+    body: str  # untrusted
     path: str | None
     line: int | None
     commit: str | None
     in_reply_to: str | None
     native: Native
+
 
 class Check(BaseModel, frozen=True):
     name: str
@@ -125,34 +130,53 @@ class Check(BaseModel, frozen=True):
     state: Literal["queued", "running", "passed", "failed", "cancelled", "skipped"]
     started: datetime | None
     finished: datetime | None
-    native: Native                  # check run, pipeline job or commit status
+    native: Native  # check run, pipeline job or commit status
+
 
 class ForgeEvent(BaseModel, frozen=True):
-    type: str                       # "forge:change_request.opened", "forge:check.completed", …
+    type: str  # "forge:change_request.opened", "forge:check.completed", …
     forge: str
     repository: RepositoryId
     subject: Native
     occurred_at: datetime
     actor: ForgeUser | None
-    fields: JsonObject              # structural fields from the API; authored text marked untrusted
+    fields: JsonObject  # structural fields from the API; authored text marked untrusted
+
 
 class Forge(Protocol):
     capabilities: ForgeCapabilities
-    async def credential(self, repository: RepositoryId, scope: Literal["fetch", "push", "api"], /) -> Credential: ...
-    async def repositories(self, connection: ConnectionId, after: Cursor | None, /) -> Page[Repository]: ...
+
+    async def credential(
+        self, repository: RepositoryId, scope: Literal["fetch", "push", "api"], /
+    ) -> Credential: ...
+    async def repositories(
+        self, connection: ConnectionId, after: Cursor | None, /
+    ) -> Page[Repository]: ...
     async def tree(self, repository: RepositoryId, ref: str, path: str, /) -> list[TreeEntry]: ...
     async def blob(self, repository: RepositoryId, ref: str, path: str, /) -> Blob: ...
     async def compare(self, repository: RepositoryId, base: str, head: str, /) -> Comparison: ...
-    async def search(self, repository: RepositoryId, query: str, /) -> list[SearchHit]: ...   # where code_search
-    async def open_change_request(self, draft: ChangeRequestDraft, key: IdempotencyKey, /) -> ChangeRequest: ...
-    async def update_change_request(self, ref: ChangeRequestId, fields: ChangeRequestFields, /) -> ChangeRequest: ...
+    async def search(
+        self, repository: RepositoryId, query: str, /
+    ) -> list[SearchHit]: ...  # where code_search
+    async def open_change_request(
+        self, draft: ChangeRequestDraft, key: IdempotencyKey, /
+    ) -> ChangeRequest: ...
+    async def update_change_request(
+        self, ref: ChangeRequestId, fields: ChangeRequestFields, /
+    ) -> ChangeRequest: ...
     async def mark_ready(self, ref: ChangeRequestId, /) -> ChangeRequest: ...
     async def comment(self, ref: ChangeRequestId, body: str, key: IdempotencyKey, /) -> Native: ...
-    async def reply(self, comment: ReviewCommentId, body: str, key: IdempotencyKey, /) -> Native: ...
-    async def review_comments(self, ref: ChangeRequestId, after: Cursor | None, /) -> Page[ReviewComment]: ...
+    async def reply(
+        self, comment: ReviewCommentId, body: str, key: IdempotencyKey, /
+    ) -> Native: ...
+    async def review_comments(
+        self, ref: ChangeRequestId, after: Cursor | None, /
+    ) -> Page[ReviewComment]: ...
     async def checks(self, repository: RepositoryId, sha: str, /) -> list[Check]: ...
-    async def check_log(self, check: Check, /) -> str: ...                                     # where check_logs
-    async def changes(self, repository: RepositoryId, after: Cursor | None, /) -> Page[ForgeEvent]: ...
+    async def check_log(self, check: Check, /) -> str: ...  # where check_logs
+    async def changes(
+        self, repository: RepositoryId, after: Cursor | None, /
+    ) -> Page[ForgeEvent]: ...
     def verify(self, headers: Mapping[str, str], body: bytes, /) -> Nudge | None: ...
 ```
 
@@ -183,26 +207,30 @@ class Forge(Protocol):
 ```python
 WireApi = Literal["openai_chat", "openai_responses", "anthropic_messages"]
 
+
 class NeutralPolicy(BaseModel, frozen=True):
-    edits: Verdict                       # "allow", "ask", "deny"
-    shell: tuple[CommandRule, ...]       # pattern and verdict, first match wins; default "ask"
-    network: Verdict                     # the agent's own fetch tool, following `web:fetch` (#876)
+    edits: Verdict  # "allow", "ask", "deny"
+    shell: tuple[CommandRule, ...]  # pattern and verdict, first match wins; default "ask"
+    network: Verdict  # the agent's own fetch tool, following `web:fetch` (#876)
     outside_workdir: Literal["deny"] = "deny"
-    push: Literal["deny"] = "deny"       # git push is lattice's, always
-    mcp_servers: tuple[str, ...] = ()    # none in 0.3.0
+    push: Literal["deny"] = "deny"  # git push is lattice's, always
+    mcp_servers: tuple[str, ...] = ()  # none in 0.3.0
+
 
 class Launch(BaseModel, frozen=True):
-    layer: ImageRef                      # the agent's layer on the base image
-    command: tuple[str, ...]             # "opencode serve …", "claude-agent-acp"
+    layer: ImageRef  # the agent's layer on the base image
+    command: tuple[str, ...]  # "opencode serve …", "claude-agent-acp"
     transport: Literal["http", "stdio"]  # opencode's API, or ACP over the exec stream
     port: int | None
-    env: dict[str, str]                  # no secret: base URLs and a dummy key
-    files: dict[str, bytes]              # the translated policy and model wiring: opencode.json, settings.json
+    env: dict[str, str]  # no secret: base URLs and a dummy key
+    files: dict[str, bytes]  # the translated policy and model wiring: opencode.json, settings.json
 
-class Update(BaseModel, frozen=True):    # a hint, never the truth
+
+class Update(BaseModel, frozen=True):  # a hint, never the truth
     kind: Literal["message", "tool_call", "tool_call_update", "plan", "file_edit", "usage"]
     at: datetime
-    data: JsonObject                     # untrusted
+    data: JsonObject  # untrusted
+
 
 class PermissionRequest(BaseModel, frozen=True):
     id: str
@@ -211,26 +239,35 @@ class PermissionRequest(BaseModel, frozen=True):
     title: str
     command: str | None
     paths: tuple[str, ...]
-    patterns: tuple[str, ...]            # what the ask matched (opencode's `patterns`)
-    always: tuple[str, ...]              # what "always" would save (opencode's `always`)
+    patterns: tuple[str, ...]  # what the ask matched (opencode's `patterns`)
+    always: tuple[str, ...]  # what "always" would save (opencode's `always`)
+
 
 class AgentStatus(BaseModel, frozen=True):
     state: Literal["starting", "working", "waiting", "idle", "stopped", "failed"]
-    stop_reason: str | None              # ACP's: "end_turn", …
+    stop_reason: str | None  # ACP's: "end_turn", …
+
 
 class CodingAgent(Protocol):
     name: str
     wire_api: WireApi
     capabilities: AgentCapabilities
+
     def launch(self, policy: NeutralPolicy, model: ModelWiring, workdir: str, /) -> Launch: ...
     async def open(self, sandbox: SandboxHandle, launch: Launch, /) -> AgentHandle: ...
     async def new_session(self, agent: AgentHandle, /) -> AgentSessionId: ...
-    async def prompt(self, session: AgentSessionId, text: str, *, delivery: Literal["queue", "steer"] = "queue") -> None: ...
+    async def prompt(
+        self, session: AgentSessionId, text: str, *, delivery: Literal["queue", "steer"] = "queue"
+    ) -> None: ...
     async def cancel(self, session: AgentSessionId, /) -> None: ...
-    async def status(self, session: AgentSessionId, /) -> AgentStatus: ...                      # the truth
-    async def pending_permissions(self, session: AgentSessionId, /) -> list[PermissionRequest]: ...  # the truth
-    async def answer(self, session: AgentSessionId, request: str, reply: Literal["once", "reject"], /) -> None: ...
-    def updates(self, session: AgentSessionId, /) -> AsyncIterator[Update]: ...                  # hints
+    async def status(self, session: AgentSessionId, /) -> AgentStatus: ...  # the truth
+    async def pending_permissions(
+        self, session: AgentSessionId, /
+    ) -> list[PermissionRequest]: ...  # the truth
+    async def answer(
+        self, session: AgentSessionId, request: str, reply: Literal["once", "reject"], /
+    ) -> None: ...
+    def updates(self, session: AgentSessionId, /) -> AsyncIterator[Update]: ...  # hints
 ```
 
 - **Reconcile, don't trust the stream.** The session core reads `status` and `pending_permissions` on a timer, after every reconnect and after every update; updates only make it read sooner. The opencode adapter polls (the spike: 105 events for one short turn, and polling `/permission` and `/session/status` every 250 ms found the ask and the end of the turn). The ACP adapter's updates and answers share one pipe, so it gets the same for free.
@@ -260,17 +297,20 @@ class CodingAgent(Protocol):
 class IdeLaunch(BaseModel, frozen=True):
     command: tuple[str, ...]
     port: int
-    auth: Literal["none_behind_proxy", "token_in_proxy"]   # the auth proxy holds any token
-    extensions: ExtensionPolicy                           # Open VSX through the egress proxy, an allowlist
+    auth: Literal["none_behind_proxy", "token_in_proxy"]  # the auth proxy holds any token
+    extensions: ExtensionPolicy  # Open VSX through the egress proxy, an allowlist
+
 
 class IdeLink(BaseModel, frozen=True):
-    connection: Literal["browser_origin"]                  # room for "ssh" later
-    url: str                                              # on the session's own origin
+    connection: Literal["browser_origin"]  # room for "ssh" later
+    url: str  # on the session's own origin
     path: str | None
     line: int | None
 
+
 class Ide(Protocol):
-    capabilities: IdeCapabilities                         # deep_link, read_only, extensions
+    capabilities: IdeCapabilities  # deep_link, read_only, extensions
+
     def launch(self, workdir: str, policy: ExtensionPolicy, /) -> IdeLaunch: ...
     def link(self, origin: str, path: str | None, line: int | None, /) -> IdeLink: ...
 ```
@@ -283,28 +323,41 @@ The sandbox port's `expose(port)` is all it needs of the sandbox (the spike). po
 
 ```python
 class ImageRef(BaseModel, frozen=True):
-    reference: str                       # by digest
+    reference: str  # by digest
     platform: Literal["linux/amd64", "linux/arm64"]
+
 
 class SandboxSpec(BaseModel, frozen=True):
     image: ImageRef
-    resources: Resources                 # CPU, memory, disk, processes: ADR-0030 settings
-    network: SandboxNetwork              # the endpoints it may reach; deny everything else
-    volume: VolumeRef                    # the working tree, kept across a rebuild
-    labels: SandboxLabels                # tenant, workspace, session
+    resources: Resources  # CPU, memory, disk, processes: ADR-0030 settings
+    network: SandboxNetwork  # the endpoints it may reach; deny everything else
+    volume: VolumeRef  # the working tree, kept across a rebuild
+    labels: SandboxLabels  # tenant, workspace, session
     idle_after: timedelta
     destroy_after: timedelta
 
+
 class Sandboxes(Protocol):
     capabilities: SandboxCapabilities
+
     async def create(self, spec: SandboxSpec, /) -> SandboxHandle: ...
-    async def exec(self, sandbox: SandboxHandle, argv: Sequence[str], *, stdin: bool = False, cwd: str | None = None, timeout: timedelta) -> Process: ...
+    async def exec(
+        self,
+        sandbox: SandboxHandle,
+        argv: Sequence[str],
+        *,
+        stdin: bool = False,
+        cwd: str | None = None,
+        timeout: timedelta,
+    ) -> Process: ...
     async def read(self, sandbox: SandboxHandle, path: str, /) -> bytes: ...
     async def write(self, sandbox: SandboxHandle, path: str, data: bytes, /) -> None: ...
-    async def expose(self, sandbox: SandboxHandle, port: int, /) -> Exposed: ...      # on lattice's network, never the host's
+    async def expose(
+        self, sandbox: SandboxHandle, port: int, /
+    ) -> Exposed: ...  # on lattice's network, never the host's
     async def pause(self, sandbox: SandboxHandle, /) -> None: ...
     async def resume(self, sandbox: SandboxHandle, /) -> None: ...
-    async def snapshot(self, sandbox: SandboxHandle, /) -> SnapshotRef: ...           # where snapshots
+    async def snapshot(self, sandbox: SandboxHandle, /) -> SnapshotRef: ...  # where snapshots
     async def destroy(self, sandbox: SandboxHandle, /) -> None: ...
     async def status(self, sandbox: SandboxHandle, /) -> SandboxStatus: ...
 ```

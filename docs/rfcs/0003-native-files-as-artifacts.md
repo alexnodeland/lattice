@@ -67,13 +67,13 @@ class Blob(BaseModel):
     media_type: str
 
 
-class Provenance(BaseModel):   # how the content was made; who made it is the revision's actor
+class Provenance(BaseModel):  # how the content was made; who made it is the revision's actor
     source: Literal["upload", "check_in", "commands"]
-    app: str | None = None          # "wordcraft"
+    app: str | None = None  # "wordcraft"
     app_version: str | None = None
-    build: str | None = None        # the worker image's digest
-    base: str | None = None         # the content digest it was made from; None for a new file
-    commands: Blob | None = None    # the batch, as canonical JSON
+    build: str | None = None  # the worker image's digest
+    base: str | None = None  # the content digest it was made from; None for a new file
+    commands: Blob | None = None  # the batch, as canonical JSON
 
 
 class NativeFile(Artifact, abstract=True):
@@ -82,15 +82,15 @@ class NativeFile(Artifact, abstract=True):
 
     name: str
     content: Blob
-    fingerprint: str                # the digest of the content, normalized (below)
-    text: Blob | None = None        # plain text, for diffs and the agent
-    review: Blob | None = None      # comments and tracked changes, as JSON
+    fingerprint: str  # the digest of the content, normalized (below)
+    text: Blob | None = None  # plain text, for diffs and the agent
+    review: Blob | None = None  # comments and tracked changes, as JSON
     outline: str = Field("", max_length=4_000)
     pages: int | None = None
-    provenance: Provenance        # render_for_agent: the name, the pages if known, the outline
+    provenance: Provenance  # render_for_agent: the name, the pages if known, the outline
 
 
-class WordDocument(NativeFile):   # "word_document", for .docx
+class WordDocument(NativeFile):  # "word_document", for .docx
     formats = frozenset({DOCX})
 ```
 
@@ -130,13 +130,17 @@ class ArtifactLease:
     holder: str
     expires_at: datetime
 
+
 class Workspace:
-    async def lease_artifact(self, artifact_id: ArtifactId, *, holder: str, ttl: timedelta) -> ArtifactLease: ...
+    async def lease_artifact(
+        self, artifact_id: ArtifactId, *, holder: str, ttl: timedelta
+    ) -> ArtifactLease: ...
     async def artifact_lease(self, artifact_id: ArtifactId) -> ArtifactLease | None: ...
     async def release_artifact(self, artifact_id: ArtifactId, *, holder: str) -> None: ...
 
-class ArtifactBusy(InvalidState):   # exported beside ThreadBusy
-    lease: ArtifactLease | None     # None if the lease ended between the refusal and the read
+
+class ArtifactBusy(InvalidState):  # exported beside ThreadBusy
+    lease: ArtifactLease | None  # None if the lease ended between the refusal and the read
 ```
 
 - **In artifactr's `Workspace`, as an addition,** as `claim_thread`'s lease is, since a lease taken straight on `Storage` would skip the access check and ADR-0062's hiding of restricted artifacts.
@@ -159,9 +163,13 @@ This narrows ADR-0004's rejection of pessimistic locks (its option C) for native
 
 ```python
 class Blobs(Protocol):
-    async def put(self, scope: Scope, artifact_id: ArtifactId, data: AsyncIterable[bytes], media_type: str) -> Blob: ...
+    async def put(
+        self, scope: Scope, artifact_id: ArtifactId, data: AsyncIterable[bytes], media_type: str
+    ) -> Blob: ...
     async def get(self, scope: Scope, artifact_id: ArtifactId, sha256: str) -> bytes | None: ...
-    async def collect(self, scope: Scope, referenced: Set[tuple[ArtifactId, str]], *, before: datetime) -> int: ...
+    async def collect(
+        self, scope: Scope, referenced: Set[tuple[ArtifactId, str]], *, before: datetime
+    ) -> int: ...
 ```
 
 | Decision | Choice |
@@ -184,9 +192,15 @@ class Blobs(Protocol):
 
 ```python
 class App(Protocol):
-    async def apply(self, source: bytes | None, commands: Sequence[AppCommand], *, deadline: float) -> Applied: ...
-    async def inspect(self, source: bytes, *, deadline: float) -> Inspection: ...  # outline, text, review, pages, fingerprint
-    async def render(self, source: bytes, page: int, *, scale: float, deadline: float) -> bytes: ...  # PNG
+    async def apply(
+        self, source: bytes | None, commands: Sequence[AppCommand], *, deadline: float
+    ) -> Applied: ...
+    async def inspect(
+        self, source: bytes, *, deadline: float
+    ) -> Inspection: ...  # outline, text, review, pages, fingerprint
+    async def render(
+        self, source: bytes, page: int, *, scale: float, deadline: float
+    ) -> bytes: ...  # PNG
     async def commands(self, query: str) -> Sequence[CommandSpec]: ...
 ```
 

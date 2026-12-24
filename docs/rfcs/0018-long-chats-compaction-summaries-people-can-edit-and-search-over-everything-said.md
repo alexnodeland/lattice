@@ -34,13 +34,13 @@ class ThreadCompacted(_Event):
     type: Literal["thread_compacted"] = "thread_compacted"
     thread_id: ThreadId
     compaction_id: CompactionId
-    clears_to: HistoryPosition            # tool results before this are left out
-    summarizes_to: HistoryPosition | None # messages before this are in the summary
+    clears_to: HistoryPosition  # tool results before this are left out
+    summarizes_to: HistoryPosition | None  # messages before this are in the summary
     summary: str = ""
-    carries: Carried                      # data, below
-    causes: tuple[Cause, ...] = ()        # what untrusted content it covers
-    note: str = ""                        # what the person asked to keep
-    model: str | None = None              # None for a person's own edit
+    carries: Carried  # data, below
+    causes: tuple[Cause, ...] = ()  # what untrusted content it covers
+    note: str = ""  # what the person asked to keep
+    model: str | None = None  # None for a person's own edit
     replaces: CompactionId | None = None  # the version it is an edit or a redo of
     tokens_before: int
     tokens_after: int

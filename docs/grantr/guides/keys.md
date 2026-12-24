@@ -15,7 +15,9 @@ ALICE = User(id="alice")
 ci = ServicePrincipal(id="ci")
 
 await grants.add_member("acme", ci, by=ALICE)
-await grants.grant("acme", "viewer", on=Resource(kind="workspace", workspace="main"), to=ci, by=ALICE)
+await grants.grant(
+    "acme", "viewer", on=Resource(kind="workspace", workspace="main"), to=ci, by=ALICE
+)
 key, entry = await grants.issue_key("acme", ci, by=ALICE)
 ```
 

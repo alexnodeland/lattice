@@ -43,11 +43,15 @@ from grantr import Resource, User
 ALICE, BOB = User(id="alice"), User(id="bob")
 
 await grants.add_member("acme", BOB, by=ALICE)
-await grants.grant("acme", "viewer", on=Resource(kind="workspace", workspace="main"), to=BOB, by=ALICE)
+await grants.grant(
+    "acme", "viewer", on=Resource(kind="workspace", workspace="main"), to=BOB, by=ALICE
+)
 await grants.grant(
     "acme", "editor", on=Resource(kind="artifact", workspace="main", id="plan"), to=BOB, by=ALICE
 )
-await grants.revoke("acme", "viewer", on=Resource(kind="workspace", workspace="main"), to=BOB, by=ALICE)
+await grants.revoke(
+    "acme", "viewer", on=Resource(kind="workspace", workspace="main"), to=BOB, by=ALICE
+)
 ```
 
 - **Only members are granted roles.** `add_member` makes a user or service principal a member; `remove_member` takes its grants, its places in groups and its keys with it.
@@ -63,7 +67,9 @@ from grantr import Group
 
 team = Group(id="design")
 await grants.define_group("acme", team, frozenset({BOB}), by=ALICE)
-await grants.grant("acme", "editor", on=Resource(kind="workspace", workspace="main"), to=team, by=ALICE)
+await grants.grant(
+    "acme", "editor", on=Resource(kind="workspace", workspace="main"), to=team, by=ALICE
+)
 ```
 
 ## Custom roles
@@ -75,7 +81,9 @@ from grantr import Role
 
 triage = Role(name="triage", actions=frozenset({"reflexr:read_runs", "reflexr:cancel_run"}))
 await grants.define_role("acme", triage, by=ALICE)
-await grants.grant("acme", "triage", on=Resource(kind="workspace", workspace="ops"), to=BOB, by=ALICE)
+await grants.grant(
+    "acme", "triage", on=Resource(kind="workspace", workspace="ops"), to=BOB, by=ALICE
+)
 ```
 
 ## Reviewing who may do what

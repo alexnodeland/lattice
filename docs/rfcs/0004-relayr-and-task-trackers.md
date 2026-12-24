@@ -54,7 +54,7 @@ class Tracker(Protocol):
 
     async def find(self, project: ProjectId, key: ItemKey) -> ItemRef | None: ...
     async def create(self, project: ProjectId, key: ItemKey, draft: ItemDraft) -> ItemRef: ...
-    async def item(self, ref: ItemRef) -> Item | None: ...          # None: deleted
+    async def item(self, ref: ItemRef) -> Item | None: ...  # None: deleted
     async def update(self, ref: ItemRef, fields: ItemFields) -> None: ...
     async def comment(self, ref: ItemRef, key: CommentKey, body: str) -> CommentRef: ...
     async def items(self, project: ProjectId, after: Cursor | None) -> Page[Item]: ...
@@ -86,7 +86,7 @@ Neither tracker deduplicates a retried request, so the ledger does, for both ada
 ### What a rule does
 
 ```python
-actions = trackers.acting(reaction)               # the attempt's TrackerActions
+actions = trackers.acting(reaction)  # the attempt's TrackerActions
 item = await actions.ensure_item(
     key=f"dead-letter/{event.run_id}",
     draft=ItemDraft(title=..., description=..., priority="high", labels=("lattice", "run-failed")),

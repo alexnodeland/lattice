@@ -111,5 +111,6 @@ Each record captures one decision: the context that forced it, the options consi
 | [0107](0107-a-run-resumed-on-an-enforcers-approval-goes-on-for-whom-it-asked.md) | A run resumed on an enforcer's approval goes on for whom it asked | Accepted |
 | [0105](0105-a-connected-apps-command-is-its-vetted-releases-own-program-checked-where-it-is-installed.md) | A connected app's command is its vetted release's own program, checked where it is installed | Accepted |
 | [0106](0106-a-connected-apps-edit-that-deletes-waits-for-a-person.md) | A connected app's edit that deletes waits for a person | Accepted |
+| [0108](0108-what-a-model-holds-and-how-full-a-chat-is.md) | What a model holds, and how full a chat is | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

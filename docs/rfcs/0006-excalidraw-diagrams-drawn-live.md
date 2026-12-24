@@ -67,28 +67,28 @@ There are two lanes. **The durable lane** is artifactr's: a commit is an `edit_a
 ### The artifact (O1)
 
 ```python
-class Element(BaseModel):            # one Excalidraw element, as 0.18.1 writes it
+class Element(BaseModel):  # one Excalidraw element, as 0.18.1 writes it
     model_config = ConfigDict(extra="allow")
     id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
-    type: str                        # any string: a newer type is kept, not refused
+    type: str  # any string: a newer type is kept, not refused
     version: int = Field(ge=1)
     versionNonce: int
     isDeleted: bool = False
-    index: str | None = None         # fractional; never sort-validated
+    index: str | None = None  # fractional; never sort-validated
     updated: int | None = None
 
 
-class Scene(BaseModel):              # what viewers share; zoom, scroll and tool are each viewer's
+class Scene(BaseModel):  # what viewers share; zoom, scroll and tool are each viewer's
     view_background_color: str = "#ffffff"
     grid_size: int | None = None
 
 
-class Diagram(Artifact):             # "excalidraw_diagram"
+class Diagram(Artifact):  # "excalidraw_diagram"
     write_policy: ClassVar[WritePolicy] = "propose"
 
     name: str = Field(max_length=200)
-    elements: dict[str, Element]     # keyed by the element's own id
-    files: dict[str, Blob] = {}      # keyed by the image's SHA-256, which is its fileId
+    elements: dict[str, Element]  # keyed by the element's own id
+    files: dict[str, Blob] = {}  # keyed by the image's SHA-256, which is its fileId
     scene: Scene = Scene()
 ```
 
@@ -127,9 +127,10 @@ Full live collaboration ships with the first release that portalr offers. It has
 **1. Opening a diagram.** A new command, `WatchArtifact`, beside `WatchRun`, sent in an ordinary `CommandFrame` and handled by the transport, never by core's rules:
 
 ```python
-class WatchArtifact(BaseModel):      # WebSocket only, as WatchRun is
+class WatchArtifact(BaseModel):  # WebSocket only, as WatchRun is
     type: Literal["watch_artifact"] = "watch_artifact"
     artifact_id: ArtifactId
+
 
 class UnwatchArtifact(BaseModel):
     type: Literal["unwatch_artifact"] = "unwatch_artifact"
@@ -144,9 +145,9 @@ The server answers `command_result` with a new outcome, `Watching`, carrying the
 class Presence(BaseModel):
     type: Literal["presence"] = "presence"
     artifact_id: ArtifactId
-    seq: int = Field(ge=0)                    # per connection, increasing
-    base_version: int = Field(ge=1)           # the revision `editing` is relative to
-    pointer: Pointer | None = None            # x, y, tool ("pointer" | "laser"), button
+    seq: int = Field(ge=0)  # per connection, increasing
+    base_version: int = Field(ge=1)  # the revision `editing` is relative to
+    pointer: Pointer | None = None  # x, y, tool ("pointer" | "laser"), button
     selection: tuple[str, ...] = Field((), max_length=500)
     editing: tuple[dict[str, JsonValue], ...] = Field((), max_length=100)
 ```
@@ -214,9 +215,18 @@ Conversion and export need a DOM. In 0.18.1, `exportToSvg` calls `document.creat
 
 ```python
 class Converter(Protocol):
-    async def convert(self, source: Skeletons | Mermaid, *, deadline: float) -> Converted: ...  # elements, files
-    async def render(self, diagram: Diagram, files: Mapping[str, bytes], fmt: Literal["svg", "png"],
-                     *, scale: float, deadline: float) -> bytes: ...
+    async def convert(
+        self, source: Skeletons | Mermaid, *, deadline: float
+    ) -> Converted: ...  # elements, files
+    async def render(
+        self,
+        diagram: Diagram,
+        files: Mapping[str, bytes],
+        fmt: Literal["svg", "png"],
+        *,
+        scale: float,
+        deadline: float,
+    ) -> bytes: ...
 ```
 
 - **RFC-0003's sandbox:** an internal network with no route out, one job at a time, a token, deadlines, `setrlimit`, not root, a read-only root file system and dropped capabilities, owned by stackr.
@@ -241,10 +251,12 @@ class Converter(Protocol):
 The same port is proposed for native files (RFC-0003), trackers (RFC-0004), forms and mini apps (RFC-0005), rich Markdown, and this; those RFCs don't name it yet and are amended to. It is built once, by whichever lands first, and this section is its proposal. If another RFC's ADR settles it first, this RFC follows that ADR.
 
 ```python
-class Integrations(Protocol):                     # lattice_core.integrations
+class Integrations(Protocol):  # lattice_core.integrations
     async def enabled(self, tenant_id: str, workspace_id: str, name: str) -> bool: ...
     async def settings(self, tenant_id: str, workspace_id: str | None) -> Mapping[str, Setting]: ...
-    async def set(self, tenant_id: str, workspace_id: str | None, name: str, on: bool, *, by: str) -> None: ...
+    async def set(
+        self, tenant_id: str, workspace_id: str | None, name: str, on: bool, *, by: str
+    ) -> None: ...
 ```
 
 - **Effective is deployment and tenant and workspace.** The deployment installs an integration in its configuration, as stackr's template question does. A tenant's admin and a workspace's admin each turn it on or off for their level in portalr's admin. An unset level inherits the one above.

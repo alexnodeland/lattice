@@ -9,12 +9,13 @@ rejections into retries with the rejection's message.
 """
 
 import json
-from collections.abc import Sequence
-from typing import Annotated, Any
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Any, Final
 
 from pydantic import Field, JsonValue
 from pydantic_ai import CallDeferred, FunctionToolset, RunContext
 
+from artifactr.agent.enforced import own_capability
 from artifactr.agent.session import Session
 from artifactr.core import (
     Applied,
@@ -34,6 +35,29 @@ from artifactr.core import (
 from artifactr.telemetry import annotate
 from artifactr.telemetry.attributes import ARTIFACT_ID
 from artifactr.workspace import Workspace
+from lattice_core.capabilities import Capability
+
+ARTIFACT_TOOLS: Final[Mapping[str, str]] = {
+    "list_artifacts": "artifactr.list_artifacts",
+    "read_artifact": "artifactr.read_artifact",
+    "create_artifact": "artifactr.create_artifact",
+    "edit_text": "artifactr.edit_text",
+    "archive_artifact": "artifactr.archive_artifact",
+    "ask_user": "artifactr.ask_user",
+}
+"""Each of :func:`artifact_tools`' tools, named as the capability it is, for lattice-core's
+``Enforced``. All but ``ask_user`` are :class:`~artifactr.capabilities.ArtifactrProvider`'s
+capabilities: a call is checked as the capability, and carried out as the thread's agent, in its
+run, which an outside agent's ``artifactr.edit_text`` is not."""
+
+ASK_USER: Final[Capability] = own_capability(
+    "artifactr.ask_user",
+    "Ask the people in this thread one to four questions, and wait for their answers.",
+    tier="read",
+    action="artifactr:post_message",
+)
+"""``ask_user`` as a capability, for lattice-core's ``OwnTools``: it asks the thread's own
+person, reads nothing and changes nothing, and so is a read that needs no approval."""
 
 # Tools annotate their context as RunContext[...] literally: pydantic-ai detects context-taking
 # tools by that annotation, and a type alias would hide it.

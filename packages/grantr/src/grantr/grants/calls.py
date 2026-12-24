@@ -55,6 +55,8 @@ def _event(entry: Called, *, claimed: str | None) -> CapabilityCalled:
         tenant=claimed,
         caller=entry.caller,
         client=None if via is None else f"{via.client_name} ({via.connection_id})",
+        # The oldest lattice-core grantr supports has entries that name no rule.
+        rule=getattr(entry, "rule", None),
         correlation_id=entry.correlation_id,
         surface=entry.surface,
         arguments_digest=entry.arguments_digest,

@@ -40,6 +40,11 @@ EXPECTED: dict[str, tuple[str, str]] = {
         " its floor rises to that one, once it is published",
         "No module named 'lattice_core.models'",
     ),
+    "relayr": (
+        "it imports own_capability from artifactr.agent, which artifactr-ai has from the release"
+        " after 0.12.1: its floor rises to that one, once it is published",
+        "cannot import name 'own_capability' from 'artifactr.agent'",
+    ),
 }
 """The packages whose floors are known to be too low: why, and what the import says when it fails
 so. A package goes on it, and comes off as its floor is raised (lattice ADR-0029)."""

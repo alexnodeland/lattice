@@ -976,6 +976,17 @@
             "title": "Outcome",
             "type": "string"
           },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
           "steps": {
             "items": {
               "$ref": "#/components/schemas/CapabilityStep"
@@ -2398,6 +2409,18 @@
             ],
             "description": "The id of the person the run acts for, if it acts for one.",
             "title": "On Behalf Of"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rule whose run calls, or whose run started the turn that calls, if one did: audit\nnames it, and an approval may be given to one rule. A caller with no rule serializes as it\ndid before the field existed.",
+            "title": "Rule"
           }
         },
         "required": [

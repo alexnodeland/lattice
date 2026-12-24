@@ -5,6 +5,18 @@ reading a file's words and its review, finding the app's commands, editing by a 
 and, if the application turns it on, looking at a page (lattice RFC-0003, phase 3).
 """
 
-from artifactr.files.tools.tools import REVIEW_ITEMS, TEXT_CHARS, native_file_tools
+from artifactr.files.tools.tools import (
+    NATIVE_FILE_CAPABILITIES,
+    NATIVE_FILE_TOOLS,
+    REVIEW_ITEMS,
+    TEXT_CHARS,
+    native_file_tools,
+)
 
-__all__ = ["REVIEW_ITEMS", "TEXT_CHARS", "native_file_tools"]
+__all__ = [
+    "NATIVE_FILE_CAPABILITIES",
+    "NATIVE_FILE_TOOLS",
+    "REVIEW_ITEMS",
+    "TEXT_CHARS",
+    "native_file_tools",
+]

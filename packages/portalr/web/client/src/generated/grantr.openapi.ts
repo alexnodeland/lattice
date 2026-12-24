@@ -1265,6 +1265,8 @@ export interface components {
              * @enum {string}
              */
             outcome: "called" | "failed" | "refused" | "pending";
+            /** Rule */
+            rule?: string | null;
             /** Steps */
             steps: components["schemas"]["CapabilityStep"][];
             /** Surface */
@@ -1965,6 +1967,13 @@ export interface components {
              * @description The id of the person the run acts for, if it acts for one.
              */
             on_behalf_of?: string | null;
+            /**
+             * Rule
+             * @description The rule whose run calls, or whose run started the turn that calls, if one did: audit
+             *     names it, and an approval may be given to one rule. A caller with no rule serializes as it
+             *     did before the field existed.
+             */
+            rule?: string | null;
         };
         /**
          * Scope

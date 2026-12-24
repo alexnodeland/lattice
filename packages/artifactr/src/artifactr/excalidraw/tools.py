@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, m
 from pydantic_ai import BinaryContent, FunctionToolset, ModelRetry, RunContext, ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset
 
-from artifactr.agent import Session, describe_outcome
+from artifactr.agent import Session, describe_outcome, own_capability
 from artifactr.core import CreateArtifact, EditArtifact, NotFound, Versioned, new_artifact_id
 from artifactr.excalidraw.converter import (
     MAX_MERMAID,
@@ -62,6 +62,8 @@ from artifactr.workspace import Scope, Workspace
 from lattice_core.integrations import Defaults, Integrations
 
 __all__ = [
+    "DIAGRAM_CAPABILITIES",
+    "DIAGRAM_TOOLS",
     "PAGE",
     "Connect",
     "Delete",
@@ -72,6 +74,64 @@ __all__ = [
     "Restyle",
     "diagram_tools",
 ]
+
+DIAGRAM_TOOLS: Final[Mapping[str, str]] = {
+    "read_diagram": "artifactr.read_diagram",
+    "draw_mermaid": "artifactr.draw_mermaid",
+    "draw": "artifactr.draw",
+    "edit_elements": "artifactr.edit_elements",
+    "view_diagram": "artifactr.view_diagram",
+}
+"""Each of :func:`diagram_tools`' tools, named as the capability it is, for lattice-core's
+``Enforced``; :data:`DIAGRAM_CAPABILITIES` declares them."""
+
+DIAGRAM_CAPABILITIES: Final = (
+    own_capability(
+        "artifactr.read_diagram",
+        "Read a diagram: its description, its version, and a page of its live elements.",
+        tier="read",
+        action="artifactr:read_artifacts",
+        effects=frozenset({"reads_private"}),
+        integration=EXCALIDRAW,
+    ),
+    own_capability(
+        "artifactr.draw_mermaid",
+        "Draw a Mermaid diagram as a new diagram, or beside what an existing one holds.",
+        tier="write",
+        action="artifactr:create_artifact",
+        integration=EXCALIDRAW,
+        reversibility="compensable",
+    ),
+    own_capability(
+        "artifactr.draw",
+        "Draw elements from skeletons, as a new diagram or beside what an existing one holds.",
+        tier="write",
+        action="artifactr:create_artifact",
+        integration=EXCALIDRAW,
+        reversibility="compensable",
+    ),
+    own_capability(
+        "artifactr.edit_elements",
+        "Edit a diagram's elements by their ids, against the version read.",
+        tier="write",
+        action="artifactr:edit_artifact",
+        integration=EXCALIDRAW,
+        reversibility="compensable",
+    ),
+    own_capability(
+        "artifactr.view_diagram",
+        "Look at a diagram, rendered as a PNG.",
+        tier="read",
+        action="artifactr:read_artifacts",
+        effects=frozenset({"reads_private"}),
+        integration=EXCALIDRAW,
+    ),
+)
+"""The capabilities :data:`DIAGRAM_TOOLS` are, for lattice-core's ``OwnTools``. Drawing sends the
+model's own Mermaid or skeletons to the diagrams worker, which is the deployment's: none reaches
+outside it. A diagram's words are anyone's to write, and ``read_diagram`` says so to the model,
+but they are content saved in the workspace, which doesn't taint a reader yet (lattice
+ADR-0050), so none of the reads is ``reads_untrusted``."""
 
 PAGE: Final = 100
 """The most elements `read_diagram` gives at once."""

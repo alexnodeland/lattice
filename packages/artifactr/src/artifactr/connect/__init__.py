@@ -42,6 +42,7 @@ from artifactr.connect.tools import (
     PARTS,
     REPLY_CHARS,
     RUN_CODE,
+    connected_app_capabilities,
     connected_app_tools,
 )
 
@@ -72,6 +73,7 @@ __all__ = [
     "Risk",
     "ToolsFor",
     "Vetted",
+    "connected_app_capabilities",
     "connected_app_tools",
     "digest",
     "per_hour_setting",

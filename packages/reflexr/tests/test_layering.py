@@ -66,7 +66,16 @@ LAYERS: dict[str, tuple[set[str], set[str]]] = {
     ),
     "agent": (
         {"reflexr.core", "reflexr.telemetry", "reflexr.workspace", "reflexr.agent"},
-        {"pydantic", "pydantic_core", "opentelemetry", "pydantic_ai", "pydantic_graph"},
+        {
+            "pydantic",
+            "pydantic_core",
+            "opentelemetry",
+            "pydantic_ai",
+            "pydantic_graph",
+            # The caller and the starting taint of a firing's calls (lattice ADR-0050).
+            "lattice_core.capabilities",
+            "lattice_core.taint",
+        },
     ),
     "sql": (
         {"reflexr.core", "reflexr.telemetry", "reflexr.workspace", "reflexr.sql"},

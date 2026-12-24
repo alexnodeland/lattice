@@ -520,6 +520,7 @@ Python 3.12+. Runtime: `pydantic` and `lattice-core-ai` (core, and workspace's N
 - **Surfaces:** contract tests for every frame and endpoint, and an MCP client round trip.
 - **Scores:** the mirror against evalr's in-memory sink and store, and against evalr's Langfuse sink over a fake of Langfuse's API; the adapters' contract suites run in evalr.
 - **Reference implementation:** the real server and client end to end, with a scripted model.
+- **Workflow runs:** a TLA+ spec of how the multi-step executor will run a workflow (leases and epochs, checkpoints, retries, sub-runs, waits, approvals, cancellation, replanning and budgets), model-checked by TLC in CI, each of its six properties shown to fail when broken ([`spec/`](spec/README.md), [lattice ADR-0025](../adr/0025-formal-specs-in-tla-and-lean.md)). The executor's conformance traces are generated from it.
 
 Coverage is 100% of lines and branches, and pyright runs in strict mode with no suppressions ([ADR-0013](adr/0013-quality-gates.md)).
 
@@ -533,7 +534,7 @@ Every decision is an ADR in [`adr/`](adr/README.md), whose index lists them with
 
 - **Pausing runs for a person.** A workflow that needs approval mid-way could pause as pydantic-ai deferred tools do. Until then, a run can emit an event and a second rule can continue when the answer arrives.
 - **Live output from runs.** Token-level streaming of agent runs over the WebSocket, as artifactr streams its runs.
-- **Resuming inside parallel branches.** Graph checkpoints are proven for sequential steps; a run that crashes inside a fork restarts from the last checkpoint before it.
+- **Resuming inside parallel branches.** Graph checkpoints are proven for sequential steps; a run that crashes inside a fork restarts from the last checkpoint before it. [RFC-0012](../rfcs/0012-the-six-primitives-and-the-workflow-spec.md) (Q2) runs each branch as a sub-run with a parent cause, which [the workflow runs' spec](spec/README.md) models before it is built.
 - **Retention.** Compacting old envelopes, and what a rule replaying past the retained log starts from.
 - **Subscribers in other processes.** SQL subscriptions poll for commits made elsewhere; PostgreSQL `LISTEN/NOTIFY` could wake them at once, with polling kept for SQLite ([ADR-0030](adr/0030-sql-storage.md)).
 - **Cross-process deduplication.** `InMemoryCommandResults` remembers results in one process, and a retry that arrives while the first attempt is still being carried out runs again. A `CommandResults` over shared storage, with a claim on a command while it runs, would close both gaps ([ADR-0047](adr/0047-commands-carried-out-once-per-id.md)). The log already deduplicates a publish by its event id, and a stored-rule change already made, whichever process a retry reaches.

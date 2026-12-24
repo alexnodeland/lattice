@@ -26,6 +26,42 @@ tasks:
       # cache; locally, `moon run reflexr:test --force` runs the PostgreSQL tests past a cached
       # run without them.
 
+  # TLC over the workflow runs' TLA+ spec (lattice ADR-0025, RFC-0012), at a pull request's bounds,
+  # and the same spec broken seven ways, each of which TLC must find violates the property it
+  # stands for. CI's Specs job runs it in each affected project; it needs Java 11 or later.
+  spec:
+    description: "Model-check the workflow runs' TLA+ spec with TLC, and that each property can fail"
+    script: >-
+      $workspaceRoot/scripts/tlc $workspaceRoot/docs/reflexr/spec/WorkflowRun.tla
+      WorkflowRun.cfg WorkflowRunPlan.cfg WorkflowRunReplan.cfg WorkflowRunBranches.cfg WorkflowRunBranchPlan.cfg WorkflowRunWaits.cfg WorkflowRunWaitReplan.cfg WorkflowRunSettle.cfg WorkflowRunSettleWaits.cfg WorkflowRunSettleBranches.cfg
+      && $workspaceRoot/scripts/tlc-fails $workspaceRoot/docs/reflexr/spec/WorkflowRun.tla
+      breaks/BreakKey.cfg=I1_EffectOnceByKey breaks/BreakRecheck.cfg=I2_OutboundIsApproved breaks/BreakFence.cfg=I3_CancelledStartsNothing breaks/BreakReplan.cfg=I4_ReplanKeepsDoneSteps breaks/BreakNamed.cfg=I5_WaitIsNamed breaks/BreakTimeout.cfg=I5_RunsSettle breaks/BreakBudget.cfg=I6_BudgetIsAsked
+    inputs:
+      - '/docs/reflexr/spec/**/*'
+      - '/scripts/tlc'
+      - '/scripts/tlc-fails'
+      - '/scripts/tlc.sha256'
+      # What the spec models of the code that exists: a run, its epoch and its lease. The executor
+      # that will run workflows (RFC-0012) adds its own files.
+      - 'src/reflexr/core/runs.py'
+      - 'src/reflexr/workspace/**/*'
+
+  # The witnesses at Nightly: each behaviour the properties are checked over is reached.
+  spec-deep:
+    description: "Check that the workflow runs' TLA+ spec reaches each behaviour its properties are checked over"
+    command: >-
+      $workspaceRoot/scripts/tlc-fails $workspaceRoot/docs/reflexr/spec/WorkflowRun.tla
+      witnesses/NeverRetried.cfg=NeverRetried witnesses/NeverDeadLettered.cfg=NeverDeadLettered witnesses/NeverCompleted.cfg=NeverCompleted witnesses/NeverCancelled.cfg=NeverCancelled witnesses/NeverStale.cfg=NeverStale witnesses/NeverExtended.cfg=NeverExtended witnesses/NeverExpired.cfg=NeverExpired witnesses/NeverInvalidated.cfg=NeverInvalidated witnesses/NeverCarriedOver.cfg=NeverCarriedOver witnesses/NeverBeganOnPlan.cfg=NeverBeganOnPlan witnesses/NeverSignalled.cfg=NeverSignalled witnesses/NeverTimedOut.cfg=NeverTimedOut witnesses/NeverJoined.cfg=NeverJoined
+    inputs:
+      - '/docs/reflexr/spec/**/*'
+      - '/scripts/tlc'
+      - '/scripts/tlc-fails'
+      - '/scripts/tlc.sha256'
+      # What the spec models of the code that exists: a run, its epoch and its lease. The executor
+      # that will run workflows (RFC-0012) adds its own files.
+      - 'src/reflexr/core/runs.py'
+      - 'src/reflexr/workspace/**/*'
+
   schema:
     description: "Regenerate the rule and protocol JSON Schemas, the REST surface's OpenAPI document, and the catalog of commands"
     script: >-

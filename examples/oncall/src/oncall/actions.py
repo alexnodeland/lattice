@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.models import Model
 
+from oncall.evals import judge_action
 from oncall.events import AlertFired
 from oncall.rules import SILENCE
 from oncall.runbook import runbook_action
@@ -61,5 +62,6 @@ def build_actions(
         "triage": triage,
         "runbook": runbook_action(),
         "page": page,
+        "judge-triage": judge_action(),
         "notify": with_params(notify, NotifyParams),
     }

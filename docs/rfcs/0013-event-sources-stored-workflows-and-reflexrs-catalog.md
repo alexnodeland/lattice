@@ -481,7 +481,7 @@ Each is settled in phase 5 or 6, and recorded as a fixture.
 - [ ] stackr and reflexr: Alertmanager, the source, oncall on real alerts (#846, #931)
 - [ ] relayr: the forge source on the forge port, after #893 (#847)
 - [ ] stackr and reflexr: #890's template rules, with trust carried to the run (#890, #968, #972)
-- [ ] reflexr: the catalog and status reads on REST and MCP, the four actions, grantr's roles and `access.md` (#840, #841)
+- [ ] reflexr: the catalog and status reads on REST and MCP, the four actions, grantr's roles and `access.md` (#840, #841). The catalog's reads of event types and actions, and `reflexr:read_catalog`, landed in [#1558](https://github.com/alexnodeland/lattice/pull/1558) ([reflexr ADR-0069](../reflexr/adr/0069-the-catalog-two-reads-under-one-action.md)); the rest remains
 - [ ] reflexr: budgets, scores and evaluations (#846)
 - [ ] reflexr ADR: trust levels and origin on envelopes, set by reflexr and never by the payload, with the `trust` and `origin` filters; rules skip non-live envelopes unless they opt in (D2, R1, R2, R3)
 - [ ] reflexr ADR: the intake: bindings select by declared selectors only, a paused binding refused and counted, a registered source's actor publishes only through it (R5, R6, R7)

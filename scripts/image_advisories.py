@@ -66,6 +66,14 @@ class Ignored:
     image: str
     until: date
     reason: str
+    fixed: str = ""
+    """The versions that have the fix, one for each line, if the advisory doesn't say: the flaw
+    is ignored in those alone, and still fails an older one."""
+
+    def covers(self, tag: str) -> bool:
+        """Whether the entry speaks of this version of the image."""
+        current = version(tag)
+        return not self.fixed or (current is not None and fixed_in(current, self.fixed))
 
 
 @dataclass(frozen=True)
@@ -303,7 +311,9 @@ def check(
             matching = [
                 entry
                 for entry in entries
-                if entry.image in names and entry.id in (flaw.id, *flaw.aliases)
+                if entry.image in names
+                and entry.id in (flaw.id, *flaw.aliases)
+                and entry.covers(tag)
             ]
             used.update(matching)
             if flaw.severity in GRAVE and not any(today <= entry.until for entry in matching):

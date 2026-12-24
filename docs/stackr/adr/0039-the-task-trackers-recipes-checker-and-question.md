@@ -1,6 +1,6 @@
 # ADR-0039: The task trackers' recipes, their checker, and the template's question
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-24 (see [Amendment](#amendment-2026-12-24))
 **Date:** 2026-10-17
 **Deciders:** Alex Nodeland
 **Amends:** [lattice RFC-0004](../../rfcs/0004-relayr-and-task-trackers.md)'s "stackr" and "Tenancy, provisioning and credentials", where the departures below say
@@ -77,3 +77,12 @@ The RFC has stackr run Plane's Community edition and Vikunja beside the stack, g
 - Checked live, by hand: each recipe started healthy on the loopback, from nothing; a tenant provisioned on each by the guide passed `make tracker-check`, and broke its isolation when it joined a project that wasn't bound; and each tracker delivered a webhook to a stand-in at the application's name, Plane's to `app.stackr.internal`.
 - Not done: the Smoke job doesn't run a tracker, so in CI the template's wiring is proved against relayr's fake. The RFC's nightly live run of Plane remains, now that a recipe exists to run it. The unnudged series' name and label are as Prometheus's translation and the Collector's rule make them, not yet seen on a running stack: if either differs, the checker says it couldn't tell, and fails nothing.
 - Revisit: Plane's object storage, when a pinned image of an S3 store is chosen for it.
+
+## Amendment (2026-12-24)
+
+Plane's recipe moves to v1.5.3, for the security fixes since v1.4.2, with PostgreSQL 15.20, Valkey 7.2.17 and RabbitMQ 4.4.2. The ten services, their settings and the proxy stay as decided. What changes with it:
+
+- **RabbitMQ needs a configuration file.** Since 4.3 it refuses, by default, two deprecated features that Plane's Celery uses. Without `transient_nonexcl_queues` the worker never takes a task, though every service's health check passes. Without `global_qos` it holds eight tasks at most, four for each of its two processes, and webhooks waiting to be retried keep the others from running. `trackers/plane/rabbitmq.conf` permits both. RabbitMQ means to remove them, so a later minor may not run Plane.
+- **The checklist makes the labels.** Since v1.5.0 only a project's admins can make one, and `relayr-<tenant>` is a Member, so relayr no longer makes them itself. The user stays a Member; `make tracker-check` checks that each bound project has its binding's labels.
+- **The invitation is accepted by its link.** An account whose address isn't verified, as with no email configured, no longer sees invitations sent to it.
+- **Checked live, by hand:** a v1.4.2 with a tenant, items, comments and a webhook, upgraded on its volumes; the recipe from nothing; and relayr's contract test against v1.5.3. No CI job starts Plane still.

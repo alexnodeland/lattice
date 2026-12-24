@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/alexnodeland/lattice/compare/grantr-v0.11.0...grantr-v0.11.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** require lattice-core-ai 0.12.2, the first on PyPI with what the packages import ([#1495](https://github.com/alexnodeland/lattice/issues/1495)) ([eeb3e47](https://github.com/alexnodeland/lattice/commit/eeb3e4796d79b480441fd06d1702ebd52e54d9b5))
+
 ## [0.11.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.10.0...grantr-v0.11.0) (2026-11-02)
 
 

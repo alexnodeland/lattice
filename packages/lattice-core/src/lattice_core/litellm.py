@@ -10,9 +10,15 @@ from pydantic_ai.profiles.openai import OpenAIModelProfile
 from pydantic_ai.providers.litellm import LiteLLMProvider
 from pydantic_ai.settings import ModelSettings
 
+from lattice_core.context import gateway_windows
 from lattice_core.models import is_local_model
 
-__all__ = ["PROPAGATED_TAG_PREFIXES", "add_propagated_tags", "litellm_model"]
+__all__ = [
+    "PROPAGATED_TAG_PREFIXES",
+    "add_propagated_tags",
+    "fetch_windows",
+    "litellm_model",
+]
 
 _PROPAGATED_TAGS: Final = "langfuse.propagated.tags"
 """The key Langfuse's ``propagate_attributes(tags=...)`` keeps a trace's tags under in
@@ -85,3 +91,33 @@ def add_propagated_tags(tags: Sequence[str]) -> list[str]:
         tag for tag in held if isinstance(tag, str) and tag.startswith(PROPAGATED_TAG_PREFIXES)
     )
     return list(dict.fromkeys([*tags, *extra]))
+
+
+async def fetch_windows(
+    client: httpx2.AsyncClient, *, api_base: str, api_key: str | None = None
+) -> dict[str, int]:
+    """Return what each model group holds, in tokens, as the proxy's model list says.
+
+    The proxy's ``GET /v1/models``, which any key it knows may read, gives a group's
+    ``max_input_tokens`` when the proxy has one: from a group's ``model_info`` in its config,
+    or from LiteLLM's bundled prices. The proxy never asks a local server (llama.cpp's
+    ``/props``) what it was started with, so a local group has a figure only where the operator
+    wrote it, and a group the proxy knows by name may give the model's nominal size, which the
+    operator's own figure overrides (:func:`~lattice_core.context.window_of`).
+
+    A proxy that can't be reached, refuses, or answers anything but a model list gives no
+    figures, so every model is unknown rather than the request failing.
+
+    Args:
+        client: The HTTP client, for a shared connection pool or a test's transport.
+        api_base: The proxy's URL, such as ``http://litellm:4000``.
+        api_key: The key to read the list with; none sends no ``Authorization`` header.
+    """
+    headers = {} if api_key is None else {"Authorization": f"Bearer {api_key}"}
+    try:
+        response = await client.get(f"{api_base.rstrip('/')}/v1/models", headers=headers)
+        response.raise_for_status()
+        payload: object = response.json()
+    except (httpx2.HTTPError, ValueError):
+        return {}
+    return gateway_windows(payload)

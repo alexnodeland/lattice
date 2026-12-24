@@ -8,7 +8,12 @@ from langfuse import propagate_attributes
 from opentelemetry import context as otel_context
 from pydantic_ai import Agent
 
-from lattice_core.litellm import PROPAGATED_TAG_PREFIXES, add_propagated_tags, litellm_model
+from lattice_core.litellm import (
+    PROPAGATED_TAG_PREFIXES,
+    add_propagated_tags,
+    fetch_windows,
+    litellm_model,
+)
 
 
 def test_a_model_names_the_proxys_group() -> None:
@@ -110,3 +115,43 @@ def test_a_tag_that_is_not_text_is_dropped() -> None:
         assert add_propagated_tags([]) == ["rule:a"]
     finally:
         otel_context.detach(token)
+
+
+async def test_the_models_figures_are_read_from_the_proxys_list_with_its_key() -> None:
+    seen: list[httpx2.Request] = []
+
+    def proxy(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        data = [{"id": "local", "max_input_tokens": 4096}, {"id": "claude"}]
+        return httpx2.Response(200, json={"data": data})
+
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(proxy))
+    windows = await fetch_windows(client, api_base="http://litellm.test/", api_key="sk-proxy")
+    assert windows == {"local": 4096}, "a model the proxy gives no figure for has none"
+    [request] = seen
+    assert str(request.url) == "http://litellm.test/v1/models"
+    assert request.headers["authorization"] == "Bearer sk-proxy"
+    await fetch_windows(client, api_base="http://litellm.test")
+    assert "authorization" not in seen[1].headers
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx2.Response(401, json={"error": "no"}),
+        httpx2.Response(500),
+        httpx2.Response(200, content=b"<html>not json"),
+        httpx2.Response(200, json=["not", "a", "list"]),
+    ],
+)
+async def test_a_proxy_that_cannot_say_leaves_every_model_unknown(answer: httpx2.Response) -> None:
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(lambda _: answer))
+    assert await fetch_windows(client, api_base="http://litellm.test") == {}
+
+
+async def test_an_unreachable_proxy_leaves_every_model_unknown() -> None:
+    def down(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("refused", request=request)
+
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(down))
+    assert await fetch_windows(client, api_base="http://litellm.test") == {}

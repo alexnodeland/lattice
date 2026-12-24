@@ -26,6 +26,8 @@ from pydantic_ai import (
 )
 
 from artifactr.agent.capability import RunFailure
+from lattice_core.models import LOCAL_ALIASES as LOCAL_ALIASES
+from lattice_core.models import LOCAL_PREFIXES as LOCAL_PREFIXES
 from lattice_core.models import is_local_model
 
 QUEUED: Final = 256

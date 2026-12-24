@@ -3,7 +3,7 @@
 A chat may grow longer than its model can read, so lattice has to know two things: how many
 tokens the model holds, and how many the chat uses. Neither is always known, and this module
 never guesses: *unknown* is a value of its own (:data:`UNKNOWN_WINDOW`), and a fullness that
-can't be worked out says why, in :attr:`ContextFill.basis`, instead of being 0 or 100%.
+can't be worked out says why, in ``ContextFill.basis``, instead of being 0 or 100%.
 
 The functions are pure, so that the compaction to come (RFC-0018) and the portal's display ask
 the same question of the same code.

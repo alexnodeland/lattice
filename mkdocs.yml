@@ -120,6 +120,7 @@ plugins:
         lattice:
           - index.md: Home
           - architecture.md: How the repository and its packages fit together
+          - versioning.md
           - upgrading-to-0.2.md
         Packages:
           - artifactr/index.md: artifactr, versioned artifacts that people and agents share

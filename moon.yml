@@ -53,6 +53,8 @@ tasks:
       - 'packages/stackr/workers/diagrams/FONTS.txt'
       - 'packages/portalr/web/ui/licenses/*'
       - 'packages/portalr/web/ui/fonts/*'
+      # The schema pairs that test_schema_breaks.py diffs.
+      - 'tests/fixtures/schema_breaks/*.json'
       - 'scripts/tlc'
       - 'scripts/tlc.sha256'
       - 'scripts/craft'

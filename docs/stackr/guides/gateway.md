@@ -121,7 +121,7 @@ Anthropic caches only up to a `cache_control` breakpoint in the request, and the
 Two limits:
 
 - **An assistant message that only calls tools,** with no text, takes no breakpoint. The last message of a request is a user turn or a tool result, so the groups' points aren't affected; a point by index on such a message would be lost.
-- **Anthropic allows four breakpoints a request.** The proxy's LiteLLM (v1.103.0) skips a message the client already marked and stops at four, counting the client's own, so the gateway never pushes a request past four (from its source, not tested here). A 400 about `cache_control` means the client's own marks exceed it: look at the client, not the gateway.
+- **Anthropic allows four breakpoints a request.** The proxy's LiteLLM (v1.108.33) skips a message the client already marked and stops at four, counting the client's own, so the gateway never pushes a request past four (from its source, not tested here). A 400 about `cache_control` means the client's own marks exceed it: look at the client, not the gateway.
 
 What it costs, from [Anthropic's prompt caching documentation](https://platform.claude.com/docs/en/docs/build-with-claude/prompt-caching) (read on 2026-10-27, when this was written):
 

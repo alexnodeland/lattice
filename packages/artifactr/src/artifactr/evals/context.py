@@ -42,7 +42,8 @@ from artifactr.workspace import Workspace
 type BuildTurnInput[InputT] = Callable[["TargetContext"], InputT | Awaitable[InputT]]
 """Turns a target's context into an evaluator's input; sync or async."""
 
-_CHANGES = (ArtifactCreated, ArtifactChanged, ArtifactArchived)
+CHANGES = (ArtifactCreated, ArtifactChanged, ArtifactArchived)
+"""The events that make an artifact version."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -113,7 +114,7 @@ async def read_context(
             made = next(
                 envelope
                 for envelope in seen
-                if isinstance(envelope.event, _CHANGES)
+                if isinstance(envelope.event, CHANGES)
                 and envelope.event.artifact_id == target.artifact_id
                 and envelope.event.version == target.version
             )
@@ -167,7 +168,7 @@ async def _followed(
         event = envelope.event
         if isinstance(event, FocusChanged) and event.thread_id == thread_id:
             focus = event.artifact_ids
-        elif isinstance(event, _CHANGES):
+        elif isinstance(event, CHANGES):
             versions[event.artifact_id] = event.version
     return tuple(
         [

@@ -1,6 +1,6 @@
 # RFC-0013: Event sources, stored workflows and reflexr's catalog
 
-**Status:** Accepted
+**Status:** Accepted, amended by [lattice RFC-0016](0016-connectors-connections-actions-and-neutral-event-types.md#amendment-2026-12-23-connections-that-belong-to-a-person) for a person's own connections
 **Author:** Alex Nodeland
 **Created:** 2026-10-30
 **Discussion:** the pull request that adds this file

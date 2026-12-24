@@ -1,6 +1,6 @@
 # RFC-0016: Connectors: connections, actions and neutral event types
 
-**Status:** Accepted
+**Status:** Accepted, amended on 2026-12-23 ([Amendment](#amendment-2026-12-23-connections-that-belong-to-a-person))
 **Author:** Alex Nodeland
 **Created:** 2026-10-31
 **Discussion:** the pull request that adds this file
@@ -456,12 +456,12 @@ Decided by the owner on 2026-10-31, on accepting this RFC:
 
 | # | Question | Decided | Instead of |
 |---|---|---|---|
-| K1 | What a connection is | One per connector per owner (a tenant or the deployment), shared by both sides, completing [RFC-0013][rfc-0013]'s minimal `Connection`; `pending`, `connected`, `failing`, `revoked`, with a health check on connect, every 15 minutes and on an unauthorized refusal | A connection per side, two credentials for one system (#925's rejected alternative); a workspace's own connections *Proposed 2026-12-23 ([Amendment](#amendment-2026-12-23-proposed-connections-that-belong-to-a-person)): or a person (K15)* |
+| K1 | What a connection is | One per connector per owner (a tenant or the deployment), shared by both sides, completing [RFC-0013][rfc-0013]'s minimal `Connection`; `pending`, `connected`, `failing`, `revoked`, with a health check on connect, every 15 minutes and on an unauthorized refusal | A connection per side, two credentials for one system (#925's rejected alternative); a workspace's own connections *Amended 2026-12-23 ([Amendment](#amendment-2026-12-23-connections-that-belong-to-a-person)): or a person (K15)* |
 | K2 | Where connections live | `lattice_core.connectors`, the operator's in configuration and a tenant's in grantr's `grantr_connector_connections`, `cxn_` ids; `codr`'s forge connections there too, amending [RFC-0015][rfc-0015]'s `codr.sql` row | `codr`'s table for forges beside grantr's for the rest, so admin and the forge source read two stores; one `Connection` type with [RFC-0014][rfc-0014]'s client connections |
 | K3 | Credentials and auth kinds | A tenant's as `SecretRef`s, the operator's as `ConfigRef`s in its configuration; values read at use, generated ones shown once, rotated with a grace; seven kinds declared, four built in 0.3.0 (`none`, `token`, `webhook_secret`, `app`) | A deployment owner in [RFC-0011][rfc-0011]'s `Owner`, putting the operator's credentials in the vault; OAuth in 0.3.0 with nothing to use it |
-| K4 | grantr actions | `grantr:manage_connectors` and `grantr:read_connectors`, a spec naming its own (`code:manage_forges`); no `connectors:` namespace and no aliases for `bind` and `pause` | #926's four `connectors:*` actions *Proposed 2026-12-23 ([Amendment](#amendment-2026-12-23-proposed-connections-that-belong-to-a-person)): `grantr:manage_own_connectors` too (K17)* |
-| K5 | The action side | An `ActionSpec` per action, a `connector_action` capability `<namespace>.<action>`, gated by `action:<connector>` and one grantr action per tier; the connection from the binding or a `connection` argument; every write keyed; reads `read`, writes `write` with `sends_out`, never `outbound` | Tools in each connector's own toolset, as the trackers' are; writes as `outbound` *Proposed 2026-12-23 ([Amendment](#amendment-2026-12-23-proposed-connections-that-belong-to-a-person)): a person's own connection is found from the call, and its reads have both effects (K18)* |
-| K6 | Integration keys | `source:<connector>` and `action:<connector>`, declared by each connector; `tracker:plane` and `tracker:vikunja` split by a migration that copies their switches, kept in `KNOWN` as deprecated aliases through 0.3 and removed in 0.4; `dataset:<connector>` reserved | One key per connector for both sides, as today; removing the old keys in 0.3.0, a break of lattice-core's public constant that no check would flag *Proposed 2026-12-23 ([Amendment](#amendment-2026-12-23-proposed-connections-that-belong-to-a-person)): `personal:<connector>` too (K16)* |
+| K4 | grantr actions | `grantr:manage_connectors` and `grantr:read_connectors`, a spec naming its own (`code:manage_forges`); no `connectors:` namespace and no aliases for `bind` and `pause` | #926's four `connectors:*` actions *Amended 2026-12-23 ([Amendment](#amendment-2026-12-23-connections-that-belong-to-a-person)): `grantr:manage_own_connectors` too (K17)* |
+| K5 | The action side | An `ActionSpec` per action, a `connector_action` capability `<namespace>.<action>`, gated by `action:<connector>` and one grantr action per tier; the connection from the binding or a `connection` argument; every write keyed; reads `read`, writes `write` with `sends_out`, never `outbound` | Tools in each connector's own toolset, as the trackers' are; writes as `outbound` *Amended 2026-12-23 ([Amendment](#amendment-2026-12-23-connections-that-belong-to-a-person)): a person's own connection is found from the call, and its reads have both effects (K18)* |
+| K6 | Integration keys | `source:<connector>` and `action:<connector>`, declared by each connector; `tracker:plane` and `tracker:vikunja` split by a migration that copies their switches, kept in `KNOWN` as deprecated aliases through 0.3 and removed in 0.4; `dataset:<connector>` reserved | One key per connector for both sides, as today; removing the old keys in 0.3.0, a break of lattice-core's public constant that no check would flag *Amended 2026-12-23 ([Amendment](#amendment-2026-12-23-connections-that-belong-to-a-person)): `personal:<connector>` too (K16)* |
 | K7 | Hosts a connection declares | A narrowing only: derived from its configuration, refused outside the operator's universe, and each connection's requests allowed only to its own hosts; O6 stands | Tenants adding hosts through a connection |
 | K8 | A connection's total | `connection-requests:<connector>` a minute, shared by its sides, actions first, the tenant lowering it; `calls-per-hour:<connector>` per action | Quotas per binding only, so one tenant's actions and polls exhaust a remote's limit for every workspace |
 | K9 | The neutral registry | A `Domain` beside each neutral namespace, naming the fields that play connector, id, URL and actor; `alert`, `tracker` and `forge` in 0.3.0, the rest reserved; `tracker` kept, not renamed `ticket` | A shared base with renamed fields, a break for `tracker:`; `ticket:` beside `tracker:` |
@@ -533,6 +533,11 @@ Each is settled in its phase, or carried as an exit criterion.
 - [ ] lattice ADR: where connectors live in 0.3.0, the forge source staying in `relayr.forge` (K11; [RFC-0013][rfc-0013]'s R10, [RFC-0015][rfc-0015]'s C13)
 - [ ] reflexr ADR (0.3.x): raising a connection's trust, the operator's alone (K13)
 - [ ] lattice ADR (with the knowledge release): the dataset side on the connection, `dataset:<connector>` and the shared budget (K14; #1003)
+- [ ] 0.3.x, a person's connections ([Amendment](#amendment-2026-12-23-connections-that-belong-to-a-person), #937): its phases 1 to 5
+- [ ] lattice ADR: a person's connections in `lattice_core.connectors`, found from the call, and the `personal:` switch (K15, K16, K18)
+- [ ] grantr ADR: `grantr:manage_own_connectors`, consents, and what an admin's list of people's connections leaves out (K17, K19, K20, K23)
+- [ ] artifactr and portalr ADRs: a thread any member may start private, and the question a first read asks (K19)
+- [ ] reflexr ADR: a rule's reads through a consent, and `calendar:` events that carry no content, bound by their person, amending [RFC-0013][rfc-0013]'s D8 (K20, K21)
 - [ ] Docs: relayr's and reflexr's architecture docs, lattice-core's connectors guide, the upgrade note's tracker keys and `TrackerCapability` (#946)
 
 ## Evidence
@@ -558,11 +563,11 @@ Gathered on 2026-10-31, with lattice read at `origin/main` (`811f3dbf`), and RFC
 | #929's guide uses the generic webhook and an OAuth connector as its worked examples | #929 | Verified |
 | Health endpoints, Vikunja's token expiry, ECS's rolling updates | their documentation, not read here | Unverified |
 
-## Amendment (2026-12-23, proposed): connections that belong to a person
+## Amendment (2026-12-23): connections that belong to a person
 
 The owner decided on 2026-12-23 that each person connects their own calendar ([#937](https://github.com/alexnodeland/lattice/issues/937)). K1 gives a connection to a tenant or to the deployment, and K4 lets only a tenant's owners and admins make one, so this adds a third owner: a person. Calendars are its first use, and the rules are the same for any app where the account is a person's own.
 
-**K15 to K24 are proposed,** each with a recommendation, until the owner accepts them. Nothing here moves into 0.3.0 (K12): it is built with OAuth (#927) and #937, in 0.3.x. `lattice_core.connectors` isn't built yet, so its types can have a person from the start.
+**The owner decided K15 to K24 on 2026-12-23.** Nothing here moves into 0.3.0 (K12): it is built with OAuth (#927) and #937, in 0.3.x. `lattice_core.connectors` isn't built yet, so its types can have a person from the start.
 
 ### What private means here
 
@@ -605,7 +610,7 @@ class Connections(Protocol):
 
 ### Who may do what (K16, K17)
 
-- **A third switch, `personal:<connector>`,** beside `source:` and `action:` (K6), off by default for a tenant and for each workspace. It says whether people may use their own accounts there. Switched off, nothing new connects, events stop and calls are refused; the connections stay, and work again when it is switched on.
+- **A third switch, `personal:<connector>`,** beside `source:` and `action:` (K6), on by default. It says whether people may use their own accounts in a tenant, or in one of its workspaces, and an admin may switch it off for either. The operator has already chosen: a connector appears only once its OAuth app is configured (K24). Switched off, nothing new connects, events stop and calls are refused; the connections stay, and work again when it is switched on.
 - **One new action, `grantr:manage_own_connectors`,** which every member holds: to connect, reconfigure, bind, consent, revoke and delete one's own, and to read them. No command does any of these for someone else.
 - **An admin may see that it exists, and stop it.** Whoever holds `grantr:manage_connectors` lists people's connections and may revoke one, which is `admin_high`, as revoking another member's client is. The list is a type of its own, which holds the person, the connector, the scopes, the state, when it was made and last checked, and has no field for the label, the settings, the account or `Health.detail`. `grantr:read_connectors` isn't enough, since workspace admins hold it.
 - **Audited:** connecting, consenting, revoking and each change, without the settings' values. Each use is a `capability_called` entry, which already leaves out the arguments and the answer.
@@ -663,13 +668,15 @@ Creating or changing an event with guests can send them mail in the person's nam
 - **The connect page warns** when the deployment records content in its traces (`include_content`, off by default), since what is read is then kept there too.
 - **The guide says** that a Google app left in "Testing" loses each person's sign-in after seven days, and that a company's own administrators can block the app.
 
-### Decisions proposed
+### Decisions
 
-| # | Question | Recommended | Instead of |
+Decided by the owner on 2026-12-23:
+
+| # | Question | Decided | Instead of |
 |---|---|---|---|
 | K15 | Whose a connection can be | A person's too, in one tenant, in the same port and store, with a read of its own that `for_tenant` never repeats. Amends K1 and K2 | A second store for people's; a person's connection held by a workspace |
-| K16 | Whether people may connect | A switch per connector, `personal:<connector>`, off by default, per tenant and workspace. Amends K6 | On by default; one switch for every connector |
-| K17 | An admin's reach | Allow, see that it exists, and stop it, never its settings or content; `grantr:manage_own_connectors` for every member. Amends K4 | Admins see the settings too; admins see nothing |
+| K16 | Whether people may connect | A switch per connector, `personal:<connector>`, on by default, which an admin may turn off for the tenant or a workspace. Amends K6 | Off until an admin allows it, as this first proposed; one switch for every connector |
+| K17 | An admin's reach | See that it exists, and stop it, never its settings or content; `grantr:manage_own_connectors` for every member. Amends K4 | Admins see the settings too; admins see nothing |
 | K18 | Who acts through it | Only the person, found from the call; a personal read is both private and untrusted. Amends K5 | Anyone the person names; the agent of a workspace |
 | K19 | What an agent reads in a chat | Asked once per thread that other members can read; free in a thread they can't. Admins can still open it | Never outside a private thread; threads that admins can't open either |
 | K20 | Automations | By a consent to one rule at one version, reads only, the run still acting as the rule | No automations on a person's connection; the run acting as the person, with everything they hold |

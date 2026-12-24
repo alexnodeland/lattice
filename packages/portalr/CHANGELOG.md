@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.17.0...portalr-v0.18.0) (2026-12-24)
+
+
+### Features
+
+* **grants:** let a person who is alone approve what their agent asks ([#1615](https://github.com/alexnodeland/lattice/issues/1615)) ([e6c5d3e](https://github.com/alexnodeland/lattice/commit/e6c5d3eb139e74b9d2e9c0071cf99fb5b1acba86))
+
 ## [0.17.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.16.0...portalr-v0.17.0) (2026-12-24)
 
 

@@ -35,3 +35,13 @@ How firings and envelopes are shown to a model. Use them in your own prompts.
 ::: reflexr.agent.firing_text
 
 ::: reflexr.agent.envelope_text
+
+## Through the enforcer
+
+See [Architecture](../architecture.md#actions) and [lattice ADR-0050](../../adr/0050-an-agents-own-tools-go-through-the-enforcer-where-they-run-each-named-as-the-capability-it-is.md).
+
+::: reflexr.agent.EVENT_TOOLS
+
+::: reflexr.agent.reaction_caller
+
+::: reflexr.agent.reaction_taint

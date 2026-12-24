@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.12.2...lattice-core-v0.13.0) (2026-12-24)
+
+
+### Features
+
+* **core:** render Envoy's egress configuration, and decide the authorizer's answer ([#1521](https://github.com/alexnodeland/lattice/issues/1521)) ([32beddf](https://github.com/alexnodeland/lattice/commit/32beddfd419ffdf89d5a9b2919b8dc291ca3746b))
+
 ## [0.12.2](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.12.1...lattice-core-v0.12.2) (2026-12-23)
 
 

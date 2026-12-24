@@ -271,7 +271,7 @@ wheels = [
 
 [[package]]
 name = "artifactr-ai"
-version = "0.12.1"
+version = "0.12.2"
 source = { editable = "packages/artifactr" }
 dependencies = [
     { name = "jsonpatch" },
@@ -2316,7 +2316,7 @@ workflows = [{ name = "actionlint-py", specifier = ">=1.7.12" }]
 
 [[package]]
 name = "lattice-core-ai"
-version = "0.14.0"
+version = "0.14.1"
 source = { editable = "packages/lattice-core" }
 dependencies = [
     { name = "pydantic" },
@@ -5022,7 +5022,7 @@ wheels = [
 
 [[package]]
 name = "stackr"
-version = "0.9.2"
+version = "0.9.3"
 source = { virtual = "packages/stackr" }
 
 [package.dev-dependencies]

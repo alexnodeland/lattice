@@ -1,0 +1,364 @@
+"""The controls every agent's calls go through: one registry and one enforcer (ADR-0050).
+
+{% if use_artifactr and use_reflexr %}The agents are the notes agent, ``assistant``, and the triage agent, ``triage``.{% elif use_artifactr %}The agent is the notes agent, ``assistant``.{% else %}The agent is the triage agent, ``triage``.{% endif %}
+Each keeps its own tools, which know {% if use_artifactr %}their thread and {% endif %}their run.
+Each call of a tool goes through the enforcer where it runs, named as the capability it is.
+Whether the capability's integration is on in the workspace, whether the person the agent acts
+for holds the grant, whether its tier is within the agent's ceiling, and whether a person must
+approve it are decided first.{% if access == 'grantr' %} Each call is an entry in grantr's audit log.{% else %}
+Each call is one line in the application's log, never its arguments' values.{% endif %}
+
+Whoever adds a tool to an agent names it here, in the file's constants:
+
+1. the tool, in ``{% if use_artifactr %}NOTES_TOOLS{% else %}TRIAGE_TOOLS{% endif %}``{% if use_artifactr and use_reflexr %} or ``TRIAGE_TOOLS``{% endif %}, as the capability it is;
+2. the capability itself, with its tier, its effects and the action that allows it, unless it
+   is one of a library's{% if use_artifactr %}: in ``OWN_CAPABILITIES``{% endif %};
+3. its tier, in ``CEILINGS``, if the agent may not call that tier yet.
+
+A tool with no name stops the agent's run before its model is asked, and ``tests/test_controls.py``
+fails.
+"""
+
+from collections.abc import Iterable, Mapping{% if use_artifactr %}, Sequence{% endif %}
+from typing import Final
+
+from pydantic_ai import RunContext
+
+{% if use_artifactr -%}
+from artifactr import Session
+from artifactr.agent import ARTIFACT_TOOLS, ASK_USER, thread_caller, thread_taint
+from artifactr.capabilities import ArtifactrProvider
+from artifactr.core import {% if use_relayr %}Actor, {% endif %}Artifact{% if use_relayr %}, ExternalAgentActor, acting_for{% endif %}
+{%- if use_diagrams %}
+from artifactr.excalidraw import DIAGRAM_CAPABILITIES, DIAGRAM_TOOLS
+{%- endif %}
+{%- if use_files %}
+from artifactr.files.tools import NATIVE_FILE_CAPABILITIES, NATIVE_FILE_TOOLS
+{%- endif %}
+{%- if use_ui %}
+from artifactr.ui.agent import UI_CAPABILITIES, UI_TOOLS
+{%- endif %}
+from artifactr.workspace import Workspaces as ArtifactrWorkspaces
+{% endif -%}
+{%- if access == 'grantr' -%}
+from grantr import Grants
+{% endif -%}
+from lattice_core.agents import Enforced
+from lattice_core.approvals import Approvals, NoCoverage, SettingsPolicy
+from lattice_core.capabilities import (
+    CallContext,
+    Capability,
+    JsonObject,
+{%- if use_artifactr %}
+    OwnTools,
+{%- endif %}
+    Provider,
+    ProviderKind,
+    Registry,
+    Scope,
+    Tier,
+    ToolResult,
+)
+from lattice_core.enforcement import (
+    AgentCeilings,
+    Audit,
+    Authorize,
+    Enforcer,
+{%- if access != 'grantr' %}
+    LoggedCalls,
+{%- endif %}
+    NoLimits,
+{%- if access != 'grantr' %}
+    RefusedApprovals,
+{%- endif %}
+    SettingsTaint,
+)
+from lattice_core.integrations import {% if access != 'grantr' %}Defaults, {% endif %}Integrations
+from lattice_core.settings import {% if access != 'grantr' %}KNOWN_SETTINGS, {% endif %}Settings{% if access != 'grantr' %}, SettingsDefaults{% endif %}
+{%- if use_reflexr %}
+from reflexr.agent import EVENT_TOOLS, reaction_caller, reaction_taint
+from reflexr.commands import ReflexrProvider
+from reflexr.workspace import Reaction
+from reflexr.workspace import Workspaces as ReflexrWorkspaces
+{%- endif %}
+{%- if use_relayr %}
+from relayr.outbound import RULES, is_rule_actor
+from relayr.rules import DRAFT_RULE, DRAFT_RULE_TOOLS
+{%- endif %}
+{%- if access == 'grantr' %}
+
+from {{ package_name }}.access import Access
+{%- endif %}
+
+{% if use_artifactr -%}
+NOTES: Final = "assistant"
+"""The notes agent's name, which the runner is given and its runs call as."""
+
+{% endif -%}
+{%- if use_reflexr -%}
+TRIAGE: Final = "triage"
+"""The triage agent's name: the action of its rule (``tickets.py``), which its runs call as."""
+
+{% endif -%}
+CEILINGS: Final[Mapping[str, tuple[Tier, ...]]] = {
+{%- if use_artifactr %}
+    NOTES: ("read", "write"),
+{%- endif %}
+{%- if use_reflexr %}
+    TRIAGE: ("read", "write"),
+{%- endif %}
+}
+"""The tiers each agent may call, by name: ``read``, ``write``, ``run_code`` and ``outbound``.
+
+Neither agent runs code or reaches outside, so neither holds those tiers, and an agent this
+doesn't name holds none. Which of the tiers it holds a person must approve first is the
+workspace's ``approve:tiers`` (``write`` is on it in a workspace that wants every edit asked).
+"""
+{%- if use_artifactr %}
+
+
+def _offered(
+    tools: Mapping[str, str], capabilities: Iterable[Capability], *left_out: str
+) -> tuple[dict[str, str], tuple[Capability, ...]]:
+    """Return a toolset's names and capabilities, less the tools this application doesn't offer.
+
+    A tool nothing offers isn't named.
+    """
+    names = {tool: name for tool, name in tools.items() if tool not in left_out}
+    return names, tuple(c for c in capabilities if c.name in names.values())
+
+{% if use_files %}
+NATIVE_TOOLS, NATIVE_CAPABILITIES = _offered(
+    NATIVE_FILE_TOOLS, NATIVE_FILE_CAPABILITIES, "view_page"  # no page images are asked for
+)
+{%- endif %}
+{%- if use_diagrams %}
+DIAGRAM_NAMES, DIAGRAM_OWN = _offered(
+    DIAGRAM_TOOLS, DIAGRAM_CAPABILITIES, "view_diagram"  # no page images are asked for
+)
+{%- endif %}
+
+NOTES_TOOLS: Final[Mapping[str, str]] = {
+    **ARTIFACT_TOOLS,
+{%- if use_ui %}
+    **UI_TOOLS,
+{%- endif %}
+{%- if use_files %}
+    **NATIVE_TOOLS,
+{%- endif %}
+{%- if use_diagrams %}
+    **DIAGRAM_NAMES,
+{%- endif %}
+{%- if use_relayr %}
+    **DRAFT_RULE_TOOLS,
+{%- endif %}
+}
+"""Each tool the notes agent may be offered, as the capability it is."""
+
+OWN_CAPABILITIES: Final[tuple[Capability, ...]] = (
+    ASK_USER,
+{%- if use_ui %}
+    *UI_CAPABILITIES,
+{%- endif %}
+{%- if use_files %}
+    *NATIVE_CAPABILITIES,
+{%- endif %}
+{%- if use_diagrams %}
+    *DIAGRAM_OWN,
+{%- endif %}
+{%- if use_relayr %}
+    DRAFT_RULE,
+{%- endif %}
+)
+"""The capabilities of the notes agent's own tools, which no library's provider offers: the
+agent runs them, where it runs them, and the registry offers them so they are checked."""
+{%- endif %}
+{%- if use_reflexr %}
+
+
+TRIAGE_TOOLS: Final[Mapping[str, str]] = EVENT_TOOLS
+"""Each tool the triage agent may be offered, as the capability it is: reflexr's own."""
+{%- endif %}
+{%- if access != 'grantr' %}
+
+
+async def _everyone(_context: CallContext, _action: str, /) -> bool:
+    """Allow every call: with no access control there is nobody to ask, as in the libraries."""
+    return True
+{%- endif %}
+{%- if use_relayr %}
+
+
+def rule_of(actor: Actor) -> str | None:
+    """Return the rule whose message started a turn, if one did.
+
+    That is relayr's rule actor, for whom the thread's agent acts.
+    """
+    behalf = acting_for(actor)
+    if isinstance(behalf, ExternalAgentActor) and is_rule_actor(behalf):
+        return behalf.client_id.removeprefix(RULES)
+    return None
+{%- endif %}
+{%- if use_artifactr %}
+
+
+async def thread_context(ctx: RunContext[Session[None]]) -> CallContext:
+    """Return what a call of the notes agent's tool carries: its thread's run."""
+    session = ctx.deps
+    workspace = session.workspace
+    return CallContext(
+        scope=Scope(tenant_id=workspace.tenant_id, workspace_id=workspace.workspace_id),
+        caller=thread_caller(session{% if use_relayr %}, rule=rule_of(workspace.actor){% endif %}),
+        taint=thread_taint(),
+        correlation_id=session.run_id,
+        surface="artifactr",
+    )
+{%- endif %}
+{%- if use_reflexr %}
+
+
+async def firing_context(ctx: RunContext[Reaction[None]]) -> CallContext:
+    """Return what a call of the triage agent's tool carries: its rule's run and its events'."""
+    reaction = ctx.deps
+    return CallContext(
+        scope=Scope(
+            tenant_id=reaction.workspace.tenant_id, workspace_id=reaction.workspace.workspace_id
+        ),
+        caller=reaction_caller(reaction),
+        taint=reaction_taint(reaction),
+        correlation_id=reaction.run.correlation_id,
+        surface="reflexr",
+    )
+{%- endif %}
+
+
+class Late:
+    """A library's provider, bound once its workspaces exist.
+
+    The registry is made with the controls, before the parts that make the libraries'
+    workspaces, so each library's provider is bound as its part is built. Until then it offers
+    nothing, and nothing is called through it.
+    """
+
+    kind: ProviderKind = "command"
+
+    def __init__(self) -> None:
+        self._bound: Provider | None = None
+
+    def bind(self, provider: Provider) -> None:
+        """Offer this provider's capabilities, and call them."""
+        self._bound = provider
+
+    def capabilities(self, scope: Scope, /) -> Iterable[Capability]:
+        """Return the bound provider's capabilities, or none before it is bound."""
+        return () if self._bound is None else self._bound.capabilities(scope)
+
+    async def call(
+        self, capability: Capability, arguments: JsonObject, context: CallContext, /
+    ) -> ToolResult:
+        """Call a capability through the bound provider.
+
+        Raises:
+            RuntimeError: If nothing is bound: the registry offered nothing, so nothing calls.
+        """
+        if self._bound is None:
+            raise RuntimeError(f"{capability.name} was called before its workspaces were bound")
+        return await self._bound.call(capability, arguments, context)
+
+
+class Controls:
+    """The registry and the enforcer, and the store of approvals the enforcer asks.
+
+    The parts that make the libraries' workspaces call {% if use_artifactr and use_reflexr %}:meth:`notes` and :meth:`triage`{% elif use_artifactr %}:meth:`notes`{% else %}:meth:`triage`{% endif %}, which
+    offer each library's capabilities in them and return what takes an agent's tools through the
+    enforcer.
+{%- if access == 'grantr' %}
+
+    grantr answers each step: whether an integration is on and what a setting says, whether the
+    person a call is for holds its action, who may approve it, and where each call is recorded.
+
+    Args:
+        access: grantr in the application.
+{%- else %}
+
+    There is no access control: every call is allowed, each integration and setting is its
+    default, and a call a person must approve is refused, there being nobody to ask. Each call is
+    logged.
+{%- endif %}
+    """
+
+    def __init__(self{% if access == 'grantr' %}, access: Access{% endif %}) -> None:
+{%- if access == 'grantr' %}
+        grants: Grants = access.grants
+        self.integrations: Integrations = grants
+        settings: Settings = grants
+        authorize: Authorize = grants.authorize(subject_of=access.call_subject)
+        self.store: Approvals = access.approvals
+        """The approvals the enforcer asks: the runner answers and waits on them."""
+        audit: Audit = grants.capability_audit()
+{%- else %}
+        self.integrations: Integrations = Defaults()
+        settings: Settings = SettingsDefaults(KNOWN_SETTINGS)
+        authorize: Authorize = _everyone
+        self.store: Approvals = RefusedApprovals()
+        """The approvals the enforcer asks: none is ever made, so the runner has none to wait on."""
+        audit: Audit = LoggedCalls()
+{%- endif %}
+{%- if use_artifactr %}
+        self._artifactr = Late()
+{%- endif %}
+{%- if use_reflexr %}
+        self._reflexr = Late()
+{%- endif %}
+        providers: list[Provider] = [
+{%- if use_artifactr %}
+            self._artifactr,
+{%- endif %}
+{%- if use_reflexr %}
+            self._reflexr,
+{%- endif %}
+{%- if use_artifactr %}
+            OwnTools(*OWN_CAPABILITIES),
+{%- endif %}
+        ]
+        self.enforcer = Enforcer(
+            Registry(*providers),
+            integrations=self.integrations,
+            authorize=authorize,
+            ceilings=AgentCeilings(CEILINGS),
+            settings=settings,
+            counter=NoLimits(),
+            taint=SettingsTaint(settings),
+            approvals=SettingsPolicy(settings),
+            coverage=NoCoverage(),
+            store=self.store,
+            audit=audit,
+        )
+{%- if use_artifactr %}
+
+    def notes(
+        self, workspaces: ArtifactrWorkspaces, types: Sequence[type[Artifact]]
+    ) -> Enforced[Session[None]]:
+        """Offer artifactr's capabilities in these workspaces; return the notes agent's control.
+
+        Args:
+            workspaces: artifactr's workspaces, which its provider's calls open.
+            types: The artifact types the application keeps.
+        """
+        self._artifactr.bind(ArtifactrProvider(workspaces, types=types))
+        return Enforced(self.enforcer, thread_context, NOTES_TOOLS)
+{%- endif %}
+{%- if use_reflexr %}
+
+    def triage(self, workspaces: ReflexrWorkspaces) -> Enforced[Reaction[None]]:
+        """Offer reflexr's capabilities in these workspaces; return the triage agent's control.
+
+        The agent answers in one attempt, so it can't wait for an approval: a call that needs one
+        is refused, and the approval it asked is withdrawn.
+
+        Args:
+            workspaces: reflexr's workspaces, which its provider's calls open.
+        """
+        self._reflexr.bind(ReflexrProvider(workspaces))
+        return Enforced(self.enforcer, firing_context, TRIAGE_TOOLS, pauses=False)
+{%- endif %}

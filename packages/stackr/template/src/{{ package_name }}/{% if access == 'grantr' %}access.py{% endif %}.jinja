@@ -12,9 +12,12 @@ one tenant, and names it. The libraries ask grantr before every command and read
 access-matrix``), which ``access.md`` holds and a test compares.
 """
 
+import asyncio
 import contextlib
+import logging
 import sys
 from collections.abc import AsyncGenerator{% if use_files or use_artifactr %}, Sequence{% endif %}
+from datetime import timedelta
 from typing import Final
 
 from fastapi import FastAPI
@@ -42,8 +45,14 @@ from grantr import (
 )
 from grantr.core import PRINCIPAL_ID
 from grantr.fastapi import Caller, Unauthorized, grantr_router
+from grantr.grants.calls import subject_of_call
 from grantr.sql import SqlStorage, migrate
 from grantr.testing import matrix
+{%- if use_reflexr %}
+from lattice_core.capabilities import CallContext, RunCaller
+{%- else %}
+from lattice_core.capabilities import CallContext
+{%- endif %}
 {%- if use_artifactr %}
 from lattice_core.settings import KNOWN_SETTINGS, registry
 {%- endif %}
@@ -87,6 +96,13 @@ from {{ package_name }}.tracking import RULES as TRACKER_RULES
 {%- endif %}
 
 PREFIX = "/grantr"
+
+LOGGER = logging.getLogger(__name__)
+
+SWEEP: Final = timedelta(seconds=60)
+"""How often approvals past their deadline are closed. An approval's deadline is its workspace's
+``approve-within``, five minutes at the least, so a minute late is the longest one waits to be
+closed after it expires."""
 
 KEY_PREFIX: Final = "grantr_sk_"
 """How a service principal's key begins, where a token would be."""
@@ -212,6 +228,8 @@ class Access:
         database: The database; without one, grants live in memory.
         grants: grantr itself, when the caller has built it, as the tests do.
         telemetry: OpenTelemetry.
+        sweep: How often the approvals past their deadline are closed while the application
+            runs.
 {%- if use_files %}
         files: The native files' apps that run, which grantr installs.
 {%- endif %}
@@ -230,6 +248,7 @@ class Access:
         database: Database | None = None,
         grants: Grants | None = None,
         telemetry: TelemetryHandle | None = None,
+        sweep: timedelta = SWEEP,
 {%- if use_files %}
         files: Sequence[str] = (),
 {%- endif %}
@@ -270,6 +289,10 @@ class Access:
         self.grants = grants or build_grants(storage, name=name, telemetry=telemetry)
 {%- endif %}
 {%- endif %}
+        self.approvals = self.grants.approvals()
+        """The store of approvals, one for the application: the enforcer asks it, the agents'
+        runs wait on it, and the sweep closes the ones past their deadline."""
+        self._sweep = sweep
 
     async def migrate(self, database: Database) -> None:
         """Upgrade the database to grantr's schema, as its owner, granting the app's role it."""
@@ -277,9 +300,31 @@ class Access:
 
     @contextlib.asynccontextmanager
     async def lifespan(self) -> AsyncGenerator[None]:
-        """Grant the application's own principal its role, the first time it starts."""
+        """Grant the application's own principal its role, and close approvals past their deadline.
+
+        The role is granted the first time it starts. The approvals are closed now and every
+        ``sweep``, until the application stops.
+        """
         await self.grants.bootstrap()
-        yield
+        sweeping = asyncio.create_task(self._close_expired())
+        try:
+            yield
+        finally:
+            sweeping.cancel()
+            await asyncio.gather(sweeping, return_exceptions=True)
+
+    async def _close_expired(self) -> None:
+        """Close the approvals past their deadline, in every tenant, each period.
+
+        Nothing else does: an approval stays pending past its deadline until the sweep reaches
+        it (grantr ADR-0038). A sweep that fails is logged, and tried again next period.
+        """
+        while True:
+            try:
+                await self.approvals.expire_due()
+            except Exception:
+                LOGGER.exception("closing the approvals past their deadline failed")
+            await asyncio.sleep(self._sweep.total_seconds())
 
     def mount(self, app: FastAPI) -> None:
         """Add grantr's admin API to the application."""
@@ -354,12 +399,7 @@ class Access:
             case artifactr.ExternalAgentActor(client_id=client) if is_rule_actor(actor):
                 # Only relayr makes a rule's actor, in process: a key's principal can't take
                 # its id, which holds a ":" (grantr ADR-0028).
-                rule = client.removeprefix(RULE_ACTORS)
-                if rule in CODE_RULES:
-                    return self.application
-                if _workspace is None:
-                    return Agent()
-                return RulePrincipal(workspace=_workspace, rule=rule)
+                return self._rule_subject(_workspace, client.removeprefix(RULE_ACTORS))
 {%- endif %}
             case artifactr.ExternalAgentActor(on_behalf_of=None):
                 return principal(actor.client_id)
@@ -407,15 +447,53 @@ class Access:
                 return principal(actor.client_id)
             case reflexr.ExternalAgentActor(on_behalf_of=reflexr.UserActor(id=person)):
                 return User(id=person)
-            case reflexr.AgentActor(rule=rule) if rule in CODE_RULES:
-                return self.application
-            case reflexr.AgentActor(rule=rule) if _workspace is not None:
-                return RulePrincipal(workspace=_workspace, rule=rule)
+            case reflexr.AgentActor(rule=rule):
+                return self._rule_subject(_workspace, rule)
             case reflexr.SystemActor() | reflexr.EvaluatorActor() | reflexr.SourceActor():
                 return self.application
             case _:  # an actor this application doesn't know holds nothing
                 return Agent()
 {%- endif %}
+{%- if use_reflexr %}
+
+    def _rule_subject(self, workspace: str | None, rule: str) -> Subject:
+        """Return who a rule's run is.
+
+        The application for a rule defined in code, and the rule for a stored one; outside a
+        workspace, no one, which holds nothing.
+        """
+        if rule in CODE_RULES:
+            return self.application
+        if workspace is None:
+            return Agent()
+        return RulePrincipal(workspace=workspace, rule=rule)
+{%- endif %}
+
+    def call_subject(self, context: CallContext) -> Subject:
+        """Who grantr checks for a call through the enforcer: who its run acts for.
+{%- if use_reflexr %}
+
+        A rule's run, or a turn a rule started, is the application for a rule defined in code and
+        the rule for a stored one, as the actors' own subjects are
+        ({% if use_artifactr and use_relayr %}``artifactr_subject`` and {% endif %}``reflexr_subject``). Any other run is the
+        person it acts for, or the agent, which holds nothing.
+{%- else %}
+
+        A run is the person it acts for, or the agent, which holds nothing.
+{%- endif %}
+{%- if use_artifactr %}
+
+        A turn that a service principal's key started is the agent here, where ``artifactr_subject``
+        has the principal: a call's caller names the person it acts for, and a principal isn't
+        one. It holds less, never more.
+{%- endif %}
+        """
+{%- if use_reflexr %}
+        caller = context.caller
+        if isinstance(caller, RunCaller) and caller.rule is not None:
+            return self._rule_subject(context.scope.workspace_id, caller.rule)
+{%- endif %}
+        return subject_of_call(context)
 
     async def caller(self, connection: HTTPConnection) -> Caller:
         """The caller of grantr's admin API{% if use_portal %} and portalr's{% endif %}.

@@ -59,6 +59,7 @@ from lattice_core.settings import Settings
 from {{ package_name }}.access import Refused
 {% endif -%}
 from {{ package_name }}.auth import Authenticate, RequireToken, Unauthenticated
+from {{ package_name }}.controls import NOTES, Controls
 from {{ package_name }}.database import Database
 {%- if use_files %}
 from {{ package_name }}.files import Files
@@ -117,6 +118,8 @@ class Collaboration:
 {%- if use_files %}
         files: Native files: their types, routes and the agent's tools, while any app runs.
 {%- endif %}
+        controls: What every call of the agent's tools goes through: the enforcer, whose
+            approvals its runs wait on.
         model: The agent's model, which answers a turn whose message names none.
         models: The models a message may name instead (artifactr ADR-0097); without it, those
             ``gateway`` lists.
@@ -153,6 +156,7 @@ class Collaboration:
 {%- if use_files %}
         files: Files,
 {%- endif %}
+        controls: Controls,
         model: Model,
         models: Models | None = None,
         allowed: Settings | None = None,
@@ -248,20 +252,25 @@ class Collaboration:
         if drafting is not None:
             capabilities.append(drafting)
 {%- endif %}
-        self.runner = Runner[None](
-            build_note_agent(
-                model,
-                capabilities=capabilities,
+        # Innermost, whatever its place here: every tool the agent runs goes through it.
+        capabilities.append(controls.notes(self.workspaces, types))
+        self.agent = build_note_agent(
+            model,
+            capabilities=capabilities,
 {%- if use_ui %}
-                integrations=integrations,
+            integrations=integrations,
 {%- endif %}
 {%- if use_files %}
-                toolsets=files.toolsets(),
-                instructions=files.instructions(),
+            toolsets=files.toolsets(),
+            instructions=files.instructions(),
 {%- endif %}
-            ),
+        )
+        """The notes agent, as composed: its tools, each named as a capability."""
+        self.runner = Runner[None](
+            self.agent,
             app=None,
-            agent_name="assistant",
+            agent_name=NOTES,
+            approvals=controls.store,
             model_for=models,
             turn_context={% if use_relayr %}turn_context{% else %}langfuse_turn if langfuse else None{% endif %},
             tracer_provider=tracer_provider,

@@ -687,7 +687,9 @@ def _models(text: str) -> tuple[ModelInfo, ...]:
         if context is not None and not (
             isinstance(context, int) and not isinstance(context, bool) and context > 0
         ):
-            raise ValueError(f"LITELLM_MODELS' {model}: context is a whole number of tokens above 0")
+            raise ValueError(
+                f"LITELLM_MODELS' {model}: context is a whole number of tokens above 0"
+            )
         listed.append(
             ModelInfo(
                 id=model,

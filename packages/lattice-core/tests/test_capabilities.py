@@ -3,7 +3,7 @@ discovered through entry points."""
 
 import sys
 import types
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from importlib.metadata import EntryPoint
 from typing import Any
@@ -370,6 +370,31 @@ def test_a_run_caller_names_the_rule_whose_run_calls_and_is_another_caller_for_i
     assert ruled.model_dump(mode="json")["rule"] == "on-call"
     assert RunCaller.model_validate(ruled.model_dump(mode="json")) == ruled
     assert ruled != RunCaller(id="run_1", agent="helper")
+
+
+def test_a_run_caller_acting_with_a_clients_own_key_names_it_and_is_another_caller_for_it() -> None:
+    client = RunCaller(id="run_1", agent="helper", client="ci")
+    assert client.model_dump(mode="json")["client"] == "ci"
+    assert RunCaller.model_validate(client.model_dump(mode="json")) == client
+    assert client != RunCaller(id="run_1", agent="helper")
+    assert "client" not in RunCaller(id="run_1", agent="helper").model_dump(mode="json")
+    assert "client" not in RunCaller(id="run_1", agent="helper").model_dump_json()
+
+
+@pytest.mark.parametrize(
+    ("build", "says"),
+    [
+        (lambda: RunCaller(id="r", agent="a", client="ci", on_behalf_of="alex"), "a person or"),
+        (lambda: RunCaller(id="r", agent="a", client="ci", rule="on-call"), "acts as the rule"),
+        (lambda: RunCaller(id="r", agent="a", client=""), "at least 1 character"),
+    ],
+    ids=["and a person", "and a rule", "no id"],
+)
+def test_a_client_acts_for_no_person_and_no_rule_and_has_an_id(
+    build: Callable[[], RunCaller], says: str
+) -> None:
+    with pytest.raises(ValueError, match=says):
+        build()
 
 
 async def test_an_agents_own_tools_are_offered_as_capabilities_and_never_called() -> None:

@@ -20,6 +20,7 @@ from grantr.core import (
     Subject,
     TenantId,
     User,
+    principal_named,
 )
 from grantr.core.ids import TENANT_ID
 from grantr.grants.storage import Reads, Transaction
@@ -33,17 +34,37 @@ type Change = Callable[[TenantId | None], AbstractAsyncContextManager[tuple[Tran
 """A change to one tenant, or to the deployment with None."""
 
 
+def client_of(caller: object) -> str | None:
+    """The id of the service principal whose own key a caller acts with, if it does.
+
+    The oldest lattice-core grantr supports has no such field: its callers act for no principal.
+    """
+    client = getattr(caller, "client", None)
+    return client if isinstance(client, str) else None
+
+
+def principal_of(client: str) -> Subject:
+    """The service principal of the id, or the agent, which holds nothing, where it can't be one."""
+    return principal_named(client) or Agent()
+
+
 def subject_of_call(context: CallContext) -> Subject:
     """The subject a call is checked and audited as: the person it is or acts for, or the agent.
 
     A person calling, through lattice's surfaces or an outside client, is checked as themselves,
     as the client acts for them (lattice RFC-0014). An agent's run or a code session acting for a
-    person is checked as that person; one acting for no one is the agent, which holds nothing.
+    person is checked as that person; one acting for no one is the agent, which holds nothing,
+    unless it acts with a service principal's own key (``client``): then it is that principal,
+    and the principal's grants decide, checked at each call. An id that can't be a principal's
+    is the agent.
     """
     caller = context.caller
     if isinstance(caller, PersonCaller):
         return User(id=caller.id)
-    return Agent() if caller.on_behalf_of is None else User(id=caller.on_behalf_of)
+    if caller.on_behalf_of is not None:
+        return User(id=caller.on_behalf_of)
+    client = client_of(caller)
+    return Agent() if client is None else principal_of(client)
 
 
 def _event(entry: Called, *, claimed: str | None) -> CapabilityCalled:
@@ -57,6 +78,7 @@ def _event(entry: Called, *, claimed: str | None) -> CapabilityCalled:
         client=None if via is None else f"{via.client_name} ({via.connection_id})",
         # The oldest lattice-core grantr supports has entries that name no rule.
         rule=getattr(entry, "rule", None),
+        principal=client_of(entry),
         correlation_id=entry.correlation_id,
         surface=entry.surface,
         arguments_digest=entry.arguments_digest,
@@ -74,7 +96,8 @@ class CallAudit:
     """lattice-core's ``Audit``, in grantr's log: what :meth:`Grants.capability_audit` returns.
 
     Each call is one ``capability_called`` entry in its tenant's log, made by the person the call
-    is for, or by the agent where it is for no one. A call that names a tenant that doesn't exist,
+    is for, the service principal whose key it used, or the agent where it is for no one. A call
+    that names a tenant that doesn't exist,
     or an id no tenant can have, is recorded in the deployment's log instead, with the tenant it
     named, and never refused: the enforcer records every call, and its record must not fail the
     call.
@@ -100,5 +123,8 @@ class CallAudit:
 
 
 def _maker(entry: Called) -> Subject:
-    """Who made a call, as the audit records it: the person it was for, or the agent."""
-    return Agent() if entry.on_behalf_of is None else User(id=entry.on_behalf_of)
+    """Who made a call: the person it was for, the principal whose key it used, or the agent."""
+    if entry.on_behalf_of is not None:
+        return Agent() if client_of(entry) is not None else User(id=entry.on_behalf_of)
+    client = client_of(entry)
+    return Agent() if client is None else principal_of(client)

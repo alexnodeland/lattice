@@ -16,6 +16,7 @@ from grantr.core import (
     CapabilityCalled,
     CapabilityStep,
     Resource,
+    ServicePrincipal,
     Subject,
     User,
 )
@@ -76,6 +77,8 @@ def _context(
         (SessionCaller(id="ses_1", on_behalf_of="carol"), User(id="carol")),
         (RunCaller(id="run_2", agent="nightly"), Agent()),
         (SessionCaller(id="ses_2"), Agent()),
+        (RunCaller(id="run_3", agent="helper", client="ci"), ServicePrincipal(id="ci")),
+        (RunCaller(id="run_3", agent="helper", client="Not An Id"), Agent()),
     ],
 )
 def test_a_call_is_checked_as_the_person_it_is_for_or_the_agent(
@@ -193,3 +196,38 @@ async def test_a_call_naming_a_tenant_that_doesnt_exist_is_the_deployments(
         "~forged",
     ], "the operators see a forged scope"
     assert await grants.audit("acme", by=ALICE, keep=CALLS) == []
+
+
+CI = ServicePrincipal(id="ci")
+"""acme's service principal, whose own key starts a turn."""
+BY_CI = RunCaller(id="run_4", agent="helper", client=CI.id)
+
+
+async def test_a_turn_with_a_principals_own_key_holds_what_the_principal_holds(
+    storage: Storage,
+) -> None:
+    grants = await _grants(storage)
+    authorize = grants.authorize()
+    assert not await authorize(_context(BY_CI), EDIT), "a member of nothing"
+    await grants.add_member("acme", CI, by=ALICE)
+    assert not await authorize(_context(BY_CI), EDIT), "a member that holds nothing"
+    await grants.grant("acme", "editor", on=W1, to=CI, by=ALICE)
+    assert await authorize(_context(BY_CI), EDIT)
+    assert not await authorize(_context(BY_CI, workspace="w2"), EDIT), "only where it is held"
+    assert not await authorize(_context(BY_CI), "artifactr:nope")
+    person = RunCaller(id="run_5", agent="helper", on_behalf_of="ci")
+    assert not await authorize(_context(person), EDIT), "a person with the id holds nothing"
+    await grants.revoke("acme", "editor", on=W1, to=CI, by=ALICE)
+    assert not await authorize(_context(BY_CI), EDIT), "revoked between two calls of one turn"
+
+
+async def test_a_principals_turn_is_audited_as_it(storage: Storage) -> None:
+    grants = await _grants(storage)
+    audit = grants.capability_audit()
+    await audit.record(_called(caller="run:run_4", on_behalf_of=None, client="ci"))
+    await audit.record(_called(caller="run:run_4", on_behalf_of=None, client="Not An Id"))
+    await audit.record(_called(caller="run:run_4", on_behalf_of="carol", client="ci"))
+    entries = await grants.audit("acme", by=ALICE, keep=CALLS)
+    assert [entry.by for entry in entries] == [CI, Agent(), Agent()]
+    events = [entry.event for entry in entries if isinstance(entry.event, CapabilityCalled)]
+    assert [event.principal for event in events] == ["ci", "Not An Id", "ci"]

@@ -322,6 +322,20 @@
           "title": "Agent",
           "type": "string"
         },
+        "client": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The id of the service principal whose own credentials the run acts for, when it acts for\nno person: the id the application authenticated, never a name a client gave itself. It is\nchecked and audited as that principal, and is never the person who may approve its own call.\nIt excludes ``on_behalf_of`` and ``rule``. A caller with no client serializes as it did\nbefore the field existed.",
+          "title": "Client"
+        },
         "id": {
           "description": "The run's id.",
           "title": "Id",

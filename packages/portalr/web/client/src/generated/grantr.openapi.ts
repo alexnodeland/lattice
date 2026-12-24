@@ -1286,6 +1286,8 @@ export interface components {
              * @enum {string}
              */
             outcome: "called" | "failed" | "refused" | "pending";
+            /** Principal */
+            principal?: string | null;
             /** Rule */
             rule?: string | null;
             /** Steps */
@@ -1998,6 +2000,15 @@ export interface components {
              * @description The agent or stored workflow the run runs, whose tier ceiling applies.
              */
             agent: string;
+            /**
+             * Client
+             * @description The id of the service principal whose own credentials the run acts for, when it acts for
+             *     no person: the id the application authenticated, never a name a client gave itself. It is
+             *     checked and audited as that principal, and is never the person who may approve its own call.
+             *     It excludes ``on_behalf_of`` and ``rule``. A caller with no client serializes as it did
+             *     before the field existed.
+             */
+            client?: string | null;
             /**
              * Id
              * @description The run's id.

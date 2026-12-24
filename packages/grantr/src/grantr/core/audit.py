@@ -364,6 +364,10 @@ class CapabilityCalled(BaseModel):
     rule: str | None = None
     """The rule whose run called, or started the turn that called, if one did."""
 
+    principal: str | None = None
+    """The service principal whose own key the run called with, if it did: the call was checked
+    as it, and it is the entry's maker."""
+
     correlation_id: str
     """The id of the turn, run or session that made it."""
 

@@ -84,6 +84,7 @@ from grantr.core.subjects import (
     ServicePrincipal,
     Subject,
     User,
+    principal_named,
 )
 
 __all__ = [
@@ -172,5 +173,6 @@ __all__ = [
     "issue",
     "key_id",
     "memberships",
+    "principal_named",
     "verify",
 ]

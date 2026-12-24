@@ -59,6 +59,7 @@ LAYERS: dict[str, tuple[set[str], set[str]]] = {
             "lattice_core.agents",
             "lattice_core.approvals",
             "lattice_core.capabilities",
+            "lattice_core.models",
             *OTEL_API,
         },
     ),

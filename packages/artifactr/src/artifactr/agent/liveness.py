@@ -8,8 +8,9 @@ later one within :attr:`Liveness.no_output`, and a tool call must return within
 :attr:`Liveness.tool`. Otherwise the run fails with a typed reason, ``model_stalled`` or
 ``tool_stalled``, its request torn down and its usage so far recorded.
 
-A model served locally is slower to its first token, so :func:`is_local_model` tells the two
-apart by name, with the application's say as the last word, and the local limits apply.
+A model served locally is slower to its first token, so lattice-core's
+:func:`~lattice_core.models.is_local_model` tells the two apart by name, with the application's
+say as the last word, and the local limits apply.
 """
 
 import asyncio
@@ -25,32 +26,12 @@ from pydantic_ai import (
 )
 
 from artifactr.agent.capability import RunFailure
-
-LOCAL_PREFIXES: Final = ("lm_studio/", "lmstudio/", "ollama/", "omlx/", "llamacpp/", "vllm/")
-"""Name prefixes of models served on the operator's own hardware, as LiteLLM names them."""
-
-LOCAL_ALIASES: Final = ("local", "local-", "local/", "local:")
-"""Gateway aliases that name a local model: ``local`` itself, or one that starts with it."""
+from lattice_core.models import LOCAL_ALIASES as LOCAL_ALIASES
+from lattice_core.models import LOCAL_PREFIXES as LOCAL_PREFIXES
+from lattice_core.models import is_local_model
 
 QUEUED: Final = 256
 """How many of a model's events wait for the handler before the model's stream is held back."""
-
-
-def is_local_model(name: str, *, local: Collection[str] = (), hosted: Collection[str] = ()) -> bool:
-    """Whether a model, by name, is served locally: slower to its first token than a host's.
-
-    ``local`` and ``hosted`` are the application's own say, by exact name, which wins over the
-    name's shape; ``hosted`` wins over ``local`` where both name it. Otherwise a name with a
-    local provider's prefix (``ollama/``, ``lm_studio/``, ``omlx/``, ``llamacpp/``, ``vllm/``)
-    or a ``local`` alias (``local``, ``local-*``, ``local/*``) is local, and any other name, an
-    unknown one among them, is hosted.
-    """
-    if name in hosted:
-        return False
-    if name in local:
-        return True
-    lowered = name.lower()
-    return lowered == LOCAL_ALIASES[0] or lowered.startswith(LOCAL_PREFIXES + LOCAL_ALIASES[1:])
 
 
 @dataclass(frozen=True)

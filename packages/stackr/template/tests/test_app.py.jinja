@@ -20,7 +20,7 @@ from {{ package_name }}.app import DRAIN
 from {{ package_name }}.database import Database, create_schema, open_database
 from {{ package_name }}.gateway import Guardrails, TenantKeys, gateway_model
 from {{ package_name }}.redaction import LOG_CONFIG
-from {{ package_name }}.settings import GatewaySettings, Settings
+from {{ package_name }}.settings import ALWAYS, GatewaySettings, ModelInfo, Settings
 from {{ package_name }}.telemetry import configure
 
 from conftest import {% if use_reflexr %}TRIAGE, TRIAGED, {% endif %}Script, app, bearer, settings
@@ -167,6 +167,19 @@ def test_a_mocked_reply_is_asked_for_only_when_set() -> None:
     assert gateway_model(GatewaySettings()).settings is None
     mocked = gateway_model(GatewaySettings(mock_response="ok"))
     assert mocked.settings == {"extra_body": {"mock_response": "ok"}}
+
+
+def test_a_local_model_is_sent_its_instructions_as_one_message() -> None:
+    def merged(**gateway: Any) -> bool:
+        model = gateway_model(GatewaySettings(**gateway))
+        assert isinstance(model, OpenAIChatModel)
+        return not model.profile.get("openai_chat_supports_multiple_system_messages", True)
+
+    assert not merged()
+    assert merged(model="ollama/qwen")
+    assert merged(local_models=("default",))
+    assert merged(model="here", models=(*ALWAYS, ModelInfo(id="here", label="Here", local=True)))
+    assert not merged(model="local", hosted_models=("local",))
 
 
 async def test_tenants_use_their_keys_and_the_same_guardrails() -> None:

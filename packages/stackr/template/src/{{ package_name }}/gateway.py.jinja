@@ -27,6 +27,7 @@ from artifactr.agent import USE_MODEL
 from artifactr.core import Actor
 from artifactr.litellm import litellm_model
 from artifactr.workspace import Access, Authorize
+from lattice_core.models import is_local_model
 from lattice_core.settings import (
     KNOWN_SETTINGS,
     Setting,
@@ -36,6 +37,7 @@ from lattice_core.settings import (
     registry,
 )
 {%- else -%}
+from lattice_core.models import is_local_model
 from reflexr.litellm import litellm_model
 {%- endif %}
 
@@ -50,6 +52,9 @@ def gateway_model(settings: GatewaySettings) -> Model:
         api_base=settings.base_url,
         api_key=settings.api_key,
         settings=None if mock is None else ModelSettings(extra_body={"mock_response": mock}),
+        local=is_local_model(
+            settings.model, local=settings.served_locally, hosted=settings.hosted_models
+        ),
     )
 {%- if use_artifactr %}
 
@@ -105,11 +110,6 @@ class Models:
         self._gateway = gateway
         self._listed: Mapping[str, ModelInfo] = {model.id: model for model in gateway.models}
         self._built: dict[str, Model] = {}
-
-    @property
-    def local(self) -> tuple[str, ...]:
-        """The listed models served on the operator's own hardware."""
-        return tuple(model.id for model in self._gateway.models if model.local)
 
     def __call__(self, name: str) -> Model:
         """The listed model ``name``, built once.

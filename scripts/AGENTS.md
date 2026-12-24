@@ -7,7 +7,7 @@ The root [AGENTS.md](../AGENTS.md) applies; this adds what is specific to the re
 | Script | What it does |
 |---|---|
 | `affected.py` | Runs a task in every project a change affects and every dependent (CI's jobs) |
-| `breaks.py` | Fails on an unmarked break in a package's public API (`lattice:breaks`) |
+| `breaks.py`, `schema_breaks.py` | Fail on an unmarked break in a package's public API or its published `schemas/*.json` (`lattice:breaks`) |
 | `release_plan.py`, `release_pr_diff.py` | Plan a release's builds; recognise a release-only pull request |
 | `pypi.py`, `attach-assets`, `verify-attestation` | Release workflow: what PyPI serves, release assets, attestations |
 | `standalone.py`, `lowest_direct.py` | Install a wheel outside the workspace, at built or floor versions, and import it |

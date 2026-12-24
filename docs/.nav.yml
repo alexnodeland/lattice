@@ -2,6 +2,7 @@
 nav:
   - Home: index.md
   - Architecture: architecture.md
+  - Versioning rules: versioning.md
   - Upgrading to 0.2: upgrading-to-0.2.md
   - Proposals:
       - rfcs/README.md
@@ -68,6 +69,7 @@ nav:
       - adr/0044-tenant-wide-commands-called-with-no-workspace-and-checked-on-the-tenant.md
       - adr/0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md
       - adr/0046-stackrs-images-checked-each-night-against-the-advisories-their-projects-publish.md
+      - adr/0047-published-schemas-versioned-per-contract-and-checked-against-the-last-release.md
       - adr/0048-codr-a-library-for-code-sessions-on-lattice-core-importing-no-library.md
       - Template: adr/template.md
   - Brand: assets/brand/README.md

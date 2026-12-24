@@ -198,7 +198,7 @@ services:
   # The profiles port: applications push profiles here directly, until OTLP
   # profiles are stable in the Collector (ADR-0005).
   pyroscope:
-    image: grafana/pyroscope:2.3.1@sha256:86a9ee7448487409ead8ada78789de7b78b739711b92b5d7224a1a54abf3eeb2
+    image: grafana/pyroscope:2.5.1@sha256:ffa320ec820b7d0b3c4f043d50c322172a7efad3c66a2eb3e2b3d18b9f58ecbd
     profiles: [observability]
     restart: unless-stopped
     command: ["-config.file=/etc/pyroscope/config.yaml", "-config.expand-env=true"]

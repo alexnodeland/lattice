@@ -30,6 +30,7 @@ PACKAGES = {
     "relayr": "relayr",
     "portalr": "portalr",
     "portr": "portr",
+    "codr": "codr",
 }
 """Each package that ships a wheel, by its directory, and the module it installs, in release order.
 stackr ships none."""

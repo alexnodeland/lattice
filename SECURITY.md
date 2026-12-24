@@ -32,6 +32,8 @@ You can expect an acknowledgement within a week. Once a fix is available, we wil
 
 **portr** will serve lattice's commands to outside clients over MCP and ACP, each call through lattice-core's enforcer, as the person the client acts for ([lattice RFC-0014][rfc-0014]). Its MCP server (`portr.mcp`) takes each request's token through the application's own verifier, and reads the connection the token names. Any way for a client to call a command its connection or its person may not, to skip an approval or a confirmation, to go on after its connection is revoked, or to reach another tenant, is a vulnerability.
 
+**codr** will run a coding agent in a sandbox on a repository's clone, and push its work through a gateway of lattice's own ([lattice RFC-0015][rfc-0015]). Today it is the package alone, with no functionality, and nothing in it runs. Once it does, any way for code in a sandbox to reach what it was not given (a credential, the network beyond the egress proxy, another session's clone or another tenant), or to push what lattice did not allow, is a vulnerability.
+
 **lattice-core** holds what the libraries must keep identical, and nothing for applications to import: they re-export it. A vulnerability in it is one in each package that does. These are: a span or log record that carries another tenant's id, or none where its tenant is known (`lattice_core.otel`); `redact_access_token` leaving an `access_token` parameter's value in a URL, a query or a path; the tenant-workspace tag (`workspace_tag`, `parse_workspace_tag`, `request_tags`) encoding two different tenants' or workspaces' ids as one tag, which files spend under the wrong tenant ([lattice ADR-0019][lattice-adr-0019]); and a row-level-security helper (`TenantSession`, `tenant_policy`, `grant`) that lets a transaction see, change or add another tenant's rows, or one that names no tenant see any. Report it here, whichever package you met it through.
 
 **stackr**'s defaults are for local development and single hosts. Published ports bind to `127.0.0.1` unless `STACKR_BIND` says otherwise, and secrets are generated on each machine into a gitignored `.env`. A default that exposes a service beyond the host, a committed secret, or a script that leaks a secret into logs or process listings is a vulnerability.
@@ -55,4 +57,5 @@ Vulnerabilities in the services themselves (Supabase, LiteLLM, Langfuse, Grafana
 [portalr-adr-0030]: docs/portalr/adr/0030-traces-and-the-trace-view.md
 [portalr-adr-0031]: docs/portalr/adr/0031-logs-and-health.md
 [lattice-adr-0019]: docs/adr/0019-a-tag-for-each-tenants-workspace.md
+[rfc-0015]: docs/rfcs/0015-ports-and-adapters-for-code-sessions-forge-coding-agent-ide-and-sandbox.md
 [rfc-0014]: docs/rfcs/0014-portr-the-command-catalog-and-the-mcp-acp-gateway.md

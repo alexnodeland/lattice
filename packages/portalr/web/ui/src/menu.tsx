@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { type Ref, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import { Icon } from "./icon";
 import { IconButton } from "./icon-button";
 import type { Glyph } from "./icons";
@@ -49,6 +49,8 @@ export function Menu({
   triggerRef,
   open,
   onOpenChange,
+  note,
+  describedBy,
 }: {
   label: string;
   icon: Glyph;
@@ -57,6 +59,13 @@ export function Menu({
   /** Opened by the page, as by a long press, rather than by its button alone. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * What the menu says above its actions, which isn't an action: plain text, since a `menu` owns
+   * its items and nothing else, and nothing is arrowed to in it.
+   */
+  note?: ReactNode;
+  /** The id of what in `note` describes the menu, so that opening it announces it. */
+  describedBy?: string;
 }) {
   // Open or not, known here as well, so the sheet's drag can close it (portalr ADR-0082).
   const [opened, setOpened] = useState(false);
@@ -71,8 +80,20 @@ export function Menu({
       <BaseMenu.Trigger ref={triggerRef} render={<IconButton label={label} icon={icon} />} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner sideOffset={4} align="end" className={`z-30 ${sheetPositioner}`}>
-          <BaseMenu.Popup ref={asSheet} className={`${popup} ${sheetPopup}`}>
+          <BaseMenu.Popup
+            ref={asSheet}
+            className={`${popup} ${sheetPopup}`}
+            aria-describedby={describedBy}
+          >
             <SheetHandle />
+            {note && (
+              <>
+                <div className="max-w-72 phone:max-w-none px-(--popover-item-pad-x) py-(--popover-item-pad-y)">
+                  {note}
+                </div>
+                <BaseMenu.Separator className={separator} />
+              </>
+            )}
             {items.map((each) =>
               each.checked === undefined ? (
                 <BaseMenu.Item

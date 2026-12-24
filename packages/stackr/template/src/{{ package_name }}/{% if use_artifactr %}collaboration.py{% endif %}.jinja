@@ -168,6 +168,7 @@ class Collaboration:
     ) -> None:
         self._authenticate = authenticate
         models = models or Models(gateway)
+        self._window_of = models.window
         self._identify = identify
 {%- if use_files %}
         self._files = files
@@ -347,6 +348,7 @@ class Collaboration:
             self.workspaces,
             self.runner,
             resolve_actor=self._resolve_actor,
+            window_of=self._window_of,
             tracer_provider=self._tracer_provider,
             meter_provider=self._meter_provider,
         )

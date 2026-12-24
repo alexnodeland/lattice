@@ -1,5 +1,6 @@
 """litellm_model: a pydantic-ai model over a LiteLLM proxy's model group."""
 
+import asyncio
 import json
 
 import httpx2
@@ -10,6 +11,7 @@ from pydantic_ai import Agent
 
 from lattice_core.litellm import (
     PROPAGATED_TAG_PREFIXES,
+    GatewayWindows,
     add_propagated_tags,
     fetch_windows,
     litellm_model,
@@ -155,3 +157,69 @@ async def test_an_unreachable_proxy_leaves_every_model_unknown() -> None:
 
     client = httpx2.AsyncClient(transport=httpx2.MockTransport(down))
     assert await fetch_windows(client, api_base="http://litellm.test") == {}
+
+
+async def test_a_proxy_asked_without_a_client_of_ours_is_asked_with_one_of_its_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    transport = httpx2.MockTransport(
+        lambda _: httpx2.Response(200, json={"data": [{"id": "local", "max_input_tokens": 8192}]})
+    )
+    real = httpx2.AsyncClient
+    monkeypatch.setattr(
+        httpx2, "AsyncClient", lambda **options: real(transport=transport, **options)
+    )
+    assert await fetch_windows(api_base="http://litellm.test") == {"local": 8192}
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+async def test_the_figures_are_kept_for_a_while_and_an_empty_answer_for_less() -> None:
+    clock, asked, listed = Clock(), [], [{"id": "local", "max_input_tokens": 4096}]
+
+    def proxy(request: httpx2.Request) -> httpx2.Response:
+        asked.append(request)
+        return httpx2.Response(200, json={"data": listed})
+
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(proxy))
+    windows = GatewayWindows(
+        "http://litellm.test", "sk", ttl=300, retry=30, client=client, clock=clock
+    )
+    assert await windows() == {"local": 4096}
+    clock.now += 299
+    assert await windows() == {"local": 4096}
+    assert len(asked) == 1, "kept"
+    clock.now += 2
+    listed[0]["max_input_tokens"] = 8192
+    assert await windows() == {"local": 8192}
+    assert len(asked) == 2, "asked again once it was stale"
+
+    listed.clear()
+    clock.now += 301
+    assert await windows() == {}
+    clock.now += 29
+    assert await windows() == {}
+    assert len(asked) == 3, "an empty answer is kept for the short time"
+    listed.append({"id": "local", "max_input_tokens": 1024})
+    clock.now += 2
+    assert await windows() == {"local": 1024}, "a proxy that came up is soon asked again"
+
+
+async def test_many_tasks_asking_at_once_ask_the_proxy_once() -> None:
+    asked = []
+
+    def proxy(request: httpx2.Request) -> httpx2.Response:
+        asked.append(request)
+        return httpx2.Response(200, json={"data": [{"id": "a", "max_input_tokens": 1}]})
+
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(proxy))
+    windows = GatewayWindows("http://litellm.test", client=client)
+    answers = await asyncio.gather(*(windows() for _ in range(5)))
+    assert answers == [{"a": 1}] * 5
+    assert len(asked) == 1

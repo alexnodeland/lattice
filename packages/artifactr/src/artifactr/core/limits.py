@@ -13,7 +13,7 @@ one rule. Neither reads anything: :class:`artifactr.workspace.Limits` gathers wh
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Final, Literal
+from typing import Final, Literal, assert_never
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -77,6 +77,8 @@ class ThreadSettings(BaseModel):
                 others = {name: most for name, most in self.context_max.items() if name != model}
                 changed = others if value is None else {**others, model: value}
                 return self.model_copy(update={"context_max": dict(sorted(changed.items()))})
+            case _:
+                assert_never(key)
 
 
 @dataclass(frozen=True)
@@ -122,6 +124,8 @@ def ceiling_of(key: ThreadSettingKey, workspace: SettingValues, window: ContextW
             if holds is not None and (most is None or holds <= most):
                 return Ceiling(holds, "model")
             return Ceiling(most)
+        case _:
+            assert_never(key)
 
 
 class SwitchInEffect(BaseModel):

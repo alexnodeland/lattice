@@ -1,6 +1,6 @@
 """The packaged migrations build exactly the schema the models describe."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -9,16 +9,34 @@ import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import JSON, Connection, column, func, insert, inspect, select, table, text
+from sqlalchemy import (
+    JSON,
+    Connection,
+    column,
+    func,
+    insert,
+    inspect,
+    select,
+    table,
+    text,
+    update,
+)
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from artifactr.core import (
+    Actor,
+    AgentActor,
     AppEvent,
     ArtifactCreated,
+    CreateThread,
     Envelope,
     Event,
+    ExternalAgentActor,
     MessagePosted,
     Needs,
+    SystemActor,
+    Thread,
     ThreadCreated,
     UnknownEvent,
     UserActor,
@@ -27,7 +45,7 @@ from artifactr.sql import SqlStorage, create_schema, migrate
 from artifactr.sql.schema import _alembic_config
 from artifactr.sql.tables import VERSION_TABLE, EventRow, MessageRow, metadata
 from artifactr.workspace import Scope, Workspaces
-from tests.databases import empty_database
+from tests.databases import empty_database, row_level_security
 
 
 def _differences(connection: Connection) -> list[Any]:
@@ -239,3 +257,199 @@ async def test_create_schema_keeps_tenants_apart_as_the_migrations_do(
         engine = other.engine()
         await create_schema(engine)
         assert await _policies(engine) == await _policies(postgres)
+
+
+# ─── 0007: who started each thread ───
+
+THREADS = table(
+    "artifactr_threads",
+    column("tenant_id"),
+    column("workspace_id"),
+    column("id"),
+    column("position"),
+    column("body", JSON()),
+)
+EVENTS = table(
+    "artifactr_events",
+    column("tenant_id"),
+    column("workspace_id"),
+    column("seq"),
+    column("event_type"),
+    column("thread_id"),
+    column("envelope", JSON()),
+)
+ALICE = {"kind": "user", "id": "alice", "name": "Alice"}
+ZOE = {"kind": "user", "id": "zoe", "name": None}
+
+
+def _to(version: str) -> Callable[[Connection], None]:
+    return lambda connection: command.upgrade(_alembic_config(connection), version)
+
+
+def _old_thread(tenant: str, thread_id: str, position: int = 1) -> dict[str, Any]:
+    """A thread's row as a version before 0007 wrote it, with fields it must keep."""
+    body = {
+        "id": thread_id,
+        "title": f"{tenant}'s",
+        "mode": "suggest",
+        "focus": ["plan"],
+        "compaction": None,
+    }
+    return {
+        "tenant_id": tenant,
+        "workspace_id": "ws_1",
+        "id": thread_id,
+        "position": position,
+        "body": body,
+    }
+
+
+def _created(tenant: str, seq: int, thread_id: str, actor: dict[str, Any]) -> dict[str, Any]:
+    envelope = {
+        "seq": seq,
+        "id": f"e{seq}",
+        "ts": "2026-10-20T09:00:00Z",
+        "workspace_id": "ws_1",
+        "thread_id": thread_id,
+        "actor": actor,
+        "event": {"type": "thread_created", "thread_id": thread_id, "title": ""},
+    }
+    return {
+        "tenant_id": tenant,
+        "workspace_id": "ws_1",
+        "seq": seq,
+        "event_type": "thread_created",
+        "thread_id": thread_id,
+        "envelope": envelope,
+    }
+
+
+async def _before_0007(engine: AsyncEngine) -> None:
+    """Two tenants' chats with the same id, and one whose creation isn't in the log."""
+    async with engine.begin() as connection:
+        await connection.run_sync(_to("0006"))
+        await connection.execute(
+            insert(THREADS),
+            [_old_thread("acme", "t1"), _old_thread("bolt", "t1"), _old_thread("acme", "lost")],
+        )
+        await connection.execute(
+            insert(EVENTS), [_created("acme", 1, "t1", ALICE), _created("bolt", 1, "t1", ZOE)]
+        )
+
+
+async def test_upgrading_finds_who_started_each_chat(engine: AsyncEngine) -> None:
+    await _before_0007(engine)
+    await migrate(engine)
+    storage = SqlStorage(engine)
+    acmes = await storage.thread(Scope("acme", "ws_1"), "t1")
+    assert acmes == Thread(
+        id="t1",
+        title="acme's",
+        mode="suggest",
+        focus=("plan",),
+        started_by=UserActor(id="alice", name="Alice"),
+    )
+    bolts = await storage.thread(Scope("bolt", "ws_1"), "t1")
+    assert bolts is not None
+    assert bolts.started_by == UserActor(id="zoe"), "each tenant's own, though the ids are alike"
+    lost = await storage.thread(Scope("acme", "ws_1"), "lost")
+    assert lost is not None
+    assert lost.started_by is None, "it follows its workspace"
+
+
+async def test_upgrading_finds_the_same_as_a_thread_keeps_when_it_is_created(
+    engine: AsyncEngine,
+) -> None:
+    person = UserActor(id="alice", name="Alice")
+    actors: dict[str, Actor] = {
+        "person": person,
+        "agent": AgentActor(thread_id="t0", run_id="r0", on_behalf_of=person),
+        "client": ExternalAgentActor(client_id="ide", on_behalf_of=person),
+        "system": SystemActor(name="reflexr"),
+    }
+    async with engine.begin() as connection:
+        await connection.run_sync(_to("0006"))
+    workspaces, scope = Workspaces(SqlStorage(engine)), Scope("tenant_a", "ws_1")
+    for thread_id, actor in actors.items():
+        ws = await workspaces.open(scope.tenant_id, scope.workspace_id, actor=actor)
+        await ws.commit(CreateThread(thread_id=thread_id))
+    kept = {thread.id: thread.started_by for thread in await SqlStorage(engine).threads(scope)}
+    assert kept == {"person": person, "agent": None, "client": None, "system": None}
+    async with engine.begin() as connection:
+        written = await connection.execute(select(THREADS.c.id, THREADS.c.body))
+        for thread_id, body in written.all():
+            older = {k: v for k, v in body.items() if k not in {"started_by", "settings"}}
+            await connection.execute(
+                update(THREADS).where(THREADS.c.id == thread_id).values(body=older)
+            )
+    await migrate(engine)
+    found = {thread.id: thread.started_by for thread in await SqlStorage(engine).threads(scope)}
+    assert found == kept
+
+
+async def test_upgrading_fills_every_chat_and_changes_none_that_has_a_starter(
+    engine: AsyncEngine,
+) -> None:
+    ids = [f"t{number:04}" for number in range(1203)]  # more than two batches of them
+    async with engine.begin() as connection:
+        await connection.run_sync(_to("0006"))
+        await connection.execute(insert(THREADS), [_old_thread("acme", id) for id in ids])
+        await connection.execute(
+            insert(EVENTS),
+            [_created("acme", seq, id, ALICE) for seq, id in enumerate(ids, start=1)],
+        )
+        kept = _old_thread("acme", ids[0])["body"] | {"started_by": ZOE}
+        await connection.execute(update(THREADS).where(THREADS.c.id == ids[0]).values(body=kept))
+    await migrate(engine)
+
+    async def starters() -> list[str]:
+        async with engine.connect() as connection:
+            bodies = await connection.scalars(select(THREADS.c.body).order_by(THREADS.c.id))
+            return [body["started_by"]["id"] for body in bodies]
+
+    assert await starters() == ["zoe", *["alice"] * 1202]
+    async with engine.begin() as connection:
+        await connection.run_sync(lambda c: command.downgrade(_alembic_config(c), "0006"))
+    await migrate(engine)
+    assert await starters() == ["zoe", *["alice"] * 1202], "a second time changes nothing"
+
+
+async def nothing_yet(_engine: AsyncEngine, /, *, application_role: str | None = None) -> None:
+    """Migrate nothing: the test does."""
+    assert application_role is not None
+
+
+@pytest.fixture
+async def owned() -> AsyncIterator[AsyncEngine]:
+    """An empty schema on PostgreSQL whose owner is no superuser, as a hosted database's is."""
+    async with row_level_security(nothing_yet) as (admin, application):
+        async with admin.begin() as connection:
+            schema = await connection.scalar(text("SELECT current_schema()"))
+            role = application.url.username
+            await connection.execute(text(f'ALTER SCHEMA "{schema}" OWNER TO {role}'))
+        yield application
+
+
+@pytest.mark.postgres
+async def test_upgrading_past_the_policies_sees_every_tenants_chats(owned: AsyncEngine) -> None:
+    await _before_0007(owned)
+    await migrate(owned)
+    for tenant, starter in (("acme", "alice"), ("bolt", "zoe")):
+        found = await SqlStorage(owned).thread(Scope(tenant, "ws_1"), "t1")
+        assert found is not None
+        assert found.started_by is not None
+        assert found.started_by.id == starter
+
+
+@pytest.mark.postgres
+async def test_a_role_the_policies_hold_is_refused_and_not_recorded_as_done(
+    owned: AsyncEngine,
+) -> None:
+    await _before_0007(owned)
+    async with owned.begin() as connection:
+        await connection.execute(text("ALTER TABLE artifactr_threads FORCE ROW LEVEL SECURITY"))
+    with pytest.raises(DBAPIError, match="row-level security"):
+        await migrate(owned)
+    async with owned.connect() as connection:
+        version = await connection.scalar(text(f"SELECT version_num FROM {VERSION_TABLE}"))
+    assert version == "0006"

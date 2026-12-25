@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.20.0...artifactr-v0.21.0) (2026-12-25)
+
+
+### Features
+
+* **portalr:** say on the approval card that a call is about something hidden, and offer only to deny it ([#1694](https://github.com/alexnodeland/lattice/issues/1694)) ([67d3799](https://github.com/alexnodeland/lattice/commit/67d3799c1c35784eeaec28690f71595d2fc11d87))
+
+
+### Bug Fixes
+
+* **deps:** require the lattice-core that artifactr and grantr import ([#1696](https://github.com/alexnodeland/lattice/issues/1696)) ([345e00f](https://github.com/alexnodeland/lattice/commit/345e00f7015d781aa081f8dd0cf5f9bf014f2a64))
+
 ## [0.20.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.19.1...artifactr-v0.20.0) (2026-12-25)
 
 

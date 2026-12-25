@@ -1,6 +1,6 @@
 # RFC-0018: Long chats: compaction, summaries people can edit, and search over everything said
 
-**Status:** Accepted
+**Status:** Accepted, amended on 2026-12-24 ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts))
 **Author:** Alex Nodeland
 **Created:** 2026-12-24
 **Discussion:** the pull request that adds this file
@@ -154,8 +154,70 @@ Decided by the owner on 2026-12-24:
 
 - [ ] What each model holds, from the gateway or the operator, and how full a chat is, shown in portalr.
 - [ ] `thread_compacted`, clearing old tool results, and compaction on its own and on demand.
+- [ ] lattice ADR, amending ADR-0030: a setting with a number for each name, a person's layer, and a failed read that answers the default ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423).
+- [ ] grantr ADR: a person's own settings, narrowed by their workspace's ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423).
+- [ ] artifactr ADR: a chat's own values, its starter's otherwise, and automatic compaction by them; the context read answers the maximum and the start in effect ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423).
+- [ ] portalr: the exact tokens, the maximum and the model in the chat's menu ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423).
+- [ ] portalr: the sizes in the choice of model, the settings in the chat's menu and the account's, the notice before a compaction, what a full chat says and offers, and the three commands ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423).
 - [ ] Summaries: written, checked, carried data, and untrusted causes.
 - [ ] portalr: the line, the summary, edit, redo, undo, and `/compact`.
 - [ ] The search table, the agent's three tools, and search in the chat for people.
 - [ ] `search:other-chats`.
 - [ ] The planted-facts evaluation, and the defaults it gives.
+
+## Amendment (2026-12-24): a chat's own maximum, and when it compacts
+
+The owner asked for four things: say the exact number of tokens a model can read, let people set a smaller one, let them set when automatic compaction starts or turn it off, and, with it off, say plainly when a chat is full. The model to follow is Claude Code. This replaces the table's rows for `compact:auto` and `compact:at` under [When it compacts](#when-it-compacts), and who may set them.
+
+### What Claude Code does, and what lattice takes
+
+| Claude Code | lattice |
+|---|---|
+| [`/autocompact 200k`](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window) sets a smaller window for automatic compaction, kept per model and never above the model's own | A maximum per model, which also counts with automatic compaction off |
+| ["Auto-compact"](https://code.claude.com/docs/en/settings-reference) is on by default, and a person may turn it off | The same |
+| A [percentage of that window](https://code.claude.com/docs/en/env-vars) at which it compacts, which can only make it earlier | The same, in the settings and not in an environment variable |
+| `/compact`, with an optional note, and `/context` for what fills it | The same two, and the chat's menu |
+| [When it is full](https://code.claude.com/docs/en/errors): "Context limit reached · /compact or /clear to continue · auto-compact is off · /config to turn it on" | The same choices, as buttons |
+
+Claude Code has no chats that several people share, so whose settings count is lattice's own decision, below.
+
+### The settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `context-max` | Each model's own maximum | The most tokens a chat may use, for each model |
+| `compact:auto` | On | Whether lattice compacts by itself |
+| `compact:at` | 80 | How much of the maximum a chat may use before lattice compacts it, in percent |
+
+- **One set of values per chat.** A chat follows the settings of the person who started it. Whoever may write in it may change them for that chat, and everyone in it sees the same figures. A chat with no value of its own follows its starter's settings as they are now.
+- **People, and not only admins, set them.** A person's settings are a layer below the workspace's ([ADR-0030](../adr/0030-settings-typed-declared-in-lattice-core-and-only-narrowed-below.md)). Each layer may only lower: a chat's or a person's maximum is never above the workspace's, nor above what the model can read, and nobody turns automatic compaction on where an admin turned it off.
+- **`context-max` is one setting with a number for each model,** which ADR-0030 has no kind for yet. A model can't be part of the key, as an app is in `connect-per-hour:freecad`: a model's name may hold characters a key can't, as `openai/gpt-5.2` does. The application declares it over the models it offers, as it does `models:allowed`.
+- **A chat that no person started,** by a rule or an agent, follows the workspace's settings. So does one whose starter has left.
+- **A failed read compacts nothing.** ADR-0030 answers a setting's lowest value when its store can't be read, which is right for a permission and for the switch: automatic compaction is then off, so nobody who turned it off has it run. For the two numbers the lowest would refuse messages, or compact every chat, so they answer the operator's value, or the default.
+- **A compaction records the maximum and the start it went by,** so that a later change of either doesn't change what an old one says.
+- **A maximum has a floor.** A chat can't be compacted below what its instructions, its tools and its newest turn take. A smaller maximum is refused, with the least that would do.
+- **A maximum also serves a model whose own isn't known.** The chat then has a figure to be measured against.
+- **`compact:keep` is a share of the maximum in use,** not of the model's.
+
+### What people see
+
+- **How full the chat is,** exactly: "51,200 of 128,000 tokens used (40%) with Fast." With a smaller maximum: "51,200 of 100,000 tokens used (51%) with Fast. This chat's own maximum: Fast can read 128,000." The bar's mark is where compaction starts.
+- **The sizes beside the names** in the choice of model, since each model has its own.
+- **Before it compacts,** a quiet line above the message box, from 10 points before: "This chat is compacted at 80%, and is at 73%."
+- **With automatic compaction off,** nothing happens at that point but the same line, which says that `/compact` makes room.
+- **When the chat is full,** the next message isn't sent. It stays in the box, and the page says: "This chat is full: 128,000 of 128,000 tokens used with Fast. Compact it, or start a new chat." The buttons are "Compact", "New chat" and, where it is off, "Turn on automatic compaction". Where a smaller maximum is what filled it, one more raises it.
+- **In a running turn** a smaller maximum doesn't stop the agent: it is judged before a turn starts. The model's own does. With automatic compaction off, the turn then ends, what it did is kept, and the same message is shown.
+- **`/compact [note]`, `/context` and `/autocompact [tokens or auto]`** in the message box do what they do in Claude Code. `/autocompact` sets the chat's own value.
+
+### What it costs
+
+Each compaction changes the start of what the model is sent, so a provider's cached prompt is lost once. A lower maximum or an earlier start compacts more often, and the settings say so. Changing a setting never changes what the model is sent by itself: only a compaction does, and it is recorded once.
+
+### Decided
+
+| Question | Decision, by the owner on 2026-12-24 |
+|---|---|
+| What is said of a chat's size? | The exact tokens and the model's exact maximum, not a share alone |
+| Who may set a smaller maximum, the start and the switch? | People, for themselves, as in Claude Code |
+| Whose settings does a shared chat follow? | One set per chat: its starter's, which anyone who may write in it can change for that chat |
+| What happens when a chat is full and automatic compaction is off? | It says so, and offers to compact or to start a new chat |

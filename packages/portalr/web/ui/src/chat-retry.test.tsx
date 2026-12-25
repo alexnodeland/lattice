@@ -28,6 +28,7 @@ const live: Artifactr.Live = {
   truncated: false,
   framed: false,
   usage: null,
+  compacting: false,
 };
 const run = (id: string): Artifactr.Run =>
   ({

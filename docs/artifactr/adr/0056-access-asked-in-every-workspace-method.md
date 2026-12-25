@@ -1,6 +1,6 @@
 # ADR-0056: Access asked in every workspace method
 
-**Status:** Accepted, amended by [ADR-0058](0058-a-tenants-workspaces-listed-by-what-each-actor-may-open.md) and [ADR-0062](0062-restricted-items-left-out-of-every-read.md)
+**Status:** Accepted, amended by [ADR-0058](0058-a-tenants-workspaces-listed-by-what-each-actor-may-open.md), [ADR-0062](0062-restricted-items-left-out-of-every-read.md) and [ADR-0114](0114-a-chat-that-is-nearly-full-compacts-by-itself-before-a-turn-once-for-each-tenth-it-gains.md)
 **Date:** 2026-10-12
 **Deciders:** Alex Nodeland
 

@@ -182,10 +182,34 @@ class Carried(BaseModel):
     tool: str | None = None
 
 
+class AutomaticCompaction(BaseModel):
+    """What a compaction nobody asked for went by, as a turn was about to start (ADR-0114).
+
+    A later change of the thread's limits doesn't change what this says.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    run_id: RunId
+    """The run whose turn it made room for. It was done for whom that run acts for, who is not
+    the event's actor: that is the Runner."""
+
+    used_tokens: int
+    """What the thread used, its new message included, as :class:`~artifactr.core.ThreadContext`
+    says it."""
+
+    start_tokens: int
+    """The fewest tokens it was to be compacted at."""
+
+    maximum_tokens: int
+    """The most it may use."""
+
+
 class ThreadCompacted(_Event):
     """A thread's old tool results are left out of what its agent is sent, from now on.
 
-    Nothing is deleted. Who asked is the envelope's actor (ADR-0110).
+    Nothing is deleted. Who asked is the envelope's actor (ADR-0110); where nobody did, that is
+    the Runner, and ``automatic`` says why (ADR-0114).
     """
 
     type: Literal["thread_compacted"] = "thread_compacted"
@@ -229,6 +253,9 @@ class ThreadCompacted(_Event):
     model: str | None = None
     usage: StepUsage | None = None
     """What the request for the summary used, as a run's step does."""
+
+    automatic: AutomaticCompaction | None = None
+    """What it went by, where nobody asked for it; ``None`` where someone did."""
 
 
 class MessagePosted(_Event):

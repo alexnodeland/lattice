@@ -153,13 +153,13 @@ Decided by the owner on 2026-12-24:
 ## Tracking
 
 - [x] What each model holds, from the gateway or the operator, and how full a chat is, shown in portalr: [#1637](https://github.com/alexnodeland/lattice/pull/1637), [#1650](https://github.com/alexnodeland/lattice/pull/1650).
-- [ ] `thread_compacted`, clearing old tool results, and compaction on its own and on demand.
+- [ ] `thread_compacted`, clearing old tool results, and compaction on its own and on demand. On demand: [#1671](https://github.com/alexnodeland/lattice/pull/1671).
 - [x] lattice ADR, amending ADR-0030: a setting with a number for each name, a person's layer, and a failed read that answers the default ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423): [#1679](https://github.com/alexnodeland/lattice/pull/1679).
 - [x] grantr ADR: a person's own settings, narrowed by their workspace's ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423): [#1679](https://github.com/alexnodeland/lattice/pull/1679).
-- [ ] artifactr ADR: a chat's own values, its starter's otherwise, and automatic compaction by them; the context read answers the maximum and the start in effect ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423).
+- [ ] artifactr ADR: a chat's own values, its starter's otherwise, and automatic compaction by them; the context read answers the maximum and the start in effect ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423). The values and the read: [#1702](https://github.com/alexnodeland/lattice/pull/1702).
 - [x] portalr: the exact tokens, the maximum and the model in the chat's menu ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423): [#1663](https://github.com/alexnodeland/lattice/pull/1663).
 - [ ] portalr: the sizes in the choice of model, the settings in the chat's menu and the account's, the notice before a compaction, what a full chat says and offers, and the three commands ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423).
-- [ ] Summaries: written, checked, carried data, and untrusted causes.
+- [ ] Summaries: written, checked, carried data, and untrusted causes. All but the causes: [#1689](https://github.com/alexnodeland/lattice/pull/1689).
 - [ ] portalr: the line, the summary, edit, redo, undo, and `/compact`.
 - [ ] The search table, the agent's three tools, and search in the chat for people.
 - [ ] `search:other-chats`.

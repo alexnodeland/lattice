@@ -1337,6 +1337,7 @@ const live = (change: Partial<Artifactr.Live> = {}): Artifactr.Live => ({
   truncated: false,
   framed: false,
   usage: null,
+  compacting: false,
   ...change,
 });
 

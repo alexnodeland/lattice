@@ -103,6 +103,7 @@ function Page() {
               truncated: false,
               framed: false,
               usage: null,
+              compacting: false,
             },
             requests: [],
             answered: [],

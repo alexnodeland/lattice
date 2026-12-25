@@ -7,6 +7,7 @@ too.
 """
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict
@@ -23,7 +24,15 @@ from artifactr.core.ids import RunId
 from artifactr.core.limits import ThreadLimits
 from lattice_core.context import ContextFill, ContextWindow, context_fill, estimate_tokens
 
-__all__ = ["PAGE", "ThreadContext", "ThreadUsage", "thread_context", "thread_usage"]
+__all__ = [
+    "PAGE",
+    "CompactionDue",
+    "ThreadContext",
+    "ThreadUsage",
+    "compaction_due",
+    "thread_context",
+    "thread_usage",
+]
 
 PAGE: Final = 200
 """How many of a thread's envelopes a read takes at a time, newest first, while it looks for the
@@ -129,6 +138,50 @@ class ThreadContext(BaseModel):
     fraction_of_maximum: float | None = None
     """How full it is of the maximum in use, which may be less than the model can read: 1.0 is
     full. ``None`` where nothing measured it, or there is no maximum."""
+
+
+TENTH: Final = 10
+"""A compaction by itself has to be worth a tenth of a thread's maximum (ADR-0114): one part in
+this many is what it must leave below the start, what it must free once a model was asked, and
+what must have grown old since a model was last asked."""
+
+
+@dataclass(frozen=True)
+class CompactionDue:
+    """A thread at the size it is to be compacted at by itself, or above it, in tokens."""
+
+    used: int
+    start: int
+    maximum: int
+
+    @property
+    def tenth(self) -> int:
+        """The least a compaction by itself is worth: a tenth of the maximum, rounded up."""
+        return -(-self.maximum // TENTH)
+
+    def leaves_room(self, freed: int) -> bool:
+        """Whether freeing this many leaves the thread a tenth of its maximum below the start.
+
+        A compaction loses the prompt cache once, so one that frees less isn't worth it: the next
+        turn or two would ask for another, and lose it again.
+        """
+        return self.used - freed <= self.start - self.tenth
+
+
+def compaction_due(context: ThreadContext) -> CompactionDue | None:
+    """Whether a thread is to be compacted by itself before its next turn, by its size alone.
+
+    Only where it is known to be: it is on, there is a maximum, and a request has measured the
+    thread. One measured by another model counts, though its tokenizer counts differently: to
+    compact a little early or late does no harm.
+    """
+    limits, used = context.limits, context.fill.used_tokens
+    if limits is None or not limits.compact_auto.value or used is None:
+        return None
+    start, most = limits.compact_at.tokens, limits.context_max.value
+    if start is None or most is None or used < start:
+        return None
+    return CompactionDue(used=used, start=start, maximum=most)
 
 
 def thread_context(

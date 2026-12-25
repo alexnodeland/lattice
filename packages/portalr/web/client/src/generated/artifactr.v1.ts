@@ -233,6 +233,9 @@ export type Key1 = string;
 export type Model2 = string | null;
 export type Type23 = "thread_setting_changed";
 export type Value2 = boolean | number | null;
+export type MaximumTokens = number;
+export type StartTokens = number;
+export type UsedTokens = number;
 export type Artifacts = ArtifactId[];
 export type Id1 = string;
 export type Kind13 = "proposal" | "approval" | "question" | "artifact";
@@ -362,7 +365,8 @@ export type Event2 =
   | PartEnded
   | Draft
   | AppLive
-  | UsageUpdate;
+  | UsageUpdate
+  | Compacting;
 export type Part = number;
 export type PartKind = "text" | "thinking" | "tool_call";
 export type ToolName4 = string | null;
@@ -387,30 +391,32 @@ export type Type49 = "app_live";
 export type Exact = boolean;
 export type Step = number;
 export type Type50 = "usage";
-export type Type51 = "live";
+export type Done = boolean;
+export type Type51 = "compacting";
+export type Type52 = "live";
 export type CommandId1 = string;
 export type Ok = boolean;
 export type Outcome = (Applied | Proposed | Resolved | Recorded | Watching) | null;
 export type Seq2 = number | null;
-export type Type52 = "applied";
+export type Type53 = "applied";
 export type Version6 = number;
 export type Seq3 = number | null;
-export type Type53 = "proposed";
+export type Type54 = "proposed";
 export type Decision2 = "accept" | "reject";
 export type Seq4 = number | null;
-export type Type54 = "resolved";
+export type Type55 = "resolved";
 export type Version7 = number | null;
 export type Seq5 = number | null;
-export type Type55 = "recorded";
+export type Type56 = "recorded";
 export type Peer = string;
 export type Rights = "view" | "edit";
-export type Type56 = "watching";
+export type Type57 = "watching";
 export type Rejection = {
   [k: string]: JsonValue;
 } | null;
-export type Type57 = "command_result";
+export type Type58 = "command_result";
 export type Message = string;
-export type Type58 = "error";
+export type Type59 = "error";
 export type Actor1 = UserActor | AgentActor | ExternalAgentActor | SystemActor | EvaluatorActor;
 export type BaseVersion3 = number;
 export type Editing1 = {
@@ -419,9 +425,9 @@ export type Editing1 = {
 export type Peer1 = string;
 export type Selection1 = string[];
 export type Seq6 = number;
-export type Type59 = "peer_presence";
+export type Type60 = "peer_presence";
 export type Peer2 = string;
-export type Type60 = "peer_left";
+export type Type61 = "peer_left";
 
 /**
  * Frames of the artifactr.v1 thread protocol: `client` is any frame a client sends, `server` any frame a server sends. `ask_user` is the `args` of a paused request whose `tool_name` is `ask_user`, and `ask_user_answer` the `answer` it takes.
@@ -1012,12 +1018,14 @@ export interface ThreadSettingChanged {
 /**
  * A thread's old tool results are left out of what its agent is sent, from now on.
  *
- * Nothing is deleted. Who asked is the envelope's actor (ADR-0110).
+ * Nothing is deleted. Who asked is the envelope's actor (ADR-0110); where nobody did, that is
+ * the Runner, and ``automatic`` says why (ADR-0114).
  *
  * This interface was referenced by `ArtifactrV1`'s JSON-Schema
  * via the `definition` "ThreadCompacted".
  */
 export interface ThreadCompacted {
+  automatic?: AutomaticCompaction | null;
   carries?: Carries;
   clears_to: ClearsTo;
   compaction_id: CompactionId;
@@ -1034,6 +1042,20 @@ export interface ThreadCompacted {
   tokens_before: TokensBefore;
   type: Type24;
   usage?: StepUsage | null;
+}
+/**
+ * What a compaction nobody asked for went by, as a turn was about to start (ADR-0114).
+ *
+ * A later change of the thread's limits doesn't change what this says.
+ *
+ * This interface was referenced by `ArtifactrV1`'s JSON-Schema
+ * via the `definition` "AutomaticCompaction".
+ */
+export interface AutomaticCompaction {
+  maximum_tokens: MaximumTokens;
+  run_id: RunId;
+  start_tokens: StartTokens;
+  used_tokens: UsedTokens;
 }
 /**
  * One open item a summary carries by id, read from the log when it was written.
@@ -1409,7 +1431,7 @@ export interface ReplayComplete {
 export interface LiveFrame {
   event: Event2;
   run_id: RunId;
-  type: Type51;
+  type: Type52;
 }
 /**
  * The model started a response part: text, thinking, or a tool call.
@@ -1512,6 +1534,21 @@ export interface UsageUpdate {
   usage: StepUsage;
 }
 /**
+ * The run's thread is being compacted before the turn's first request (ADR-0114).
+ *
+ * It says no more than that, to everyone alike: what is hidden from whom is in no frame. It is
+ * sent as a model is asked for a summary, which takes about as long as a page's writing, and
+ * again with ``done`` as that is over, whatever came of it: a compaction that took effect is
+ * on the log, as ``thread_compacted``.
+ *
+ * This interface was referenced by `ArtifactrV1`'s JSON-Schema
+ * via the `definition` "Compacting".
+ */
+export interface Compacting {
+  done?: Done;
+  type: Type51;
+}
+/**
  * The result of one command frame.
  *
  * This interface was referenced by `ArtifactrV1`'s JSON-Schema
@@ -1522,7 +1559,7 @@ export interface CommandResult {
   ok: Ok;
   outcome?: Outcome;
   rejection?: Rejection;
-  type: Type57;
+  type: Type58;
 }
 /**
  * The change was applied: the artifact is now at ``version``.
@@ -1533,7 +1570,7 @@ export interface CommandResult {
 export interface Applied {
   artifact_id: ArtifactId;
   seq?: Seq2;
-  type: Type52;
+  type: Type53;
   version: Version6;
 }
 /**
@@ -1545,7 +1582,7 @@ export interface Applied {
 export interface Proposed {
   proposal_id: ProposalId;
   seq?: Seq3;
-  type: Type53;
+  type: Type54;
 }
 /**
  * A proposal was accepted (the artifact is now at ``version``) or rejected.
@@ -1557,7 +1594,7 @@ export interface Resolved {
   decision: Decision2;
   proposal_id: ProposalId;
   seq?: Seq4;
-  type: Type54;
+  type: Type55;
   version?: Version7;
 }
 /**
@@ -1569,7 +1606,7 @@ export interface Resolved {
 export interface Recorded {
   run_id?: RunId | null;
   seq?: Seq5;
-  type: Type55;
+  type: Type56;
 }
 /**
  * A watch accepted: what the watcher may do on the artifact, ``view`` or ``edit``.
@@ -1581,7 +1618,7 @@ export interface Watching {
   artifact_id: ArtifactId;
   peer: Peer;
   rights: Rights;
-  type: Type56;
+  type: Type57;
 }
 /**
  * A frame the server could not understand, or a failure it could not attribute.
@@ -1591,7 +1628,7 @@ export interface Watching {
  */
 export interface ErrorFrame {
   message: Message;
-  type: Type58;
+  type: Type59;
 }
 /**
  * Another connection's presence on an artifact this one watches.
@@ -1611,7 +1648,7 @@ export interface PeerPresence {
   pointer?: Pointer | null;
   selection?: Selection1;
   seq: Seq6;
-  type: Type59;
+  type: Type60;
 }
 /**
  * A peer closed an artifact, left, lost its access, or fell silent.
@@ -1622,5 +1659,5 @@ export interface PeerPresence {
 export interface PeerLeft {
   artifact_id: ArtifactId;
   peer: Peer2;
-  type: Type60;
+  type: Type61;
 }

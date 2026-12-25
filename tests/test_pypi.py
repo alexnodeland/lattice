@@ -117,12 +117,67 @@ def test_a_directory_without_a_wheel_or_sdist_is_refused_not_found_served(
         assert "has no wheel or sdist" in capsys.readouterr().err
 
 
-def test_require_names_what_an_earlier_stage_has_not_published() -> None:
+def test_require_names_what_pypi_serves_no_version_of() -> None:
     get = index(**{"lattice-core-ai": {"lattice_core_ai-0.1.0-py3-none-any.whl": "x"}})
     assert pypi.require(["lattice-core-ai==0.1.0"], get) == []
-    assert pypi.require(["lattice-core-ai==0.1.0", "evalr==0.1.0"], get) == ["evalr==0.1.0"]
-    assert pypi.require(["lattice-core-ai==0.2.0"], get) == ["lattice-core-ai==0.2.0"]
+    assert pypi.require(["lattice-core-ai>=0.1.0", "evalr>=0.1.0"], get) == ["evalr>=0.1.0"]
+    assert pypi.require(["lattice-core-ai>=0.2.0"], get) == ["lattice-core-ai>=0.2.0"]
+    assert pypi.require(["lattice-core-ai", "evalr"], get) == ["evalr"], "any version will do"
     assert pypi.require([], get) == []
+
+
+@pytest.mark.parametrize(
+    ("version", "range_", "inside"),
+    [
+        ("0.21.1", ">=0.12.2", True),
+        ("0.9.0", ">=0.12.2", False),  # numbers, not text
+        ("0.12.2", ">=0.12.2", True),
+        ("0.12.2", ">0.12.2", False),
+        ("1.0", "==1.0.0", True),
+        ("1.9", ">=1,<2", True),
+        ("2.0.0", ">=1,<2", False),
+        ("2.0.0", "<=2", True),
+        ("0.13.0.dev0", ">=0.12.2", False),  # an installer leaves it out
+        ("0.1.0", "", True),
+    ],
+)
+def test_a_version_is_in_a_range_as_an_installer_counts(
+    version: str, range_: str, inside: bool
+) -> None:
+    assert pypi.in_range(version, range_) is inside
+
+
+@pytest.mark.parametrize("range_", ["~=1.2", "!=1.3", ">=1.*", ">=1.0rc1"])
+def test_a_range_that_cant_be_read_is_refused_not_guessed(
+    range_: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    get = index(evalr={"evalr-1.3.0-py3-none-any.whl": "x"})
+    with pytest.raises(ValueError, match="can't tell which versions"):
+        pypi.require([f"evalr{range_}"], get)
+    assert pypi.main(["require", f"evalr{range_}"], get) == 1
+    assert "can't tell which versions" in capsys.readouterr().err
+
+
+def leg(name: str, version: str, *requires: str) -> dict[str, object]:
+    return {"name": name, "version": version, "requires": list(requires)}
+
+
+def test_a_run_is_refused_before_its_approval_where_a_package_would_find_too_little(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    get = index(**{"lattice-core-ai": {"lattice_core_ai-0.21.1-py3-none-any.whl": "x"}})
+    core = leg("lattice-core-ai", "0.22.0")
+    artifactr = leg("artifactr-ai", "0.23.0", "lattice-core-ai>=0.22.0")
+    relayr = leg("relayr-ai", "0.9.2", "artifactr-ai>=0.23.0", "lattice-core-ai>=0.12.2")
+    assert pypi.order([core, artifactr, relayr], get) == [], "each finds the ones before it"
+    assert pypi.order([artifactr, core, relayr], get) == [
+        "artifactr-ai 0.23.0 requires lattice-core-ai>=0.22.0"
+    ], "one that comes later in the run isn't there yet"
+    assert pypi.order([relayr], get) == ["relayr-ai 0.9.2 requires artifactr-ai>=0.23.0"]
+    assert pypi.main(["order", json.dumps([core, artifactr, relayr])], get) == 0
+    assert pypi.main(["order", json.dumps([relayr])], get) == 1
+    assert "relayr-ai 0.9.2 requires artifactr-ai>=0.23.0" in capsys.readouterr().err
+    assert pypi.main(["order", "[]"], index()) == 0
 
 
 def test_the_commands_exit_with_what_they_found(
@@ -135,7 +190,7 @@ def test_the_commands_exit_with_what_they_found(
     assert pypi.main(["report", str(directory)], index(evalr={name: sha(b"other")})) == 1
     assert "another hash" in capsys.readouterr().err
     assert pypi.main(["require", "evalr==0.1.0"], index()) == 1
-    assert "does not serve evalr==0.1.0" in capsys.readouterr().err
+    assert "serves no version for: evalr==0.1.0" in capsys.readouterr().err
     assert pypi.main(["require"], index()) == 0
     assert pypi.main(["wait", str(directory)], index(evalr={name: sha(b"wheel")})) == 0
     assert pypi.main(["nope"], index()) == 2

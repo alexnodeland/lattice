@@ -45,6 +45,7 @@ from artifactr.commands.arguments import (
     ProposeTextArguments,
     ReadThreadArguments,
     RunArguments,
+    SettingArguments,
 )
 from artifactr.core import (
     Artifact,
@@ -63,6 +64,7 @@ from artifactr.core import (
     Rejection,
     RespondToProposal,
     SetThreadMode,
+    SetThreadSetting,
     StopRun,
     Watching,
     new_id,
@@ -186,6 +188,15 @@ class ArtifactrCatalogProvider(ArtifactrCommands):
                 command = SetThreadMode(thread_id=given.thread_id, mode=given.mode)
                 await self._execute(workspace, command)
                 return f"Thread {given.thread_id} is in {given.mode} mode."
+            case SettingArguments():
+                command = SetThreadSetting(
+                    thread_id=given.thread_id, key=given.key, model=given.model, value=given.value
+                )
+                await self._execute(workspace, command)
+                what = given.key if given.model is None else f"{given.key} for {given.model}"
+                if given.value is None:
+                    return f"Thread {given.thread_id} follows the settings again for {what}."
+                return f"Thread {given.thread_id}'s own {what} is {_said(given.value)}."
             case CompactArguments():
                 await self._execute(
                     workspace, CompactThread(thread_id=given.thread_id, note=given.note)
@@ -302,6 +313,13 @@ class ArtifactrCatalogProvider(ArtifactrCommands):
 
 EVENTS: Final = 100
 """The most of a thread's events one ``artifactr.read_thread`` returns."""
+
+
+def _said(value: bool | int) -> str:
+    """A thread's own limit in words: on or off, or the number."""
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    return str(value)
 
 
 def _lines(models: Sequence[BaseModel]) -> str:

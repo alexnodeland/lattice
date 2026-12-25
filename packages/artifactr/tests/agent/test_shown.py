@@ -60,7 +60,7 @@ class Page(MarkdownArtifact, name="page"):
 LINES = [f"Step {n}: the crew of {n} signs the survey, then moves the crane." for n in range(1, 9)]
 
 
-def _chunks(step: str | tuple[str, dict[str, Any]], number: int) -> Iterator[Mapping[str, Any]]:
+def chunks(step: str | tuple[str, dict[str, Any]], number: int) -> Iterator[Mapping[str, Any]]:
     """One scripted answer, as an OpenAI-compatible gateway streams it."""
     head = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "local"}
     if isinstance(step, str):
@@ -99,8 +99,8 @@ async def test_each_request_starts_with_the_whole_of_the_one_before_it(
         sent.append(json.loads(request.content))
         if len(sent) == 3:  # Alice edits in the middle of a turn too
             await edit("Step 8:", "Step 8, last:")
-        chunks = _chunks(script[len(sent) - 1], len(sent))
-        events = [*(json.dumps(chunk) for chunk in chunks), "[DONE]"]
+        answered = chunks(script[len(sent) - 1], len(sent))
+        events = [*(json.dumps(chunk) for chunk in answered), "[DONE]"]
         return httpx2.Response(
             200,
             headers={"content-type": "text/event-stream"},
@@ -370,8 +370,8 @@ class Chat:
                     "prompt_tokens_details": {"cached_tokens": 1000},
                 }
                 return httpx2.Response(200, json={**head, "choices": [choice], "usage": usage})
-            chunks = _chunks(step, number)
-            events = [*(json.dumps(chunk) for chunk in chunks), "[DONE]"]
+            answered = chunks(step, number)
+            events = [*(json.dumps(chunk) for chunk in answered), "[DONE]"]
             return httpx2.Response(
                 200,
                 headers={"content-type": "text/event-stream"},

@@ -7,6 +7,7 @@ in one storage transaction.
 """
 
 from artifactr.workspace.gate import KeyOf, integration_gate
+from artifactr.workspace.limits import Limits, WindowOf
 from artifactr.workspace.memory import InMemoryStorage
 from artifactr.workspace.storage import HistoryChunk, Scope, Storage, Transaction, dated, seal
 from artifactr.workspace.workspace import (
@@ -44,11 +45,13 @@ __all__ = [
     "HistoryChunk",
     "InMemoryStorage",
     "KeyOf",
+    "Limits",
     "OnOpen",
     "Scope",
     "Storage",
     "ThreadBusy",
     "Transaction",
+    "WindowOf",
     "Workspace",
     "Workspaces",
     "dated",

@@ -634,6 +634,7 @@
               "respond_to_proposal": "#/$defs/RespondToProposal",
               "set_focus": "#/$defs/SetFocus",
               "set_thread_mode": "#/$defs/SetThreadMode",
+              "set_thread_setting": "#/$defs/SetThreadSetting",
               "stop_run": "#/$defs/StopRun",
               "unwatch_artifact": "#/$defs/UnwatchArtifact",
               "watch_artifact": "#/$defs/WatchArtifact",
@@ -668,6 +669,9 @@
             },
             {
               "$ref": "#/$defs/SetThreadMode"
+            },
+            {
+              "$ref": "#/$defs/SetThreadSetting"
             },
             {
               "$ref": "#/$defs/CompactThread"
@@ -1248,6 +1252,9 @@
             },
             {
               "$ref": "#/$defs/ThreadModeChanged"
+            },
+            {
+              "$ref": "#/$defs/ThreadSettingChanged"
             },
             {
               "$ref": "#/$defs/ThreadCompacted"
@@ -3071,6 +3078,67 @@
       "title": "SetThreadMode",
       "type": "object"
     },
+    "SetThreadSetting": {
+      "additionalProperties": false,
+      "description": "Set one of a thread's own limits, or let it follow the settings again (ADR-0113).\n\nOne at a time, so that two people who change different ones don't undo each other's. It is\nbounded by what the workspace allows, and a maximum by what its model can read too; a value\npast either is refused with the most that may be set.",
+      "properties": {
+        "key": {
+          "enum": [
+            "compact:auto",
+            "compact:at",
+            "context-max"
+          ],
+          "title": "Key",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "thread_id": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "type": {
+          "const": "set_thread_setting",
+          "default": "set_thread_setting",
+          "title": "Type",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "thread_id",
+        "key",
+        "value",
+        "type"
+      ],
+      "title": "SetThreadSetting",
+      "type": "object"
+    },
     "StepUsage": {
       "description": "Token counts of one model request, a step of a run, as the provider reported them.",
       "properties": {
@@ -3524,6 +3592,58 @@
       "title": "ThreadModeChanged",
       "type": "object"
     },
+    "ThreadSettingChanged": {
+      "description": "One of a thread's own limits was set, or follows the settings again (ADR-0113).\n\nA chat's settings are everyone's in it, so it says to what, as a person's own never does.",
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "thread_id": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "type": {
+          "const": "thread_setting_changed",
+          "default": "thread_setting_changed",
+          "title": "Type",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "thread_id",
+        "key",
+        "value",
+        "type"
+      ],
+      "title": "ThreadSettingChanged",
+      "type": "object"
+    },
     "ThreadTarget": {
       "additionalProperties": false,
       "description": "Feedback on a whole thread: the session.",
@@ -3739,6 +3859,7 @@
               "thread_compacted",
               "thread_created",
               "thread_mode_changed",
+              "thread_setting_changed",
               "tool_called",
               "tool_returned"
             ]

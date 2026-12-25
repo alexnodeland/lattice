@@ -1885,6 +1885,13 @@
         "title": "KeyView",
         "type": "object"
       },
+      "LayerRule": {
+        "enum": [
+          "narrows",
+          "nearest"
+        ],
+        "type": "string"
+      },
       "ListedAction": {
         "description": "An action a run's plan lists, which the plan's approval pre-approves.\n\n``digest`` covers the step, the capability's whole definition, the target and the calls\nallowed, so a capability that changes (another major, tier or effects) is no longer covered.\nBuild one with :meth:`of`, which computes it.\n\nRaises:\n    ValueError: If the capability's name isn't of :data:`~lattice_core.capabilities.NAME`'s\n        form, or the digest isn't a SHA-256.",
         "properties": {
@@ -2708,28 +2715,12 @@
           "value": {
             "anyOf": [
               {
-                "type": "boolean"
-              },
-              {
-                "type": "integer"
-              },
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "additionalProperties": {
-                  "type": "integer"
-                },
-                "type": "object"
+                "$ref": "#/components/schemas/Wire"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Value"
+            ]
           }
         },
         "required": [
@@ -2739,7 +2730,7 @@
         "type": "object"
       },
       "SettingKind": {
-        "description": "What a setting's value is: a number, a switch, a number for each name, or some names.\n\nA number is whole and within bounds. A ``subset``'s names are what a layer allows, so a\nlower layer may only take names out; a ``superset``'s are what a layer asks for, so a lower\nlayer may only add names (lattice ADR-0038). A ``switch`` is on or off, and a lower layer may\nonly turn it off; ``amounts`` is a number from ``low`` to ``high`` for each of some names,\nsuch as a model's, which a lower layer may only lower (lattice ADR-0051).",
+        "description": "What a setting's value is: a number, a switch, a number for each name, some names, or one.\n\nA number is whole and within bounds. A ``subset``'s names are what a layer allows, so a\nlower layer may only take names out; a ``superset``'s are what a layer asks for, so a lower\nlayer may only add names (lattice ADR-0038). A ``switch`` is on or off, and a lower layer may\nonly turn it off; ``amounts`` is a number from ``low`` to ``high`` for each of some names,\nsuch as a model's, which a lower layer may only lower (lattice ADR-0051). A ``choice`` is one of\nits ``universe``'s names, which stands in the order to list them in (lattice ADR-0052).",
         "properties": {
           "high": {
             "anyOf": [
@@ -2777,13 +2768,18 @@
             ],
             "title": "Low"
           },
+          "rule": {
+            "$ref": "#/components/schemas/LayerRule",
+            "default": "narrows"
+          },
           "type": {
             "enum": [
               "int_range",
               "switch",
               "amounts",
               "subset",
-              "superset"
+              "superset",
+              "choice"
             ],
             "title": "Type",
             "type": "string"
@@ -3199,6 +3195,9 @@
           },
           {
             "type": "integer"
+          },
+          {
+            "type": "string"
           },
           {
             "items": {

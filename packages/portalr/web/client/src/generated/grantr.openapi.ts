@@ -1738,6 +1738,8 @@ export interface components {
             id: string;
             principal: components["schemas"]["ServicePrincipal"];
         };
+        /** @enum {string} */
+        LayerRule: "narrows" | "nearest";
         /**
          * ListedAction
          * @description An action a run's plan lists, which the plan's approval pre-approves.
@@ -2187,20 +2189,18 @@ export interface components {
          * @description A setting's new value on the tenant or in a workspace, as its path names.
          */
         SettingChange: {
-            /** Value */
-            value: boolean | number | string[] | {
-                [key: string]: number;
-            } | null;
+            value: components["schemas"]["Wire"] | null;
         };
         /**
          * SettingKind
-         * @description What a setting's value is: a number, a switch, a number for each name, or some names.
+         * @description What a setting's value is: a number, a switch, a number for each name, some names, or one.
          *
          *     A number is whole and within bounds. A ``subset``'s names are what a layer allows, so a
          *     lower layer may only take names out; a ``superset``'s are what a layer asks for, so a lower
          *     layer may only add names (lattice ADR-0038). A ``switch`` is on or off, and a lower layer may
          *     only turn it off; ``amounts`` is a number from ``low`` to ``high`` for each of some names,
-         *     such as a model's, which a lower layer may only lower (lattice ADR-0051).
+         *     such as a model's, which a lower layer may only lower (lattice ADR-0051). A ``choice`` is one of
+         *     its ``universe``'s names, which stands in the order to list them in (lattice ADR-0052).
          */
         SettingKind: {
             /** High */
@@ -2211,11 +2211,13 @@ export interface components {
             } | null;
             /** Low */
             low?: number | null;
+            /** @default narrows */
+            rule: components["schemas"]["LayerRule"];
             /**
              * Type
              * @enum {string}
              */
-            type: "int_range" | "switch" | "amounts" | "subset" | "superset";
+            type: "int_range" | "switch" | "amounts" | "subset" | "superset" | "choice";
             /** Universe */
             universe?: string[] | null;
         };
@@ -2381,7 +2383,7 @@ export interface components {
              */
             surface: "mcp" | "acp";
         };
-        Wire: boolean | number | string[] | {
+        Wire: boolean | number | string | string[] | {
             [key: string]: number;
         };
         WorkspaceId: string;

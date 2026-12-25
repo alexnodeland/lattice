@@ -130,6 +130,17 @@ test("each type of change reads as a sentence", () => {
       "set context-max from a/m: 3, b/m: 5 to none in workspace notes",
     ],
     [
+      {
+        type: "setting_set",
+        workspace: null,
+        key: "drink",
+        old: "tea",
+        new: "coffee",
+        version: 2,
+      },
+      "set drink from tea to coffee in the tenant",
+    ],
+    [
       { type: "person_setting_set", key: "compact:at", version: 3 },
       "changed their own setting compact:at, to version 3",
     ],

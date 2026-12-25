@@ -4,12 +4,12 @@ A setting's default is the registry's, which the operator's value, in the deploy
 configuration, replaces. A tenant's admins, then a workspace's and, for a setting meant for it, a
 person's own (lattice ADR-0051, grantr ADR-0044) may each only narrow the layer above: a number
 lowered, a switch turned off, amounts lowered for each name, a subset shrunk, a superset added to
-(lattice ADR-0038). A person's layer is stored per tenant, not per workspace, and is what the
-admin's reads never show. A stored
-value that would widen its layer, after the operator lowered the ceiling under it, is kept but
-clamped: the narrower wins, and the value is shown as clamped. A value a changed registry no
-longer takes is kept narrowed to it, never widened, and a stored key no registry declares any
-more is never applied, and is listed as unknown.
+(lattice ADR-0038). A preference is the one exception: the nearest layer that sets it decides, and
+nothing bounds it (lattice ADR-0052). A person's layer is stored per tenant, not per workspace, and
+is what the admin's reads never show. A stored value that would widen its layer, after the operator
+lowered the ceiling under it, is kept but clamped: the narrower wins, and the value is shown as
+clamped. A value a changed registry no longer takes is kept narrowed to it, never widened, and a
+stored key no registry declares any more is never applied, and is listed as unknown.
 """
 
 from dataclasses import dataclass
@@ -22,7 +22,9 @@ from grantr.core.subjects import Subject
 from lattice_core.settings import (
     AmountMap,
     Amounts,
+    Choice,
     IntRange,
+    LayerRule,
     Setting,
     Superset,
     Switch,
@@ -30,10 +32,10 @@ from lattice_core.settings import (
     Value,
 )
 
-type Wire = StrictBool | StrictInt | list[StrictStr] | dict[StrictStr, StrictInt]
-"""A setting's value as JSON carries it: on or off, a whole number, names (sorted), or a whole
-number for each of some names, as an object. Each is strict: a switch's True is never read as the
-number 1, and a string is never read as a number."""
+type Wire = StrictBool | StrictInt | StrictStr | list[StrictStr] | dict[StrictStr, StrictInt]
+"""A setting's value as JSON carries it: on or off, a whole number, a choice's name, names
+(sorted), or a whole number for each of some names, as an object. Each is strict: a switch's True
+is never read as the number 1, and a string is never read as a number."""
 
 
 def wire(value: Value) -> Wire:
@@ -88,24 +90,29 @@ class SettingLayer(BaseModel):
 
 
 class SettingKind(BaseModel):
-    """What a setting's value is: a number, a switch, a number for each name, or some names.
+    """What a setting's value is: a number, a switch, a number for each name, some names, or one.
 
     A number is whole and within bounds. A ``subset``'s names are what a layer allows, so a
     lower layer may only take names out; a ``superset``'s are what a layer asks for, so a lower
     layer may only add names (lattice ADR-0038). A ``switch`` is on or off, and a lower layer may
     only turn it off; ``amounts`` is a number from ``low`` to ``high`` for each of some names,
-    such as a model's, which a lower layer may only lower (lattice ADR-0051).
+    such as a model's, which a lower layer may only lower (lattice ADR-0051). A ``choice`` is one of
+    its ``universe``'s names, which stands in the order to list them in (lattice ADR-0052).
     """
 
     model_config = ConfigDict(frozen=True)
 
-    type: Literal["int_range", "switch", "amounts", "subset", "superset"]
+    type: Literal["int_range", "switch", "amounts", "subset", "superset", "choice"]
     low: int | None = None
     high: int | None = None
     universe: list[str] | None = None
     labels: dict[str, str] | None = None
-    """What each of a subset's, superset's or amounts' names is, in words, where the registry
-    says: such as a tool's risk."""
+    """What each of a subset's, superset's, choice's or amounts' names is, in words, where the
+    registry says: such as a tool's risk."""
+
+    rule: LayerRule = "narrows"
+    """How the layers decide: each may only narrow the one above it, or, for a preference, the
+    nearest that sets one does, and nothing bounds it (lattice ADR-0052)."""
 
 
 class SettingState(BaseModel):
@@ -134,7 +141,8 @@ class SettingState(BaseModel):
 
     ceiling: Wire
     """The widest value this level may set: the layer above's. A number may be no higher and a
-    subset may name no more, and a superset must keep each of its names."""
+    subset may name no more, and a superset must keep each of its names. It bounds no preference:
+    there it is what applies where this level sets none."""
 
     ceiling_set_by: Literal["default", "operator", "tenant"]
     """Which layer the ceiling is."""
@@ -167,22 +175,24 @@ def stored(setting: Setting, row: SettingRow | None) -> Value | None:
 
 def kind(setting: Setting) -> SettingKind:
     """A setting's kind, as JSON carries it."""
-    if isinstance(setting.kind, IntRange):
-        return SettingKind(type="int_range", low=setting.kind.low, high=setting.kind.high)
-    if isinstance(setting.kind, Switch):
-        return SettingKind(type="switch")
-    if isinstance(setting.kind, Amounts):
+    of, rule = setting.kind, setting.rule
+    if isinstance(of, IntRange):
+        return SettingKind(type="int_range", low=of.low, high=of.high, rule=rule)
+    if isinstance(of, Switch):
+        return SettingKind(type="switch", rule=rule)
+    labels = dict(setting.labels)
+    if isinstance(of, Choice):
+        return SettingKind(type="choice", universe=list(of.options), labels=labels, rule=rule)
+    names = sorted(of.universe)
+    if isinstance(of, Amounts):
         return SettingKind(
-            type="amounts",
-            low=setting.kind.low,
-            high=setting.kind.high,
-            universe=sorted(setting.kind.universe),
-            labels=dict(setting.labels),
+            type="amounts", low=of.low, high=of.high, universe=names, labels=labels, rule=rule
         )
     return SettingKind(
-        type="superset" if isinstance(setting.kind, Superset) else "subset",
-        universe=sorted(setting.kind.universe),
-        labels=dict(setting.labels),
+        type="superset" if isinstance(of, Superset) else "subset",
+        universe=names,
+        labels=labels,
+        rule=rule,
     )
 
 
@@ -274,7 +284,8 @@ def resolved(
 
     A layer that isn't there, or is unset, leaves the one above as it is. A person's row holds in
     every workspace of the tenant, so a workspace that narrowed since it was written clamps it
-    here, and so does an operator who lowered the ceiling: the narrower wins (lattice ADR-0051).
+    here, and so does an operator who lowered the ceiling: the narrower wins (lattice ADR-0051). For
+    a preference, the nearest layer that sets one wins (lattice ADR-0052).
     """
     value = setting.default if operator is None else operator
     for row in (tenant, workspace, person):
@@ -302,7 +313,8 @@ class PersonSettingState(BaseModel):
     """The version of the person's setting, which a change names: 0 if it was never set."""
 
     ceiling: Wire
-    """The widest value the person may set: the operator's, narrowed by the tenant's."""
+    """The widest value the person may set: the operator's, narrowed by the tenant's. It bounds no
+    preference: there it is what applies where they set none."""
 
     ceiling_set_by: Literal["default", "operator", "tenant"]
     """Which layer the ceiling is."""

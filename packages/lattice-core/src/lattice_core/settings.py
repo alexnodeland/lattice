@@ -16,6 +16,10 @@ layers resolve as their union (lattice ADR-0038). A value that would widen its l
 where it is written, and clamped where it is read, so an operator who lowers a ceiling later wins
 over every stored value at once.
 
+A few settings are preferences: none of their values permits more than another, such as how a long
+chat is compacted. For those the nearest layer that sets one decides, and no layer bounds the one
+below it (lattice ADR-0052). Each setting says which it is, by its ``rule``.
+
 Before a package acts on a setting, it asks a :class:`Settings`, or, for a person's own, a
 :class:`PersonSettings`. grantr's adapter answers from its store; without one,
 :class:`SettingsDefaults` answers the default, or the operator's value. A setting is never a
@@ -47,9 +51,11 @@ __all__ = [
     "TIERS",
     "AmountMap",
     "Amounts",
+    "Choice",
     "FailedRead",
     "IntRange",
     "Kind",
+    "LayerRule",
     "PersonSettings",
     "Setting",
     "Settings",
@@ -101,9 +107,10 @@ class AmountMap(Mapping[str, int]):
         return f"AmountMap({self._by_name!r})"
 
 
-Value = bool | int | tuple[str, ...] | AmountMap
-"""A setting's value: a switch's on or off, a whole number, a subset's names (sorted), or a
-whole number for each of some names. A bool is a switch's alone: a number is never one."""
+Value = bool | int | str | tuple[str, ...] | AmountMap
+"""A setting's value: a switch's on or off, a whole number, a choice's name, a subset's names
+(sorted), or a whole number for each of some names. A bool is a switch's alone: a number is never
+one."""
 
 
 @dataclass(frozen=True)
@@ -272,6 +279,40 @@ class Superset:
         return set(value) >= set(ceiling)
 
 
+@dataclass(frozen=True)
+class Choice:
+    """One of some known names, none of which permits more than another (lattice ADR-0052).
+
+    So there is no narrower one, and a setting of this kind is always a preference: its ``rule`` is
+    ``"nearest"``.
+
+    Raises:
+        ValueError: If there are fewer than two, or one is given twice.
+    """
+
+    options: tuple[str, ...]
+    """The names, in the order a page lists them."""
+
+    def __post_init__(self) -> None:
+        if len(self.options) < 2 or len(set(self.options)) != len(self.options):
+            raise ValueError("a choice is between two names or more, each once")
+
+    @property
+    def universe(self) -> frozenset[str]:
+        """The names, as the other kinds that have some call them."""
+        return frozenset(self.options)
+
+    def value(self, given: object) -> str:
+        """The name given, if it is one of them.
+
+        Raises:
+            ValueError: Saying why it isn't.
+        """
+        if not isinstance(given, str) or given not in self.options:
+            raise ValueError(f"one of {', '.join(self.options)}")
+        return given
+
+
 def _names_given(universe: frozenset[str], given: object) -> tuple[str, ...]:
     """The names given, sorted, if each is in the universe and none is given twice.
 
@@ -288,8 +329,12 @@ def _names_given(universe: frozenset[str], given: object) -> tuple[str, ...]:
     return tuple(sorted(str(name) for name in names))
 
 
-Kind = IntRange | Switch | Amounts | Subset | Superset
+Kind = IntRange | Switch | Amounts | Subset | Superset | Choice
 """What a setting's value is, and how a lower tier narrows it."""
+
+type LayerRule = Literal["narrows", "nearest"]
+"""How a setting's layers decide: each may only narrow the one above it, or the nearest that sets
+one does, for a preference (lattice ADR-0052)."""
 
 type Failure = Literal["floor", "base"]
 """What a failed read of a setting answers: its :func:`floor`, or its base, which is the
@@ -315,20 +360,29 @@ class Setting:
     """One sentence, for the admin who sets it."""
 
     labels: Mapping[str, str] = field(default_factory=dict[str, str])
-    """What each of a subset's, superset's or amounts' names is, in words, for the admin who
-    chooses them: such as a tool's risk. Each label names one of its universe's names."""
+    """What each of a subset's, superset's, choice's or amounts' names is, in words, for the admin
+    who chooses them: such as a tool's risk. Each label names one of its universe's names."""
 
     fails_to: Failure = "floor"
     """What a read that can't reach its store answers (lattice ADR-0051): the setting's
     :func:`floor`, which is right for a permission and for a switch, since off is the harmless
-    answer; or ``"base"`` for a number whose floor would refuse or compact everything."""
+    answer; or ``"base"`` for a number whose floor would refuse or compact everything, and for
+    every preference, which has none."""
+
+    rule: LayerRule = "narrows"
+    """How its layers decide. ``"nearest"`` is for a preference alone: a setting none of whose
+    values lets anyone do more, or costs more than another setting bounds."""
 
     def __post_init__(self) -> None:
         if not KEY.fullmatch(self.key):
             raise ValueError(f"a setting's key is a name or family:name, not {self.key!r}")
         if not self.description.strip():
             raise ValueError(f"{self.key} needs a description")
-        if isinstance(self.kind, Subset | Superset | Amounts) and (
+        if isinstance(self.kind, Choice) and self.rule != "nearest":
+            raise ValueError(f"{self.key} is a choice, which no layer can narrow")
+        if self.rule == "nearest" and self.fails_to != "base":
+            raise ValueError(f"{self.key} is a preference, which has no floor to fail to")
+        if isinstance(self.kind, Subset | Superset | Amounts | Choice) and (
             stray := sorted(set(self.labels) - self.kind.universe)
         ):
             raise ValueError(f"{self.key} labels names it doesn't have: {', '.join(stray)}")
@@ -351,10 +405,13 @@ class Setting:
         """A layer's value, narrowed by the one below it; unset below leaves it as it is.
 
         A number is the lower, a switch is on if both are, a subset's names are those in both, an
-        amounts' each the lower, and a superset's names those in either.
+        amounts' each the lower, and a superset's names those in either. A preference is the one
+        below, whatever is above it.
         """
         if below is None:
             return above
+        if self.rule == "nearest" or isinstance(self.kind, Choice):
+            return below
         if isinstance(self.kind, IntRange):
             return self.kind.narrow(_int(above), _int(below))
         if isinstance(self.kind, Switch):
@@ -367,8 +424,11 @@ class Setting:
         """Whether a value narrows the layer above's, or equals it: never wider.
 
         The layer above's value is a ceiling for a number, a switch, amounts and a subset, and
-        the least a superset may hold. Amounts are held to it for the names it has.
+        the least a superset may hold. Amounts are held to it for the names it has. Nothing bounds a
+        preference.
         """
+        if self.rule == "nearest" or isinstance(self.kind, Choice):
+            return True
         if isinstance(self.kind, IntRange):
             return self.kind.within(_int(value), _int(ceiling))
         if isinstance(self.kind, Switch):
@@ -384,8 +444,8 @@ class Setting:
         below them raised to the lowest, which is a registry's deliberate widening; names this
         registry doesn't know are dropped, from a superset too, since none can be asked for, and
         from amounts, whose amounts are clamped as a number is; a value of another type isn't
-        read at all, and is the setting's floor. An admin's read flags each such value as
-        clamped.
+        read at all, and is the setting's floor, or a preference's default, as is a choice this
+        registry doesn't know. An admin's read flags each such value as clamped.
         """
         if isinstance(self.kind, IntRange):
             if isinstance(stored, bool) or not isinstance(stored, int):
@@ -397,6 +457,10 @@ class Setting:
             return stored if isinstance(stored, bool) else floor(self)
         if isinstance(self.kind, Amounts):
             return self._amounts_kept(self.kind, stored)
+        if isinstance(self.kind, Choice):
+            if isinstance(stored, str) and stored in self.kind.options:
+                return stored
+            return floor(self)
         if not isinstance(stored, list | tuple):
             return floor(self)
         names: list[object] = list(cast("list[object] | tuple[object, ...]", stored))
@@ -854,8 +918,11 @@ def floor(setting: Setting) -> Value:
     """The narrowest value a setting may have: what an unreadable store answers by default.
 
     A number's lowest, a switch's off, a subset's no names, a superset's every name (an
-    unreadable store asks for everything) and amounts' lowest for every name.
+    unreadable store asks for everything) and amounts' lowest for every name. A preference has none
+    that is narrower than another, so its default stands in.
     """
+    if setting.rule == "nearest" or isinstance(setting.kind, Choice):
+        return setting.default
     if isinstance(setting.kind, IntRange):
         return setting.kind.low
     if isinstance(setting.kind, Switch):

@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.13.0...stackr-v0.14.0) (2026-12-25)
+
+
+### Features
+
+* **artifactr:** compact a chat that is nearly full by itself, before its next turn ([#1711](https://github.com/alexnodeland/lattice/issues/1711)) ([8ebd2e8](https://github.com/alexnodeland/lattice/commit/8ebd2e8beb89a5dad30f799cf1c7fbbd954e65b3))
+
 ## [0.13.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.12.0...stackr-v0.13.0) (2026-12-25)
 
 

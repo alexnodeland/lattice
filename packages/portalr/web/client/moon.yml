@@ -42,6 +42,7 @@ tasks:
       - 'src/**/*'
       - 'scripts/api'
       - '/scripts/compose-project.sh'
+      - '/scripts/docker-platform'
       - '/examples/docplan/**/*'
       - '/examples/oncall/**/*'
       - '/packages/artifactr/src/**/*'

@@ -16,6 +16,7 @@ tasks:
       - '!**/AGENTS.md'
       - '/scripts/api'
       - '/scripts/compose-project.sh'
+      - '/scripts/docker-platform'
       - '/schemathesis.toml'
       - '/package.json'
       - '/bun.lock'

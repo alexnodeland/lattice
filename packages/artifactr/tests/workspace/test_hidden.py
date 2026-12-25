@@ -19,6 +19,7 @@ from artifactr.core import (
     ArtifactCreated,
     ArtifactTarget,
     CreateThread,
+    DeferredRequest,
     Envelope,
     FocusChanged,
     GiveFeedback,
@@ -27,6 +28,7 @@ from artifactr.core import (
     ProposeChange,
     Rejection,
     RespondToProposal,
+    RunPaused,
     RunStarted,
     SetFocus,
     TenantId,
@@ -252,6 +254,69 @@ async def test_the_log_drops_hidden_items_and_where_an_artifact_came_from(bob: W
     assert {call.artifact_id for call in calls} == {SHARED}, "a call is as hidden as its artifact"
     assert [e.seq for e in log] == [e.seq async for e in _replay(bob, len(log))]
     assert not [n for n in await bob.change_notes(after_seq=0) if RESTRICTED in n.model_dump_json()]
+
+
+async def test_a_calls_text_that_names_a_hidden_artifact_is_left_out_of_it(
+    bob: Workspace, hider: Hider
+) -> None:
+    """A call recorded without the artifact it names, as a list of them all is."""
+    reader = bob.as_actor(AgentActor(thread_id=OPEN, run_id="run_list", on_behalf_of=ALICE))
+    await reader.record(RunStarted(run_id="run_list", thread_id=OPEN))
+    listed = {"run_id": "run_list", "thread_id": OPEN, "tool_name": "list_artifacts"}
+    for call, args, result in (
+        ("c_all", "{}", f"- {SHARED} (note, v1)\n- {RESTRICTED} (note, v1)"),
+        ("c_id", f'{{"id": "{RESTRICTED}"}}', "its text"),
+        ("c_other", f'{{"id": "{SHARED}"}}', "its text"),
+    ):
+        named = {**listed, "tool_call_id": call}
+        await reader.record(ToolCalled.model_validate({**named, "args_summary": args}))
+        returned = {**named, "status": "ok", "summary": result}
+        await reader.record(ToolReturned.model_validate(returned))
+
+    async def said() -> list[tuple[str, str, bool]]:
+        return [
+            (e.event.tool_call_id, e.event.args_summary, e.event.args_truncated)
+            if isinstance(e.event, ToolCalled)
+            else (e.event.tool_call_id, e.event.summary, e.event.truncated)
+            for e in await bob.read()
+            if isinstance(e.event, ToolCalled | ToolReturned) and e.run_id == "run_list"
+        ]
+
+    kept = [("c_other", f'{{"id": "{SHARED}"}}', False), ("c_other", "its text", False)]
+    assert await said() == [
+        ("c_all", "{}", False),
+        ("c_all", "", True),
+        ("c_id", "", True),
+        ("c_id", "its text", False),
+        *kept,
+    ]
+
+
+async def test_what_a_paused_run_waits_on_is_as_hidden_as_what_it_names(bob: Workspace) -> None:
+    edit: dict[str, JsonValue] = {"artifact_id": RESTRICTED, "new": "Salaries: 100"}
+    agent = bob.as_actor(AgentActor(thread_id=OPEN, run_id="run_ask", on_behalf_of=ALICE))
+    await agent.record(RunStarted(run_id="run_ask", thread_id=OPEN))
+    waits = (
+        DeferredRequest(tool_call_id="c1", tool_name="edit_text", kind="approval", args=edit),
+        DeferredRequest(
+            tool_call_id="c2", tool_name="run", kind="approval", review={"of": [RESTRICTED]}
+        ),
+        DeferredRequest(
+            tool_call_id="c3", tool_name="edit_text", kind="approval", args={"artifact_id": SHARED}
+        ),
+        DeferredRequest(
+            tool_call_id="c4", tool_name="ask_user", kind="question", args={"ask": RESTRICTED}
+        ),
+    )
+    await agent.record(RunPaused(run_id="run_ask", thread_id=OPEN, requests=waits))
+    bare = [waits[0].model_copy(update={"args": {}}), waits[1].model_copy(update={"review": {}})]
+    seen = (*bare, *waits[2:])  # a question is said to everyone in the thread
+    [paused] = [e.event for e in await bob.read() if isinstance(e.event, RunPaused)]
+    assert paused.requests == seen
+    assert (await bob.run("run_ask")).pending == seen
+    [listed] = await bob.runs(status="paused")
+    assert listed.pending == seen
+    assert (await bob.as_actor(ALICE).run("run_ask")).pending == waits
 
 
 async def _replay(ws: Workspace, count: int) -> AsyncIterator[Envelope]:

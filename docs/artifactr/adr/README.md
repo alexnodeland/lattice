@@ -65,7 +65,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0059](0059-a-turn-starts-from-an-empty-context.md) | A turn starts from an empty context | Accepted |
 | [0060](0060-the-tenant-on-log-records.md) | The tenant on log records | Accepted |
 | [0061](0061-a-nul-character-is-refused-at-the-boundary.md) | A NUL character is refused at the boundary | Accepted |
-| [0062](0062-restricted-items-left-out-of-every-read.md) | Restricted items left out of every read | Accepted |
+| [0062](0062-restricted-items-left-out-of-every-read.md) | Restricted items left out of every read | Accepted, amended 2026-12-24 |
 | [0063](0063-the-openapi-documents-describe-refusals.md) | The OpenAPI documents describe refusals | Accepted |
 | [0064](0064-asking-for-a-threads-next-turn.md) | Asking for a thread's next turn | Accepted |
 | [0065](0065-run-started-names-its-messages.md) | `run_started` names its messages | Accepted |
@@ -87,7 +87,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0081](0081-a-gate-before-access-integrations-switched-off-answer-not-enabled.md) | A gate before access: integrations switched off answer NotEnabled | Accepted |
 | [0082](0082-mini-apps-the-agents-tools-and-html-that-loads-nothing.md) | Mini apps: the agent's tools, and HTML that loads nothing | Accepted |
 | [0083](0083-ask-user-asks-questions-with-options.md) | `ask_user` asks questions with options, and takes answers per question | Accepted |
-| [0084](0084-what-a-run-records-of-its-calls-and-who-reads-it.md) | What a run records of its calls and its failure, and who reads it | Accepted |
+| [0084](0084-what-a-run-records-of-its-calls-and-who-reads-it.md) | What a run records of its calls and its failure, and who reads it | Accepted, amended 2026-12-24 |
 | [0085](0085-connected-apps-an-operators-own-freecad-or-blender-through-a-vetted-mcp-server.md) | Connected apps: an operator's own FreeCAD or Blender, through a vetted MCP server | Accepted, amended by 0087, 0089, 0105 and 0106 |
 | [0086](0086-diagrams-data-an-element-scoped-patch-and-its-checks.md) | Diagrams' data: an element-scoped patch and its checks | Accepted |
 | [0087](0087-a-connected-apps-hourly-limit-read-from-settings.md) | A connected app's hourly limit, read from settings | Accepted |

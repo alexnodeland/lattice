@@ -1,6 +1,6 @@
 # ADR-0084: What a run records of its calls and its failure, and who reads it
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-24 (see Amendment)
 **Date:** 2026-10-20
 **Deciders:** Alex Nodeland
 
@@ -33,3 +33,8 @@ portalr now shows each tool call's arguments and result, and why a run failed ([
 - Harder: an application's tool that reads restricted data names its artifact, or keeps it out of its result.
 - Not covered: a run's live frames, such as `tool_args_delta`, aren't filtered by artifact. They are forwarded to the readers of the turn's thread as it streams, as the turn's text is, which is the turn's author's to see ([ADR-0057](0057-a-turn-acts-for-one-author.md)), and are never stored.
 - Revisit: a list of the artifacts a result names, if `list_artifacts`' ids of restricted artifacts prove sensitive.
+
+## Amendment (2026-12-24)
+
+- **A tool says which argument names its artifact, where it isn't `artifact_id`:** `ARTIFACT_ARGUMENT` in its metadata, or its toolset's. The diagram tools and the mini apps' take `id`, against this ADR's convention, so their calls were recorded as about no artifact and stayed in the log of someone it was hidden from. `tests/test_tool_names.py` fails on a tool that says neither, unless it is one known to make something new, ask or list.
+- **What was not covered, and what was left to revisit, now are:** a call's arguments as they are written, and a result that lists a hidden artifact among others ([ADR-0062](0062-restricted-items-left-out-of-every-read.md)'s amendment).

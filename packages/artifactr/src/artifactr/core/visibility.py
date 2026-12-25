@@ -7,10 +7,12 @@ artifact event committed from a hidden thread keeps its artifact's history whole
 thread and run it came from.
 """
 
+import json
+from collections.abc import Collection
 from collections.abc import Set as AbstractSet
 from typing import Protocol
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from artifactr.core.actors import Actor, AgentActor
 from artifactr.core.artifacts import Artifact, Versioned
@@ -19,18 +21,20 @@ from artifactr.core.events import (
     ArtifactArchived,
     ArtifactChanged,
     ArtifactCreated,
+    DeferredRequest,
     Envelope,
     Event,
     FeedbackGiven,
     FocusChanged,
     ProposalCreated,
     ProposalResolved,
+    RunPaused,
     ToolCalled,
     ToolReturned,
 )
 from artifactr.core.feedback import ArtifactTarget
 from artifactr.core.ids import ArtifactId, ThreadId
-from artifactr.core.state import Proposal, Revision, Thread
+from artifactr.core.state import Proposal, Revision, Run, Thread
 
 
 class Hides(Protocol):
@@ -65,6 +69,23 @@ def hides_nothing(hidden: Hides) -> bool:
     return not hidden.threads and not hidden.artifacts
 
 
+def names(value: JsonValue, hidden: Collection[str]) -> bool:
+    """Whether a text, or any text within JSON data, names something hidden: holds its id.
+
+    An id counts within a longer word too, and as JSON would write it. That can leave out more
+    than it must where ids are short, and never less.
+    """
+    match value:
+        case str():
+            return any(item in value or json.dumps(item)[1:-1] in value for item in hidden)
+        case dict():
+            return any(names(key, hidden) or names(item, hidden) for key, item in value.items())
+        case list():
+            return any(names(item, hidden) for item in value)
+        case _:
+            return False
+
+
 def artifact_of(envelope: Envelope) -> ArtifactId | None:
     """The artifact an envelope's event is about, if it is about one."""
     match envelope.event:
@@ -86,8 +107,9 @@ def seen(envelope: Envelope, hidden: Hides) -> Envelope | None:
     An envelope about a hidden artifact, or in a hidden thread, is dropped, but for an artifact
     or proposal event from a hidden thread: it is kept, without the thread, run and trace it
     came from, so a visible artifact's history stays whole. Nothing kept names a hidden thread
-    or artifact: a hidden thread's agent is named without its thread, and a focus without
-    hidden artifacts.
+    or artifact: a hidden thread's agent is named without its thread, a focus without hidden
+    artifacts, and a tool call, its result or a request to approve one without its text where
+    that names one.
     """
     if hides_nothing(hidden):
         return envelope
@@ -117,9 +139,32 @@ def _seen_event(event: Event, hidden: Hides) -> Event:
             update["change"] = change.model_copy(update={"thread_id": None})
         case ProposalResolved(proposed_by=proposer):
             update["proposed_by"] = seen_actor(proposer, hidden)
+        case ToolCalled(args_summary=args) if names(args, hidden.artifacts):
+            update |= {"args_summary": "", "args_truncated": True}
+        case ToolReturned(summary=summary) if names(summary, hidden.artifacts):
+            update |= {"summary": "", "truncated": True}
+        case RunPaused(requests=requests):
+            update["requests"] = tuple(seen_request(r, hidden) for r in requests)
         case _:
             pass
     return event.model_copy(update=update) if update else event
+
+
+def seen_request(request: DeferredRequest, hidden: Hides) -> DeferredRequest:
+    """What a paused run waits on, as the actor reads it.
+
+    A call to approve that names a hidden artifact loses what it says. A question is the agent's
+    to everyone in the thread, as its messages are, and stays.
+    """
+    said = [request.args, request.review]
+    if request.kind == "approval" and any(names(of, hidden.artifacts) for of in said):
+        return request.model_copy(update={"args": {}, "review": {}})
+    return request
+
+
+def seen_run(run: Run, hidden: Hides) -> Run:
+    """A visible thread's run as the actor reads it: what it waits on as the log shows it."""
+    return run.model_copy(update={"pending": tuple(seen_request(r, hidden) for r in run.pending)})
 
 
 def seen_actor(actor: Actor, hidden: Hides) -> Actor:

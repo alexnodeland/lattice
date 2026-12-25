@@ -40,6 +40,7 @@ from artifactr.agent.runner import (
 )
 from artifactr.agent.session import Session, Trigger, last_seen, load_history
 from artifactr.agent.tools import (
+    ARTIFACT_ARGUMENT,
     ARTIFACT_TOOLS,
     ASK_USER,
     artifact_text,
@@ -52,6 +53,7 @@ from artifactr.agent.tools import (
 from lattice_core.models import is_local_model
 
 __all__ = [
+    "ARTIFACT_ARGUMENT",
     "ARTIFACT_TOOLS",
     "ASK_USER",
     "USE_MODEL",

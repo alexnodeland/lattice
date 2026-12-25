@@ -17,14 +17,17 @@ from starlette.websockets import WebSocketDisconnect
 from artifactr.core import (
     Actor,
     AgentActor,
+    Draft,
     ErrorFrame,
     LiveFrame,
+    PartEnded,
     RunStarted,
     RunUsage,
     StepUsage,
     TenantId,
     TextDelta,
     ThinkingDelta,
+    ToolArgsDelta,
     UsageUpdate,
     UserActor,
     Visibility,
@@ -619,16 +622,20 @@ def test_replay_ends_at_the_head_whatever_is_hidden(monkeypatch: pytest.MonkeyPa
 
 
 class Hider:
-    """Hides t1 from Bob once told to."""
+    """Hides t1 from Bob once told to, and from the start the artifact it is given, if any."""
 
-    def __init__(self) -> None:
+    def __init__(self, artifact: str = "") -> None:
         self.hiding = False
+        self.artifact = artifact
 
     async def __call__(
         self, tenant_id: TenantId, workspace_id: WorkspaceId, actor: Actor
     ) -> Visibility:
         hides = self.hiding and actor.participant == "user:bob"
-        return Visibility(threads=frozenset({"t1"} if hides else ()))
+        return Visibility(
+            threads=frozenset({"t1"} if hides else ()),
+            artifacts=frozenset({self.artifact} if actor.participant == "user:bob" else ()),
+        )
 
 
 def test_a_watched_run_stops_once_its_thread_is_hidden() -> None:
@@ -652,6 +659,48 @@ def test_a_watched_run_stops_once_its_thread_is_hidden() -> None:
             frames = _until_event(ws, "thread_created")
             assert [f["type"] for f in frames] == ["event"], "nothing of t1's run"
             assert frames[-1]["thread_id"] == "t2"
+
+
+@pytest.mark.parametrize("hidden", ["n1", ""], ids=["from Bob", "from no one"])
+def test_a_watcher_isnt_sent_a_hidden_artifacts_draft_or_a_calls_arguments_as_written(
+    hidden: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Which artifact half-written arguments are about may not be written yet."""
+    latch = Latch()
+    script = Script(call("hold"), say("Done."))
+    app, runner = build(script, latch=latch, hidden=Hider(hidden) if hidden else None)
+    written = [
+        TextDelta(part=0, delta="On it."),
+        ToolArgsDelta(part=1, delta='{"new": "Salaries'),
+        Draft(kind="note", data={"text": "Salaries"}, artifact_id="n1"),
+        Draft(kind="note", data={"text": "Lunch"}, artifact_id="m2"),
+        PartEnded(part=1),
+    ]
+
+    async def watch(run_id: str) -> AsyncIterator[LiveFrame]:
+        for event in written:
+            yield LiveFrame(run_id=run_id, event=event)
+
+    monkeypatch.setattr(runner, "watch", watch)
+    with TestClient(app) as client:
+        _post(client, "c1", type="create_thread", thread_id="t1")
+        _post(client, "c2", type="post_message", thread_id="t1", content="Go")
+        wait_for(latch.entered.is_set)
+        with client.websocket_connect(STREAM, headers={"x-user": "bob"}) as ws:
+            ws.send_json(hello(threads=["t1"]))
+            frames: list[dict[str, Any]] = []
+            for _ in range(50):  # a regression fails here, rather than hanging
+                if any(f["type"] == "live" and f["event"]["type"] == "part_ended" for f in frames):
+                    break
+                frames.append(ws.receive_json())
+            latch.released.set()
+    live = [f["event"] for f in frames if f["type"] == "live"]
+    assert [e["type"] for e in live] == (
+        ["text_delta", "draft", "part_ended"]
+        if hidden
+        else ["text_delta", "tool_args_delta", "draft", "draft", "part_ended"]
+    )
+    assert ("Salaries" in str(live)) is not bool(hidden)
 
 
 ALICE = UserActor(id="alice")

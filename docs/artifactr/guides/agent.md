@@ -97,7 +97,7 @@ The lines that changed since version 7:
 - **Each artifact the thread follows** is shown whole the first time, as its `render_for_agent()` text, and then as the lines that changed, or whole again where that is shorter. One the agent has just read with `read_artifact` isn't repeated.
 - **The thread's mode, the agent's proposals awaiting review, and an artifact no longer followed** are told when they change.
 - **It is saved with the thread's messages,** in its place, so each request starts with the whole of the one before it. That start is what a provider's prompt cache, and a local model server, keep: they read only what is new.
-- **A turn for someone an artifact is hidden from isn't sent it.** The thread keeps what an earlier turn was shown, and the request leaves it out ([ADR-0062](../adr/0062-restricted-items-left-out-of-every-read.md)).
+- **A turn for someone an artifact is hidden from isn't sent it.** The thread keeps what an earlier turn was shown, read or wrote of it, and the request leaves it out ([ADR-0062](../adr/0062-restricted-items-left-out-of-every-read.md)).
 
 ## Compacting a long chat
 

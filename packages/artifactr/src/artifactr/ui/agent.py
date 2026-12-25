@@ -26,7 +26,7 @@ from typing import Any, Final
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic_ai import CallDeferred, FunctionToolset, ModelRetry, RunContext, ToolDefinition
 
-from artifactr.agent import Session, describe_outcome, follow, own_capability
+from artifactr.agent import ARTIFACT_ARGUMENT, Session, describe_outcome, follow, own_capability
 from artifactr.core import CreateArtifact, EditArtifact, diff
 from artifactr.ui._common import MAX_NUMBER, refusal
 from artifactr.ui._html import refused
@@ -197,7 +197,7 @@ def ui_tools(
             model request: one that is off has its tools left out of the request, descriptions
             and all. Each integration's default, lattice-core's ``Defaults``, if omitted.
     """
-    toolset = FunctionToolset[Session[Any]]()
+    toolset = FunctionToolset[Session[Any]](metadata={ARTIFACT_ARGUMENT: "id"})
     panels = json.dumps(TypeAdapter(list[Panel]).json_schema(), separators=(",", ":"))
 
     asked = integrations or Defaults()

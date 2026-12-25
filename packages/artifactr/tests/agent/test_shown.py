@@ -296,12 +296,12 @@ async def test_messages_left_with_nothing_are_left_out(
     assert without(saved, frozenset()) is saved
     assert without(saved, {"n2"}) == saved
     left = without(saved, {"n1"})
-    assert len(left) == len(saved) - 1, "the message that only showed n1 is gone"
+    assert len(left) == len(saved) - 2, "the messages that only told of n1 are gone"
     requests = [message for message in saved if isinstance(message, ModelRequest)]
     merged = ModelRequest(parts=[part for request in requests for part in request.parts])
     assert shown([merged]).artifacts == {"n1": (1, "Ship Friday")}, "a mark outlives a merge"
     [kept] = without([merged], {"n1"})
-    assert [part.part_kind for part in kept.parts] == ["user-prompt"] * (len(merged.parts) - 1)
+    assert [part.part_kind for part in kept.parts] == ["user-prompt"] * (len(merged.parts) - 2)
     assert shown([kept]).artifacts == {}
 
 

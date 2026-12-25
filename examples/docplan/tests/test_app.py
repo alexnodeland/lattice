@@ -188,3 +188,22 @@ def test_native_files_are_served_only_when_asked_for(monkeypatch: pytest.MonkeyP
     assert files in app.openapi()["paths"]
     with TestClient(app, headers={"x-user": "alice"}) as client:
         assert client.get("/v1/workspaces/main/uploads").status_code == 200
+
+
+def test_a_chats_limits_are_the_defaults_since_docplan_gives_no_settings(
+    client: TestClient,
+) -> None:
+    command(client, type="create_thread", thread_id="t1")
+    context = f"{BASE}/threads/t1/context"
+    limits = client.get(context).json()["limits"]
+    assert limits == {
+        "model": None,
+        "compact_auto": {"value": True, "source": "workspace", "workspace": True},
+        "compact_at": {"value": 80, "source": "workspace", "workspace": 80, "tokens": None},
+        "context_max": {"value": None, "source": None, "workspace": None, "ceiling": None},
+    }
+    setting = {"type": "set_thread_setting", "thread_id": "t1"}
+    assert command(client, **setting, key="compact:auto", value=False)["ok"]
+    assert client.get(context).json()["limits"]["compact_auto"]["source"] == "chat"
+    refused = command(client, **setting, key="context-max", model="default", value=9000)
+    assert refused["rejection"]["type"] == "not_found", "docplan declares no context-max"

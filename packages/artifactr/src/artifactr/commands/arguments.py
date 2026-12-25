@@ -9,7 +9,7 @@ know.
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 __all__ = [
     "Arguments",
@@ -38,6 +38,7 @@ __all__ = [
     "ProposeTextArguments",
     "ReadThreadArguments",
     "RunArguments",
+    "SettingArguments",
     "ThreadArguments",
 ]
 
@@ -248,6 +249,21 @@ class ModeArguments(ThreadArguments):
 
     mode: Literal["edit", "suggest"]
     """``edit`` changes artifacts directly; ``suggest`` proposes changes for people to accept."""
+
+
+class SettingArguments(ThreadArguments):
+    """One of a thread's own limits."""
+
+    key: Literal["compact:auto", "compact:at", "context-max"]
+    """``compact:auto``: whether it is compacted by itself, ``true`` or ``false``.
+    ``compact:at``: how much of its maximum it may use before that, in percent. ``context-max``:
+    the most tokens it may use with ``model``."""
+    model: str | None = Field(default=None, min_length=1, max_length=128)
+    """The model ``context-max`` is for, by the name the application offers it under; given for
+    ``context-max`` and for nothing else."""
+    value: StrictBool | StrictInt | None
+    """What to set it to, or ``null`` to follow the settings of whoever started the thread
+    again."""
 
 
 class CompactArguments(ThreadArguments):

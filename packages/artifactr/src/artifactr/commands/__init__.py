@@ -46,6 +46,7 @@ from artifactr.commands.arguments import (
     ProposeTextArguments,
     ReadThreadArguments,
     RunArguments,
+    SettingArguments,
 )
 from lattice_core.capabilities import Capability, Effect, Gate, JsonObject, Reversibility, Tier
 from lattice_core.commands import Command, Exposure, NotExposed, Surface, Toolset
@@ -279,6 +280,15 @@ _SPECS: Final[tuple[_Spec, ...]] = (
         "Set a thread's mode, which says how its agent acts on artifacts.",
         "artifactr:set_thread_mode",
         ModeArguments,
+        route=f"{HERE}/threads/{{thread_id}}",
+    ),
+    _Spec(
+        "artifactr.set_thread_setting",
+        "Set one of a thread's own limits: whether it is compacted by itself, from how full, or "
+        "the most tokens it may use with a model. It holds for everyone in the thread, and goes "
+        "no further than the workspace allows and the model can read.",
+        "artifactr:set_thread_setting",
+        SettingArguments,
         route=f"{HERE}/threads/{{thread_id}}",
     ),
     _Spec(

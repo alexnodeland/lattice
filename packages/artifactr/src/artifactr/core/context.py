@@ -20,6 +20,7 @@ from artifactr.core.events import (
     ThreadCompacted,
 )
 from artifactr.core.ids import RunId
+from artifactr.core.limits import ThreadLimits
 from lattice_core.context import ContextFill, ContextWindow, context_fill, estimate_tokens
 
 __all__ = ["PAGE", "ThreadContext", "ThreadUsage", "thread_context", "thread_usage"]
@@ -117,11 +118,26 @@ class ThreadContext(BaseModel):
     """The model the last measured request asked for; ``None`` for the agent's own, or where
     nothing was measured."""
     fill: ContextFill
-    """How full it is: the measured part and the estimated part apart (ADR-0108)."""
+    """How full it is of what the model can read: the measured part and the estimated part apart
+    (ADR-0108)."""
+
+    limits: ThreadLimits | None = None
+    """The limits in effect: whether it is compacted by itself, from where, its maximum, who set
+    each, and the most anyone in the chat can set (ADR-0113). A workspace's read always says
+    them; ``None`` is a context built without, as every one was before they were."""
+
+    fraction_of_maximum: float | None = None
+    """How full it is of the maximum in use, which may be less than the model can read: 1.0 is
+    full. ``None`` where nothing measured it, or there is no maximum."""
 
 
 def thread_context(
-    usage: ThreadUsage, *, model: str | None, window: ContextWindow
+    usage: ThreadUsage,
+    *,
+    model: str | None,
+    window: ContextWindow,
+    limits: ThreadLimits | None = None,
+    own_model: str | None = None,
 ) -> ThreadContext:
     """How full a thread is for ``model``, which holds ``window``.
 
@@ -129,11 +145,24 @@ def thread_context(
         usage: What the thread's log says (:func:`thread_usage`).
         model: The model the next message asks for, ``None`` for the agent's own.
         window: What that model holds, or unknown.
+        limits: The thread's limits in effect (:func:`~artifactr.core.limits_in_effect`), which
+            the context then says too.
+        own_model: The host's name for the agent's own model, if it has one. A thread measured
+            by it, asked for as ``None``, is then measured for it by its name too, and the other
+            way round.
     """
+    asked, measured = (own_model if m is None else m for m in (model, usage.measured_model))
     fill = context_fill(
         window,
         measured_tokens=usage.measured_tokens,
         estimated_tokens=usage.estimated_tokens,
-        same_model=model == usage.measured_model,
+        same_model=asked == measured,
     )
-    return ThreadContext(model=model, measured_model=usage.measured_model, fill=fill)
+    used, most = fill.used_tokens, None if limits is None else limits.context_max.value
+    return ThreadContext(
+        model=model,
+        measured_model=usage.measured_model,
+        fill=fill,
+        limits=limits,
+        fraction_of_maximum=None if used is None or most is None else used / most,
+    )

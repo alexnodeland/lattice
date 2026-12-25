@@ -82,6 +82,8 @@ Intents to change a workspace. See [Commands and outcomes](../guides/workspaces.
 
 ::: artifactr.core.SetThreadMode
 
+::: artifactr.core.SetThreadSetting
+
 ::: artifactr.core.CompactThread
 
 ::: artifactr.core.ThreadMode
@@ -152,6 +154,8 @@ The ways a command can fail. See [Rejections](../guides/workspaces.md#rejections
 
 ::: artifactr.core.AlreadyExists
 
+::: artifactr.core.AboveCeiling
+
 ::: artifactr.core.UnsupportedProtocol
 
 ## Patches
@@ -179,6 +183,28 @@ Threads, proposals, revisions and runs, as stored.
 ::: artifactr.core.Thread
 
 ::: artifactr.core.Compaction
+
+::: artifactr.core.ThreadSettings
+
+::: artifactr.core.ThreadSettingKey
+
+::: artifactr.core.ThreadLimits
+
+::: artifactr.core.SwitchInEffect
+
+::: artifactr.core.PercentInEffect
+
+::: artifactr.core.MaximumInEffect
+
+::: artifactr.core.LimitSource
+
+::: artifactr.core.SettingValues
+
+::: artifactr.core.Ceiling
+
+::: artifactr.core.limits_in_effect
+
+::: artifactr.core.ceiling_of
 
 ::: artifactr.core.Cut
 
@@ -217,6 +243,8 @@ Facts on a workspace's log, and the envelope each travels in. See [The log](../g
 ::: artifactr.core.ThreadModeChanged
 
 ::: artifactr.core.FocusChanged
+
+::: artifactr.core.ThreadSettingChanged
 
 ::: artifactr.core.ThreadCompacted
 

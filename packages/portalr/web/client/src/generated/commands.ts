@@ -31,6 +31,7 @@ export const COMMANDS = [
   "artifactr.respond_to_proposal",
   "artifactr.set_focus",
   "artifactr.set_thread_mode",
+  "artifactr.set_thread_setting",
   "artifactr.stop_run",
   "grantr.add_member",
   "grantr.answer_approval",

@@ -217,12 +217,13 @@ export interface paths {
         };
         /**
          * Get Thread Context
-         * @description Return how full a thread is for the model that will answer its next message.
+         * @description Return how full a thread is for the model that will answer next, and its limits.
          *
          *     ``model`` is the model the next message asks for, as ``post_message`` names it; leave it
          *     out for the agent's own. What the thread's last request used is measured, and what was
          *     said since is estimated, each said apart; a model whose size nobody gave is unknown, never
-         *     guessed.
+         *     guessed. ``limits`` are the same for everyone in the thread: whether it is compacted by
+         *     itself, from where, its maximum, and whose each is.
          */
         get: operations["get_thread_context_workspaces__workspace_id__threads__thread_id__context_get"];
         put?: never;
@@ -437,7 +438,7 @@ export interface components {
          */
         CommandFrame: {
             /** Command */
-            command: components["schemas"]["CreateArtifact"] | components["schemas"]["EditArtifact"] | components["schemas"]["ArchiveArtifact"] | components["schemas"]["ProposeChange"] | components["schemas"]["RespondToProposal"] | components["schemas"]["CreateThread"] | components["schemas"]["PostMessage"] | components["schemas"]["SetFocus"] | components["schemas"]["SetThreadMode"] | components["schemas"]["CompactThread"] | components["schemas"]["AnswerDeferred"] | components["schemas"]["GiveFeedback"] | components["schemas"]["StopRun"] | components["schemas"]["WatchRun"] | components["schemas"]["WatchArtifact"] | components["schemas"]["UnwatchArtifact"];
+            command: components["schemas"]["CreateArtifact"] | components["schemas"]["EditArtifact"] | components["schemas"]["ArchiveArtifact"] | components["schemas"]["ProposeChange"] | components["schemas"]["RespondToProposal"] | components["schemas"]["CreateThread"] | components["schemas"]["PostMessage"] | components["schemas"]["SetFocus"] | components["schemas"]["SetThreadMode"] | components["schemas"]["SetThreadSetting"] | components["schemas"]["CompactThread"] | components["schemas"]["AnswerDeferred"] | components["schemas"]["GiveFeedback"] | components["schemas"]["StopRun"] | components["schemas"]["WatchRun"] | components["schemas"]["WatchArtifact"] | components["schemas"]["UnwatchArtifact"];
             /** Command Id */
             command_id: string;
             /**
@@ -743,7 +744,7 @@ export interface components {
             /** Actor */
             actor: components["schemas"]["UserActor"] | components["schemas"]["AgentActor"] | components["schemas"]["ExternalAgentActor"] | components["schemas"]["SystemActor"] | components["schemas"]["EvaluatorActor"];
             /** Event */
-            event: components["schemas"]["ThreadCreated"] | components["schemas"]["ThreadModeChanged"] | components["schemas"]["ThreadCompacted"] | components["schemas"]["FocusChanged"] | components["schemas"]["MessagePosted"] | components["schemas"]["ArtifactCreated"] | components["schemas"]["ArtifactChanged"] | components["schemas"]["ArtifactArchived"] | components["schemas"]["ProposalCreated"] | components["schemas"]["ProposalResolved"] | components["schemas"]["RunStarted"] | components["schemas"]["ToolCalled"] | components["schemas"]["ToolReturned"] | components["schemas"]["RunPaused"] | components["schemas"]["DeferredAnswered"] | components["schemas"]["RunEnded"] | components["schemas"]["FeedbackGiven"] | components["schemas"]["AppEvent"] | components["schemas"]["UnknownEvent"];
+            event: components["schemas"]["ThreadCreated"] | components["schemas"]["ThreadModeChanged"] | components["schemas"]["ThreadSettingChanged"] | components["schemas"]["ThreadCompacted"] | components["schemas"]["FocusChanged"] | components["schemas"]["MessagePosted"] | components["schemas"]["ArtifactCreated"] | components["schemas"]["ArtifactChanged"] | components["schemas"]["ArtifactArchived"] | components["schemas"]["ProposalCreated"] | components["schemas"]["ProposalResolved"] | components["schemas"]["RunStarted"] | components["schemas"]["ToolCalled"] | components["schemas"]["ToolReturned"] | components["schemas"]["RunPaused"] | components["schemas"]["DeferredAnswered"] | components["schemas"]["RunEnded"] | components["schemas"]["FeedbackGiven"] | components["schemas"]["AppEvent"] | components["schemas"]["UnknownEvent"];
             /** Id */
             id: string;
             run_id?: components["schemas"]["RunId"] | null;
@@ -890,6 +891,20 @@ export interface components {
             }[];
         };
         JsonValue: unknown;
+        /**
+         * MaximumInEffect
+         * @description The most tokens a chat may use with one model, and who says so.
+         */
+        MaximumInEffect: {
+            /** Ceiling */
+            ceiling: number | null;
+            /** Source */
+            source: ("model" | "workspace" | "starter" | "chat") | null;
+            /** Value */
+            value: number | null;
+            /** Workspace */
+            workspace: number | null;
+        };
         MessageId: string;
         /**
          * MessagePosted
@@ -933,6 +948,23 @@ export interface components {
             message_id: components["schemas"]["MessageId"];
             run_id?: components["schemas"]["RunId"] | null;
             thread_id: components["schemas"]["ThreadId"];
+        };
+        /**
+         * PercentInEffect
+         * @description How much of its maximum a chat may use before it is compacted, and who says so.
+         */
+        PercentInEffect: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "model" | "workspace" | "starter" | "chat";
+            /** Tokens */
+            tokens: number | null;
+            /** Value */
+            value: number;
+            /** Workspace */
+            workspace: number;
         };
         /**
          * PostMessage
@@ -1366,6 +1398,31 @@ export interface components {
             type: "set_thread_mode";
         };
         /**
+         * SetThreadSetting
+         * @description Set one of a thread's own limits, or let it follow the settings again (ADR-0113).
+         *
+         *     One at a time, so that two people who change different ones don't undo each other's. It is
+         *     bounded by what the workspace allows, and a maximum by what its model can read too; a value
+         *     past either is refused with the most that may be set.
+         */
+        SetThreadSetting: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "compact:auto" | "compact:at" | "context-max";
+            /** Model */
+            model?: string | null;
+            thread_id: components["schemas"]["ThreadId"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "set_thread_setting";
+            /** Value */
+            value: boolean | number | null;
+        };
+        /**
          * StepUsage
          * @description Token counts of one model request, a step of a run, as the provider reported them.
          */
@@ -1447,6 +1504,21 @@ export interface components {
             text: string;
         };
         /**
+         * SwitchInEffect
+         * @description Whether a chat is compacted by itself, who says so, and whether the workspace allows it.
+         */
+        SwitchInEffect: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "model" | "workspace" | "starter" | "chat";
+            /** Value */
+            value: boolean;
+            /** Workspace */
+            workspace: boolean;
+        };
+        /**
          * SystemActor
          * @description The application itself, for automated changes.
          */
@@ -1511,6 +1583,13 @@ export interface components {
              * @enum {string}
              */
             mode: "edit" | "suggest";
+            /**
+             * @default {
+             *       "context_max": {}
+             *     }
+             */
+            settings: components["schemas"]["ThreadSettings"];
+            started_by?: components["schemas"]["UserActor"] | null;
             /**
              * Title
              * @default
@@ -1583,6 +1662,9 @@ export interface components {
          */
         ThreadContext: {
             fill: components["schemas"]["ContextFill"];
+            /** Fraction Of Maximum */
+            fraction_of_maximum?: number | null;
+            limits?: components["schemas"]["ThreadLimits"] | null;
             /** Measured Model */
             measured_model?: string | null;
             /** Model */
@@ -1605,6 +1687,17 @@ export interface components {
         };
         ThreadId: string;
         /**
+         * ThreadLimits
+         * @description A chat's limits in effect with one model: what everyone in it sees alike (ADR-0113).
+         */
+        ThreadLimits: {
+            compact_at: components["schemas"]["PercentInEffect"];
+            compact_auto: components["schemas"]["SwitchInEffect"];
+            context_max: components["schemas"]["MaximumInEffect"];
+            /** Model */
+            model: string | null;
+        };
+        /**
          * ThreadModeChanged
          * @description A thread switched between ``edit`` and ``suggest`` mode.
          */
@@ -1621,6 +1714,41 @@ export interface components {
              * @constant
              */
             type: "thread_mode_changed";
+        };
+        /**
+         * ThreadSettingChanged
+         * @description One of a thread's own limits was set, or follows the settings again (ADR-0113).
+         *
+         *     A chat's settings are everyone's in it, so it says to what, as a person's own never does.
+         */
+        ThreadSettingChanged: {
+            /** Key */
+            key: string;
+            /** Model */
+            model?: string | null;
+            thread_id: components["schemas"]["ThreadId"];
+            /**
+             * Type
+             * @default thread_setting_changed
+             * @constant
+             */
+            type: "thread_setting_changed";
+            /** Value */
+            value: boolean | number | null;
+        };
+        /**
+         * ThreadSettings
+         * @description A chat's own values, each unset until someone who may write in the chat sets it.
+         */
+        ThreadSettings: {
+            /** Compact At */
+            compact_at?: number | null;
+            /** Compact Auto */
+            compact_auto?: boolean | null;
+            /** Context Max */
+            context_max?: {
+                [key: string]: number;
+            };
         };
         /**
          * ThreadTarget

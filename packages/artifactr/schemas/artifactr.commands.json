@@ -1445,6 +1445,93 @@
       "tenant_wide": false,
       "toolset": "core"
     },
+    "artifactr.set_thread_setting": {
+      "capability": {
+        "description": "Set one of a thread's own limits: whether it is compacted by itself, from how full, or the most tokens it may use with a model. It holds for everyone in the thread, and goes no further than the workspace allows and the model can read.",
+        "effects": [],
+        "gate": {
+          "action": "artifactr:set_thread_setting",
+          "different_approver": false,
+          "integration": null
+        },
+        "input_schema": {
+          "additionalProperties": false,
+          "description": "One of a thread's own limits.",
+          "properties": {
+            "key": {
+              "description": "``compact:auto``: whether it is compacted by itself, ``true`` or ``false``.\n``compact:at``: how much of its maximum it may use before that, in percent. ``context-max``:\nthe most tokens it may use with ``model``.",
+              "enum": [
+                "compact:auto",
+                "compact:at",
+                "context-max"
+              ],
+              "title": "Key",
+              "type": "string"
+            },
+            "model": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The model ``context-max`` is for, by the name the application offers it under; given for\n``context-max`` and for nothing else.",
+              "title": "Model"
+            },
+            "thread_id": {
+              "description": "The thread.",
+              "title": "Thread Id",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What to set it to, or ``null`` to follow the settings of whoever started the thread\nagain.",
+              "title": "Value"
+            }
+          },
+          "required": [
+            "thread_id",
+            "key",
+            "value"
+          ],
+          "type": "object"
+        },
+        "limits": [],
+        "name": "artifactr.set_thread_setting",
+        "output_schema": null,
+        "provider": "command",
+        "reversibility": "compensable",
+        "risk_class": null,
+        "tier": "write",
+        "version": "1.0.0"
+      },
+      "exposure": "tool",
+      "resource": null,
+      "route": "/portalr/app/t/{tenant}/w/{workspace}/threads/{thread_id}",
+      "surfaces": [
+        "acp",
+        "mcp",
+        "portalr",
+        "webmcp"
+      ],
+      "tenant_wide": false,
+      "toolset": "core"
+    },
     "artifactr.stop_run": {
       "capability": {
         "description": "Stop a run that is going; what it did stays done.",

@@ -13,9 +13,16 @@ from pydantic import TypeAdapter
 
 from artifactr.capabilities import NAMES as PROVIDED
 from artifactr.commands import ARGUMENTS, CATALOG, LISTED
-from artifactr.commands.arguments import FeedbackTarget, ModeArguments
+from artifactr.commands.arguments import FeedbackTarget, ModeArguments, SettingArguments
 from artifactr.commands.schema import catalog_document
-from artifactr.core import ArtifactTarget, MessageTarget, ThreadMode, ThreadTarget, TurnTarget
+from artifactr.core import (
+    ArtifactTarget,
+    MessageTarget,
+    ThreadMode,
+    ThreadSettingKey,
+    ThreadTarget,
+    TurnTarget,
+)
 from artifactr.core import FeedbackTarget as CoreTarget
 from artifactr.workspace import ACTIONS
 from lattice_core.commands import NotExposed, catalog
@@ -85,6 +92,10 @@ def test_feedbacks_targets_are_cores_as_a_call_names_them(target: CoreTarget) ->
 
 def test_a_threads_modes_are_cores() -> None:
     assert get_args(ModeArguments.model_fields["mode"].annotation) == get_args(ThreadMode)
+
+
+def test_a_threads_own_limits_are_cores() -> None:
+    assert get_args(SettingArguments.model_fields["key"].annotation) == get_args(ThreadSettingKey)
 
 
 def test_the_committed_catalog_is_current() -> None:

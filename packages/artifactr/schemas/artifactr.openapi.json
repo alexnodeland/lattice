@@ -514,6 +514,7 @@
                 "respond_to_proposal": "#/components/schemas/RespondToProposal",
                 "set_focus": "#/components/schemas/SetFocus",
                 "set_thread_mode": "#/components/schemas/SetThreadMode",
+                "set_thread_setting": "#/components/schemas/SetThreadSetting",
                 "stop_run": "#/components/schemas/StopRun",
                 "unwatch_artifact": "#/components/schemas/UnwatchArtifact",
                 "watch_artifact": "#/components/schemas/WatchArtifact",
@@ -548,6 +549,9 @@
               },
               {
                 "$ref": "#/components/schemas/SetThreadMode"
+              },
+              {
+                "$ref": "#/components/schemas/SetThreadSetting"
               },
               {
                 "$ref": "#/components/schemas/CompactThread"
@@ -1254,6 +1258,9 @@
                 "$ref": "#/components/schemas/ThreadModeChanged"
               },
               {
+                "$ref": "#/components/schemas/ThreadSettingChanged"
+              },
+              {
                 "$ref": "#/components/schemas/ThreadCompacted"
               },
               {
@@ -1638,6 +1645,69 @@
         "type": "object"
       },
       "JsonValue": {},
+      "MaximumInEffect": {
+        "description": "The most tokens a chat may use with one model, and who says so.",
+        "properties": {
+          "ceiling": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ceiling"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "model",
+                  "workspace",
+                  "starter",
+                  "chat"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace"
+          }
+        },
+        "required": [
+          "value",
+          "source",
+          "workspace",
+          "ceiling"
+        ],
+        "title": "MaximumInEffect",
+        "type": "object"
+      },
       "MessageId": {
         "type": "string"
       },
@@ -1733,6 +1803,48 @@
           "kind"
         ],
         "title": "MessageTarget",
+        "type": "object"
+      },
+      "PercentInEffect": {
+        "description": "How much of its maximum a chat may use before it is compacted, and who says so.",
+        "properties": {
+          "source": {
+            "enum": [
+              "model",
+              "workspace",
+              "starter",
+              "chat"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          },
+          "value": {
+            "title": "Value",
+            "type": "integer"
+          },
+          "workspace": {
+            "title": "Workspace",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value",
+          "source",
+          "workspace",
+          "tokens"
+        ],
+        "title": "PercentInEffect",
         "type": "object"
       },
       "PostMessage": {
@@ -2895,6 +3007,66 @@
         "title": "SetThreadMode",
         "type": "object"
       },
+      "SetThreadSetting": {
+        "additionalProperties": false,
+        "description": "Set one of a thread's own limits, or let it follow the settings again (ADR-0113).\n\nOne at a time, so that two people who change different ones don't undo each other's. It is\nbounded by what the workspace allows, and a maximum by what its model can read too; a value\npast either is refused with the most that may be set.",
+        "properties": {
+          "key": {
+            "enum": [
+              "compact:auto",
+              "compact:at",
+              "context-max"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "thread_id": {
+            "$ref": "#/components/schemas/ThreadId"
+          },
+          "type": {
+            "const": "set_thread_setting",
+            "default": "set_thread_setting",
+            "title": "Type",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "thread_id",
+          "key",
+          "value",
+          "type"
+        ],
+        "title": "SetThreadSetting",
+        "type": "object"
+      },
       "StepUsage": {
         "description": "Token counts of one model request, a step of a run, as the provider reported them.",
         "properties": {
@@ -3027,6 +3199,36 @@
         "title": "SummaryLine",
         "type": "object"
       },
+      "SwitchInEffect": {
+        "description": "Whether a chat is compacted by itself, who says so, and whether the workspace allows it.",
+        "properties": {
+          "source": {
+            "enum": [
+              "model",
+              "workspace",
+              "starter",
+              "chat"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "boolean"
+          },
+          "workspace": {
+            "title": "Workspace",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "value",
+          "source",
+          "workspace"
+        ],
+        "title": "SwitchInEffect",
+        "type": "object"
+      },
       "SystemActor": {
         "description": "The application itself, for automated changes.",
         "properties": {
@@ -3129,6 +3331,22 @@
             ],
             "title": "Mode",
             "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ThreadSettings",
+            "default": {
+              "context_max": {}
+            }
+          },
+          "started_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserActor"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "default": "",
@@ -3261,6 +3479,27 @@
           "fill": {
             "$ref": "#/components/schemas/ContextFill"
           },
+          "fraction_of_maximum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraction Of Maximum"
+          },
+          "limits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThreadLimits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "measured_model": {
             "anyOf": [
               {
@@ -3318,6 +3557,39 @@
       "ThreadId": {
         "type": "string"
       },
+      "ThreadLimits": {
+        "description": "A chat's limits in effect with one model: what everyone in it sees alike (ADR-0113).",
+        "properties": {
+          "compact_at": {
+            "$ref": "#/components/schemas/PercentInEffect"
+          },
+          "compact_auto": {
+            "$ref": "#/components/schemas/SwitchInEffect"
+          },
+          "context_max": {
+            "$ref": "#/components/schemas/MaximumInEffect"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "required": [
+          "model",
+          "compact_auto",
+          "compact_at",
+          "context_max"
+        ],
+        "title": "ThreadLimits",
+        "type": "object"
+      },
       "ThreadModeChanged": {
         "description": "A thread switched between ``edit`` and ``suggest`` mode.",
         "properties": {
@@ -3345,6 +3617,93 @@
           "type"
         ],
         "title": "ThreadModeChanged",
+        "type": "object"
+      },
+      "ThreadSettingChanged": {
+        "description": "One of a thread's own limits was set, or follows the settings again (ADR-0113).\n\nA chat's settings are everyone's in it, so it says to what, as a person's own never does.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "thread_id": {
+            "$ref": "#/components/schemas/ThreadId"
+          },
+          "type": {
+            "const": "thread_setting_changed",
+            "default": "thread_setting_changed",
+            "title": "Type",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "thread_id",
+          "key",
+          "value",
+          "type"
+        ],
+        "title": "ThreadSettingChanged",
+        "type": "object"
+      },
+      "ThreadSettings": {
+        "description": "A chat's own values, each unset until someone who may write in the chat sets it.",
+        "properties": {
+          "compact_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compact At"
+          },
+          "compact_auto": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compact Auto"
+          },
+          "context_max": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Context Max",
+            "type": "object"
+          }
+        },
+        "title": "ThreadSettings",
         "type": "object"
       },
       "ThreadTarget": {
@@ -3534,6 +3893,7 @@
                 "thread_compacted",
                 "thread_created",
                 "thread_mode_changed",
+                "thread_setting_changed",
                 "tool_called",
                 "tool_returned"
               ]
@@ -4873,7 +5233,7 @@
     },
     "/workspaces/{workspace_id}/threads/{thread_id}/context": {
       "get": {
-        "description": "Return how full a thread is for the model that will answer its next message.\n\n``model`` is the model the next message asks for, as ``post_message`` names it; leave it\nout for the agent's own. What the thread's last request used is measured, and what was\nsaid since is estimated, each said apart; a model whose size nobody gave is unknown, never\nguessed.",
+        "description": "Return how full a thread is for the model that will answer next, and its limits.\n\n``model`` is the model the next message asks for, as ``post_message`` names it; leave it\nout for the agent's own. What the thread's last request used is measured, and what was\nsaid since is estimated, each said apart; a model whose size nobody gave is unknown, never\nguessed. ``limits`` are the same for everyone in the thread: whether it is compacted by\nitself, from where, its maximum, and whose each is.",
         "operationId": "get_thread_context_workspaces__workspace_id__threads__thread_id__context_get",
         "parameters": [
           {
@@ -4989,7 +5349,7 @@
         },
         "summary": "Get Thread Context",
         "x-lattice-command": {
-          "none": "a thread's size is derived from what its log already says (ADR-0108), with the access of reading the thread and the log; it changes nothing and no command asks it"
+          "none": "a thread's size is derived from what its log already says (ADR-0108), and its limits from its settings (ADR-0113), with the access of reading the thread and the log; it changes nothing and no command asks it"
         }
       }
     }

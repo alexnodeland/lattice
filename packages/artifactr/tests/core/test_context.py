@@ -4,6 +4,8 @@ from datetime import UTC, datetime
 from itertools import count
 from typing import Literal
 
+import pytest
+
 from artifactr.core import (
     Envelope,
     KnownEvent,
@@ -12,10 +14,13 @@ from artifactr.core import (
     RunPaused,
     RunStarted,
     RunUsage,
+    SettingValues,
     StepUsage,
     ThreadCompacted,
+    ThreadSettings,
     ThreadUsage,
     UserActor,
+    limits_in_effect,
     thread_context,
     thread_usage,
 )
@@ -167,6 +172,24 @@ def test_the_agents_own_model_is_a_model_of_its_own_to_compare() -> None:
     assert thread_context(usage, model="x", window=WINDOW).fill.basis == "other_model"
 
 
+@pytest.mark.parametrize(
+    ("measured", "asked", "basis"),
+    [
+        (None, "own", "measured"),
+        ("own", None, "measured"),
+        ("own", "own", "measured"),
+        (None, "x", "other_model"),
+        ("x", None, "other_model"),
+    ],
+)
+def test_the_agents_own_model_is_the_same_by_its_name(
+    measured: str | None, asked: str | None, basis: str
+) -> None:
+    usage = ThreadUsage(measured_tokens=10, measured_model=measured)
+    context = thread_context(usage, model=asked, window=WINDOW, own_model="own")
+    assert context.fill.basis == basis
+
+
 def test_a_model_of_unknown_size_gives_tokens_and_no_fraction() -> None:
     usage = ThreadUsage(measured_tokens=12_000, measured_model="mystery")
     context = thread_context(usage, model="mystery", window=UNKNOWN_WINDOW)
@@ -251,3 +274,32 @@ def test_with_no_request_counted_the_last_compactions_estimate_is_all_that_is_kn
     assert usage.measured_tokens is None
     assert usage.estimated_tokens == 300 + estimate_tokens("after")
     assert thread_context(usage, model=None, window=WINDOW).fill.basis == "not_measured"
+
+
+def test_how_full_it_is_of_its_maximum_is_said_beside_how_full_of_the_model() -> None:
+    usage = thread_usage(log(started(), ended(step(4000, 1000))))
+    limits = limits_in_effect(
+        ThreadSettings(context_max={"local": 5000}),
+        model="local",
+        starter=SettingValues(),
+        workspace=SettingValues(),
+        window=WINDOW,
+    )
+    context = thread_context(usage, model=None, window=WINDOW, limits=limits)
+    assert context.limits == limits
+    assert context.fill.fraction == 0.5
+    assert context.fraction_of_maximum == 1.0
+
+    nothing = thread_context(ThreadUsage(), model=None, window=WINDOW, limits=limits)
+    assert nothing.fraction_of_maximum is None, "nothing measured it: not empty, and not full"
+    unlimited = limits_in_effect(
+        ThreadSettings(),
+        model="local",
+        starter=SettingValues(),
+        workspace=SettingValues(),
+        window=UNKNOWN_WINDOW,
+    )
+    unknown = thread_context(usage, model=None, window=UNKNOWN_WINDOW, limits=unlimited)
+    assert unknown.fraction_of_maximum is None, "there is no maximum to be full of"
+    without = thread_context(usage, model=None, window=WINDOW)
+    assert (without.limits, without.fraction_of_maximum) == (None, None)

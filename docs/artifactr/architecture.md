@@ -82,9 +82,9 @@ The inner layers (core, telemetry, workspace, agent) form a hexagon of ports and
 
 | Package | Depends on | Role | Responsibility |
 |---|---|---|---|
-| `artifactr.core` | pydantic, jsonpatch, lattice-core's `schema` | Inner | Every rule. Pure, synchronous, no I/O, no pydantic-ai, no OpenTelemetry. |
+| `artifactr.core` | pydantic, jsonpatch, lattice-core's `schema`, `context` and `text` | Inner | Every rule. Pure, synchronous, no I/O, no pydantic-ai, no OpenTelemetry. |
 | `artifactr.telemetry` | core, the OpenTelemetry API, lattice-core's telemetry contract | Inner; its port is the OpenTelemetry API | Span attribution, the metric registry, and recording through the API. |
-| `artifactr.workspace` | core, telemetry, lattice-core's `text` and `integrations` | Inner; owns the `Storage` port | `Workspaces`, `Workspace`, storage protocols, in-memory storage. |
+| `artifactr.workspace` | core, telemetry, lattice-core's `text`, `integrations`, `settings` and `context` | Inner; owns the `Storage` port | `Workspaces`, `Workspace`, storage protocols, in-memory storage. |
 | `artifactr.agent` | workspace, telemetry, pydantic-ai | Inner; owns the `TurnContext`, `TurnEvaluator` and `CommandResults` ports | The `ArtifactWorkspace` capability, `Session`, `Runner`, live-output helpers, and the memory of commands' results. |
 | `artifactr.scores` (needs evalr, from the `langfuse` or `evals` extra) | telemetry, workspace, evalr's core | Uses evalr's `ScoreSink` and `ScoreConfigStore` ports | Feedback as scores, named as each type is registered, and the mirror that records a workspace's feedback in a sink. |
 | `artifactr.sql` (extra) | workspace, SQLAlchemy 2 async, Alembic, lattice-core's `sql` | Adapter for `Storage` | Durable storage on PostgreSQL and SQLite, and its migrations. |
@@ -355,6 +355,10 @@ Agents reach models through a LiteLLM proxy, which owns routing, budgets, rate l
 ### What a model holds, and how full a thread is
 
 A chat that outgrows its model fails the turn, so lattice knows both sizes ([ADR-0108](adr/0108-what-a-model-holds-and-how-full-a-chat-is.md)). What a model holds is `lattice_core.context`'s `ContextWindow`: the operator's `context` for it, else its `max_input_tokens` in the proxy's `GET /v1/models` (`fetch_windows`, kept by `GatewayWindows`), else unknown, a value of its own that is never guessed. The operator's wins because LiteLLM never asks a local server what it was started with, and may give the model's nominal size. How full a thread is, `GET /v1/workspaces/{id}/threads/{thread}/context?model=`, is `artifactr.core.thread_usage` over the thread's log, newest page first as far as the last run that counted a request: what that request used, as measured, and an estimate of the messages posted since. `lattice_core.context.context_fill` sums them and divides by the window the host's `window_of` gives, and says `measured`, `not_measured` (no request yet) or `other_model`. The compaction of RFC-0018 asks the same functions.
+
+### How long a chat may get
+
+A chat has three limits, whether it is compacted by itself, at what percent of its maximum, and the most tokens it may use with each model ([ADR-0113](adr/0113-a-chat-has-limits-of-its-own-else-its-starters-and-its-workspace-bounds-them.md)). A thread keeps its own values (`Thread.settings`, set one at a time by `SetThreadSetting`) and the person who started it (`Thread.started_by`). `artifactr.core.limits_in_effect` decides from plain values: the chat's own, else its starter's, else the workspace's, and never past `ceiling_of`, which is the workspace's and, for a maximum, what the model can read. `artifactr.workspace.Limits`, which the application gives to `Workspaces`, gathers the values from the settings' port and the windows from the host. The `Workspace` asks it as a limit is set, so that one past the ceiling is refused, and in `Workspace.thread_context`, which the context read answers with. Nothing acts on the limits yet: compaction by itself and a full chat's refusal are RFC-0018's and not built.
 
 ## Live output
 

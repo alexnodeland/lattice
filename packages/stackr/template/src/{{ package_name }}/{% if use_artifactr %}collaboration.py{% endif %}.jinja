@@ -53,7 +53,6 @@ from evalr.langfuse import LangfuseScoreConfigStore, LangfuseScoreSink
 {%- if use_ui or use_files %}
 from lattice_core.integrations import Integrations
 {%- endif %}
-from lattice_core.settings import Settings
 
 {% if access == 'grantr' -%}
 from {{ package_name }}.access import Refused
@@ -64,7 +63,7 @@ from {{ package_name }}.database import Database
 {%- if use_files %}
 from {{ package_name }}.files import Files
 {%- endif %}
-from {{ package_name }}.gateway import Guardrails, Models, TenantKeys
+from {{ package_name }}.gateway import Guardrails, LayeredSettings, Models, TenantKeys
 from {{ package_name }}.kinds import artifact_types, writes_defaults
 from {{ package_name }}.notes import Rating, {% if use_portal %}Thumbs, {% endif %}build_note_agent
 from {{ package_name }}.scores import Mirrors, {% if use_relayr %}OnOpen, {% endif %}opened, sync_configs
@@ -125,8 +124,9 @@ class Collaboration:
             ``gateway`` lists.
         allowed: Which of them each workspace allows: its ``models:allowed``, which a turn's
             ``artifactr:use_model`` is checked against before ``authorize`` is asked; and its
-            ``agent-writes:direct``, the kinds whose agent's writes apply in Auto. Without it,
-            the operator's, everywhere.
+            ``agent-writes:direct``, the kinds whose agent's writes apply in Auto. And what a
+            chat's limits follow: its workspace's, and whoever started it's (artifactr
+            ADR-0113). Without it, the operator's, everywhere.
         direct: The operator's ``AGENT_WRITES_DIRECT``, which applies everywhere without
             ``allowed``; each type's own policy if None.
         gateway: The gateway's settings: tenant keys and guardrails.
@@ -159,7 +159,7 @@ class Collaboration:
         controls: Controls,
         model: Model,
         models: Models | None = None,
-        allowed: Settings | None = None,
+        allowed: LayeredSettings | None = None,
         direct: Sequence[str] | None = None,
         gateway: GatewaySettings,
         database: Database | None = None,
@@ -172,7 +172,6 @@ class Collaboration:
     ) -> None:
         self._authenticate = authenticate
         models = models or Models(gateway)
-        self._window_of = models.window
         self._identify = identify
 {%- if use_files %}
         self._files = files
@@ -225,6 +224,7 @@ class Collaboration:
 {%- elif use_files %}
             gate=integration_gate(integrations, files.key_of),
 {%- endif %}
+            limits=models.limits(allowed or models.defaults()),
             authorize=models.narrowed(authorize, allowed or models.defaults()),
             hidden=hidden,
             on_open=opened(
@@ -357,7 +357,6 @@ class Collaboration:
             self.workspaces,
             self.runner,
             resolve_actor=self._resolve_actor,
-            window_of=self._window_of,
             tracer_provider=self._tracer_provider,
             meter_provider=self._meter_provider,
         )

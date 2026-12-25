@@ -44,6 +44,10 @@ Tenant-scoped handles. See [Workspaces, commits and the log](../guides/workspace
 
 ::: artifactr.workspace.DirectWrites
 
+::: artifactr.workspace.Limits
+
+::: artifactr.workspace.WindowOf
+
 ## Storage
 
 The storage protocol, and the in-memory implementation. See [Storage](../guides/storage.md).

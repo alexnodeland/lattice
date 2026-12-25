@@ -9,11 +9,16 @@ from artifactr import UserActor, new_id
 from artifactr.agent import USE_MODEL
 from artifactr.agent.runner import model_not_allowed, model_unknown
 from artifactr.workspace import Access
+{%- if access == 'grantr' %}
+from grantr import User
+{%- endif %}
+from lattice_core.settings import CONTEXT_MAX
 
-from {{ package_name }}.gateway import Models
+from {{ package_name }} import gateway as gateway_module
+from {{ package_name }}.gateway import MOST_CONTEXT, Models, chat_maximum
 from {{ package_name }}.settings import ALWAYS, GatewaySettings, ModelInfo
 
-from conftest import Script, app, bearer, say, settings, wait_for
+from conftest import {% if access == 'grantr' %}TENANT, {% endif %}Script, app, bearer, {% if access == 'grantr' %}in_thread, {% endif %}say, {% if access == 'grantr' %}seeded, {% endif %}settings, wait_for
 
 BASE = "/artifactr/v1/workspaces/main"
 DEEP = ModelInfo(id="deep", label="Deep", family="anthropic", reasoning=True)
@@ -161,3 +166,103 @@ def test_the_fullness_of_a_thread_is_served_with_what_its_model_holds(script: Sc
         assert fill["window"] == {"tokens": 2048, "source": "operator"}
         unknown = client.get(f"{BASE}/threads/t1/context", params={"model": "gpt-4o"})
         assert unknown.json()["fill"]["window"] == {"tokens": None, "source": None}
+
+
+def test_a_chat_may_have_a_maximum_for_each_model_offered_and_the_agents_own() -> None:
+    own = GatewaySettings(model="house", models=(*ALWAYS, DEEP))
+    names = {"house", "default", "fast", "deep"}
+    setting = chat_maximum(own)
+    assert setting.key == CONTEXT_MAX
+    assert setting.value(dict.fromkeys(names, MOST_CONTEXT)) == dict.fromkeys(names, MOST_CONTEXT)
+    with pytest.raises(ValueError, match="gpt-4o"):
+        setting.value({"gpt-4o": 1000})
+
+
+@pytest.fixture
+def no_figures(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The gateway gives no model's size, and isn't asked over the network for it."""
+
+    async def none() -> dict[str, int]:
+        return {}
+
+    monkeypatch.setattr(gateway_module, "GatewayWindows", lambda *_: none)
+
+
+def chats_limits(client: TestClient, model: str | None = None) -> dict[str, Any]:
+    params = {} if model is None else {"model": model}
+    return client.get(f"{BASE}/threads/t1/context", params=params).json()["limits"]
+
+
+def own(client: TestClient, key: str, value: object, model: str | None = None) -> dict[str, Any]:
+    """Set one of the chat's own limits: the result, as the client reads it."""
+    named = {} if model is None else {"model": model}
+    return command(client, type="set_thread_setting", thread_id="t1", key=key, value=value, **named)
+
+
+@pytest.mark.usefixtures("no_figures")
+def test_a_chats_own_limits_are_held_to_what_its_model_can_read(script: Script) -> None:
+    here = ModelInfo(id="here", label="Here", local=True, context=4096)
+    default = ModelInfo(id="default", label="Default", context=100_000)
+    fast = next(model for model in ALWAYS if model.id == "fast")
+    offers = settings(models=(default, fast, here))
+    with TestClient(app(script, offers), headers=bearer()) as client:
+        command(client, type="create_thread", thread_id="t1")
+        before = chats_limits(client)
+        assert before["model"] == "default", "the agent's own model, by the gateway's name for it"
+        assert before["compact_auto"] == {"value": True, "source": "workspace", "workspace": True}
+        assert before["compact_at"]["tokens"] == 80_000
+        assert (before["context_max"]["value"], before["context_max"]["source"]) == (
+            100_000,
+            "model",
+        )
+        assert own(client, "context-max", 50_000, "default")["ok"]
+        assert own(client, "compact:at", 50)["ok"]
+        after = chats_limits(client)
+        assert (after["context_max"]["value"], after["context_max"]["source"]) == (50_000, "chat")
+        assert after["compact_at"]["tokens"] == 25_000
+        assert chats_limits(client, "here")["context_max"]["value"] == 4096, "each has its own"
+        past = own(client, "context-max", 4097, "here")["rejection"]
+        assert (past["reason"], past["ceiling"], past["source"]) == ("above_ceiling", 4096, "model")
+        unlisted = own(client, "context-max", 1000, "gpt-4o")["rejection"]
+        assert unlisted["type"] == "not_found"
+
+
+@pytest.mark.usefixtures("no_figures")
+def test_a_model_whose_window_nobody_gave_has_no_maximum_until_one_is_set(script: Script) -> None:
+    with TestClient(app(script), headers=bearer()) as client:
+        command(client, type="create_thread", thread_id="t1")
+        nobodys = chats_limits(client, "fast")["context_max"]
+        assert nobodys == {"value": None, "source": None, "workspace": None, "ceiling": None}
+        assert own(client, "context-max", 9000, "fast")["ok"]
+        assert chats_limits(client, "fast")["context_max"]["value"] == 9000
+{%- if access == 'grantr' %}
+
+
+@pytest.mark.usefixtures("no_figures")
+def test_a_chat_follows_whoever_started_it_up_to_what_its_workspace_allows(script: Script) -> None:
+    alice, bob = User(id="alice"), User(id="bob")
+    here = ModelInfo(id="here", label="Here", local=True, context=4096)
+    offers = settings(models=(*ALWAYS, here))
+    grants = seeded(offers.gateway)
+    in_thread(grants.set_setting(TENANT, "compact:at", 70, workspace="main", by=alice))
+    in_thread(grants.set_person_setting(TENANT, "compact:at", 40, by=alice))
+    in_thread(grants.set_person_setting(TENANT, "context-max", {"here": 2000}, by=alice))
+    in_thread(grants.set_person_setting(TENANT, "compact:at", 30, by=bob))
+    with TestClient(app(script, offers, grants=grants), headers=bearer("alice")) as client:
+        command(client, type="create_thread", thread_id="t1")
+        client.headers.update(bearer("bob"))
+        bobs = chats_limits(client, "here")
+        assert bobs["compact_at"] == {
+            "value": 40,
+            "source": "starter",
+            "workspace": 70,
+            "tokens": 800,
+        }
+        assert (bobs["context_max"]["value"], bobs["context_max"]["source"]) == (2000, "starter")
+        assert own(client, "compact:at", 70)["ok"], "past its starter, up to the workspace"
+        assert chats_limits(client, "here")["compact_at"]["source"] == "chat"
+        past = own(client, "compact:at", 71)["rejection"]
+        assert (past["ceiling"], past["source"]) == (70, "workspace")
+        client.headers.update(bearer("alice"))
+        assert chats_limits(client, "here")["compact_at"]["value"] == 70, "the same for everyone"
+{%- endif %}

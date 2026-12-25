@@ -4,7 +4,7 @@ Every rejection has a stable ``code``, which is what the thread protocol sends t
 ``command_result`` frame, and a :meth:`Rejection.payload` with its typed details.
 """
 
-from typing import ClassVar, override
+from typing import ClassVar, Literal, override
 
 from pydantic import JsonValue
 
@@ -130,6 +130,45 @@ class AlreadyExists(InvalidState):
     def details(self) -> dict[str, JsonValue]:
         """Return why, and what is there."""
         return {"reason": "already_exists", "entity": self.entity, "id": self.id}
+
+
+class AboveCeiling(InvalidState):
+    """A thread's own limit was set past what its workspace allows, or its model can read.
+
+    Its type is ``invalid_state``, and it says why in ``reason``, with the most that may be set and
+    whose that is, so a page can say both without reading its words (ADR-0113).
+    """
+
+    def __init__(
+        self,
+        key: str,
+        *,
+        model: str | None,
+        ceiling: bool | int,
+        source: Literal["model", "workspace"],
+    ) -> None:
+        said = (
+            "is off in this workspace, so no one can turn it on here"
+            if isinstance(ceiling, bool)
+            else f"may be at most {ceiling} here, which is "
+            + ("all the model can read" if source == "model" else "what the workspace allows")
+        )
+        super().__init__(f"{key} {said}")
+        self.key = key
+        self.model = model
+        self.ceiling = ceiling
+        self.source = source
+
+    @override
+    def details(self) -> dict[str, JsonValue]:
+        """Return why, the setting, and the most it may be."""
+        return {
+            "reason": "above_ceiling",
+            "key": self.key,
+            "model": self.model,
+            "ceiling": self.ceiling,
+            "source": self.source,
+        }
 
 
 class UnsupportedProtocol(Rejection):

@@ -206,9 +206,14 @@ TWICE_METHODS = {
         lambda ws: ws.thread_usage(THREAD),
         ["artifactr:read_threads", "artifactr:read_events"],
     ),
+    "thread_context": (
+        lambda ws: ws.thread_context(THREAD),
+        ["artifactr:read_threads", "artifactr:read_events"],
+    ),
 }
 """Public ``Workspace`` methods that ask two actions: a watch reads, then asks whether it may
-edit, to say which the watcher may do; a thread's size reads the thread, then its log."""
+edit, to say which the watcher may do; a thread's size, and its limits, read the thread, then its
+log."""
 
 
 def test_every_public_method_is_listed() -> None:
@@ -280,6 +285,10 @@ FRAMES: dict[str, tuple[dict[str, Any], list[str]]] = {
     "post_message": ({"thread_id": THREAD, "content": "hi"}, ["artifactr:post_message"]),
     "set_focus": ({"thread_id": THREAD, "artifact_ids": []}, ["artifactr:set_focus"]),
     "set_thread_mode": ({"thread_id": THREAD, "mode": "suggest"}, ["artifactr:set_thread_mode"]),
+    "set_thread_setting": (
+        {"thread_id": THREAD, "key": "compact:auto", "value": False},
+        ["artifactr:set_thread_setting"],
+    ),
     "compact_thread": (
         {"thread_id": THREAD},
         # The Runner reads the thread, asks the action, then reads the history to cut it: a

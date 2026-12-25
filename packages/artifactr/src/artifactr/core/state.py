@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
-from artifactr.core.actors import Actor
+from artifactr.core.actors import Actor, UserActor
 from artifactr.core.artifacts import Artifact, Versioned
 from artifactr.core.commands import ProposedChange, ThreadMode
 from artifactr.core.events import (
@@ -33,6 +33,7 @@ from artifactr.core.ids import (
     ThreadId,
     TraceId,
 )
+from artifactr.core.limits import ThreadSettings
 from artifactr.core.patches import Patch
 from artifactr.core.tagged import tag_required
 
@@ -109,6 +110,15 @@ class Thread(BaseModel):
     focus: tuple[ArtifactId, ...] = ()
     compaction: Compaction | None = None
     """The compaction in effect, the latest, or ``None`` before the first."""
+
+    settings: ThreadSettings = ThreadSettings()
+    """Its own limits, where it has any. Which are in effect is
+    :class:`~artifactr.core.ThreadLimits`' to say."""
+
+    started_by: UserActor | None = None
+    """The person who started it, whose settings it follows where it has none of its own
+    (ADR-0113); ``None`` for one an agent, a rule or the application started, which follows its
+    workspace's, and for one from before this was kept whose starter wasn't found."""
 
 
 class DeferredAnswer(BaseModel):

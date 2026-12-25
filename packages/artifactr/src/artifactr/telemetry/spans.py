@@ -27,6 +27,7 @@ from artifactr.core import (
     RunId,
     SetFocus,
     SetThreadMode,
+    SetThreadSetting,
     TenantId,
     TextEdits,
     ThreadId,
@@ -67,7 +68,14 @@ def command_attributes(
             thread_id = command.change.thread_id
         case RespondToProposal():
             details[PROPOSAL_ID] = command.proposal_id
-        case CreateThread() | PostMessage() | SetFocus() | SetThreadMode() | CompactThread():
+        case (
+            CreateThread()
+            | PostMessage()
+            | SetFocus()
+            | SetThreadMode()
+            | SetThreadSetting()
+            | CompactThread()
+        ):
             thread_id = command.thread_id
         case AnswerDeferred():
             run_id = command.run_id

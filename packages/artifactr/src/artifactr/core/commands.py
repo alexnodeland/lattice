@@ -8,7 +8,16 @@ deterministic.
 
 from typing import Annotated, Final, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StrictBool,
+    StrictInt,
+    model_validator,
+)
 
 from artifactr.core.feedback import FeedbackTarget
 from artifactr.core.ids import (
@@ -24,11 +33,15 @@ from artifactr.core.ids import (
     new_proposal_id,
     new_thread_id,
 )
+from artifactr.core.limits import ThreadSettingKey
 from artifactr.core.patches import Patch
 from artifactr.core.tagged import tag_required
 
 ThreadMode = Literal["edit", "suggest"]
 """How agents change artifacts in a thread: directly, or always through proposals."""
+
+MODEL_NAME: Final = r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$"
+"""How a gateway names a model: letters, digits and ``._:/@+-``, starting with a letter or digit."""
 
 MessageKind = Literal["message", "notice"]
 """What a message is for: the thread's agent acts on a ``message``, while a ``notice`` informs
@@ -136,9 +149,7 @@ class PostMessage(_Command):
     message_id: Annotated[MessageId, _NOT_EMPTY] = Field(default_factory=new_message_id)
     content: str = Field(min_length=1)
     kind: MessageKind = "message"
-    model: str | None = Field(
-        default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$"
-    )
+    model: str | None = Field(default=None, min_length=1, max_length=128, pattern=MODEL_NAME)
     """The model to answer with, by the name the host's ``model_for`` knows (ADR-0097), or the
     thread's default when ``None``. It applies when this message starts a new turn: one that
     joins a running turn, through its watcher, is answered by the turn's model. A notice
@@ -167,6 +178,37 @@ class SetThreadMode(_Command):
     type: Literal["set_thread_mode"] = "set_thread_mode"
     thread_id: ThreadId
     mode: ThreadMode
+
+
+class SetThreadSetting(_Command):
+    """Set one of a thread's own limits, or let it follow the settings again (ADR-0113).
+
+    One at a time, so that two people who change different ones don't undo each other's. It is
+    bounded by what the workspace allows, and a maximum by what its model can read too; a value
+    past either is refused with the most that may be set.
+    """
+
+    type: Literal["set_thread_setting"] = "set_thread_setting"
+    thread_id: ThreadId
+    key: ThreadSettingKey
+    """``compact:auto``, whether it is compacted by itself; ``compact:at``, at what percent of
+    its maximum; or ``context-max``, the most tokens it may use with ``model``."""
+
+    model: str | None = Field(default=None, min_length=1, max_length=128, pattern=MODEL_NAME)
+    """Whose maximum ``context-max`` sets: a model the application offers, by its name. Given
+    for ``context-max``, and for nothing else."""
+
+    value: StrictBool | StrictInt | None
+    """On or off for ``compact:auto``, a whole number for the others, or ``None`` to follow the
+    settings again. It is always given, so that leaving it out unsets nothing."""
+
+    @model_validator(mode="after")
+    def _fits_its_key(self) -> Self:
+        if (self.model is not None) != (self.key == "context-max"):
+            raise ValueError("context-max is set for a model, and no other setting names one")
+        if self.value is not None and isinstance(self.value, bool) != (self.key == "compact:auto"):
+            raise ValueError("compact:auto is on or off, and the other two are whole numbers")
+        return self
 
 
 class CompactThread(_Command):
@@ -219,6 +261,7 @@ Command = Annotated[
     | PostMessage
     | SetFocus
     | SetThreadMode
+    | SetThreadSetting
     | CompactThread
     | AnswerDeferred
     | GiveFeedback,

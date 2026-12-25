@@ -83,7 +83,7 @@ from {{ package_name }}.database import Database
 from {{ package_name }}.files import native_types
 {%- endif %}
 {%- if use_artifactr %}
-from {{ package_name }}.gateway import MODELS_ALLOWED, models_allowed
+from {{ package_name }}.gateway import MODELS_ALLOWED, chat_maximum, models_allowed
 from {{ package_name }}.kinds import artifact_types, operator_writes
 from {{ package_name }}.settings import GatewaySettings
 {%- endif %}
@@ -207,6 +207,7 @@ def build_grants(
         settings=registry(
             *KNOWN_SETTINGS.values(),
             models_allowed(gateway),
+            chat_maximum(gateway),
             direct_writes(artifact_types({% if use_files %}native_types(files){% endif %})),
         ),
         operator_settings={

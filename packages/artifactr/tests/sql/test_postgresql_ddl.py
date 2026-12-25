@@ -7,17 +7,18 @@ that records what it is asked, so every run checks it.
 import importlib.util
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import cast
+from typing import cast, override
 
 import pytest
 from sqlalchemy import Connection
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.sql import ClauseElement
 
 from artifactr.sql.schema import _row_level_security
 
-MIGRATION = (
-    Path(__file__).parents[2] / "src/artifactr/sql/migrations/versions/0006_row_level_security.py"
-)
+VERSIONS = Path(__file__).parents[2] / "src/artifactr/sql/migrations/versions"
+MIGRATION = VERSIONS / "0006_row_level_security.py"
+STARTED_BY = VERSIONS / "0007_started_by.py"
 
 POLICIES = 11
 """How many policies the migration creates: one per table it names, frozen in it."""
@@ -35,12 +36,25 @@ class Recorder:
     def statements(self) -> list[str]:
         return [statement for statement, _ in self.calls]
 
-    def execute(self, statement: object, parameters: object = None) -> None:
+    def execute(self, statement: object, parameters: object = None) -> object:
         self.calls.append((str(statement), parameters))
+        return None
 
 
-def _migration(recorder: Recorder, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    spec = importlib.util.spec_from_file_location("migration_rls", MIGRATION)
+class Empty(Recorder):
+    """A PostgreSQL whose tables hold nothing, which records each statement as it is sent."""
+
+    @override
+    def execute(self, statement: object, parameters: object = None) -> SimpleNamespace:
+        assert isinstance(statement, ClauseElement)
+        self.calls.append((str(statement.compile(dialect=self.dialect)), parameters))
+        return SimpleNamespace(all=list)
+
+
+def _migration(
+    recorder: Recorder, monkeypatch: pytest.MonkeyPatch, path: Path = MIGRATION
+) -> ModuleType:
+    spec = importlib.util.spec_from_file_location("migration", path)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -72,3 +86,13 @@ def test_the_migration_creates_and_drops_the_policies(monkeypatch: pytest.Monkey
     dropped = [s for s in recorder.statements if s.startswith("DROP POLICY")]
     disabled = [s for s in recorder.statements if s.endswith("DISABLE ROW LEVEL SECURITY")]
     assert (len(dropped), len(disabled)) == (POLICIES, len(migration.TABLES))
+
+
+def test_the_starters_are_read_past_the_policies_and_their_threads_held(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorder = Empty()
+    _migration(recorder, monkeypatch, STARTED_BY).upgrade()
+    first, read = recorder.statements
+    assert first == "SET LOCAL row_security = off", "before anything is read"
+    assert read.endswith("FOR UPDATE OF artifactr_threads")

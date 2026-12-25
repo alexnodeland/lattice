@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.21.1...lattice-core-v0.22.0) (2026-12-25)
+
+
+### Features
+
+* **artifactr:** refuse a message to a full chat before it is posted, and say what helps ([#1730](https://github.com/alexnodeland/lattice/issues/1730)) ([767afa2](https://github.com/alexnodeland/lattice/commit/767afa2668672e851148c27aecb102d919ed5dc4))
+
 ## [0.21.1](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.21.0...lattice-core-v0.21.1) (2026-12-25)
 
 

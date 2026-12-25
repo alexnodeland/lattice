@@ -722,6 +722,19 @@ async def test_what_a_summary_says_of_an_artifact_is_hidden_with_it() -> None:
     assert "This chat follows n2." in for_alice
 
 
+def test_what_is_hidden_and_was_never_read_takes_nothing_from_a_summary() -> None:
+    line = SummaryLine(
+        section="goal", text="Ship it", quote="ship on Friday", origin="person", read=("n1", "n2")
+    )
+    held = Compaction(
+        compaction_id="cmp_1", clears_to=datetime(1970, 1, 1, tzinfo=UTC), lines=(line,)
+    )
+    thread = Thread(id="t1", compaction=held)
+    assert seen_thread(thread, Visibility(artifacts=frozenset({"n9"}))) == thread
+    [seen] = (seen_thread(thread, Visibility(artifacts=frozenset({"n2"}))).compaction or held).lines
+    assert (seen.text, seen.quote, seen.read) == ("", "ship on Friday", ("n1",))
+
+
 def test_a_summary_replaces_the_same_turns_whatever_is_left_out_of_them() -> None:
     """The covered turns are counted after what is hidden is left out of them, and a thought that
     may be of it goes from the turns that stay."""

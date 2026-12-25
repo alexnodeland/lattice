@@ -128,7 +128,7 @@ Not chosen, and open to change. A chat a person starts through their own MCP cli
 
 - An application passes `Workspaces(limits=Limits(...))` to have any of it but the defaults. The template does, with `context-max` over the models it offers.
 - `window_of` on `artifactr_router` still works, for how full a chat is. Given there alone, it isn't known as a limit is set, so a maximum above the model's window is then only clamped as it is read. Give it to `Limits`.
-- The context read asks the settings twice for a chat a person started, in one call each. A port that doesn't know `context-max` costs four calls each time, one that fails and one for each key, which matters more once every turn asks. Declaring `context-max` avoids it, and so does giving no port.
+- The context read asks the settings twice for a chat a person started, in one call each. A port that doesn't know `context-max` costs four calls each time, one that fails and one for each key, which matters more once every turn asks. Declaring `context-max` avoids it. With no port the calls are to a table in memory.
 - While processes of an older version still run, one that saves a thread drops the two new fields, as it doesn't know them. That chat then follows its workspace, and the limits set for it are lost. Deploying the servers together avoids it.
 - Where the settings can't be read, `compact:auto` answers off (lattice ADR-0051), so turning it on for a chat is refused as if the workspace had it off, until they can be.
 - A chat's maximum is kept by the model's name. A model that is renamed, or no longer offered, leaves its number unused; it can still be unset.

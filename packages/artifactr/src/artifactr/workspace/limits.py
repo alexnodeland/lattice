@@ -82,7 +82,7 @@ class Limits:
     ) -> None:
         self._settings = settings or SettingsDefaults()
         self._window_of = window_of
-        self._own_model = own_model
+        self.own_model: Final = own_model
         self._declared: Mapping[str, Setting] = _DECLARED
         self._models: frozenset[str] = frozenset()
         if context_max is not None:
@@ -100,7 +100,7 @@ class Limits:
         only as its own, and what is refused as a maximum is set must be what is read.
         """
         window_of = self._window_of or otherwise
-        if model == self._own_model:
+        if model == self.own_model:
             model = None
         return UNKNOWN_WINDOW if window_of is None else await window_of(model)
 
@@ -118,7 +118,7 @@ class Limits:
         Raises:
             TypeError: If the settings' port answers a key with a value of another kind.
         """
-        named = self._own_model if model is None else model
+        named = self.own_model if model is None else model
         workspace = await self._values(tenant_id, workspace_id, None, named)
         starter = (
             workspace

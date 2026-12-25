@@ -4,6 +4,8 @@ from datetime import UTC, datetime
 from itertools import count
 from typing import Literal
 
+import pytest
+
 from artifactr.core import (
     Envelope,
     KnownEvent,
@@ -168,6 +170,24 @@ def test_the_agents_own_model_is_a_model_of_its_own_to_compare() -> None:
     usage = ThreadUsage(measured_tokens=100, measured_model=None)
     assert thread_context(usage, model=None, window=WINDOW).fill.basis == "measured"
     assert thread_context(usage, model="x", window=WINDOW).fill.basis == "other_model"
+
+
+@pytest.mark.parametrize(
+    ("measured", "asked", "basis"),
+    [
+        (None, "own", "measured"),
+        ("own", None, "measured"),
+        ("own", "own", "measured"),
+        (None, "x", "other_model"),
+        ("x", None, "other_model"),
+    ],
+)
+def test_the_agents_own_model_is_the_same_by_its_name(
+    measured: str | None, asked: str | None, basis: str
+) -> None:
+    usage = ThreadUsage(measured_tokens=10, measured_model=measured)
+    context = thread_context(usage, model=asked, window=WINDOW, own_model="own")
+    assert context.fill.basis == basis
 
 
 def test_a_model_of_unknown_size_gives_tokens_and_no_fraction() -> None:

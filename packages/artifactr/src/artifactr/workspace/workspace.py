@@ -1108,7 +1108,9 @@ class Workspace:
         in_effect = await limits.in_effect(
             scope.tenant_id, scope.workspace_id, thread, model=model, window=window
         )
-        return thread_context(usage, model=model, window=window, limits=in_effect)
+        return thread_context(
+            usage, model=model, window=window, limits=in_effect, own_model=limits.own_model
+        )
 
     async def _usage(self, thread_id: ThreadId) -> ThreadUsage:
         """What a visible thread's log says of its size, for :meth:`thread_usage`."""

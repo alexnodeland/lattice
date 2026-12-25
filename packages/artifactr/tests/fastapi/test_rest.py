@@ -342,6 +342,8 @@ def test_a_threads_limits_say_who_set_each_and_how_full_it_is_of_the_maximum_in_
         assert after["fraction_of_maximum"] == used / 1000
         assert after["limits"]["context_max"]["source"] == "chat"
         assert after["limits"]["compact_at"]["tokens"] == 800
+        named = client.get(context, params={"model": "local"}).json()
+        assert named["fill"] == after["fill"], "the agent's own model, asked for by its name"
 
         refused = own(4, key="context-max", model="local", value=100_001)
         assert refused.status_code == 409

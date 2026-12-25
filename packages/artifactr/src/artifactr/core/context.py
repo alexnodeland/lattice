@@ -137,6 +137,7 @@ def thread_context(
     model: str | None,
     window: ContextWindow,
     limits: ThreadLimits | None = None,
+    own_model: str | None = None,
 ) -> ThreadContext:
     """How full a thread is for ``model``, which holds ``window``.
 
@@ -146,12 +147,16 @@ def thread_context(
         window: What that model holds, or unknown.
         limits: The thread's limits in effect (:func:`~artifactr.core.limits_in_effect`), which
             the context then says too.
+        own_model: The host's name for the agent's own model, if it has one. A thread measured
+            by it, asked for as ``None``, is then measured for it by its name too, and the other
+            way round.
     """
+    asked, measured = (own_model if m is None else m for m in (model, usage.measured_model))
     fill = context_fill(
         window,
         measured_tokens=usage.measured_tokens,
         estimated_tokens=usage.estimated_tokens,
-        same_model=model == usage.measured_model,
+        same_model=asked == measured,
     )
     used, most = fill.used_tokens, None if limits is None else limits.context_max.value
     return ThreadContext(

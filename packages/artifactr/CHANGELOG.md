@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.19.1...artifactr-v0.20.0) (2026-12-25)
+
+
+### Features
+
+* **artifactr:** summarize a long chat's older turns when it is compacted, in lines that quote what was said ([#1689](https://github.com/alexnodeland/lattice/issues/1689)) ([4c11231](https://github.com/alexnodeland/lattice/commit/4c11231a784ec354f659f9ec115eef6294b1c33c))
+
 ## [0.19.1](https://github.com/alexnodeland/lattice/compare/artifactr-v0.19.0...artifactr-v0.19.1) (2026-12-25)
 
 

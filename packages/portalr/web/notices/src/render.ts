@@ -18,8 +18,8 @@ export function preface(ui: string, count: number): string[] {
     `Third-party notices for the JavaScript in portalr's ${ui} UI`,
     "",
     `The ${count} packages below are bundled into this UI. Their own licences and notices`,
-    "follow, as they ship them. The typefaces' licences and Tremor's, whose charts the UI adapts,",
-    "are with the wheel's licences.",
+    "follow, as they ship them. The typefaces' licences, Tremor's, whose charts the UI adapts, and",
+    "Phosphor's, whose icons it draws, are with the wheel's licences.",
   ];
 }
 

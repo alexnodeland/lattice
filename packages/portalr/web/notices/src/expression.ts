@@ -3,7 +3,7 @@ import { ids, parse } from "./spdx";
 
 /**
  * The licences the wheel's own code and files are under, beside the bundled packages': lattice's
- * MIT, the typefaces' OFL (web/ui/src/fonts), and Tremor's Apache-2.0 (web/ui/NOTICE).
+ * MIT, the typefaces' OFL (web/ui/src/fonts), Tremor's Apache-2.0 and Phosphor's MIT (web/ui/NOTICE).
  */
 export const OWN_LICENCES = ["MIT", "OFL-1.1", "Apache-2.0"] as const;
 

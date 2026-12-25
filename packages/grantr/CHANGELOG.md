@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.19.0...grantr-v0.20.0) (2026-12-25)
+
+
+### Features
+
+* **core:** a setting that is a preference, which the nearest layer decides ([#1736](https://github.com/alexnodeland/lattice/issues/1736)) ([a538100](https://github.com/alexnodeland/lattice/commit/a538100103f0b79df1e85776138d6c20f0e624e9))
+
 ## [0.19.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.18.0...grantr-v0.19.0) (2026-12-25)
 
 

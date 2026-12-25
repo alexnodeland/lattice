@@ -1724,6 +1724,11 @@ export interface components {
             context_max: components["schemas"]["MaximumInEffect"];
             /** Model */
             model: string | null;
+            /**
+             * Unread
+             * @default false
+             */
+            unread: boolean;
         };
         /**
          * ThreadModeChanged

@@ -9,6 +9,7 @@ from artifactr.core import (
     AboveCeiling,
     Actor,
     AgentActor,
+    BelowLeast,
     Ceiling,
     Command,
     CreateThread,
@@ -25,16 +26,22 @@ from artifactr.core import (
     SwitchInEffect,
     SystemActor,
     Thread,
+    ThreadFull,
     ThreadLimits,
     ThreadSettingChanged,
     ThreadSettings,
+    TooFull,
     UserActor,
+    WayOut,
     ceiling_of,
     change_notes,
     commit,
+    least_maximum,
     limits_in_effect,
     needs,
+    reply_room,
 )
+from artifactr.core.errors import WAYS_OUT
 from lattice_core.context import UNKNOWN_WINDOW, ContextWindow
 from lattice_core.settings import COMPACT_AT, COMPACT_AUTO, KNOWN_SETTINGS
 
@@ -188,7 +195,7 @@ def test_what_a_starter_set_is_nowhere_where_the_chat_has_its_own() -> None:
         starter=SettingValues(compact_auto=False, compact_at=33, context_max=22_222),
         window=HOLDS_100K,
     )
-    said = limits.model_dump_json()
+    said = limits.model_dump_json(exclude={"unread"})
     assert "starter" not in said
     assert "33" not in said
     assert "22222" not in said
@@ -356,3 +363,69 @@ def test_the_agent_is_told_nothing_of_a_chats_settings() -> None:
     assert envelope.event.value is False
     agent = AgentActor(thread_id="t1")
     assert change_notes([envelope], viewer=agent, focus=set(), notices=True) == []
+
+
+def test_a_reply_has_a_twentieth_kept_free_and_never_more_than_a_model_is_asked_for() -> None:
+    assert [reply_room(most) for most in (19, 1_000, 81_920, 1_000_000)] == [0, 50, 4_096, 4_096]
+
+
+@pytest.mark.parametrize("replies", [1, 3])
+def test_the_least_maximum_is_the_first_that_holds_that_many(replies: int) -> None:
+    for tokens in (*range(150), 9_641, 77_000, 200_000):
+        least = least_maximum(tokens, replies=replies)
+        assert tokens + replies * reply_room(least) < least
+        assert tokens + replies * reply_room(least - 1) >= least - 1
+
+
+def test_whether_a_message_fits_is_to_the_token_and_at_what_maximum_it_would() -> None:
+    full = TooFull(used=9_400, message=200, maximum=10_000)
+    assert (full.fits(100), full.fits(101)) == (False, True)
+    raised = TooFull(used=9_400, message=200, maximum=full.needed)
+    assert raised.fits(0)
+    assert not TooFull(used=9_400, message=200, maximum=full.needed - 1).fits(0)
+    assert (full.takes_one(400), full.takes_one(401)) == (False, True), "one as long as a reply"
+
+
+CAN = "compact it", "raise its maximum", "turn on automatic compaction for it"
+
+
+@pytest.mark.parametrize(
+    ("ways", "compacting", "most", "used", "out"),
+    [
+        (("turn_on_automatic", "compact"), True, 10_000, 9_600, (CAN[0], CAN[2])),
+        (("raise_maximum",), False, 100_000, 9_600, (CAN[1],)),
+        ((), True, 10_000, 9_600, ("ask someone who may change this thread to make room",)),
+        ((), False, 100_000, 9_600, ("ask someone who may change this thread to make room",)),
+        ((), False, None, 9_600, ("ask someone who may change this thread to make room",)),
+        ((), False, 10_000, 9_600, ()),
+        ((), False, 10_000, 5_000, ("send a shorter message",)),
+    ],
+)
+def test_a_full_threads_refusal_says_every_way_out_there_is_in_words(
+    ways: tuple[WayOut, ...],
+    compacting: bool,
+    most: int | None,
+    used: int,
+    out: tuple[str, ...],
+) -> None:
+    """Some surfaces show nothing else of it."""
+    limits = _limits(window=ContextWindow(tokens=most, source=None if most is None else "gateway"))
+    full = TooFull(used=used, message=4_600, maximum=10_000)
+    refusal = ThreadFull("t1", full, limits, compacting=compacting, ways=ways)
+    always = "choose a model that holds more, or start a new thread"
+    assert refusal.message.endswith(f". You can {', '.join([*out, always])}")
+    assert f"it used {used} of the 10000 tokens it may with fast" in refusal.message
+    said = refusal.details()
+    assert (said["compacting"], said["ways"]) == (compacting, [w for w in WAYS_OUT if w in ways])
+    assert said["ceiling_tokens"] == most
+
+
+def test_a_maximum_below_the_least_is_refused_with_the_least() -> None:
+    refused = BelowLeast("context-max", model="fast", least=4_321)
+    assert "must be at least 4321" in refused.message
+    assert refused.details() == {
+        "reason": "below_least",
+        "key": "context-max",
+        "model": "fast",
+        "least": 4_321,
+    }

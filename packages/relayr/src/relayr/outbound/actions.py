@@ -316,6 +316,10 @@ class RunActions:
 
         Returns:
             The message's id, derived from the run, the thread and the text.
+
+        Raises:
+            RunFailure: If artifactr refuses it, for good: with `thread_full` as its reason where
+                the thread is too full for the message (artifactr ADR-0115).
         """
         runner = self._runner
         if not self._allowlist.turns or runner is None:
@@ -327,7 +331,9 @@ class RunActions:
         try:
             try:
                 await runner.send(workspace, thread, content, message_id=message_id)
-            except a.InvalidState:
+            except a.InvalidState as invalid:
+                if invalid.details().get("reason") == _FULL:
+                    raise  # the thread takes no message: nothing was sent
                 # The message id is used (see `_used`): an earlier attempt sent it, and may have
                 # stopped before it asked for the turn. Asking starts the turn, or does nothing.
                 await runner.ask(workspace, thread)
@@ -441,13 +447,16 @@ async def _exists(read: Awaitable[object]) -> bool:
 
 
 async def _used(_: artifactr.Workspace) -> bool:
-    """Done, for a message or a thread, whose only `InvalidState` is a used id.
+    """Done, for a notice or a thread, whose only `InvalidState` is a used id.
 
-    artifactr refuses a message or a thread so only when its id is used (artifactr ADR-0045), and
+    artifactr refuses a notice or a thread so only when its id is used (artifactr ADR-0045), and
     its id is derived from the run and what it says, so an earlier attempt used it.
     """
     return True
 
+
+_FULL: Final = "thread_full"
+"""Why artifactr refuses a message to a full thread: nothing that a retry would change."""
 
 _RETRIED: Final = frozenset({"validation_failed", "patch_failed", "not_found"})
 """The refusals a run can do otherwise about: an agent's model is told, and may retry."""
@@ -456,4 +465,5 @@ _RETRIED: Final = frozenset({"validation_failed", "patch_failed", "not_found"})
 def _refused(rejection: a.Rejection) -> RunFailure:
     if rejection.code in _RETRIED:
         return Refused(rejection)
-    return RunFailure(rejection.message, reason=rejection.code, permanent=True)
+    reason = _FULL if rejection.details().get("reason") == _FULL else rejection.code
+    return RunFailure(rejection.message, reason=reason, permanent=True)

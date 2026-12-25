@@ -30,6 +30,7 @@ from lattice_core.settings import (
     CONTEXT_MAX,
     KNOWN_SETTINGS,
     AmountMap,
+    FailedRead,
     context_max,
     registry,
 )
@@ -412,6 +413,7 @@ async def test_a_store_that_cant_be_read_answers_what_each_setting_declares() ->
     grants = Grants(_Broken(), settings=SPREAD, operator_settings={COMPACT_AT: 60})
     keys = [COMPACT_AUTO, COMPACT_AT, CONTEXT_MAX, LIMIT, "approve:tiers"]
     got = await grants.values("acme", "w1", "carol", keys)
+    assert isinstance(got, FailedRead), "nobody turned it off, and whoever refuses by it can tell"
     assert got[COMPACT_AUTO] is False, "off is the harmless answer, and a person's off holds"
     assert got[COMPACT_AT] == 60, "the operator's value: never every chat compacted"
     assert got[CONTEXT_MAX] == AmountMap(), "no maximum of its own: never every message refused"
@@ -435,6 +437,7 @@ async def test_a_malformed_id_answers_what_each_setting_declares(
     grants = await _grants(storage, operator_settings={COMPACT_AT: 60})
     got = await grants.values(tenant, workspace, "carol", [COMPACT_AUTO, COMPACT_AT, LIMIT])
     assert got == {COMPACT_AUTO: False, COMPACT_AT: 60, LIMIT: 0}
+    assert isinstance(got, FailedRead)
     assert await grants.value(tenant, workspace, COMPACT_AT) == 60
     assert await grants.value(tenant, workspace, COMPACT_AUTO) is False
 

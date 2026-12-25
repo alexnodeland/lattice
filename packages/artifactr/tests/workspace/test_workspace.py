@@ -39,6 +39,7 @@ from artifactr.core import (
     RunStarted,
     RunUsage,
     SetFocus,
+    SetThreadSetting,
     StepUsage,
     ThreadTarget,
     TurnTarget,
@@ -714,6 +715,9 @@ NUL_CALLS: dict[str, NulCall] = {
     "list: after": lambda w, ws: w.list("tenant_a", actor=ALICE, after=NUL),
     "as_actor": _as_actor_with_nul,
     "commit: text": lambda w, ws: ws.commit(CreateThread(title=NUL)),
+    "may_set": lambda w, ws: ws.may_set(
+        SetThreadSetting(thread_id=NUL, key="compact:auto", value=True)
+    ),
     "commit: cursor": lambda w, ws: ws.commit(CreateThread(), cursor=(NUL, 1)),
     "create": lambda w, ws: ws.create(Note(text=NUL)),
     "create_thread": lambda w, ws: ws.create_thread(NUL),
@@ -731,6 +735,8 @@ NUL_CALLS: dict[str, NulCall] = {
     "runs": lambda w, ws: ws.runs(thread_id=NUL),
     "history": lambda w, ws: ws.history(NUL),
     "thread_usage": lambda w, ws: ws.thread_usage(NUL),
+    "kept_context: id": lambda w, ws: ws.kept_context(NUL),
+    "kept_context: model": lambda w, ws: ws.kept_context("thr_1", model=NUL),
     "thread_context: id": lambda w, ws: ws.thread_context(NUL),
     "thread_context: model": lambda w, ws: ws.thread_context("thr_1", model=NUL),
     "read": lambda w, ws: ws.read(threads=[NUL]),

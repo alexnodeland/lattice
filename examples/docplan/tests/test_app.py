@@ -201,6 +201,7 @@ def test_a_chats_limits_are_the_defaults_since_docplan_gives_no_settings(
         "compact_auto": {"value": True, "source": "workspace", "workspace": True},
         "compact_at": {"value": 80, "source": "workspace", "workspace": 80, "tokens": None},
         "context_max": {"value": None, "source": None, "workspace": None, "ceiling": None},
+        "unread": False,
     }
     setting = {"type": "set_thread_setting", "thread_id": "t1"}
     assert command(client, **setting, key="compact:auto", value=False)["ok"]

@@ -184,7 +184,8 @@ async def test_a_model_its_sender_may_not_use_falls_back_and_says_so(
     runner = runners(make_agent(default), model_for=_models(big=big).__getitem__)
     await started(await runner.send(ws, thread.id, "Hi", model="big")).wait()
     assert (len(default.requests), len(big.requests)) == (1, 0)
-    assert [(a.thread_id, a.model) for a in asked] == [(thread.id, "big")]
+    assert {(a.thread_id, a.model) for a in asked} == {(thread.id, "big")}
+    assert len(asked) == 2, "as it is sent, to tell whether the thread is full, and as it starts"
     assert await _notices(ws) == [model_not_allowed("big")]
     assert "artifactr:" not in model_not_allowed("big"), "in people's words"
     notice = next(e for e in await ws.read() if isinstance(e.event, MessagePosted) and e.seq > 2)

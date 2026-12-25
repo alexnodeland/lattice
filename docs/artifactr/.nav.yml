@@ -157,6 +157,7 @@ nav:
     - adr/0112-a-summary-is-lines-with-quotes-asked-for-as-the-threads-own-next-request-and-committed-with-the-clearing.md
     - adr/0113-a-chat-has-limits-of-its-own-else-its-starters-and-its-workspace-bounds-them.md
     - adr/0114-a-chat-that-is-nearly-full-compacts-by-itself-before-a-turn-once-for-each-tenth-it-gains.md
+    - adr/0115-a-full-chat-refuses-a-message-before-it-is-posted-and-says-which-ways-out-work.md
   - RFCs:
     - rfcs/README.md
     - rfcs/0001-v0.1-implementation-plan.md

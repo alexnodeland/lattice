@@ -17,6 +17,7 @@ import artifactr.core as a
 import artifactr.workspace
 import reflexr
 import reflexr.workspace as r
+from lattice_core.settings import context_max
 from relayr.events import ArtifactCreated, MessagePosted
 from relayr.ledger import InMemoryLedger, Ledger
 from relayr.outbound import (
@@ -62,6 +63,7 @@ async def act(
     allowlists: Mapping[str, Allowlist] | None = None,
     runner: artifactr.agent.Runner[None] | None = None,
     artifactr_authorize: artifactr.workspace.Authorize | None = None,
+    artifactr_limits: artifactr.workspace.Limits | None = None,
     on: type[reflexr.Event] = MessagePosted,
     trigger: Callable[[artifactr.Workspace], Awaitable[object]] | None = None,
     rules: list[reflexr.Rule] | None = None,
@@ -83,6 +85,7 @@ async def act(
         allowlists=allowlists,
         runner=runner,
         artifactr_authorize=artifactr_authorize,
+        artifactr_limits=artifactr_limits,
     )
     workspace = await app.collaboration.open(*KEY, actor=ALICE)
     if trigger is None:
@@ -490,6 +493,53 @@ async def test_a_refused_turn_fails_the_run_for_good(
     ).errors
     assert isinstance(error, r.RunFailure)
     assert error.reason == "forbidden"
+
+
+async def test_a_full_thread_refuses_a_rules_message_once_and_for_good(
+    ledger: Ledger, stack: Stack, runner: artifactr.agent.Runner[None]
+) -> None:
+    """Its refusal has the type of a used id's, which says that the message was sent."""
+
+    async def filled(workspace: artifactr.Workspace) -> object:
+        thread = await workspace.create_thread()
+        most = a.SetThreadSetting(thread_id=thread.id, key="context-max", model="local", value=60)
+        await workspace.commit(most)
+        sent = await runner.send(workspace, thread.id, "go")  # 50 tokens in, the model says
+        assert sent.run is not None
+        await sent.run.wait()
+        return await workspace.create(Note(text=""), thread_id=thread.id)
+
+    retried = reflexr.Rule(
+        name="app:act",
+        when=reflexr.on(ArtifactCreated).where(reflexr.F.author.kind.eq("user")),
+        then=reflexr.run("act"),
+        retry=reflexr.RetryPolicy(max_attempts=3, backoff=timedelta(milliseconds=1)),
+    )
+    acted = await act(
+        stack,
+        ledger,
+        send,
+        allowlists={"app:act": Allowlist(turns=True)},
+        runner=runner,
+        artifactr_limits=artifactr.workspace.Limits(
+            context_max=context_max(("local",), high=100_000), own_model="local"
+        ),
+        rules=[retried],
+        trigger=filled,
+    )
+
+    async def failed() -> bool:
+        await stack.processes[-1].reactor.settle()  # the note is bridged after the messages
+        return bool(acted.errors)
+
+    await until(failed)
+    await asyncio.sleep(0.01)  # longer than a retry would wait
+    await stack.processes[-1].reactor.settle()
+    [error] = acted.errors
+    assert isinstance(error, r.RunFailure)
+    assert (error.reason, error.permanent) == ("thread_full", True)
+    assert "start a new thread" in str(error)
+    assert [e for e in await stack.log() if e.actor == ACTOR] == []
 
 
 async def test_a_retried_run_sends_its_message_once(

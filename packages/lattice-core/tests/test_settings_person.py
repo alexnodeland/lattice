@@ -342,3 +342,20 @@ def test_a_setting_of_each_new_kind_is_a_kind() -> None:
     assert isinstance(AUTO.kind, Switch)
     assert isinstance(MAX.kind, Amounts)
     assert not isinstance(AUTO.kind, Superset)
+
+
+def test_a_refusal_says_what_the_ceiling_allows_in_each_kinds_words() -> None:
+    tiers = KNOWN_SETTINGS["approve:tiers"]
+    assert tiers.bound(tiers.value(["read"]), tiers.value(["outbound", "read"])) == (
+        "must keep outbound, read"
+    )
+    assert tiers.bound(tiers.value([]), tiers.value([])) == "must keep none"
+    assert AUTO.bound(True, False) == "may be off"
+    assert AUTO.bound(True, True) == "may be on"
+    assert AT.bound(90, 70) == "may be at most 70"
+    ceiling = MAX.value({FAST: 100})
+    # The first name, in order, that is over: a name the ceiling lacks is free.
+    assert MAX.bound(MAX.value({GPT: 9, FAST: 101}), ceiling) == f"may be at most 100 for {FAST}"
+    assert MAX.bound(MAX.value({GPT: 9, FAST: 50}), MAX.value({FAST: 100, GPT: 5})) == (
+        f"may be at most 5 for {GPT}"
+    )

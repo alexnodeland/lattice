@@ -735,6 +735,14 @@
             "title": "Form",
             "type": "integer"
           },
+          "left_out": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ArtifactId"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
           "lines": {
             "default": [],
             "items": {
@@ -3391,6 +3399,14 @@
             "default": 1,
             "title": "Form",
             "type": "integer"
+          },
+          "left_out": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ArtifactId"
+            },
+            "title": "Left Out",
+            "type": "array"
           },
           "lines": {
             "default": [],

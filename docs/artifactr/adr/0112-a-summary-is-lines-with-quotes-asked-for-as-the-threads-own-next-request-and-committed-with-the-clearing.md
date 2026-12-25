@@ -1,6 +1,6 @@
 # ADR-0112: A summary is lines with quotes, asked for as the thread's own next request and committed with the clearing
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-25 (see Amendment)
 **Date:** 2026-12-24
 **Deciders:** Alex Nodeland
 
@@ -106,3 +106,17 @@ The RFC remains the plan. This slice differs in these ways, and the RFC is not e
 - `summarizes_to` is a pydantic-ai `run_id`, where the sketch has a `HistoryPosition`; `summary` is `lines`, each with its quote, origin and artifacts; `carries` is a list of `Carried`; there are no `causes` and no `replaces` (no edit exists yet); `dropped`, `reason` and `usage` are new.
 - The lines are made from the messages of the request the model is sent, which for a second compaction leave out what the first summarized. They are not made from the original messages again, and a history too long for the model is not summarized in parts. The first is chosen so that no line can quote another summary; the second is left for when a compaction is automatic.
 - The checks drop a line whose quote is in no message or in the wrong kind of message. The sketch's check of "exact values" is the `facts` section's quote.
+
+## Amendment (2026-12-25): a summary says what it leaves out, to whoever may see it
+
+The model that writes a summary reads only what the person who compacts may see, and the summary takes the place of the old turns for everyone in the chat. So when Bob compacted a chat in which Alice had read an artifact that is hidden from Bob, Alice's next turn had lost it, and nothing said so: no line is of it, and the call that had read it was behind the summary. An artifact the chat still follows is shown whole again; any other was gone from her agent's requests without a word.
+
+`Compaction` and `thread_compacted` now have `left_out`: the artifacts the summarized turns show that were hidden from whom the summary was written for.
+
+- **What counts as shown** is the rule that withholds a message (`artifactr.agent.shown.ties`): what the agent was told or read of an artifact, any tool's result that names it, and a call that only proposed a change to it. It is asked of the turns as they were saved, since an earlier compaction may have cleared the result that names one. A call that proposed a new artifact returned only the proposal's id, and someone who may not see the artifact can't look up what the proposal is about, so that is asked as the runner. Where an application lets the runner read neither artifacts nor proposals, such an artifact isn't listed, and a warning is logged.
+- **Each reader has the ids they may see, one by one,** in the thread and in the log, by the function that withholds a line. Someone who may see none of them reads an empty list, which is also what a compaction that left nothing out has. What may be seen is asked as it is read, so an artifact restricted later goes from the list, and one released later appears in it.
+- **The summary tells the agent of someone who may see them:** "What was read of these artifacts in the earlier part may be missing from this summary", the ids, and that it can read one again. The line is the same bytes in each of that person's turns. A summary that leaves nothing out is the bytes it was.
+- **A later compaction keeps the list,** whoever it is for, and adds its own: the lines already in effect are never written again, so what they lack stays lacking.
+- **The words of the old turn don't come back,** only the pointer. The agent reads the artifact as it is now, which may have changed since, and what a tool other than artifactr's own said of it is not in what it reads. Saved history has it all, as before.
+- **Whoever reads an id in the list can tell that the artifact was hidden from whom the summary was written for,** who is the event's actor. It is an artifact they may see, in a chat both are in.
+- A compaction from before this has no list, and reads as one that left nothing out.

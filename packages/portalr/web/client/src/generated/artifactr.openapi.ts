@@ -523,6 +523,11 @@ export interface components {
              */
             form: number;
             /**
+             * Left Out
+             * @default []
+             */
+            left_out: components["schemas"]["ArtifactId"][];
+            /**
              * Lines
              * @default []
              */
@@ -1624,6 +1629,11 @@ export interface components {
              * @default 1
              */
             form: number;
+            /**
+             * Left Out
+             * @default []
+             */
+            left_out: components["schemas"]["ArtifactId"][];
             /**
              * Lines
              * @default []

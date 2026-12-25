@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.1](https://github.com/alexnodeland/lattice/compare/artifactr-v0.19.0...artifactr-v0.19.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **grantr:** don't show an approval about a restricted item, or let it be approved, by someone it is restricted from ([#1687](https://github.com/alexnodeland/lattice/issues/1687)) ([d694ecb](https://github.com/alexnodeland/lattice/commit/d694ecb65c1db81d04287960a33e3e6735e5f2d7))
+
 ## [0.19.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.18.0...artifactr-v0.19.0) (2026-12-25)
 
 

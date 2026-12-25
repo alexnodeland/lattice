@@ -148,12 +148,11 @@ async def test_a_stale_base_is_read_again(world: World) -> None:
 
 async def test_a_command_the_app_refuses_is_retried_with_why(world: World) -> None:
     bad = {"name": "format_disk", "args": {}}
-    script = Script(
-        call("edit_native", artifact_id="a1", base_version=1, commands=[bad], summary="x"),
-        say("Sorry."),
-    )
+    again = call("edit_native", artifact_id="a1", base_version=1, commands=[bad], summary="x")
+    script = Script(again, again, again, say("Sorry."))
     await world.run(script)
-    assert "The app refused the batch: refused: format_disk" in _retry(script.requests[1])
+    for told in script.requests[1:]:  # and its third refusal in a row doesn't fail the run
+        assert "The app refused the batch: refused: format_disk" in _retry(told)
 
 
 async def test_a_batch_that_changes_nothing_says_so(world: World) -> None:

@@ -129,7 +129,8 @@ def native_file_tools(
             default, since a page is an image's worth of tokens.
         creates: How many files one run segment may create: ten by default.
     """
-    toolset = FunctionToolset[Session[Any]]()
+    # As the artifact tools: a refusal says what to fix, and a command may need a few tries.
+    toolset = FunctionToolset[Session[Any]](max_retries=3)
 
     async def creatable(ws: Workspace) -> dict[str, type[NativeFile]]:
         """The native types whose app is on in the workspace, by kind."""

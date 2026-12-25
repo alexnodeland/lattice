@@ -83,7 +83,9 @@ def artifact_tools(
             someone answers them (ADR-0083).
             The agent's ``output_type`` must then include ``DeferredToolRequests``.
     """
-    toolset = FunctionToolset[Session[Any]]()
+    # A refusal says what to fix, and a small model may miss an edit's text more than once. The
+    # count starts again with each success.
+    toolset = FunctionToolset[Session[Any]](max_retries=3)
     schemas = "\n".join(
         f"- {t.kind}: {json.dumps(t.model_json_schema(), separators=(',', ':'))}" for t in types
     )

@@ -184,16 +184,15 @@ async def test_a_refused_schema_goes_back_to_the_model_before_anything_pauses(
     ws: Workspace, thread: Thread, runners: list[Runner[None]]
 ) -> None:
     bad = {"properties": {"secret": {"type": "string", "format": "password", "pattern": "x"}}}
-    script = Script(
-        call("ask_form", "f1", title="Log in", schema=bad, ui={"order": ["nope"]}),
-        say("I won't ask for that."),
-    )
+    again = call("ask_form", "f1", title="Log in", schema=bad, ui={"order": ["nope"]})
+    script = Script(again, again, again, say("I won't ask for that."))
     runner = _runner(runners, script)
     sent = await runner.send(ws, thread.id, "Ask me for my password")
     assert sent.run is not None
     assert (await sent.run.wait()).output == "I won't ask for that."
-    [retry] = [p for p in script.last_parts(1) if isinstance(p, RetryPromptPart)]
-    assert "pattern is not in the form subset" in str(retry.content)
+    for told in (1, 2, 3):  # and its third refusal in a row doesn't fail the run
+        [retry] = [p for p in script.last_parts(told) if isinstance(p, RetryPromptPart)]
+        assert "pattern is not in the form subset" in str(retry.content)
     assert [e.event for e in await ws.read() if isinstance(e.event, RunPaused)] == []
 
 

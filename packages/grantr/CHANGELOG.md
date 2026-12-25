@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/alexnodeland/lattice/compare/grantr-v0.17.0...grantr-v0.17.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **grantr:** don't show an approval about a restricted item, or let it be approved, by someone it is restricted from ([#1687](https://github.com/alexnodeland/lattice/issues/1687)) ([d694ecb](https://github.com/alexnodeland/lattice/commit/d694ecb65c1db81d04287960a33e3e6735e5f2d7))
+
 ## [0.17.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.16.0...grantr-v0.17.0) (2026-12-25)
 
 

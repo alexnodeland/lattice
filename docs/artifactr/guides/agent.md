@@ -121,7 +121,7 @@ Keep it so in what you add. Instructions that change from one request to the nex
 
 ### How long a chat may get
 
-A chat has three limits: whether it is compacted by itself, at what percent of its maximum, and the most tokens it may use with each model ([ADR-0113](../adr/0113-a-chat-has-limits-of-its-own-else-its-starters-and-its-workspace-bounds-them.md)). The first two say when a chat is compacted with nobody asking ([below](#a-chat-that-compacts-by-itself)). No message is refused yet for a chat that is at its maximum.
+A chat has three limits: whether it is compacted by itself, at what percent of its maximum, and the most tokens it may use with each model ([ADR-0113](../adr/0113-a-chat-has-limits-of-its-own-else-its-starters-and-its-workspace-bounds-them.md)). The first two say when a chat is compacted with nobody asking ([below](#a-chat-that-compacts-by-itself)). A message that wouldn't fit under the third is refused ([below](#a-full-chat)).
 
 ```python
 from artifactr.core import SetThreadSetting
@@ -134,7 +134,7 @@ limits = (await workspace.thread_context(thread_id, model="fast")).limits
 ```
 
 - **Everyone in the chat has the same ones.** Each is the chat's own value if it has one, else that of the person who started it, else the workspace's. A chat that an agent, a rule or the application started follows the workspace. `value=None` lets the chat follow the settings again.
-- **The workspace bounds them,** and a maximum is never above what the model can read. A value past either is refused as `invalid_state` with `reason: above_ceiling` and the `ceiling`, and one that a workspace has since narrowed below is clamped as it is read.
+- **The workspace bounds them,** and a maximum is never above what the model can read. A value past either is refused as `invalid_state` with `reason: above_ceiling` and the `ceiling`, and one that a workspace has since narrowed below is clamped as it is read. A chat's own maximum below what the chat could be compacted to is refused with `reason: below_least` and the `least`, where that is known.
 - **A maximum nobody knows is `None`:** none was set, and the host gave no window for the model. It is neither 0 nor a guess.
 - **The agent isn't told of them,** and setting one changes nothing of what its model is sent.
 
@@ -164,10 +164,34 @@ As a turn begins in a chat that has reached its start, the `Runner` compacts it 
 - **Old tool results go first.** If that leaves the chat a tenth of its maximum below the start, no model is asked. Otherwise the turn's own model writes a summary, as when someone asks for one, of what the turn's author may see.
 - **The turn may start later for it,** by as long as the model takes to write a page. A `compacting` live event says so, and `thread_compacted` has `automatic`, with what the chat used, its start and its maximum.
 - **It never costs anyone their turn.** Where the summary fails, takes longer than `Liveness` waits for a first output, or keeps no line, old results are cleared if that frees a tenth of the maximum, and the turn goes on. Stopping the run stops both.
-- **It is not tried at every turn.** A model is asked again only once a tenth of the maximum has passed out of the newest two turns since it was last asked.
+- **It is not tried at every turn.** A model is asked again only once a tenth of the maximum has passed out of the newest two turns since it was last asked. A message that wouldn't fit otherwise is the exception: one is asked for it, if the shortest summary could make it fit.
 - **It is recorded as a step of the turn.** Your `authorize` is asked for `artifactr:record` as the `Runner`, `SystemActor(name="runner")`, and not for `artifactr:compact_thread`, which is for someone who asks: whoever may post and not compact still has a chat that goes on. To turn it off, set `compact:auto` off.
 - **It needs a size that was measured:** the last request's count, from your provider. A chat whose provider reports no usage is never known to be near its maximum.
 - **A run that goes on after an answer isn't compacted,** and neither is a turn's own work while it runs: the next turn makes the room.
+
+### A full chat
+
+`Runner.send` refuses a message if, with it and a reply, the chat would pass its maximum, and compacting by itself is off or couldn't make room ([ADR-0115](../adr/0115-a-full-chat-refuses-a-message-before-it-is-posted-and-says-which-ways-out-work.md)). Nothing is posted. The refusal is `ThreadFull`: `invalid_state` with `reason: thread_full`.
+
+```python
+from artifactr.core import ThreadFull
+
+try:
+    await runner.send(workspace, thread_id, text)
+except ThreadFull as full:
+    print(full.message)  # what it went by, and every way out, in words
+    print(full.ways)  # of "compact", "raise_maximum", "turn_on_automatic", what the sender may do
+```
+
+- **`ways` has only what would work,** and what the sender's access allows, so you can make a button of each. `needed_tokens` is the least maximum that would hold the message. A model that holds more and a new chat are always ways out.
+- **Show its own `used_tokens`,** not the context read's, while you show the refusal. The context read adds what was said since the last request, notices too, and the refusal can't.
+- **When in doubt, the message goes through:** when no request has counted the chat, when another model did, when nobody knows the maximum, when the settings can't be read, and when someone has compacted the chat since it was counted.
+- **Some messages are never refused:** a notice, one that joins a running turn, and one that answers a paused run.
+- **A maximum that somebody set never locks a chat.** Where even compacting couldn't bring the chat under it, it refuses nothing there.
+- **Send it again under a new command id.** `Runner.execute` remembers a refusal under the old one. The message id may stay the same.
+- **A message may turn out not to fit as its turn is planned,** if two were sent at once or someone lowered the maximum between. It then gets no turn, and the runner posts a notice that says why and what to do.
+
+Where your settings come from a store of your own, answer a `lattice_core.settings.FailedRead` when it can't be read, as grantr does. It is a mapping like any other. Without it, a chat whose `compact:auto` reads as off is taken to be one that somebody turned off, and may be refused a message while your store is down.
 
 ## Change notes and steering
 

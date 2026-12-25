@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.22.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.21.0...portalr-v0.22.0) (2026-12-25)
+
+
+### Features
+
+* **grantr:** a person's own settings, starting with how long chats compact ([#1679](https://github.com/alexnodeland/lattice/issues/1679)) ([0752009](https://github.com/alexnodeland/lattice/commit/075200952f2293639693e5feb7448741c02515a0))
+* **portalr:** say on the chat's approval card what the agent had read ([#1680](https://github.com/alexnodeland/lattice/issues/1680)) ([06fe64a](https://github.com/alexnodeland/lattice/commit/06fe64ae5cb2ff5f6fa20035297b1e1d9e368124))
+
 ## [0.21.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.20.0...portalr-v0.21.0) (2026-12-25)
 
 

@@ -41,6 +41,7 @@ from artifactr.core import (
     Forbidden,
     ProposeChange,
     RunStarted,
+    SetThreadSetting,
     SystemActor,
     TenantId,
     UserActor,
@@ -174,6 +175,10 @@ METHODS: dict[str, tuple[Call, str]] = {
         lambda ws: ws.release_artifact(ARTIFACT, holder="h"),
         "artifactr:edit_artifact",
     ),
+    "may_set": (
+        lambda ws: ws.may_set(SetThreadSetting(thread_id=THREAD, key="compact:auto", value=True)),
+        "artifactr:set_thread_setting",
+    ),
 }
 """Each public ``Workspace`` method, a call of it, and the one action it asks for."""
 
@@ -212,6 +217,10 @@ TWICE_METHODS = {
     ),
     "thread_context": (
         lambda ws: ws.thread_context(THREAD),
+        ["artifactr:read_threads", "artifactr:read_events"],
+    ),
+    "kept_context": (
+        lambda ws: ws.kept_context(THREAD),
         ["artifactr:read_threads", "artifactr:read_events"],
     ),
 }

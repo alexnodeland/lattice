@@ -178,9 +178,9 @@ class HeldStorage(InMemoryStorage):
     ``held`` holds every release of a claim until the gate is released. The others hold the
     next call of their kind, once: a claim, a read of a cursor, a read of the log's head, a
     read of a thread's paused runs (as a claimant plans), a read of a thread's history (as a
-    turn begins, before its run starts), a read of a thread (as a run has just started), a
-    subscription (as a run's watcher starts), and a read of a thread's log, once it has
-    returned (as a claimant has read what it plans from). It counts claims, and refuses one past
+    turn begins, before its run starts), a read of a thread that has a run (as one has just
+    started), a subscription (as a run's watcher starts), and a read of a thread's log, once it
+    has returned (as a claimant has read what it plans from). It counts claims, and refuses one past
     ``MAX_CLAIMS``, so a claimant that never stops fails its test rather than hanging it.
     """
 
@@ -255,7 +255,8 @@ class HeldStorage(InMemoryStorage):
 
     @override
     async def thread(self, scope: Scope, thread_id: ThreadId) -> Thread | None:
-        if (gate := self.held_thread) is not None:
+        gate = self.held_thread
+        if gate is not None and await super().runs(scope, thread_id=thread_id, status="running"):
             self.held_thread = None
             await gate.wait()
         return await super().thread(scope, thread_id)

@@ -61,6 +61,7 @@ __all__ = [
     "is_summary",
     "left_out",
     "message_tokens",
+    "stays_from",
     "told_again",
     "view",
 ]
@@ -255,38 +256,36 @@ def view(
     return cleared(seen, compaction)
 
 
-def turns(chunks: Sequence[Sequence[ModelMessage]]) -> list[list[ModelMessage]]:
-    """A thread's saved history as its turns, oldest first.
+def _goes_on(chunk: Sequence[ModelMessage]) -> bool:
+    """Whether a run segment goes on with the turn before it, rather than begins one.
 
-    A chunk is one run segment, and a run that paused and went on is two, so a chunk whose first
+    A chunk is one run segment, and a run that paused and went on is two. So one whose first
     request carries tool results, which answer what a paused run asked, belongs to the turn before
     it: a turn is kept whole, a question or an approval it waits for with it.
     """
-    found: list[list[ModelMessage]] = []
-    for chunk in chunks:
-        if found and _goes_on(chunk):
-            found[-1].extend(chunk)
-        else:
-            found.append(list(chunk))
-    return found
-
-
-def _goes_on(chunk: Sequence[ModelMessage]) -> bool:
-    """Whether a run segment goes on with the turn before it, rather than begins one."""
     first = next((m for m in chunk if isinstance(m, ModelRequest)), None)
     return first is not None and any(
         isinstance(part, ToolReturnPart | RetryPromptPart) for part in first.parts
     )
 
 
+def stays_from(chunks: Sequence[Sequence[ModelMessage]]) -> int:
+    """The first of a thread's chunks that stays word for word when it is compacted.
+
+    It is 0 where all of it does. Whatever is asked of a compaction, what it would clear, cover or
+    free, goes by this one answer, so this is the place to change what stays.
+    """
+    begins = [i for i, chunk in enumerate(chunks) if i == 0 or not _goes_on(chunk)]
+    return begins[-KEEP_TURNS] if len(begins) > KEEP_TURNS else 0
+
+
 def grown_old(chunks: Sequence[Sequence[ModelMessage]], in_effect: Compaction | None) -> range:
     """Which of a thread's chunks a new summary would cover.
 
-    They are those of the turns older than its newest :data:`KEEP_TURNS` that the summary in
-    effect doesn't cover.
+    They are those before what stays (:func:`stays_from`) that the summary in effect doesn't
+    cover.
     """
-    begins = [i for i, chunk in enumerate(chunks) if i == 0 or not _goes_on(chunk)]
-    end = begins[-KEEP_TURNS] if len(begins) > KEEP_TURNS else 0
+    end = stays_from(chunks)
     ends = None if in_effect is None else in_effect.summarizes_to
     stays = (i for i, chunk in enumerate(chunks) if any(m.run_id == ends for m in chunk))
     return range(0 if ends is None else next(stays, 0), end)
@@ -348,18 +347,18 @@ def cover_of(
 ) -> Cover | None:
     """What a summary would newly cover.
 
-    That is ``None`` if every turn older than the newest :data:`KEEP_TURNS` is covered already.
+    That is ``None`` if everything before what stays (:func:`stays_from`) is covered already.
 
     The summary ends between turns: before the first message of the first turn that stays. That
     message's ``run_id`` is the coordinate, since pydantic-ai stamps each message with the run
     that made it, and the saved history keeps it (ADR-0112). A paused turn is the newest, and
     stays whole with the one before it.
     """
-    grouped = turns(chunks)
-    if len(grouped) <= KEEP_TURNS:
+    start = stays_from(chunks)
+    if start == 0:
         return None
-    first = grouped[-KEEP_TURNS][0]
-    flat = repair_messages([message for turn in grouped for message in turn])
+    first = chunks[start][0]
+    flat = repair_messages([message for chunk in chunks for message in chunk])
     at = None if first.run_id is None else boundary_index(flat, first.run_id)
     if first.run_id is None or at is None:
         return Cover(
@@ -397,7 +396,7 @@ def cut_of(
 ) -> Cut | None:
     """Where to cut a thread's history, or ``None`` if there is nothing to clear or summarize.
 
-    The results of the newest :data:`KEEP_TURNS` turns stay whole. The cut is the timestamp of
+    The results in what stays (:func:`stays_from`) are left whole. The cut is the timestamp of
     the newest result before them that a request would leave out, if it is later than the one in
     effect; each result's own timestamp is saved with it, which a chunk's ``seq``, a message's
     index and a call's id, which a local server may reuse, are not. A summary that kept lines
@@ -412,8 +411,8 @@ def cut_of(
         written: What the model's answer came to, if it was asked.
         carries: The open items the summary carries.
     """
-    grouped = turns(chunks)
-    older, newer = grouped[:-KEEP_TURNS], grouped[-KEEP_TURNS:]
+    start = stays_from(chunks)
+    older, newer = chunks[:start], chunks[start:]
     first_kept = min(
         (part.timestamp for part in _results(newer)),
         default=None,
@@ -433,7 +432,7 @@ def cut_of(
     ends = covers.run_id if covers is not None and lines else None
     if clears_to is None and not lines:
         return None
-    everything = repair_messages([message for turn in grouped for message in turn])
+    everything = repair_messages([message for chunk in chunks for message in chunk])
     prospective = Compaction(
         compaction_id=compaction_id,
         clears_to=clears_to or (in_effect.clears_to if in_effect else EPOCH),
@@ -459,11 +458,11 @@ def cut_of(
     )
 
 
-def _results(turns_: Iterable[Sequence[ModelMessage]]) -> Iterable[ToolReturnPart]:
+def _results(chunks: Iterable[Sequence[ModelMessage]]) -> Iterable[ToolReturnPart]:
     return (
         part
-        for turn in turns_
-        for message in turn
+        for chunk in chunks
+        for message in chunk
         if isinstance(message, ModelRequest)
         for part in message.parts
         if isinstance(part, ToolReturnPart)

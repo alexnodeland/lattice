@@ -1,6 +1,6 @@
 # ADR-0051: A person's own layer, a switch, a number for each name, and what a failed read answers
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-25 (see Amendment)
 **Date:** 2026-12-24
 **Deciders:** Alex Nodeland
 **Implements:** the owner's decision in [RFC-0018](../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md)'s amendment of 2026-12-24 ([#1423](https://github.com/alexnodeland/lattice/issues/1423)); amends [ADR-0030](0030-settings-typed-declared-in-lattice-core-and-only-narrowed-below.md)
@@ -70,3 +70,10 @@ The owner decided all of this in RFC-0018's amendment. This ADR records how latt
 ## Amendment of ADR-0030
 
 ADR-0030 carries a dated amendment, pointing here: the three layers are four, a setting is one of five kinds, and a failed read answers what the setting declares.
+
+## Amendment (2026-12-25): a failed read says that it is one
+
+A store that can't be read answers `compact:auto` as off, so a chat reads as one whose automatic compaction somebody turned off. That did no harm while it only meant that nothing was compacted. [artifactr ADR-0115](../artifactr/adr/0115-a-full-chat-refuses-a-message-before-it-is-posted-and-says-which-ways-out-work.md) refuses a message to a full chat where it is off, and an outage would then lock people out.
+
+- **`FailedRead` is a `dict` of the same values,** which `PersonSettings.values` answers while it can't read its store. grantr's does. `PersonSettings`' signature is the same, and a caller that wants only the values reads them as before.
+- **A port that answers a plain mapping is taken at its word,** as every one written before this is.

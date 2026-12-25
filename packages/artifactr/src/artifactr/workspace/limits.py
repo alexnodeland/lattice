@@ -31,6 +31,7 @@ from lattice_core.settings import (
     KNOWN_SETTINGS,
     AmountMap,
     Amounts,
+    FailedRead,
     PersonSettings,
     Setting,
     SettingsDefaults,
@@ -119,14 +120,19 @@ class Limits:
             TypeError: If the settings' port answers a key with a value of another kind.
         """
         named = self.own_model if model is None else model
-        workspace = await self._values(tenant_id, workspace_id, None, named)
-        starter = (
-            workspace
-            if thread.started_by is None
-            else await self._values(tenant_id, workspace_id, thread.started_by.id, named)
-        )
+        workspace, unread = await self._values(tenant_id, workspace_id, None, named)
+        starter = workspace
+        if thread.started_by is not None:
+            person = thread.started_by.id
+            starter, theirs = await self._values(tenant_id, workspace_id, person, named)
+            unread = unread or theirs
         return limits_in_effect(
-            thread.settings, model=named, starter=starter, workspace=workspace, window=window
+            thread.settings,
+            model=named,
+            starter=starter,
+            workspace=workspace,
+            window=window,
+            unread=unread,
         )
 
     async def ceiling(
@@ -154,14 +160,17 @@ class Limits:
             setting.value(value if model is None else {model: value})
         except ValueError as error:
             raise ValidationFailed(f"{key} must be {error}", []) from None
-        workspace = await self._values(tenant_id, workspace_id, None, model)
+        workspace, _ = await self._values(tenant_id, workspace_id, None, model)
         window = UNKNOWN_WINDOW if model is None else await self.window(model)
         return ceiling_of(key, workspace, window)
 
     async def _values(
         self, tenant_id: TenantId, workspace_id: WorkspaceId, person: str | None, model: str | None
-    ) -> SettingValues:
-        """What the port answers for a workspace, or for a person in it, for one model."""
+    ) -> tuple[SettingValues, bool]:
+        """What the port answers for a workspace, or for a person in it, for one model.
+
+        With it comes whether the port says that it couldn't read its store.
+        """
         found = await self._ask(tenant_id, workspace_id, person, _KEYS)
         auto = found.get(COMPACT_AUTO, _DECLARED[COMPACT_AUTO].default)
         at = found.get(COMPACT_AT, _DECLARED[COMPACT_AT].default)
@@ -170,7 +179,8 @@ class Limits:
             raise TypeError(f"{COMPACT_AUTO} is on or off, and {COMPACT_AT} a number")
         if not isinstance(most, Mapping):
             raise TypeError(f"{CONTEXT_MAX} is a number for each model")
-        return SettingValues(auto, at, None if model is None else most.get(model))
+        values = SettingValues(auto, at, None if model is None else most.get(model))
+        return values, isinstance(found, FailedRead)
 
     async def _ask(
         self,
@@ -188,9 +198,10 @@ class Limits:
             return await self._settings.values(tenant_id, workspace_id, person, keys)
         except KeyError:
             found: dict[str, Value] = {}
+            unread = False
             for key in keys:
                 with suppress(KeyError):
-                    found.update(
-                        await self._settings.values(tenant_id, workspace_id, person, (key,))
-                    )
-            return found
+                    one = await self._settings.values(tenant_id, workspace_id, person, (key,))
+                    unread = unread or isinstance(one, FailedRead)
+                    found.update(one)
+            return FailedRead(found) if unread else found

@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from lattice_core.context import ContextWindow
 
 __all__ = [
+    "REPLY",
     "Ceiling",
     "LimitSource",
     "MaximumInEffect",
@@ -29,8 +30,11 @@ __all__ = [
     "ThreadLimits",
     "ThreadSettingKey",
     "ThreadSettings",
+    "TooFull",
     "ceiling_of",
+    "least_maximum",
     "limits_in_effect",
+    "reply_room",
 ]
 
 ThreadSettingKey = Literal["compact:auto", "compact:at", "context-max"]
@@ -188,6 +192,9 @@ class ThreadLimits(BaseModel):
     compact_auto: SwitchInEffect
     compact_at: PercentInEffect
     context_max: MaximumInEffect
+    unread: bool = False
+    """Whether the settings couldn't be read. ``compact_auto`` is then off though nobody turned it
+    off (lattice ADR-0051), and no message is refused by these (ADR-0115)."""
 
 
 def limits_in_effect(
@@ -197,6 +204,7 @@ def limits_in_effect(
     starter: SettingValues,
     workspace: SettingValues,
     window: ContextWindow,
+    unread: bool = False,
 ) -> ThreadLimits:
     """A chat's limits in effect with ``model``.
 
@@ -212,6 +220,7 @@ def limits_in_effect(
             where no person did.
         workspace: What they answer for the workspace, with no person.
         window: What the model can read, or unknown.
+        unread: Whether the settings answered that they couldn't be read.
     """
     auto, auto_source = _in_effect(
         chat.compact_auto,
@@ -251,6 +260,7 @@ def limits_in_effect(
             workspace=workspace.context_max,
             ceiling=ceiling.value,
         ),
+        unread=unread,
     )
 
 
@@ -270,3 +280,56 @@ def _in_effect(
     if value is None or not ceiling.allows(value):
         return ceiling.value, ceiling.source
     return value, source
+
+
+REPLY: Final = 4_096
+"""The most tokens kept free for a reply (ADR-0115): what pydantic-ai asks for by default of a
+model that refuses a request whose prompt and longest reply pass its window."""
+
+
+def reply_room(maximum: int) -> int:
+    """What a thread's maximum keeps free for a reply, in tokens: a twentieth, or :data:`REPLY`.
+
+    A twentieth is what is above the latest start there can be, 95%, so a thread that compacts by
+    itself is always due before it is full.
+    """
+    return min(REPLY, maximum // 20)
+
+
+def least_maximum(tokens: int, *, replies: int = 1) -> int:
+    """The least maximum that holds this many tokens and as many replies' room."""
+    least = tokens + 1
+    while (needs := tokens + replies * reply_room(least)) >= least:
+        least = needs + 1
+    return least
+
+
+@dataclass(frozen=True)
+class TooFull:
+    """A thread that its next message, and room for a reply, wouldn't fit, in tokens."""
+
+    used: int
+    """What its last request used, as the provider counted it."""
+
+    message: int
+    """The next message, estimated."""
+
+    maximum: int
+
+    @property
+    def reply(self) -> int:
+        """What is kept free for a reply."""
+        return reply_room(self.maximum)
+
+    @property
+    def needed(self) -> int:
+        """The least maximum that would hold the message."""
+        return least_maximum(self.used + self.message)
+
+    def fits(self, freed: int) -> bool:
+        """Whether the message and a reply would fit once this many tokens were freed."""
+        return self.used + self.message + self.reply - freed < self.maximum
+
+    def takes_one(self, freed: int) -> bool:
+        """Whether some message would fit then: one that takes as much as is kept for a reply."""
+        return self.used + 2 * self.reply - freed < self.maximum

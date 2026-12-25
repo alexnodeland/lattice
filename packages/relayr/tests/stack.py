@@ -127,6 +127,7 @@ class Stack:
         save_every: int = 500,
         authorize: r.Authorize | None = None,
         artifactr_authorize: artifactr.workspace.Authorize | None = None,
+        artifactr_limits: artifactr.workspace.Limits | None = None,
         rules: Sequence[reflexr.Rule] = (GREET,),
         actions: Actions | None = None,
         more_actions: Callable[[Outbound, artifactr.Workspaces], Actions] | None = None,
@@ -149,6 +150,7 @@ class Stack:
         collaboration = artifactr.Workspaces(
             self.artifactr_storage,
             authorize=artifactr_authorize,
+            limits=artifactr_limits,
             on_open=on_open,
             tracer_provider=tracer_provider,
         )

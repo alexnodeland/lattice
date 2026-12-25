@@ -38,7 +38,7 @@ async def log_deploy(reaction: Reaction[Outbound]) -> None:
 | `archive(artifact_id)` | Archives an artifact; skipped when it is archived | As a proposal |
 | `notice(content)` | Posts a notice, which starts no turn | Allowed |
 | `create_thread(title)` | Creates a thread the run may then act in | Refused |
-| `send(content)` | Posts a message that starts the assistant's next turn | Refused |
+| `send(content)` | Posts a message that starts the assistant's next turn. Where the thread is too full for it, the run fails for good, with the reason `thread_full` | Refused |
 | `read(artifact_id)` | Reads an artifact's current version | Allowed |
 
 Each write goes to the thread named, or to the chain's first thread: that of the first event that made the rule fire with one, or else the first the run created.

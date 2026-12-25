@@ -81,19 +81,22 @@ def hold(
     every: bool = False,
     after: bool = False,
     status: str | None = None,
+    running: bool = False,
     raises: Exception | None = None,
 ) -> Gate:
     """Hold the storage's next call of ``method`` at a gate, or ``every`` call until released.
 
     With ``after``, the call is made first, and the caller held once it returns. With
-    ``status``, only a read of runs with that status is held. With ``raises``, the held call
-    raises it once released.
+    ``status``, only a read of runs with that status is held. With ``running``, only a call about
+    a thread that has a run. With ``raises``, the held call raises it once released.
     """
     gate, original = Gate(), getattr(storage, method)
     armed = [True]
 
     async def held(*args: Any, **kwargs: Any) -> Any:
         if not armed[0] or (status is not None and kwargs.get("status") != status):
+            return await original(*args, **kwargs)
+        if running and not await storage.runs(args[0], thread_id=args[1], status="running"):
             return await original(*args, **kwargs)
         armed[0] = every
         if after:
@@ -217,7 +220,8 @@ async def test_i2_a_prompt_is_consumed_with_its_runs_start(
     storage: Storage, ws: Workspace, thread: Thread, runners: MakeRunner
 ) -> None:
     runner = runners(make_agent(Script(say("Done."))))
-    begun = hold(storage, "thread")  # the run reads its thread once it has recorded its start
+    # The run reads its thread once it has recorded its start.
+    begun = hold(storage, "thread", running=True)
     sent = await runner.send(ws, thread.id, "Plan the launch")
     await _entered(begun)
     assert [e.event.type for e in await ws.read(after_seq=sent.outcome.seq or 0)] == ["run_started"]

@@ -14,6 +14,7 @@ from lattice_core.settings import (
     TIERS,
     AmountMap,
     Amounts,
+    FailedRead,
     IntRange,
     PersonSettings,
     Setting,
@@ -359,3 +360,11 @@ def test_a_refusal_says_what_the_ceiling_allows_in_each_kinds_words() -> None:
     assert MAX.bound(MAX.value({GPT: 9, FAST: 50}), MAX.value({FAST: 100, GPT: 5})) == (
         f"may be at most 5 for {GPT}"
     )
+
+
+def test_a_failed_read_answers_as_any_other_and_can_be_told_from_one() -> None:
+    """A switch that is off since nobody could read it isn't one that somebody turned off."""
+    failed = FailedRead({COMPACT_AUTO: failed_read(AUTO, None)})
+    assert failed == {COMPACT_AUTO: False}
+    assert isinstance(failed, FailedRead)
+    assert not isinstance({COMPACT_AUTO: False}, FailedRead)

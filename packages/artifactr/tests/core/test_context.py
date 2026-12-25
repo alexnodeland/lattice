@@ -7,6 +7,7 @@ from typing import Literal
 import pytest
 
 from artifactr.core import (
+    AutomaticCompaction,
     CompactionDue,
     Envelope,
     KnownEvent,
@@ -21,8 +22,10 @@ from artifactr.core import (
     ThreadContext,
     ThreadSettings,
     ThreadUsage,
+    TooFull,
     UserActor,
     compaction_due,
+    full_for,
     limits_in_effect,
     thread_context,
     thread_usage,
@@ -211,6 +214,13 @@ def compacted(before: int = 6_000, after: int = 700) -> ThreadCompacted:
     )
 
 
+def by_itself(run_id: str) -> ThreadCompacted:
+    went_by = AutomaticCompaction(
+        run_id=run_id, used_tokens=8_000, start_tokens=8_000, maximum_tokens=10_000
+    )
+    return compacted().model_copy(update={"automatic": went_by})
+
+
 def test_a_compaction_takes_what_it_took_out_off_the_last_count() -> None:
     events = log(
         said("first question"),
@@ -341,6 +351,94 @@ def test_a_thread_that_isnt_known_to_be_full_is_not_due() -> None:
     )
     assert compaction_due(unmeasured) is None, "an estimate alone leaves out most of a request"
     assert compaction_due(full.model_copy(update={"limits": None})) is None
+
+
+def test_a_message_counts_even_where_the_context_leaves_it_out() -> None:
+    """One posted while the last counted run went on comes before that run's end."""
+    assert compaction_due(_full(7_900), message=99) is None
+    due = compaction_due(_full(7_900), message=100)
+    assert due == CompactionDue(used=8_000, start=8_000, maximum=10_000)
+
+
+def test_a_thread_is_too_full_for_a_message_it_wouldnt_hold_with_a_reply() -> None:
+    full = full_for(_full(9_400), 100)
+    assert full is not None
+    assert full == TooFull(used=9_400, message=100, maximum=10_000)
+    assert full.reply == 500, "a twentieth"
+    assert full_for(_full(9_399), 100) is None, "it fits to the token"
+    assert full_for(_full(1_000), 8_500) is not None, "a message too long by itself"
+
+
+def test_a_thread_that_isnt_known_to_be_full_is_not_too_full() -> None:
+    full = _full(9_900)
+    assert full.limits is not None
+    assert full_for(full, 9) is not None
+    assert full_for(_full(9_900, by="big"), 9) is None, "another model's count"
+    assert full_for(_full(9_900, window=UNKNOWN_WINDOW), 9) is None, "there is no maximum"
+    assert full_for(_full(10_001), 9) is None, "it read more than it is said to"
+    unmeasured = thread_context(
+        ThreadUsage(estimated_tokens=9_900), model="local", window=WINDOW, limits=full.limits
+    )
+    assert full_for(unmeasured, 9) is None
+    assert full_for(full.model_copy(update={"limits": None}), 9) is None
+    unread = full.limits.model_copy(update={"unread": True})
+    assert full_for(full.model_copy(update={"limits": unread}), 9) is None
+
+
+def test_past_a_maximum_somebody_set_a_thread_is_still_full() -> None:
+    limits = limits_in_effect(
+        ThreadSettings(context_max={"local": 9_000}),
+        model="local",
+        starter=SettingValues(),
+        workspace=SettingValues(),
+        window=WINDOW,
+    )
+    past = _full(9_500).model_copy(update={"limits": limits})
+    assert full_for(past, 9) == TooFull(used=9_500, message=9, maximum=9_000)
+
+
+def test_what_was_only_said_since_fills_nothing() -> None:
+    """Notices, and messages whose turn was refused, are in no request."""
+    usage = thread_usage(log(started(), ended(step(5_000, 0)), *[said("word " * 4_000)] * 3))
+    limits = _full(1).limits
+    context = thread_context(usage, model=None, window=WINDOW, limits=limits)
+    assert context.fraction_of_maximum is not None
+    assert context.fraction_of_maximum > 1
+    assert full_for(context, 9) is None
+
+
+def test_whether_someone_compacted_a_thread_since_its_count_or_while_it_was_made() -> None:
+    run = (started(), ended(step(9_000, 0)))
+    assert not thread_usage(log(*run)).compacted
+    assert thread_usage(log(*run, compacted())).compacted
+    assert thread_usage(log(started(), compacted(), ended(step(9_000, 0)))).compacted
+    later = (started("r2"), ended(step(4_000, 0), run_id="r2"))
+    assert not thread_usage(log(*run, compacted(), *later)).compacted, "counted since"
+    own = (started(), by_itself("r1"), ended(step(4_000, 0)))
+    assert not thread_usage(log(*own)).compacted, "it comes before its run's first request"
+    request = DeferredRequest(tool_call_id="c1", tool_name="ask_user", kind="question", args={})
+    paused = RunPaused(run_id="r1", thread_id="t1", requests=(request,))
+    resumed = (started(), compacted(), paused, started(), ended(step(4_000, 0)))
+    assert not thread_usage(log(*resumed)).compacted, "the run went on after it"
+
+
+@pytest.mark.parametrize("status", ["stopped", "failed"])
+def test_a_run_the_thread_kept_nothing_of_measures_nothing_of_what_it_kept(
+    status: Literal["stopped", "failed"],
+) -> None:
+    kept = (started(), ended(step(4_000, 0)))
+    lost = (started("r2"), ended(step(9_900, 0), run_id="r2", status=status))
+    assert thread_usage(log(*kept, *lost)).measured_tokens == 9_900
+    assert thread_usage(log(*kept, *lost), kept=True).measured_tokens == 4_000
+    assert thread_usage(log(*lost), kept=True).measured_tokens is None
+
+
+def test_an_answer_that_may_hold_thinking_is_told_from_one_that_doesnt() -> None:
+    unsaid = thread_usage(log(started(), ended(step(1_000, 300))))
+    assert (unsaid.measured_tokens, unsaid.answer_tokens) == (1_300, 300)
+    thinking = StepUsage(input_tokens=1_000, output_tokens=300, reasoning_tokens=250, duration_ms=9)
+    told = thread_usage(log(started(), ended(thinking)))
+    assert (told.measured_tokens, told.answer_tokens) == (1_050, 0)
 
 
 def test_a_compaction_has_to_leave_a_tenth_of_the_maximum_below_the_start() -> None:

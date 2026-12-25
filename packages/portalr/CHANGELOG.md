@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.25.1...portalr-v0.26.0) (2026-12-25)
+
+
+### Features
+
+* **artifactr:** compact a chat that is nearly full by itself, before its next turn ([#1711](https://github.com/alexnodeland/lattice/issues/1711)) ([8ebd2e8](https://github.com/alexnodeland/lattice/commit/8ebd2e8beb89a5dad30f799cf1c7fbbd954e65b3))
+
 ## [0.25.1](https://github.com/alexnodeland/lattice/compare/portalr-v0.25.0...portalr-v0.25.1) (2026-12-25)
 
 

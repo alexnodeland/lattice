@@ -11,7 +11,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0005](0005-one-event-log-per-workspace.md) | One durable event log per workspace | Accepted, amended by 0021 |
 | [0006](0006-agent-integration-as-pydantic-ai-capability.md) | Agent integration as a pydantic-ai capability | Accepted, amended by 0017 |
 | [0007](0007-caller-owned-live-output.md) | Live output is owned by the caller, not the log | Accepted |
-| [0008](0008-agent-perception-and-steering.md) | Agent perception: change notes, fresh rendering, steering | Accepted; its steering amended by 0055 |
+| [0008](0008-agent-perception-and-steering.md) | Agent perception: change notes, fresh rendering, steering | Accepted; its steering amended by 0055, its fresh rendering superseded by 0109 |
 | [0009](0009-write-policies-and-non-blocking-proposals.md) | Write policies and non-blocking proposals | Accepted |
 | [0010](0010-pausing-with-deferred-tools.md) | Pausing with pydantic-ai deferred tools | Accepted, and an amendment |
 | [0011](0011-workspace-scoped-artifacts-and-tenant-handles.md) | Workspace-scoped artifacts and tenant-scoped handles | Accepted |
@@ -109,6 +109,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0103](0103-artifactrs-catalog-bound-to-its-workspaces-and-runner-every-command-a-client-may-call.md) | artifactr's catalog bound to its workspaces and runner: every command a client may call | Accepted |
 | [0104](0104-native-files-commands-a-provider-of-the-files-extras-own.md) | Native files' commands, a provider of the files extra's own | Accepted |
 | [0107](0107-a-run-resumed-on-an-enforcers-approval-goes-on-for-whom-it-asked.md) | A run resumed on an enforcer's approval goes on for whom it asked | Accepted |
+| [0109](0109-each-request-starts-with-the-whole-of-the-last-one.md) | Each request starts with the whole of the last one | Accepted |
 | [0105](0105-a-connected-apps-command-is-its-vetted-releases-own-program-checked-where-it-is-installed.md) | A connected app's command is its vetted release's own program, checked where it is installed | Accepted |
 | [0106](0106-a-connected-apps-edit-that-deletes-waits-for-a-person.md) | A connected app's edit that deletes waits for a person | Accepted |
 | [0108](0108-what-a-model-holds-and-how-full-a-chat-is.md) | What a model holds, and how full a chat is | Accepted |

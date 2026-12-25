@@ -13,6 +13,7 @@ from pydantic_ai import (
     ModelRequest,
     ModelResponse,
     RunContext,
+    TextContent,
     TextPart,
     ToolCallPart,
     ToolReturnPart,
@@ -88,7 +89,8 @@ class Script:
         return [_words(p.content) for p in last.parts if isinstance(p, ToolReturnPart)]
 
     def prompt_texts(self, request: int) -> list[str]:
-        """Every user-prompt text in a request's messages, each of a prompt's several apart."""
+        """Every user-prompt text in a request's messages, each of a prompt's several apart, but
+        what it was told of the workspace's state (:meth:`told`)."""
         return [
             str(text)
             for message in self.requests[request]
@@ -96,6 +98,19 @@ class Script:
             for part in message.parts
             if isinstance(part, UserPromptPart)
             for text in ([part.content] if isinstance(part.content, str) else part.content)
+            if not isinstance(text, TextContent)
+        ]
+
+    def told(self, request: int) -> list[str]:
+        """What a request's messages tell of the workspace's state, oldest first."""
+        return [
+            text.content
+            for message in self.requests[request]
+            if isinstance(message, ModelRequest)
+            for part in message.parts
+            if isinstance(part, UserPromptPart) and not isinstance(part.content, str)
+            for text in part.content
+            if isinstance(text, TextContent)
         ]
 
     def conversation(self) -> list[str]:

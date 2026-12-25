@@ -84,7 +84,7 @@ The policy is the type's default. An application that gives `Workspaces(direct_w
 
 ## What the agent sees
 
-`render_for_agent()` returns the text the agent sees for an artifact: in its instructions, when it follows the artifact, and when it reads it with the `read_artifact` tool. The default is the data as indented JSON, which works but spends tokens on punctuation. A compact rendering usually helps the model more:
+`render_for_agent()` returns the text the agent sees for an artifact: when the thread follows it, whole and then as the lines that changed, and when the agent reads it with the `read_artifact` tool. The default is the data as indented JSON, which works but spends tokens on punctuation. A compact rendering usually helps the model more:
 
 ```python
 class Plan(Artifact):
@@ -99,9 +99,9 @@ class Plan(Artifact):
         return "\n".join(lines)
 ```
 
-Include the ids the agent needs to pass to your tools, as this rendering does. The capability clips each rendering in the instructions to `max_render_chars` (4,000 by default).
+Include the ids the agent needs to pass to your tools, as this rendering does. Give each thing a line of its own, so that a change to it is told as that line. The capability clips the rendering of an artifact the thread follows to `max_render_chars` (4,000 by default).
 
-`render_for_tool()` is what the `read_artifact` tool returns, and defaults to `render_for_agent()`. A tool's result is read by the gateway's `prompt-injection` guardrail, and stays in the thread's history; the instructions are not. Override it only for text an agent wrote that the guardrail's word lists can mistake for an attack, as the mini app type does with its HTML, which `read_app` returns instead ([ADR-0098](../adr/0098-a-mini-apps-html-read-by-its-own-tool-whose-results-skip-prompt-injection.md)).
+`render_for_tool()` is what the `read_artifact` tool returns, and defaults to `render_for_agent()`. A tool's result is read by the gateway's `prompt-injection` guardrail; what the agent is shown of the artifacts the thread follows is not. Override it only for text an agent wrote that the guardrail's word lists can mistake for an attack, as the mini app type does with its HTML, which `read_app` returns instead ([ADR-0098](../adr/0098-a-mini-apps-html-read-by-its-own-tool-whose-results-skip-prompt-injection.md)).
 
 The type's JSON Schema, from Pydantic, is given to the agent once, in the description of the `create_artifact` tool. Field descriptions (`Field(description=...)`) therefore reach the model.
 

@@ -1007,6 +1007,11 @@
         "tool_name": {
           "title": "Tool Name",
           "type": "string"
+        },
+        "withheld": {
+          "default": false,
+          "title": "Withheld",
+          "type": "boolean"
         }
       },
       "required": [

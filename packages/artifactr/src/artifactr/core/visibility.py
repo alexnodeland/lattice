@@ -140,12 +140,12 @@ def _seen_event(event: Event, hidden: Hides) -> Event:
 def seen_request(request: DeferredRequest, hidden: Hides) -> DeferredRequest:
     """What a paused run waits on, as the actor reads it.
 
-    A call to approve that names a hidden artifact loses what it says. A question is the agent's
-    to everyone in the thread, as its messages are, and stays.
+    A call to approve that names a hidden artifact loses what it says, and says so. A question is
+    the agent's to everyone in the thread, as its messages are, and stays.
     """
     said = [request.args, request.review]
     if request.kind == "approval" and any(names(of, hidden.artifacts) for of in said):
-        return request.model_copy(update={"args": {}, "review": {}})
+        return request.model_copy(update={"args": {}, "review": {}, "withheld": True})
     return request
 
 

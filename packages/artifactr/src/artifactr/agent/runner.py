@@ -546,7 +546,7 @@ class Runner[AppDepsT]:
         if (
             request is not None
             and command.approved
-            and seen_request(request, await workspace.hidden()) != request
+            and seen_request(request, await workspace.hidden()).withheld
         ):
             raise Forbidden("you may not see what this call is about, so you can't approve it")
         approval = None if request is None else request.approval

@@ -1,6 +1,6 @@
 # ADR-0062: Restricted items left out of every read
 
-**Status:** Accepted, amended 2026-12-24 (see Amendment)
+**Status:** Accepted, amended 2026-12-24 (see Amendments)
 **Date:** 2026-10-12
 **Deciders:** Alex Nodeland
 
@@ -51,3 +51,7 @@ A thread's messages are everyone's in it, and what an earlier turn's tools retur
 What people and the agent write in a thread isn't filtered, live or later: everyone in it reads that, and an agent that read a hidden artifact for Alice may tell her about it there. Two limits remain. A call that made an artifact names no id in its arguments, so they stay in the log if the artifact is hidden later. And an id counts within a longer word, so a short id an application chose can leave out more than it must, never less.
 
 For a prompt cache ([ADR-0109](0109-each-request-starts-with-the-whole-of-the-last-one.md)), what is left out is the same bytes throughout a run, and a thread with nothing hidden in it is sent as before. For a person from whom something in the thread is hidden, a cache of what was sent for someone else ends at the first thing left out. Between that person's own turns, only the turn before is read afresh, and only with a model that thinks: its thoughts, and its provider's ids, are sent while its turn runs and not after it. All that is older starts as it did (`tests/agent/test_withheld.py`).
+
+## Amendment (2026-12-24): a withheld request says so
+
+A request to approve that lost what it says looked like a call with no arguments, so the portal's card offered an Approve that was then refused. Now `DeferredRequest.withheld` is true where a reader was sent less than the request says. It is set as the request is read and never stored. The portal's card then says that the call is about something the reader has no access to, and offers Deny alone. What the agent had read before it asked ([ADR-0111](0111-a-paused-approvals-request-carries-what-the-thread-had-read.md)) is names and times, and stays.

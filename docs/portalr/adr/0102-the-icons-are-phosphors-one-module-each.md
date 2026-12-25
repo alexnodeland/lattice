@@ -13,7 +13,7 @@
 
 - **The icons are [Phosphor](https://phosphoricons.com)'s,** regular weight, MIT. The owner chose them, drawn into the new look's screens.
 - **The kit keeps its own names.** `ui/icons.json` says which of Phosphor's icons each name is, so a call site still reads `glyphs.check`, and changing what stands for a run is one line there.
-- **The paths are written, not imported.** `moon run ui:icons` reads them from `@phosphor-icons/core`, a development dependency at an exact version, and writes one module for each into `ui/src/icons/`. No bundle holds the package. A test fails when the modules drift from the package or from `icons.json`.
+- **The paths are written, not imported.** `moon run ui:icons` reads them from `@phosphor-icons/core`, a development dependency at an exact version, and writes one module for each into `ui/src/glyphs/`. No bundle holds the package. A test fails when the modules drift from the package or from `icons.json`.
 - **A page loads the icons it uses.** `glyphs` is the modules' namespace, so a bundle holds only the glyphs its code names, and one that only a route loaded on demand uses isn't in the first page. A glyph is therefore named as `glyphs.name`, never looked up by a computed key, which would keep them all.
 - **`Icon` fills the path** on Phosphor's 256-unit grid, in the text's colour, with no stroke. It is still 16 pixels across, beside the word it stands for and hidden from assistive technology.
 - **The licence travels with them:** `ui/licenses/phosphor.txt` and `ui/NOTICE`, which the wheel's check requires.

@@ -1,5 +1,5 @@
 /**
- * Writes `src/icons/` from `icons.json`, which names, for each of the kit's icons, the Phosphor
+ * Writes `src/glyphs/` from `icons.json`, which names, for each of the kit's icons, the Phosphor
  * icon (regular weight) it is; the paths are read from `@phosphor-icons/core`, a development
  * dependency, so no bundle holds the package. The drift test calls `generate()` and compares;
  * `moon run ui:icons` writes.
@@ -12,8 +12,8 @@ import { dirname, join } from "node:path";
 const here = import.meta.dirname;
 const require = createRequire(import.meta.url);
 
-/** Where the modules are written. */
-export const GENERATED = join(here, "..", "src", "icons");
+/** Where the modules are written: not `icons/`, which the common macOS ignore line `Icon?` matches. */
+export const GENERATED = join(here, "..", "src", "glyphs");
 
 /** The kit's names and the Phosphor icon each is. */
 export const MAPPING: Readonly<Record<string, string>> = JSON.parse(
@@ -42,7 +42,7 @@ export function pathOf(svg: string, name: string): string {
   return paths.join("");
 }
 
-/** Every file of `src/icons/`: a module for each icon and the index that names them. */
+/** Every file of `src/glyphs/`: a module for each icon and the index that names them. */
 export async function generate(): Promise<Record<string, string>> {
   const kit = Object.keys(MAPPING).sort();
   const files: Record<string, string> = {};
@@ -64,5 +64,5 @@ if (import.meta.main) {
     await writeFile(join(GENERATED, file), text);
   }
   const written = await readdir(GENERATED);
-  console.log(`wrote ${written.length} files to src/icons`);
+  console.log(`wrote ${written.length} files to src/glyphs`);
 }

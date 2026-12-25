@@ -16,7 +16,7 @@ Generated files are committed, and a test fails when one drifts from its source.
 | portalr's router | `moon run portalr:schema` | `packages/portalr/schemas/` |
 | artifactr's or reflexr's metrics or dashboard source | `moon run artifactr:dashboards`, `moon run reflexr:dashboards` | `packages/<pkg>/deploy/grafana/dashboards/` |
 | portalr's default brand kit (`src/portalr/brand/`) | `moon run portalr:brand` | `packages/portalr/web/ui/src/tokens.css` |
-| the kit's icons (`web/ui/icons.json`, or `@phosphor-icons/core`'s version) | `moon run ui:icons` | `packages/portalr/web/ui/src/icons/` |
+| the kit's icons (`web/ui/icons.json`, or `@phosphor-icons/core`'s version) | `moon run ui:icons` | `packages/portalr/web/ui/src/glyphs/` |
 | any package's committed OpenAPI document (after the `schema` task) | `moon run client:types` | `packages/portalr/web/client`'s generated types |
 
 The client's types come from the packages' documents, so a router change is two steps: the package's `schema`, then `client:types`.

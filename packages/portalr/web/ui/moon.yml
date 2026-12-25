@@ -21,7 +21,7 @@ tasks:
 
   # The kit's icons, written from Phosphor's package and icons.json (run it after editing either).
   icons:
-    description: 'Write src/icons/ from icons.json and @phosphor-icons/core'
+    description: 'Write src/glyphs/ from icons.json and @phosphor-icons/core'
     command: 'bun run --bun scripts/icons.ts'
     options:
       cache: false

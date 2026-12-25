@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { GENERATED, generate, LICENCE, MAPPING, pathOf } from "./icons";
 
 // The modules are what icons.json and Phosphor's package say: `moon run ui:icons` rewrites them.
-test("src/icons holds exactly what the generator writes", async () => {
+test("src/glyphs holds exactly what the generator writes", async () => {
   const files = await generate();
   expect((await readdir(GENERATED)).sort()).toEqual(Object.keys(files).sort());
   for (const [file, text] of Object.entries(files)) {

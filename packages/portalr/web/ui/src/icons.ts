@@ -4,10 +4,10 @@
  * keeps its own names for them (`icons.json` says which Phosphor icon each is), so a call site
  * reads `glyphs.check`.
  *
- * Each is a module of its own in `icons/`, written by `moon run ui:icons`, and `glyphs` is their
+ * Each is a module of its own in `glyphs/`, written by `moon run ui:icons`, and `glyphs` is their
  * namespace: a bundle holds the ones its code names, and a glyph only a route loaded on demand
  * uses goes in that route's chunk, not the first page's. Name a glyph as `glyphs.name`, never
  * look one up by a computed key, which would keep them all.
  */
 export type { Glyph } from "./glyph";
-export * as glyphs from "./icons/index";
+export * as glyphs from "./glyphs/index";

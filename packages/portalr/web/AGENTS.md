@@ -27,7 +27,7 @@ moon run lattice:knip             # unused files, exports and dependencies
 
 ## Rules
 
-- **TypeScript 7, strict,** from the root's `tsconfig.base.json`. **Biome** formats and lints everything here (root `biome.json`); generated files (`client/src/generated`, `ui/src/icons`, `*/src/routeTree.gen.ts`) are excluded from it and never edited by hand.
+- **TypeScript 7, strict,** from the root's `tsconfig.base.json`. **Biome** formats and lints everything here (root `biome.json`); generated files (`client/src/generated`, `ui/src/glyphs`, `*/src/routeTree.gen.ts`) are excluded from it and never edited by hand.
 - **No suppressions:** no `@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`, `biome-ignore`. A rule that must be off for a file goes in `biome.json`'s `overrides`, with a reason in review.
 - **knip must pass.** Delete an unused export or dependency rather than keep it; a new entry point (a script, a step file) goes in the root `knip.json`.
 - **Dependencies:** exact versions, no ranges; `bun.lock` records them and Renovate moves them. A sibling is named `"@portalr/<pkg>": "workspace:*"` in `package.json` *and* in `dependsOn` in that package's `moon.yml`; `tests/test_moon.py` checks the two agree.

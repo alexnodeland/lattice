@@ -1,6 +1,6 @@
 # ADR-0062: Restricted items left out of every read
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-24 (see Amendment)
 **Date:** 2026-10-12
 **Deciders:** Alex Nodeland
 
@@ -37,3 +37,17 @@ Lattice RFC-0001 lets an application restrict a thread or artifact to some of a 
 - Harder: a client subscribed over MCP to an artifact before it was restricted is still told when it changes, though reading it is `NotFound`; a new subscription asks, as a read does.
 - Harder: gaps in the log's `seq`, and `head_seq`, tell a reader that something it can't see happened, though never what.
 - Harder: creating an artifact or thread with a restricted id answers `NotFound`, where an id in use answers a conflict; ids are random, so this tells nothing that can be aimed.
+
+## Amendment (2026-12-24)
+
+A thread's messages are everyone's in it, and what an earlier turn's tools returned is among them. So a turn for Bob was sent what Alice's turn had read of an artifact hidden from Bob, though his own read of it is `NotFound`, and the agent could repeat it to him. What names a hidden artifact is now left out wherever a thread shows it, by one rule, `artifactr.core.visibility.names`: a text names an artifact when it holds its id.
+
+- **A turn isn't sent what names something hidden from whom it acts for.** The call and its result are both left out, so nothing says there was something to leave out. So are the notes of what changed that name it, and a call that proposed it, whose result names the proposal alone. From there on, so is what a model thought in an earlier run, with its provider's ids for that response. The run's own calls stay, since they were carried out as its person. A call that an earlier run paused on, and this one has the answer to, stays without its arguments. It is found before a compaction clears old results ([ADR-0110](0110-compaction-clears-old-tool-results-once-and-every-request-reads-the-cut.md)), since a result alone may name what its call is about.
+- **The thread's own copy stays whole,** so the next turn for Alice has all of it.
+- **In the log,** a call's arguments, a result, and a call that waits for approval lose their text where it names a hidden artifact. `artifact_id` still drops the whole call where the call says it ([ADR-0084](0084-what-a-run-records-of-its-calls-and-who-reads-it.md)).
+- **No one approves a call about an artifact hidden from them.** It is `Forbidden`; they may decline it.
+- **Live,** a watcher from whom any artifact is hidden isn't sent a call's arguments as they are written, since the id may not be written yet, or a draft of a hidden artifact.
+
+What people and the agent write in a thread isn't filtered, live or later: everyone in it reads that, and an agent that read a hidden artifact for Alice may tell her about it there. Two limits remain. A call that made an artifact names no id in its arguments, so they stay in the log if the artifact is hidden later. And an id counts within a longer word, so a short id an application chose can leave out more than it must, never less.
+
+For a prompt cache ([ADR-0109](0109-each-request-starts-with-the-whole-of-the-last-one.md)), what is left out is the same bytes throughout a run, and a thread with nothing hidden in it is sent as before. For a person from whom something in the thread is hidden, a cache of what was sent for someone else ends at the first thing left out. Between that person's own turns, only the turn before is read afresh, and only with a model that thinks: its thoughts, and its provider's ids, are sent while its turn runs and not after it. All that is older starts as it did (`tests/agent/test_withheld.py`).

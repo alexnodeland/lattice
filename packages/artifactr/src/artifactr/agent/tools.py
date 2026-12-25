@@ -59,6 +59,13 @@ ASK_USER: Final[Capability] = own_capability(
 """``ask_user`` as a capability, for lattice-core's ``OwnTools``: it asks the thread's own
 person, reads nothing and changes nothing, and so is a read that needs no approval."""
 
+ARTIFACT_ARGUMENT: Final = "artifactr.artifact"
+"""The key of a tool's metadata that says which argument names the artifact a call is about.
+
+``artifact_id`` is taken where a tool doesn't say. A call is recorded with its artifact, so a
+reader who may not see the one doesn't see the other (ADR-0084).
+"""
+
 # Tools annotate their context as RunContext[...] literally: pydantic-ai detects context-taking
 # tools by that annotation, and a type alias would hide it.
 Context = RunContext[Session[Any]]

@@ -72,7 +72,12 @@ An application that restricts some threads or artifacts to some of a workspace's
 - **Listings leave them out,** and a thread's focus its hidden artifacts.
 - **The log drops what is about them.** An artifact or proposal event from a hidden thread is kept without its thread and run, and a hidden thread's agent is named with no thread, so a visible artifact's history stays whole. A page of the log is full whatever was hidden.
 - **A handle asks the hook at most once every `hidden_refresh`** (`Workspaces(hidden_refresh=)`, 30 seconds by default), so an open subscription, or a run the WebSocket forwards, learns of a new restriction within that time.
-- **The agent reads as its turn's actor,** so the hook sees whom the turn acts for, through `on_behalf_of`.
+- **The agent reads as its turn's actor,** so the hook sees whom the turn acts for, through `on_behalf_of`. The turn isn't sent an earlier turn's calls about an artifact hidden from that person, or what they returned.
+- **What a call says of a hidden artifact is left out too:** from the log, from what a paused run waits on, and from a run's live frames, where a person from whom any artifact is hidden isn't sent arguments as they are written. They can't approve a call about an artifact they may not see, only decline it.
+
+What people and the agent write in a thread is read by everyone in it. An agent that read a restricted artifact for one person may speak of it there, so keep a conversation about it in a thread restricted as it is.
+
+A tool of your own that is about an artifact takes its id as `artifact_id`, or says which argument is its id in its metadata, `{ARTIFACT_ARGUMENT: "id"}` (`artifactr.agent.ARTIFACT_ARGUMENT`), so its calls are recorded as about that artifact. Return the artifact's id with its contents, or take it as an argument: what holds neither can't be known to be about it.
 
 Without a hook, nothing is hidden. grantr's `Grants.hooks(subject_of).hidden` is one.
 

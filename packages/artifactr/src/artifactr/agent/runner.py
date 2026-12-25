@@ -136,6 +136,7 @@ from artifactr.core import (
     new_run_id,
     same_principal,
 )
+from artifactr.core.visibility import seen_request
 from artifactr.telemetry import Telemetry, attribution, parse_traceparent
 from artifactr.telemetry.attributes import (
     ERROR_TYPE,
@@ -513,14 +514,20 @@ class Runner[AppDepsT]:
         thread takes that.
 
         Raises:
-            Forbidden: If the actor isn't a person, or neither artifactr nor the store lets them
-                answer it.
+            Forbidden: If the actor isn't a person, neither artifactr nor the store lets them
+                answer it, or they approve a call about an artifact hidden from them.
             InvalidState: If the approval was settled already, or the Runner keeps no store.
             NotFound: If the store has no such approval.
         """
         runner = _runner(workspace)  # the sender is asked as it answers, not as it reads runs
         run = await runner.run(command.run_id)
         request = _open(run, command.tool_call_id)
+        if (
+            request is not None
+            and command.approved
+            and seen_request(request, await workspace.hidden()) != request
+        ):
+            raise Forbidden("you may not see what this call is about, so you can't approve it")
         approval = None if request is None else request.approval
         if request is not None and approval is not None and command.approved is not None:
             await self._answer_approval(workspace, run, request, approval, command)

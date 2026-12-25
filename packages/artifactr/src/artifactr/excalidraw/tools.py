@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, m
 from pydantic_ai import BinaryContent, FunctionToolset, ModelRetry, RunContext, ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset
 
-from artifactr.agent import Session, describe_outcome, own_capability
+from artifactr.agent import ARTIFACT_ARGUMENT, Session, describe_outcome, own_capability
 from artifactr.core import CreateArtifact, EditArtifact, NotFound, Versioned, new_artifact_id
 from artifactr.excalidraw.converter import (
     MAX_MERMAID,
@@ -236,7 +236,7 @@ def diagram_tools(
             diagrams are off: an application that wants them passes its own.
     """
     # A refusal says what to fix; a model may need a few tries at a drawing, as at a form.
-    toolset = FunctionToolset[Session[Any]](max_retries=3)
+    toolset = FunctionToolset[Session[Any]](max_retries=3, metadata={ARTIFACT_ARGUMENT: "id"})
 
     @toolset.tool
     async def read_diagram(

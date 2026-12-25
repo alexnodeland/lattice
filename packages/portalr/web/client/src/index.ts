@@ -29,6 +29,7 @@ export {
   NOT_READ,
   readConsent,
 } from "./consent";
+export { type ThreadContext, threadContext } from "./context";
 export { type Deployment, deploymentAt, portalsOf } from "./deployment";
 export { type Feedback, type Thumb, thumbs } from "./feedback";
 export {

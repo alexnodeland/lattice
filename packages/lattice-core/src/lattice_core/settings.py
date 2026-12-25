@@ -6,21 +6,23 @@ known names), its default, the lowest tier that may set it and a sentence that s
 :data:`KNOWN_SETTINGS` is lattice's, and an application that adds its own passes
 :func:`registry` one more :class:`Setting` (lattice ADR-0030).
 
-A value is resolved through four layers: the registry's default, the operator's value in the
-deployment's configuration, which replaces it, then the tenant's and the workspace's, each of
-which may only narrow the one above it: a number may only be lowered, a subset only shrunk. A
+A value is resolved through five layers: the registry's default, the operator's value in the
+deployment's configuration, which replaces it, then the tenant's, the workspace's and, for a
+setting that is meant for it, a person's own (lattice ADR-0051), each of which may only narrow the
+one above it: a number may only be lowered, a subset only shrunk, a switch only turned off. A
 :class:`Superset` is the one kind narrowed the other way: its names are what each layer asks for,
 such as the tiers that need a person's approval, so a lower layer may only add to them, and the
 layers resolve as their union (lattice ADR-0038). A value that would widen its layer is refused
 where it is written, and clamped where it is read, so an operator who lowers a ceiling later wins
 over every stored value at once.
 
-Before a package acts on a setting, it asks a :class:`Settings`. grantr's adapter answers from
-its store; without one, :class:`Defaults` answers the default, or the operator's value. A
-setting is never a secret and never free text: no kind holds either.
+Before a package acts on a setting, it asks a :class:`Settings`, or, for a person's own, a
+:class:`PersonSettings`. grantr's adapter answers from its store; without one,
+:class:`SettingsDefaults` answers the default, or the operator's value. A setting is never a
+secret and never free text: no kind holds either.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Final, Literal, Protocol, cast
@@ -32,37 +34,75 @@ from lattice_core.integrations import KEY
 __all__ = [
     "APPROVE_TIERS",
     "APPROVE_WITHIN",
+    "COMPACT_AT",
+    "COMPACT_AUTO",
     "CONNECTED_TOOLS",
     "CONNECTED_TOOL_RISKS",
+    "CONTEXT_MAX",
     "KNOWN_SETTINGS",
     "RISKS",
     "TAINT_ASK",
     "TAINT_DENY",
     "TAINT_NARROW",
     "TIERS",
+    "AmountMap",
+    "Amounts",
     "IntRange",
     "Kind",
+    "PersonSettings",
     "Setting",
     "Settings",
     "SettingsDefaults",
     "Subset",
     "Superset",
+    "Switch",
     "Tier",
     "Value",
+    "context_max",
+    "failed_read",
     "floor",
     "operator_layer",
     "registry",
 ]
 
-Tier = Literal["operator", "tenant", "workspace"]
-"""Who sets a layer: the deployment's operator, in its configuration, or a tenant's or a
-workspace's admins."""
+Tier = Literal["operator", "tenant", "workspace", "person"]
+"""Who sets a layer: the deployment's operator, in its configuration, a tenant's or a
+workspace's admins, or a person, for themselves (lattice ADR-0051)."""
 
-TIERS: Final[tuple[Tier, ...]] = ("operator", "tenant", "workspace")
+TIERS: Final[tuple[Tier, ...]] = ("operator", "tenant", "workspace", "person")
 """The tiers, from the one that may set the most to the one that may set the least."""
 
-Value = int | tuple[str, ...]
-"""A setting's value: a whole number, or a subset's names, sorted."""
+
+class AmountMap(Mapping[str, int]):
+    """A whole number for each of some names: an :class:`Amounts` setting's value.
+
+    It is immutable, hashable and canonical: its names are in order, so two with the same pairs
+    are equal and hash alike. JSON carries it as an object.
+    """
+
+    def __init__(self, amounts: Mapping[str, int] | None = None) -> None:
+        self._pairs = tuple(sorted((amounts or {}).items()))
+        self._by_name = dict(self._pairs)
+
+    def __getitem__(self, name: str) -> int:
+        return self._by_name[name]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._by_name)
+
+    def __len__(self) -> int:
+        return len(self._pairs)
+
+    def __hash__(self) -> int:
+        return hash(self._pairs)
+
+    def __repr__(self) -> str:
+        return f"AmountMap({self._by_name!r})"
+
+
+Value = bool | int | tuple[str, ...] | AmountMap
+"""A setting's value: a switch's on or off, a whole number, a subset's names (sorted), or a
+whole number for each of some names. A bool is a switch's alone: a number is never one."""
 
 
 @dataclass(frozen=True)
@@ -99,6 +139,85 @@ class IntRange:
     def within(self, value: int, ceiling: int) -> bool:
         """Whether a value is no wider than its ceiling: no higher."""
         return value <= ceiling
+
+
+@dataclass(frozen=True)
+class Switch:
+    """On or off, which a lower tier may only turn off."""
+
+    def value(self, given: object) -> bool:
+        """The value given, if it is on or off: a bool, never a number.
+
+        Raises:
+            ValueError: Saying why it isn't.
+        """
+        if not isinstance(given, bool):
+            raise ValueError("on or off")
+        return given
+
+    def narrow(self, above: bool, below: bool) -> bool:
+        """The narrower of two values: on only if both are."""
+        return above and below
+
+    def within(self, value: bool, ceiling: bool) -> bool:
+        """Whether a value is no wider than its ceiling: on only where the ceiling is."""
+        return ceiling or not value
+
+
+@dataclass(frozen=True)
+class Amounts:
+    """A whole number for each of some names, which a lower tier may only lower.
+
+    Such as the most tokens for each model, each from ``low`` to ``high``. A name may be absent:
+    the layer says nothing of it. The names are free text of a known universe, such as
+    ``openai/gpt-5.2``, and never part of a key.
+
+    Raises:
+        ValueError: If ``low`` is above ``high``.
+    """
+
+    universe: frozenset[str]
+    low: int
+    high: int
+
+    def __post_init__(self) -> None:
+        if self.low > self.high:
+            raise ValueError(f"a range runs up, not from {self.low} to {self.high}")
+
+    def value(self, given: object) -> AmountMap:
+        """The amounts given, canonical, if each name is known and each is a number in bounds.
+
+        Raises:
+            ValueError: Saying why they aren't.
+        """
+        if not isinstance(given, Mapping):
+            raise ValueError("a number for each of some names")
+        pairs = cast("Mapping[object, object]", given)
+        if not all(isinstance(name, str) for name in pairs):
+            raise ValueError("a number for each of some names")
+        if unknown := sorted(str(name) for name in pairs if name not in self.universe):
+            raise ValueError(f"names it knows, not {', '.join(n[:64] for n in unknown[:5])}")
+        amounts: dict[str, int] = {}
+        for name, amount in pairs.items():
+            if isinstance(amount, bool) or not isinstance(amount, int):
+                raise ValueError("a whole number for each name")
+            if not self.low <= amount <= self.high:
+                raise ValueError(f"from {self.low} to {self.high} for each name")
+            amounts[str(name)] = amount
+        return AmountMap(amounts)
+
+    def narrow(self, above: AmountMap, below: AmountMap) -> AmountMap:
+        """The narrower of two values: for each name in either, the lower of those given."""
+        return AmountMap(
+            {
+                name: min(amounts[name] for amounts in (above, below) if name in amounts)
+                for name in {*above, *below}
+            }
+        )
+
+    def within(self, value: AmountMap, ceiling: AmountMap) -> bool:
+        """Whether a value is no wider than its ceiling, for each name the ceiling has."""
+        return all(amount <= ceiling[name] for name, amount in value.items() if name in ceiling)
 
 
 @dataclass(frozen=True)
@@ -168,8 +287,12 @@ def _names_given(universe: frozenset[str], given: object) -> tuple[str, ...]:
     return tuple(sorted(str(name) for name in names))
 
 
-Kind = IntRange | Subset | Superset
+Kind = IntRange | Switch | Amounts | Subset | Superset
 """What a setting's value is, and how a lower tier narrows it."""
+
+type Failure = Literal["floor", "base"]
+"""What a failed read of a setting answers: its :func:`floor`, or its base, which is the
+operator's value, or else the default."""
 
 
 @dataclass(frozen=True)
@@ -191,15 +314,20 @@ class Setting:
     """One sentence, for the admin who sets it."""
 
     labels: Mapping[str, str] = field(default_factory=dict[str, str])
-    """What each of a subset's or superset's names is, in words, for the admin who chooses them:
-    such as a tool's risk. Each label names one of its universe's names."""
+    """What each of a subset's, superset's or amounts' names is, in words, for the admin who
+    chooses them: such as a tool's risk. Each label names one of its universe's names."""
+
+    fails_to: Failure = "floor"
+    """What a read that can't reach its store answers (lattice ADR-0051): the setting's
+    :func:`floor`, which is right for a permission and for a switch, since off is the harmless
+    answer; or ``"base"`` for a number whose floor would refuse or compact everything."""
 
     def __post_init__(self) -> None:
         if not KEY.fullmatch(self.key):
             raise ValueError(f"a setting's key is a name or family:name, not {self.key!r}")
         if not self.description.strip():
             raise ValueError(f"{self.key} needs a description")
-        if isinstance(self.kind, Subset | Superset) and (
+        if isinstance(self.kind, Subset | Superset | Amounts) and (
             stray := sorted(set(self.labels) - self.kind.universe)
         ):
             raise ValueError(f"{self.key} labels names it doesn't have: {', '.join(stray)}")
@@ -207,6 +335,8 @@ class Setting:
             self.value(self.default)
         except ValueError as error:
             raise ValueError(f"{self.key}'s default isn't {error}") from None
+        # Canonical, so a default given as a plain mapping is held as the layers hold theirs.
+        object.__setattr__(self, "default", self.value(self.default))
 
     def value(self, given: object) -> Value:
         """The value given, canonical, if it is of the setting's kind.
@@ -219,22 +349,31 @@ class Setting:
     def narrow(self, above: Value, below: Value | None) -> Value:
         """A layer's value, narrowed by the one below it; unset below leaves it as it is.
 
-        A number is the lower, a subset's names those in both, and a superset's those in either.
+        A number is the lower, a switch is on if both are, a subset's names are those in both, an
+        amounts' each the lower, and a superset's names those in either.
         """
         if below is None:
             return above
         if isinstance(self.kind, IntRange):
             return self.kind.narrow(_int(above), _int(below))
+        if isinstance(self.kind, Switch):
+            return self.kind.narrow(_flag(above), _flag(below))
+        if isinstance(self.kind, Amounts):
+            return self.kind.narrow(_amounts(above), _amounts(below))
         return self.kind.narrow(_names(above), _names(below))
 
     def within(self, value: Value, ceiling: Value) -> bool:
         """Whether a value narrows the layer above's, or equals it: never wider.
 
-        The layer above's value is a ceiling for a number and a subset, and the least a superset
-        may hold.
+        The layer above's value is a ceiling for a number, a switch, amounts and a subset, and
+        the least a superset may hold. Amounts are held to it for the names it has.
         """
         if isinstance(self.kind, IntRange):
             return self.kind.within(_int(value), _int(ceiling))
+        if isinstance(self.kind, Switch):
+            return self.kind.within(_flag(value), _flag(ceiling))
+        if isinstance(self.kind, Amounts):
+            return self.kind.within(_amounts(value), _amounts(ceiling))
         return self.kind.within(_names(value), _names(ceiling))
 
     def kept(self, stored: object) -> Value:
@@ -242,9 +381,10 @@ class Setting:
 
         A number is clamped into today's bounds: above them it is lowered to the highest, and
         below them raised to the lowest, which is a registry's deliberate widening; names this
-        registry doesn't know are dropped, from a superset too, since none can be asked for; a
-        value of another type isn't read at all, and is the setting's floor. An admin's read
-        flags each such value as clamped.
+        registry doesn't know are dropped, from a superset too, since none can be asked for, and
+        from amounts, whose amounts are clamped as a number is; a value of another type isn't
+        read at all, and is the setting's floor. An admin's read flags each such value as
+        clamped.
         """
         if isinstance(self.kind, IntRange):
             if isinstance(stored, bool) or not isinstance(stored, int):
@@ -252,6 +392,10 @@ class Setting:
             # Clamped into today's bounds. A registry that raises its lowest widens what it
             # permits on purpose: a value below it can't be honoured, and its lowest applies.
             return max(self.kind.low, min(self.kind.high, stored))
+        if isinstance(self.kind, Switch):
+            return stored if isinstance(stored, bool) else floor(self)
+        if isinstance(self.kind, Amounts):
+            return self._amounts_kept(self.kind, stored)
         if not isinstance(stored, list | tuple):
             return floor(self)
         names: list[object] = list(cast("list[object] | tuple[object, ...]", stored))
@@ -259,14 +403,71 @@ class Setting:
             return floor(self)
         return tuple(sorted({str(name) for name in names} & self.kind.universe))
 
+    def _amounts_kept(self, kind: Amounts, stored: object) -> AmountMap:
+        if not isinstance(stored, Mapping):
+            return _amounts(floor(self))
+        pairs = cast("Mapping[object, object]", stored)
+        return AmountMap(
+            {
+                name: max(kind.low, min(kind.high, amount))
+                for name, amount in pairs.items()
+                if isinstance(name, str)
+                and name in kind.universe
+                and isinstance(amount, int)
+                and not isinstance(amount, bool)
+            }
+        )
+
+    def bound(self, value: Value, ceiling: Value) -> str:
+        """What a ceiling allows, in words, of a value that is not :meth:`within` it.
+
+        It completes "<key> ... here": ``may be at most 20``, ``may be off``, ``must keep
+        outbound``, or, for amounts, ``may be at most 100 for a model``: the first name over.
+        Call it only for a value that widens its ceiling.
+        """
+        if isinstance(self.kind, Superset):
+            return f"must keep {_said(ceiling)}"
+        if isinstance(self.kind, Switch):
+            return f"may be {_said(ceiling)}"
+        if isinstance(self.kind, Amounts):
+            limits = _amounts(ceiling)
+            name = next(
+                name
+                for name, amount in sorted(_amounts(value).items())
+                if amount > limits.get(name, amount)
+            )
+            return f"may be at most {limits[name]} for {name}"
+        return f"may be at most {_said(ceiling)}"
+
     def settable_by(self, tier: Tier) -> bool:
         """Whether a tier may set it: it, or one above it, is the lowest that may."""
         return TIERS.index(tier) <= TIERS.index(self.lowest)
 
 
 def _int(value: Value) -> int:
-    if not isinstance(value, int):
+    if isinstance(value, bool) or not isinstance(value, int):
         raise TypeError("a number's setting holds a number")
+    return value
+
+
+def _flag(value: Value) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError("a switch's setting holds on or off")
+    return value
+
+
+def _said(value: Value) -> str:
+    """A value as a refusal says it: a number, on or off, or names joined, or none."""
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    if isinstance(value, tuple):
+        return ", ".join(value) or "none"
+    return str(value)
+
+
+def _amounts(value: Value) -> AmountMap:
+    if not isinstance(value, AmountMap):
+        raise TypeError("a setting of amounts holds amounts")
     return value
 
 
@@ -452,6 +653,64 @@ _TAINT_ASK = _taint(
 _TAINT_NARROW = _taint(TAINT_NARROW, "narrowed", ())
 _TAINT_DENY = _taint(TAINT_DENY, "refused", ())
 
+COMPACT_AUTO: Final = "compact:auto"
+"""The setting that says whether a long chat is compacted by itself (lattice ADR-0051, RFC-0018's
+amendment)."""
+
+COMPACT_AT: Final = "compact:at"
+"""The setting that says how much of a chat's maximum it may use, in percent, before it is
+compacted (lattice ADR-0051, RFC-0018's amendment)."""
+
+CONTEXT_MAX: Final = "context-max"
+"""The setting that says the most tokens a chat may use, for each model (lattice ADR-0051,
+RFC-0018's amendment). An application declares it over its models with :func:`context_max`."""
+
+_COMPACT_AUTO = Setting(
+    COMPACT_AUTO,
+    Switch(),
+    default=True,
+    lowest="person",
+    description=(
+        "Whether a long chat is compacted by itself; a tenant, a workspace or a person may turn"
+        " it off, never on again."
+    ),
+)
+
+_COMPACT_AT = Setting(
+    COMPACT_AT,
+    IntRange(20, 95),
+    default=80,
+    lowest="person",
+    description=(
+        "How much of a chat's maximum, in percent, it may use before it is compacted; a tenant, a"
+        " workspace or a person may only make it earlier."
+    ),
+    fails_to="base",
+)
+
+
+def context_max(models: Iterable[str], *, high: int, low: int = 1) -> Setting:
+    """``context-max``, for the settings registry, over the models an application offers.
+
+    Each model's number is the most tokens a chat with it may use, from ``low`` to ``high``, which
+    a tenant, a workspace and a person may each only lower. It is empty by default: with no number
+    for a model, the model's own maximum stands. A model is a name of its universe and not part of
+    the key, since a model's name, as ``openai/gpt-5.2``, may hold what a key can't. A failed read
+    answers the operator's value, or the default: the floor would refuse every message.
+    """
+    return Setting(
+        CONTEXT_MAX,
+        Amounts(frozenset(models), low=low, high=high),
+        default=AmountMap(),
+        lowest="person",
+        description=(
+            "The most tokens a chat may use, for each model; a tenant, a workspace or a person"
+            " may only lower it."
+        ),
+        fails_to="base",
+    )
+
+
 KNOWN_SETTINGS: Final = registry(
     _per_hour("freecad", "FreeCAD"),
     _per_hour("blender", "Blender"),
@@ -462,10 +721,13 @@ KNOWN_SETTINGS: Final = registry(
     _TAINT_ASK,
     _TAINT_NARROW,
     _TAINT_DENY,
+    _COMPACT_AUTO,
+    _COMPACT_AT,
 )
 """lattice's settings. A connected app vetted later adds its own ``connect-per-hour:<app>`` and
 ``connect-tools:<app>``; an application with ``admin_high`` capabilities adds
-:func:`lattice_core.approvals.admin_high_approvers`'s."""
+:func:`lattice_core.approvals.admin_high_approvers`'s, and one with models adds
+:func:`context_max`'s."""
 
 
 def operator_layer(
@@ -491,10 +753,11 @@ def operator_layer(
 class Settings(Protocol):
     """A setting's value in a tenant's workspace: the port its package asks, each time it acts.
 
-    An implementation that can't read its store answers the narrowest value a setting may have,
-    :func:`floor`'s: its kind's lowest number, no names of a subset, or every name of a superset,
-    so a failure never widens what a workspace may do. Its
-    arguments are positional, so an implementation names them as it likes.
+    An implementation that can't read its store answers what the setting declares in
+    ``fails_to``: by default its :func:`floor`, its kind's lowest number, no names of a subset,
+    or every name of a superset, so a failure never widens what a workspace may do; or, for a
+    setting that says ``"base"``, :func:`failed_read`'s. Its arguments are positional, so an
+    implementation names them as it likes.
 
     Raises:
         KeyError: For a key no registry it knows declares.
@@ -509,8 +772,37 @@ class Settings(Protocol):
         ...
 
 
+class PersonSettings(Protocol):
+    """Several settings' values for a person in a tenant's workspace: the port a chat asks.
+
+    A person's own settings are the layer below the workspace's (lattice ADR-0051). The port
+    answers each key's value with that layer applied, in one call, since a chat asks before every
+    turn. It fails as :class:`Settings` does: each key answers what its setting declares.
+
+    Raises:
+        KeyError: For a key no registry it knows declares.
+    """
+
+    async def values(
+        self,
+        tenant_id: str,
+        workspace_id: str | None,
+        person_id: str | None,
+        keys: Sequence[str],
+        /,
+    ) -> Mapping[str, Value]:
+        """Return each key's value for the person in the tenant's workspace.
+
+        With no person, the layer is the workspace's alone, as for a chat no person started or
+        whose starter has left; with no workspace, it is the tenant's.
+        """
+        ...
+
+
 class SettingsDefaults:
     """Each setting's default, or the operator's value, everywhere: the answer without a store.
+
+    It implements :class:`Settings` and :class:`PersonSettings`.
 
     Args:
         known: The settings it knows; :data:`KNOWN_SETTINGS` if omitted.
@@ -533,13 +825,38 @@ class SettingsDefaults:
         """Return the operator's value, or the default."""
         return self._operator.get(key, self._known[key].default)
 
+    async def values(
+        self,
+        _tenant_id: str,
+        _workspace_id: str | None,
+        _person_id: str | None,
+        keys: Sequence[str],
+        /,
+    ) -> Mapping[str, Value]:
+        """Return each key's operator's value, or default: no layer below it exists here."""
+        return {key: self._operator.get(key, self._known[key].default) for key in keys}
+
 
 def floor(setting: Setting) -> Value:
-    """The narrowest value a setting may have: what an unreadable store answers.
+    """The narrowest value a setting may have: what an unreadable store answers by default.
 
-    A number's lowest, a subset's no names, and a superset's every name: an unreadable store
-    asks for everything.
+    A number's lowest, a switch's off, a subset's no names, a superset's every name (an
+    unreadable store asks for everything) and amounts' lowest for every name.
     """
     if isinstance(setting.kind, IntRange):
         return setting.kind.low
+    if isinstance(setting.kind, Switch):
+        return False
+    if isinstance(setting.kind, Amounts):
+        return AmountMap(dict.fromkeys(setting.kind.universe, setting.kind.low))
     return tuple(sorted(setting.kind.universe)) if isinstance(setting.kind, Superset) else ()
+
+
+def failed_read(setting: Setting, operator: Value | None) -> Value:
+    """What a read that can't reach its store answers, as the setting declares (ADR-0051).
+
+    Its :func:`floor`, or, where it says ``"base"``, the operator's value, else the default.
+    """
+    if setting.fails_to == "floor":
+        return floor(setting)
+    return setting.default if operator is None else operator

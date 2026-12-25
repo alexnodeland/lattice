@@ -8,6 +8,8 @@ from lattice_core.capabilities import TIERS as CAPABILITY_TIERS
 from lattice_core.settings import (
     APPROVE_TIERS,
     APPROVE_WITHIN,
+    COMPACT_AT,
+    COMPACT_AUTO,
     CONNECTED_TOOLS,
     KNOWN_SETTINGS,
     TAINT_ASK,
@@ -51,6 +53,8 @@ def test_lattices_settings_are_each_apps_hourly_tries() -> None:
         TAINT_ASK,
         TAINT_NARROW,
         TAINT_DENY,
+        COMPACT_AUTO,
+        COMPACT_AT,
     ]
     for app in ("freecad", "blender"):
         tools = KNOWN_SETTINGS[f"connect-tools:{app}"]

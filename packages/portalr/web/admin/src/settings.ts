@@ -7,9 +7,16 @@
 
 import { type createQueries, type GrantrApi, type Names, workspaceOf } from "@portalr/client";
 import { actor } from "./audit";
+import { numbers } from "./format";
 
 type SettingState = GrantrApi.components["schemas"]["SettingState"];
 type Value = SettingState["effective"];
+
+/** What a value is said from: a setting's own, or names a field holds. */
+export type Said = Value | readonly string[];
+
+/** Whether a value is names: `Array.isArray` doesn't tell a readonly array from an object. */
+const isNames = (value: Said): value is readonly string[] => Array.isArray(value);
 
 /** One setting as the page shows it. */
 export interface SettingRow {
@@ -30,7 +37,7 @@ export interface SettingRow {
   readonly here: { readonly value: Value; readonly by: string; readonly at: string } | null;
   /** Why what is set here doesn't apply, where something else does; null where it applies. */
   readonly clamped: string | null;
-  /** The lowest and highest values its kind takes, where it is a number. */
+  /** The lowest and highest values its kind takes, where it is a number, or a number for each name. */
   readonly low: number | null;
   readonly high: number | null;
   /** The version a change names: what this level's setting was read at. */
@@ -39,9 +46,25 @@ export interface SettingRow {
   readonly inherits: string;
 }
 
-/** A value as a sentence says it: a number, or names joined. */
-export const said = (value: number | readonly string[]): string =>
-  typeof value === "number" ? `${value}` : value.length > 0 ? value.join(", ") : "none";
+/**
+ * A value as a sentence says it: on or off, a number, names joined, or each name's number. A
+ * switch is said in words, never by a colour or a mark alone.
+ */
+export function said(value: Said): string {
+  if (typeof value === "boolean") {
+    return value ? "on" : "off";
+  }
+  if (typeof value === "number") {
+    return numbers.format(value);
+  }
+  if (isNames(value)) {
+    return value.length > 0 ? value.join(", ") : "none";
+  }
+  const amounts = Object.entries(value).sort(([a], [b]) => a.localeCompare(b));
+  return amounts.length > 0
+    ? amounts.map(([name, n]) => `${name}: ${numbers.format(n)}`).join(", ")
+    : "none";
+}
 
 const SETTERS = {
   default: "the default",
@@ -65,6 +88,9 @@ const LABELS: Readonly<Record<string, string>> = {
   "taint:narrow": "Calls a tainted run may make only narrowed",
   "taint:deny": "Calls a tainted run may not make",
   "admin-high:different-approver": "Admin actions a second person approves",
+  "compact:auto": "Compact a long chat by itself",
+  "compact:at": "How full a chat gets, in percent, before it is compacted",
+  "context-max": "Most tokens a chat may use, for each model",
 };
 
 /** A setting's name: its label, or, for one this admin doesn't know yet, its sentence. */
@@ -82,12 +108,29 @@ function clampedOf(state: SettingState, value: Value): string {
   if (state.kind.type === "superset") {
     return `What is set here doesn't apply: ${said(state.effective)} does, as more is asked for now.`;
   }
+  if (state.kind.type === "switch") {
+    return `What is set here doesn't apply: it is ${said(state.effective)}, as a layer above turned it off.`;
+  }
   return `What is set here doesn't apply: ${said(state.effective)} does, as no more is allowed now.`;
 }
 
-/** How far a level may go: at most the layer above's, or, for a superset, at least it. */
-const boundOf = (state: SettingState): string =>
-  `${state.kind.type === "superset" ? "At least" : "At most"} ${said(state.ceiling)}: ${SETTERS[state.ceiling_set_by]}.`;
+/**
+ * How far a level may go: at most the layer above's, or, for a superset, at least it; a switch
+ * may be turned off, and on only where the layer above leaves it on; amounts are held for the
+ * names the layer above has.
+ */
+function boundOf(state: SettingState): string {
+  const by = SETTERS[state.ceiling_set_by];
+  if (state.kind.type === "switch") {
+    return state.ceiling === true
+      ? `On or off: ${by} leaves it on.`
+      : `Off only: ${by} turned it off.`;
+  }
+  if (state.kind.type === "amounts" && Object.keys(state.ceiling).length === 0) {
+    return `Nothing above sets a maximum: ${by}.`;
+  }
+  return `${state.kind.type === "superset" ? "At least" : "At most"} ${said(state.ceiling)}: ${by}.`;
+}
 
 /** Each setting at a level as the page shows it, with who set it there named as `names` does. */
 export function settingRowsOf(
@@ -132,8 +175,8 @@ export const settersOf = (states: readonly SettingState[], workspace: boolean) =
 
 /**
  * A number field's text as a value: a whole number within its kind's bounds, or a sentence saying
- * why not, before grantr is asked. How far this level may go is grantr's to say, with the layer
- * that sets it.
+ * why not, before grantr is asked. It may be grouped as the page writes one, 64,000. How far this
+ * level may go is grantr's to say, with the layer that sets it.
  */
 export function numberOf(
   text: string,
@@ -141,12 +184,42 @@ export function numberOf(
   high: number,
 ): { value: number } | { error: string } {
   const trimmed = text.trim();
-  if (!/^\d{1,9}$/u.test(trimmed)) {
-    return { error: `Enter a whole number from ${low} to ${high}.` };
-  }
-  const value = Number(trimmed);
-  if (value < low || value > high) {
-    return { error: `Enter a whole number from ${low} to ${high}.` };
+  const digits = /^\d{1,3}(,\d{3})+$/u.test(trimmed) ? trimmed.replaceAll(",", "") : trimmed;
+  const value = /^\d{1,9}$/u.test(digits) ? Number(digits) : Number.NaN;
+  return value >= low && value <= high ? { value } : { error: `Enter ${rangeOf(low, high)}.` };
+}
+
+/** The whole numbers a field takes, as its hint and its refusal say them. */
+export const rangeOf = (low: number, high: number) =>
+  `a whole number from ${numbers.format(low)} to ${numbers.format(high)}`;
+
+/** A name of an amounts setting as its field is labelled: its label in words, with its name. */
+export function labelOf(row: SettingRow, name: string): string {
+  const label = row.kind.labels?.[name];
+  return label === undefined ? name : `${label} (${name})`;
+}
+
+/**
+ * A group of number fields, one for each name, as a value: each field with something typed is a
+ * whole number within the range, and a blank one says nothing of its name. Or the first name
+ * that isn't, with a sentence saying why.
+ */
+export function amountsOf(
+  texts: Readonly<Record<string, string>>,
+  low: number,
+  high: number,
+  nameOf: (name: string) => string,
+): { value: Record<string, number> } | { error: string; at: string } {
+  const value: Record<string, number> = {};
+  for (const [name, text] of Object.entries(texts)) {
+    if (text.trim() === "") {
+      continue;
+    }
+    const read = numberOf(text, low, high);
+    if ("error" in read) {
+      return { error: `${nameOf(name)}: ${read.error}`, at: name };
+    }
+    value[name] = read.value;
   }
   return { value };
 }
@@ -205,11 +278,11 @@ export const anywhere = (places: Places) => places.tenant || places.workspaces.l
  * of tools, that only what the ceiling offers may be checked; any other value refused, that it
  * isn't allowed; a 403, that it can't be changed here.
  */
-export function refusedWhy(row: SettingRow, status: number, tried: number | null): string {
+export function refusedWhy(row: SettingRow, status: number, tried: Said | null): string {
   return `${row.name} wasn't changed: ${whyRefused(row, status, tried)}`;
 }
 
-function whyRefused(row: SettingRow, status: number, tried: number | null): string {
+function whyRefused(row: SettingRow, status: number, tried: Said | null): string {
   if (status === 403) {
     return "it can't be changed here.";
   }
@@ -219,10 +292,21 @@ function whyRefused(row: SettingRow, status: number, tried: number | null): stri
   if (status !== 422) {
     return "the server couldn't do it just now. Try again in a moment.";
   }
-  if (Array.isArray(row.ceilingValue)) {
+  if (row.kind.type === "switch") {
+    return tried === true && row.ceilingValue === false
+      ? `it is off, as ${row.ceilingBy} turned it off, and can't be turned on here.`
+      : "that value isn't allowed here.";
+  }
+  if (row.kind.type === "amounts") {
+    return said(row.ceilingValue) === "none"
+      ? "that value isn't allowed here."
+      : `an amount may be at most what ${row.ceilingBy} set for its model: ${said(row.ceilingValue)}.`;
+  }
+  if (isNames(row.ceilingValue)) {
     return `only what ${row.ceilingBy} offers may be checked here.`;
   }
-  const over = typeof row.ceilingValue === "number" && tried !== null && tried > row.ceilingValue;
+  const over =
+    typeof row.ceilingValue === "number" && typeof tried === "number" && tried > row.ceilingValue;
   return over
     ? `it may be at most ${said(row.ceilingValue)} here, as ${row.ceilingBy} set it.`
     : "that value isn't allowed here.";

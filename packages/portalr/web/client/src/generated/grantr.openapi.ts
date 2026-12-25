@@ -501,6 +501,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/grantr/v1/tenants/{tenant}/me/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Settings
+         * @description The settings the caller may set for themselves, as they read their own.
+         *
+         *     Their own values, and the most the tenant allows of each: no one else's can be named,
+         *     and an admin's reads of the tenant's settings never show them (grantr ADR-0044).
+         */
+        get: operations["my_settings_grantr_v1_tenants__tenant__me_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/grantr/v1/tenants/{tenant}/me/settings/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set My Setting
+         * @description Set one of the caller's own settings, or unset it with null.
+         *
+         *     It is always the caller's own: the path names no person. The value may be no wider than
+         *     the tenant's layers allow, and holds in every workspace; a workspace that narrows further
+         *     clamps it. `If-Match` names the version the caller read, `"0"` for one never set; another
+         *     is refused with 409. A caller who isn't a person, or may not, is refused with 403 before
+         *     its body or `If-Match` is read.
+         */
+        put: operations["set_my_setting_grantr_v1_tenants__tenant__me_settings__key__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/grantr/v1/tenants/{tenant}/members": {
         parameters: {
             query?: never;
@@ -1140,9 +1189,9 @@ export interface components {
             seq: number;
             tenant: components["schemas"]["TenantId"] | null;
         };
-        AuditEvent: components["schemas"]["TenantCreated"] | components["schemas"]["DeploymentTenantCreated"] | components["schemas"]["TenantDeleted"] | components["schemas"]["MemberAdded"] | components["schemas"]["MemberRemoved"] | components["schemas"]["GroupDefined"] | components["schemas"]["GroupDeleted"] | components["schemas"]["RoleDefined"] | components["schemas"]["RoleDeleted"] | components["schemas"]["Granted"] | components["schemas"]["Revoked"] | components["schemas"]["KeyIssued"] | components["schemas"]["KeyRevoked"] | components["schemas"]["ConnectionMade"] | components["schemas"]["ConnectionToolsetsAdded"] | components["schemas"]["ConnectionRevoked"] | components["schemas"]["Restricted"] | components["schemas"]["Unrestricted"] | components["schemas"]["IntegrationSet"] | components["schemas"]["SettingSet"] | components["schemas"]["BindingAdded"] | components["schemas"]["BindingRemoved"] | components["schemas"]["ApprovalAsked"] | components["schemas"]["ApprovalAnswered"] | components["schemas"]["ApprovalClosed"] | components["schemas"]["CapabilityCalled"];
+        AuditEvent: components["schemas"]["TenantCreated"] | components["schemas"]["DeploymentTenantCreated"] | components["schemas"]["TenantDeleted"] | components["schemas"]["MemberAdded"] | components["schemas"]["MemberRemoved"] | components["schemas"]["GroupDefined"] | components["schemas"]["GroupDeleted"] | components["schemas"]["RoleDefined"] | components["schemas"]["RoleDeleted"] | components["schemas"]["Granted"] | components["schemas"]["Revoked"] | components["schemas"]["KeyIssued"] | components["schemas"]["KeyRevoked"] | components["schemas"]["ConnectionMade"] | components["schemas"]["ConnectionToolsetsAdded"] | components["schemas"]["ConnectionRevoked"] | components["schemas"]["Restricted"] | components["schemas"]["Unrestricted"] | components["schemas"]["IntegrationSet"] | components["schemas"]["SettingSet"] | components["schemas"]["PersonSettingSet"] | components["schemas"]["BindingAdded"] | components["schemas"]["BindingRemoved"] | components["schemas"]["ApprovalAsked"] | components["schemas"]["ApprovalAnswered"] | components["schemas"]["ApprovalClosed"] | components["schemas"]["CapabilityCalled"];
         /** @enum {string} */
-        AuditType: "tenant_created" | "deployment_tenant_created" | "tenant_deleted" | "member_added" | "member_removed" | "group_defined" | "group_deleted" | "role_defined" | "role_deleted" | "granted" | "revoked" | "key_issued" | "key_revoked" | "connection_made" | "connection_toolsets_added" | "connection_revoked" | "restricted" | "unrestricted" | "integration_set" | "setting_set" | "binding_added" | "binding_removed" | "approval_asked" | "approval_answered" | "approval_closed" | "capability_called";
+        AuditType: "tenant_created" | "deployment_tenant_created" | "tenant_deleted" | "member_added" | "member_removed" | "group_defined" | "group_deleted" | "role_defined" | "role_deleted" | "granted" | "revoked" | "key_issued" | "key_revoked" | "connection_made" | "connection_toolsets_added" | "connection_revoked" | "restricted" | "unrestricted" | "integration_set" | "setting_set" | "person_setting_set" | "binding_added" | "binding_removed" | "approval_asked" | "approval_answered" | "approval_closed" | "capability_called";
         /**
          * Binding
          * @description Which of a source's events, on one of its connections, reach one workspace of a tenant.
@@ -1857,6 +1906,58 @@ export interface components {
              */
             kind: "person";
         };
+        /**
+         * PersonSettingSet
+         * @description A person changed one of their own settings, or unset it.
+         *
+         *     From lattice ADR-0051 and grantr ADR-0044. It names the key and the version, and not the
+         *     value: the log is read by admins, and a person's own settings are theirs. Who changed it is
+         *     the entry's ``by``.
+         */
+        PersonSettingSet: {
+            /** Key */
+            key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "person_setting_set";
+            /** Version */
+            version: number;
+        };
+        /**
+         * PersonSettingState
+         * @description A setting as a person reads their own: the ceiling their tenant sets, and their own row.
+         *
+         *     It names no workspace's value and no other person's, and an admin reads none of it (grantr
+         *     ADR-0044).
+         */
+        PersonSettingState: {
+            ceiling: components["schemas"]["Wire"];
+            /**
+             * Ceiling Set By
+             * @enum {string}
+             */
+            ceiling_set_by: "default" | "operator" | "tenant";
+            default: components["schemas"]["Wire"];
+            /** Description */
+            description: string;
+            effective: components["schemas"]["Wire"];
+            /** Key */
+            key: string;
+            kind: components["schemas"]["SettingKind"];
+            person: components["schemas"]["SettingLayer"] | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * PersonSettingsView
+         * @description Every setting a person may set, as they read their own.
+         */
+        PersonSettingsView: {
+            /** Settings */
+            settings: components["schemas"]["PersonSettingState"][];
+        };
         PrincipalId: string;
         /**
          * Rendering
@@ -2087,15 +2188,19 @@ export interface components {
          */
         SettingChange: {
             /** Value */
-            value: number | string[] | null;
+            value: boolean | number | string[] | {
+                [key: string]: number;
+            } | null;
         };
         /**
          * SettingKind
-         * @description What a setting's value is: a whole number within bounds, or some of a set of names.
+         * @description What a setting's value is: a number, a switch, a number for each name, or some names.
          *
-         *     A ``subset``'s names are what a layer allows, so a lower layer may only take names out; a
-         *     ``superset``'s are what a layer asks for, so a lower layer may only add names (lattice
-         *     ADR-0038).
+         *     A number is whole and within bounds. A ``subset``'s names are what a layer allows, so a
+         *     lower layer may only take names out; a ``superset``'s are what a layer asks for, so a lower
+         *     layer may only add names (lattice ADR-0038). A ``switch`` is on or off, and a lower layer may
+         *     only turn it off; ``amounts`` is a number from ``low`` to ``high`` for each of some names,
+         *     such as a model's, which a lower layer may only lower (lattice ADR-0051).
          */
         SettingKind: {
             /** High */
@@ -2110,7 +2215,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "int_range" | "subset" | "superset";
+            type: "int_range" | "switch" | "amounts" | "subset" | "superset";
             /** Universe */
             universe?: string[] | null;
         };
@@ -2138,10 +2243,8 @@ export interface components {
         SettingSet: {
             /** Key */
             key: string;
-            /** New */
-            new: number | string[] | null;
-            /** Old */
-            old: number | string[] | null;
+            new: components["schemas"]["Wire"] | null;
+            old: components["schemas"]["Wire"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -2173,7 +2276,7 @@ export interface components {
              * Lowest
              * @enum {string}
              */
-            lowest: "operator" | "tenant" | "workspace";
+            lowest: "operator" | "tenant" | "workspace" | "person";
             operator: components["schemas"]["Wire"] | null;
             tenant: components["schemas"]["SettingLayer"] | null;
             /** Version */
@@ -2278,7 +2381,9 @@ export interface components {
              */
             surface: "mcp" | "acp";
         };
-        Wire: number | string[];
+        Wire: boolean | number | string[] | {
+            [key: string]: number;
+        };
         WorkspaceId: string;
     };
     responses: never;
@@ -3197,6 +3302,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditEntry"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_settings_grantr_v1_tenants__tenant__me_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonSettingsView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_my_setting_grantr_v1_tenants__tenant__me_settings__key__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                tenant: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonSettingState"];
                 };
             };
             /** @description Validation Error */

@@ -57,6 +57,7 @@ nav:
   - adr/0041-bindings-stored-per-tenant-beside-the-operators-read-across-tenants-for-the-intake.md
   - adr/0042-grantrs-commands-every-action-on-access-a-command-called-as-the-person-it-is-for.md
   - adr/0043-connections-grantr-objects-one-tenant-each-read-on-every-call-revoked-at-once.md
+  - adr/0044-a-persons-own-settings-stored-per-tenant-read-and-set-only-by-the-person.md
 - RFCs:
   - rfcs/README.md
   - rfcs/0001-v0.1-implementation-plan.md

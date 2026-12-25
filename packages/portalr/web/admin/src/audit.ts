@@ -54,6 +54,7 @@ export function peopleOf(entry: AuditEntry): string[] {
     case "unrestricted":
     case "integration_set":
     case "setting_set":
+    case "person_setting_set":
     case "binding_added":
     case "binding_removed":
     case "approval_asked":
@@ -70,6 +71,25 @@ export function peopleOf(entry: AuditEntry): string[] {
 
 /** A list of names, or "no one" for none. */
 const listed = (names: readonly string[]) => (names.length > 0 ? names.join(", ") : "no one");
+
+/** A setting's value in a sentence: on or off, a number, names, or each name's number. */
+type SettingValue = boolean | number | readonly string[] | Readonly<Record<string, number>>;
+
+const isList = (value: SettingValue): value is readonly string[] => Array.isArray(value);
+
+function settingSaid(value: SettingValue): string {
+  if (typeof value === "boolean") {
+    return value ? "on" : "off";
+  }
+  if (typeof value === "number") {
+    return `${value}`;
+  }
+  if (isList(value)) {
+    return listed(value);
+  }
+  const amounts = Object.entries(value).sort(([a], [b]) => a.localeCompare(b));
+  return amounts.length > 0 ? amounts.map(([name, n]) => `${name}: ${n}`).join(", ") : "none";
+}
 
 /** What a change was, as a sentence's predicate: "added ci (service principal)". */
 export function said(event: AuditEvent, names: Names = shortId): string {
@@ -122,13 +142,15 @@ export function said(event: AuditEvent, names: Names = shortId): string {
     }
     case "setting_set": {
       const place = event.workspace === null ? "the tenant" : `workspace ${event.workspace}`;
-      const value = (v: number | readonly string[]) => (typeof v === "number" ? `${v}` : listed(v));
       if (event.new === null) {
         return `unset ${event.key} in ${place}`;
       }
-      const from = event.old === null ? "" : ` from ${value(event.old)}`;
-      return `set ${event.key}${from} to ${value(event.new)} in ${place}`;
+      const from = event.old === null ? "" : ` from ${settingSaid(event.old)}`;
+      return `set ${event.key}${from} to ${settingSaid(event.new)} in ${place}`;
     }
+    case "person_setting_set":
+      // The value is the person's own: the entry names the setting and its version alone.
+      return `changed their own setting ${event.key}, to version ${event.version}`;
     case "binding_added": {
       const what = event.types === null ? "" : ` (${listed(event.types)})`;
       const trust = event.trust === null ? "" : `, trusted as ${event.trust}`;
@@ -195,6 +217,7 @@ const LABELS: Record<AuditType, string> = {
   unrestricted: "Restrictions lifted",
   integration_set: "Integrations switched",
   setting_set: "Settings narrowed",
+  person_setting_set: "People's own settings changed",
   binding_added: "Sources bound",
   binding_removed: "Sources unbound",
   approval_asked: "Approvals asked",

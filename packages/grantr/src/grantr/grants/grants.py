@@ -9,8 +9,17 @@ whose settings can't be read, is off.
 
 import logging
 import time
-from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Iterable, Mapping
+from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Collection,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import datetime, timedelta
 from types import MappingProxyType
 from typing import Final, NamedTuple, Protocol
@@ -51,6 +60,9 @@ from grantr.core import (
     MemberAdded,
     MemberRemoved,
     Membership,
+    PersonSettingSet,
+    PersonSettingState,
+    PersonSettingsView,
     Resource,
     ResourceKind,
     Restricted,
@@ -60,6 +72,7 @@ from grantr.core import (
     RoleDeleted,
     RulePrincipal,
     ServicePrincipal,
+    SettingLayers,
     SettingRow,
     SettingSet,
     SettingState,
@@ -80,9 +93,16 @@ from grantr.core import (
     verify,
 )
 from grantr.core.grants import held
-from grantr.core.roles import MANAGE_INTEGRATIONS, MANAGE_SETTINGS, RESTRICT, RULE_ROLE
+from grantr.core.roles import (
+    MANAGE_INTEGRATIONS,
+    MANAGE_SETTINGS,
+    READ_PERSON_SETTINGS,
+    RESTRICT,
+    RULE_ROLE,
+    SET_PERSON_SETTING,
+)
+from grantr.core.settings import person_state, resolved, same, wire
 from grantr.core.settings import state as setting_state
-from grantr.core.settings import wire
 from grantr.grants.approvals import POLL, GrantrApprovals, Record
 from grantr.grants.bindings import GrantrBindings
 from grantr.grants.calls import CallAudit, subject_of_call
@@ -92,7 +112,13 @@ from grantr.telemetry import SLOW_CHECK, Reason, Telemetry
 from lattice_core.bindings import Binding
 from lattice_core.capabilities import CallContext
 from lattice_core.integrations import KNOWN, Integration
-from lattice_core.settings import KNOWN_SETTINGS, Setting, Superset, Value, floor, operator_layer
+from lattice_core.settings import (
+    KNOWN_SETTINGS,
+    Setting,
+    Value,
+    failed_read,
+    operator_layer,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -973,19 +999,21 @@ class Grants:
         """A setting's value in a tenant's workspace: lattice-core's ``Settings`` port.
 
         It checks no one, as :meth:`is_enabled` doesn't. It reads the store each time, with no
-        cache: the tenant's layer, then the workspace's, each in a read of its own. While the
-        store can't be read, and for a malformed tenant id or an empty workspace id, it answers
-        the narrowest value the setting may have, so a failure never widens what a workspace
-        may do (lattice ADR-0030). A well-formed id that names no tenant has nothing stored,
-        and answers the operator's value, or the default. With no workspace, a tenant-wide
-        command's, it is the tenant's value, which no workspace narrows (lattice ADR-0044).
+        cache: the tenant's layer, then the workspace's, each in a read of its own, and no
+        person's: that is :meth:`values`. While the store can't be read, and for a malformed
+        tenant id or an empty workspace id, it answers what the setting declares: its floor, the
+        narrowest value it may have, so a failure never widens what a workspace may do (lattice
+        ADR-0030); or, for a setting that says so, the operator's value or the default
+        (lattice ADR-0051). A well-formed id that names no tenant has nothing stored, and answers
+        the operator's value, or the default. With no workspace, a tenant-wide command's, it is
+        the tenant's value, which no workspace narrows (lattice ADR-0044).
 
         Raises:
             KeyError: For a key no setting declares.
         """
         setting = self._settings_known[key]
         if not TENANT_ID.fullmatch(tenant_id) or workspace_id == "":
-            return floor(setting)
+            return failed_read(setting, self._operator.get(key))
         try:
             on_tenant = await self._storage.settings(tenant_id)
             in_workspace = (
@@ -994,8 +1022,10 @@ class Grants:
                 else await self._storage.settings(tenant_id, workspace_id)
             )
         except Exception:
-            logger.warning("%s is at its floor: the store can't be read", key, exc_info=True)
-            return floor(setting)
+            logger.warning(
+                "%s is at its failed-read value: the store can't be read", key, exc_info=True
+            )
+            return failed_read(setting, self._operator.get(key))
         state = setting_state(
             setting,
             operator=self._operator.get(key),
@@ -1004,6 +1034,53 @@ class Grants:
             in_workspace=workspace_id is not None,
         )
         return setting.value(state.effective)
+
+    async def values(
+        self,
+        tenant_id: str,
+        workspace_id: str | None,
+        person_id: str | None,
+        keys: Sequence[str],
+        /,
+    ) -> Mapping[str, Value]:
+        """Several settings' values for a person: lattice-core's ``PersonSettings`` port.
+
+        Each value is the default, the operator's, the tenant's, the workspace's and then the
+        person's own, each narrowing the one above, read together in one session. It checks no
+        one. A person's row holds in every workspace of the tenant, so a workspace that has
+        narrowed since clamps it here. With no person, or one who isn't a member, whose rows went
+        when they left, the value is the workspace's, and the tenant's with no workspace. While
+        the store can't be read, and for a malformed tenant id or an empty workspace id, each key
+        answers what its setting declares, as :meth:`value` does.
+
+        Raises:
+            KeyError: For a key no setting declares.
+        """
+        settings = {key: self._settings_known[key] for key in keys}
+        if not TENANT_ID.fullmatch(tenant_id) or workspace_id == "":
+            return self._failed(settings)
+        try:
+            layers = await self._storage.setting_layers(tenant_id, workspace_id, person_id)
+        except Exception:
+            logger.warning(
+                "%s are at their failed-read values: the store can't be read",
+                list(keys),
+                exc_info=True,
+            )
+            return self._failed(settings)
+        return {
+            key: resolved(
+                setting,
+                operator=self._operator.get(key),
+                tenant=layers.tenant.get(key),
+                workspace=layers.workspace.get(key),
+                person=layers.person.get(key),
+            )
+            for key, setting in settings.items()
+        }
+
+    def _failed(self, settings: Mapping[str, Setting]) -> dict[str, Value]:
+        return {key: failed_read(s, self._operator.get(key)) for key, s in settings.items()}
 
     async def settings(
         self, tenant: TenantId, *, workspace: WorkspaceId | None = None, by: Subject
@@ -1077,14 +1154,14 @@ class Grants:
             if canonical is not None and not setting.within(
                 canonical, setting.value(state.ceiling)
             ):
-                # A superset's layer above is the least it may hold, not the most.
-                bound = "must keep" if isinstance(setting.kind, Superset) else "may be at most"
+                ceiling = setting.value(state.ceiling)
                 raise Invalid(
-                    f"{key} {bound} {_said(state.ceiling)} here: the {state.ceiling_set_by}'s value"
+                    f"{key} {setting.bound(canonical, ceiling)} here:"
+                    f" the {state.ceiling_set_by}'s value"
                 )
             new = None if canonical is None else wire(canonical)
             old = None if stored is None else stored.value
-            if new == old:
+            if same(new, old):
                 return state
             event = SettingSet(workspace=workspace, key=key, old=old, new=new, version=current + 1)
             entry = await record(tenant, by, event)
@@ -1094,6 +1171,97 @@ class Grants:
             if workspace is None:
                 return self._setting(key, changed, in_workspace, False)
             return self._setting(key, on_tenant, changed, True)
+
+    # ─── a person's own settings ─────────────────────────────────────────────
+
+    async def person_settings(self, tenant: TenantId, *, by: Subject) -> PersonSettingsView:
+        """Every setting a person may set, as they read their own in a tenant.
+
+        What they read is their own and the ceiling their tenant sets; no other person's, and no
+        workspace's. An admin reads none of it (grantr ADR-0044).
+
+        Raises:
+            Forbidden: If ``by`` isn't a person, or doesn't hold ``grantr:read_person_settings``
+                on the tenant: every member does.
+        """
+        person = _person(by)
+        await self._require(self._storage, tenant, by, READ_PERSON_SETTINGS, TENANT)
+        layers = await self._storage.setting_layers(tenant, None, person.id)
+        return PersonSettingsView(
+            settings=[
+                self._person_state(key, layers)
+                for key, setting in self._settings_known.items()
+                if setting.settable_by("person")
+            ]
+        )
+
+    async def set_person_setting(
+        self,
+        tenant: TenantId,
+        key: str,
+        value: object,
+        *,
+        version: int | None = None,
+        by: Subject,
+    ) -> PersonSettingState:
+        """Set one of a person's own settings, or unset it with None.
+
+        It is the caller's own: no one names another person, admins included, who narrow the
+        layers above instead. The value may only narrow what the tenant's layers allow, since the
+        row holds in every workspace of the tenant; a workspace that narrows further clamps it
+        when it is read. ``version``, if given, is the version of the person's setting the caller
+        read: 0 for one never set. Setting what is set already changes nothing, and records
+        nothing. The audit entry names the key and the version, never the value.
+
+        Raises:
+            Invalid: If no setting has the key, the value isn't of its kind, or it would widen
+                the layers above, saying which layer and how far it may go.
+            Forbidden: If ``by`` isn't a person, or doesn't hold ``grantr:set_person_setting``
+                on the tenant (every member does), or the setting isn't one a person may set.
+            Stale: If ``version`` isn't the setting's current one.
+        """
+        person = _person(by)
+        async with self._change(tenant) as (tx, record):
+            await self._require(tx, tenant, by, SET_PERSON_SETTING, TENANT)
+            _named(key, None)
+            setting = self._settings_known.get(key)
+            if setting is None:
+                raise Invalid("there is no such setting")
+            if not setting.settable_by("person"):
+                raise Forbidden(f"{key} is set by the {setting.lowest} alone")
+            try:
+                canonical = None if value is None else setting.value(value)
+            except ValueError as error:
+                raise Invalid(f"{key} is {error}") from None
+            layers = await tx.setting_layers(tenant, None, person.id)
+            stored = layers.person.get(key)
+            current = 0 if stored is None else stored.version
+            if version is not None and version != current:
+                raise Stale(f"{key} is at version {current} here, not {version}")
+            state = self._person_state(key, layers)
+            if canonical is not None and not setting.within(
+                canonical, setting.value(state.ceiling)
+            ):
+                ceiling = setting.value(state.ceiling)
+                raise Invalid(
+                    f"{key} {setting.bound(canonical, ceiling)} here:"
+                    f" the {state.ceiling_set_by}'s value"
+                )
+            new = None if canonical is None else wire(canonical)
+            if same(new, None if stored is None else stored.value):
+                return state
+            entry = await record(tenant, by, PersonSettingSet(key=key, version=current + 1))
+            row = SettingRow(value=new, version=current + 1, by=by, at=entry.at)
+            await tx.set_person_setting(tenant, person.id, key, row)
+            return self._person_state(key, replace(layers, person={**layers.person, key: row}))
+
+    def _person_state(self, key: str, layers: SettingLayers) -> PersonSettingState:
+        return person_state(
+            self._settings_known[key],
+            operator=self._operator.get(key),
+            tenant=layers.tenant.get(key),
+            person=layers.person.get(key),
+        )
 
     async def _stored(
         self, reads: Reads, tenant: TenantId, workspace: WorkspaceId | None
@@ -1431,9 +1599,15 @@ def _named(key: str, workspace: WorkspaceId | None) -> None:
         raise Invalid(f"a setting's key and its workspace's id are at most {LONGEST_NAME} long")
 
 
-def _said(value: int | list[str]) -> str:
-    """A value as a refusal says it: a number, or names joined, or none."""
-    return (", ".join(value) or "none") if isinstance(value, list) else str(value)
+def _person(by: Subject) -> User:
+    """The person a subject is, who alone has settings of their own.
+
+    Raises:
+        Forbidden: If it isn't a person: a service principal, an agent or a rule has none.
+    """
+    if not isinstance(by, User):
+        raise Forbidden("only a person has settings of their own")
+    return by
 
 
 def _tenant_id(tenant: TenantId) -> None:

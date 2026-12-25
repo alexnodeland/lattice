@@ -16,6 +16,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     StrictInt,
     StrictStr,
     TypeAdapter,
@@ -40,6 +41,8 @@ from grantr.core import (
     Invalid,
     Member,
     Membership,
+    PersonSettingState,
+    PersonSettingsView,
     PrincipalId,
     Resource,
     Role,
@@ -54,7 +57,7 @@ from grantr.core import (
     UserId,
     WorkspaceId,
 )
-from grantr.core.roles import MANAGE_SETTINGS
+from grantr.core.roles import MANAGE_SETTINGS, SET_PERSON_SETTING
 from grantr.grants import Grants
 from lattice_core.approvals import (
     Answer,
@@ -179,8 +182,9 @@ class IntegrationSwitch(BaseModel):
 class SettingChange(BaseModel):
     """A setting's new value on the tenant or in a workspace, as its path names."""
 
-    value: StrictInt | list[StrictStr] | None
-    """A whole number or names, no wider than the layer above's; ``null`` to unset it."""
+    value: StrictBool | StrictInt | list[StrictStr] | dict[StrictStr, StrictInt] | None
+    """On or off, a whole number, names, or a whole number for each of some names, no wider than
+    the layer above's; ``null`` to unset it."""
 
 
 class ApprovalAnswerer(Answerer):
@@ -969,6 +973,49 @@ def grantr_router(grants: Grants, *, resolve_actor: ResolveActor) -> APIRouter:
         """
         revoked = grants.connections().revoke(tenant, connection, by=by(tenant, who))
         return await _or_http(revoked)
+
+    @router.get("/tenants/{tenant}/me/settings", openapi_extra=calls("grantr.list_my_settings"))
+    async def my_settings(tenant: TenantId, who: Caller = current) -> PersonSettingsView:
+        """The settings the caller may set for themselves, as they read their own.
+
+        Their own values, and the most the tenant allows of each: no one else's can be named,
+        and an admin's reads of the tenant's settings never show them (grantr ADR-0044).
+        """
+        return await _or_http(grants.person_settings(tenant, by=by(tenant, who)))
+
+    async def sets_own(tenant: TenantId, who: Caller = current) -> Subject:
+        """The caller, if it is a person who may set their own settings: before its body is read."""
+        subject = by(tenant, who)
+        if not isinstance(subject, User) or not await grants.check(
+            tenant, subject, SET_PERSON_SETTING, TENANT
+        ):
+            raise _refused(Forbidden(f"{SET_PERSON_SETTING} on the tenant is refused"))
+        return subject
+
+    own_setter = Depends(sets_own)
+
+    @router.put("/tenants/{tenant}/me/settings/{key}", openapi_extra=calls("grantr.set_my_setting"))
+    async def set_my_setting(
+        tenant: TenantId,
+        key: str,
+        body: SettingChange,
+        response: Response,
+        subject: Subject = own_setter,
+        version: int | None = version_named,
+    ) -> PersonSettingState:
+        """Set one of the caller's own settings, or unset it with null.
+
+        It is always the caller's own: the path names no person. The value may be no wider than
+        the tenant's layers allow, and holds in every workspace; a workspace that narrows further
+        clamps it. `If-Match` names the version the caller read, `"0"` for one never set; another
+        is refused with 409. A caller who isn't a person, or may not, is refused with 403 before
+        its body or `If-Match` is read.
+        """
+        state = await _or_http(
+            grants.set_person_setting(tenant, key, body.value, version=version, by=subject)
+        )
+        response.headers["ETag"] = f'"{state.version}"'
+        return state
 
     return router
 

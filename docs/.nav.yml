@@ -76,6 +76,7 @@ nav:
       - adr/0048-codr-a-library-for-code-sessions-on-lattice-core-importing-no-library.md
       - adr/0049-a-tainted-callers-calls-decided-by-three-union-resolved-settings-that-name-tiers-and-effects.md
       - adr/0050-an-agents-own-tools-go-through-the-enforcer-where-they-run-each-named-as-the-capability-it-is.md
+      - adr/0051-a-persons-own-layer-a-switch-a-number-for-each-name-and-what-a-failed-read-answers.md
       - Template: adr/template.md
   - Brand: assets/brand/README.md
   - artifactr: artifactr

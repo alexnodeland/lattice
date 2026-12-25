@@ -114,6 +114,7 @@ from lattice_core.capabilities import CallContext
 from lattice_core.integrations import KNOWN, Integration
 from lattice_core.settings import (
     KNOWN_SETTINGS,
+    FailedRead,
     Setting,
     Value,
     failed_read,
@@ -1057,7 +1058,8 @@ class Grants:
         narrowed since clamps it here. With no person, or one who isn't a member, whose rows went
         when they left, the value is the workspace's, and the tenant's with no workspace. While
         the store can't be read, and for a malformed tenant id or an empty workspace id, each key
-        answers what its setting declares, as :meth:`value` does.
+        answers what its setting declares, as :meth:`value` does, and the answer is a
+        ``FailedRead``, which says so.
 
         Raises:
             KeyError: For a key no setting declares.
@@ -1085,8 +1087,10 @@ class Grants:
             for key, setting in settings.items()
         }
 
-    def _failed(self, settings: Mapping[str, Setting]) -> dict[str, Value]:
-        return {key: failed_read(s, self._operator.get(key)) for key, s in settings.items()}
+    def _failed(self, settings: Mapping[str, Setting]) -> FailedRead:
+        return FailedRead(
+            {key: failed_read(s, self._operator.get(key)) for key, s in settings.items()}
+        )
 
     async def settings(
         self, tenant: TenantId, *, workspace: WorkspaceId | None = None, by: Subject

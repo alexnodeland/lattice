@@ -155,6 +155,7 @@ nav:
     - adr/0110-compaction-clears-old-tool-results-once-and-every-request-reads-the-cut.md
     - adr/0111-a-paused-approvals-request-carries-what-the-thread-had-read.md
     - adr/0112-a-summary-is-lines-with-quotes-asked-for-as-the-threads-own-next-request-and-committed-with-the-clearing.md
+    - adr/0113-a-chat-has-limits-of-its-own-else-its-starters-and-its-workspace-bounds-them.md
   - RFCs:
     - rfcs/README.md
     - rfcs/0001-v0.1-implementation-plan.md

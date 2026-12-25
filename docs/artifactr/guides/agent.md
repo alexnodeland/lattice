@@ -119,6 +119,44 @@ result = await runner.execute(workspace, CompactThread(thread_id, note="before t
 
 Keep it so in what you add. Instructions that change from one request to the next, such as the time or a count, make the model read the whole thread again: tell the agent in a message, with `ctx.enqueue(...)`, or let a tool return it.
 
+### How long a chat may get
+
+A chat has three limits: whether it is compacted by itself, at what percent of its maximum, and the most tokens it may use with each model ([ADR-0113](../adr/0113-a-chat-has-limits-of-its-own-else-its-starters-and-its-workspace-bounds-them.md)). **Nothing acts on them yet:** a chat is compacted only when someone asks, and no message is refused. They can be set and read, for what comes next.
+
+```python
+from artifactr.core import SetThreadSetting
+
+await workspace.commit(SetThreadSetting(thread_id=thread_id, key="compact:auto", value=False))
+await workspace.commit(
+    SetThreadSetting(thread_id=thread_id, key="context-max", model="fast", value=60_000)
+)
+limits = (await workspace.thread_context(thread_id, model="fast")).limits
+```
+
+- **Everyone in the chat has the same ones.** Each is the chat's own value if it has one, else that of the person who started it, else the workspace's. A chat that an agent, a rule or the application started follows the workspace. `value=None` lets the chat follow the settings again.
+- **The workspace bounds them,** and a maximum is never above what the model can read. A value past either is refused as `invalid_state` with `reason: above_ceiling` and the `ceiling`, and one that a workspace has since narrowed below is clamped as it is read.
+- **A maximum nobody knows is `None`:** none was set, and the host gave no window for the model. It is neither 0 nor a guess.
+- **The agent isn't told of them,** and setting one changes nothing of what its model is sent.
+
+Tell artifactr where the settings are, with `Limits`:
+
+```python
+from artifactr.workspace import Limits, Workspaces
+from lattice_core.settings import context_max
+
+workspaces = Workspaces(
+    storage,
+    limits=Limits(
+        settings,  # a lattice_core.settings.PersonSettings, such as grantr's Grants
+        context_max=context_max(["default", "fast"], high=10_000_000),
+        window_of=window_of,  # what each model can read, or unknown
+        own_model="default",  # the name of the agent's own model, for a message that names none
+    ),
+)
+```
+
+Every part may be left out. Without `settings`, each chat has lattice's defaults: compacted by itself, at 80 percent. Without `context_max`, no maximum can be set for a chat. Declare the same `context_max` in the registry your settings are read by.
+
 ## Change notes and steering
 
 The agent is told what other participants did, as short notes in their own words ([ADR-0008](../adr/0008-agent-perception-and-steering.md)):

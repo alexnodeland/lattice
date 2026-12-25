@@ -1,6 +1,6 @@
 # ADR-0100: The approval card says what the agent had read before it asked
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-24
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0095](0095-a-threads-approval-card-links-its-approvals-page-which-says-who-may-answer-it.md) (what the card shows), [ADR-0082](0082-sheets-the-thumb-bar-and-a-phone-s-tables.md) (which approval is plain)

@@ -1,6 +1,6 @@
 # ADR-0111: A paused approval's request carries what the thread had read
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-24
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0101](0101-a-run-paused-on-an-enforcers-approval-names-it-and-is-answered-in-its-store.md) (what a request holds beside the approval's id)

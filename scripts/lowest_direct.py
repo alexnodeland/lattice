@@ -34,13 +34,7 @@ PACKAGES = {
 }
 """Each package that ships a wheel, by its directory, and the module it installs, in release order.
 stackr ships none."""
-EXPECTED: dict[str, tuple[str, str]] = {
-    "relayr": (
-        "it imports own_capability from artifactr.agent, which artifactr-ai has from the release"
-        " after 0.12.1: its floor rises to that one, once it is published",
-        "cannot import name 'own_capability' from 'artifactr.agent'",
-    ),
-}
+EXPECTED: dict[str, tuple[str, str]] = {}
 """The packages whose floors are known to be too low: why, and what the import says when it fails
 so. A package goes on it, and comes off as its floor is raised (lattice ADR-0029)."""
 CHECK = """

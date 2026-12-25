@@ -30,7 +30,9 @@ from lattice_core.settings import (
     CONTEXT_MAX,
     KNOWN_SETTINGS,
     AmountMap,
+    Choice,
     FailedRead,
+    Setting,
     context_max,
     registry,
 )
@@ -121,6 +123,34 @@ async def test_a_person_may_only_narrow_what_their_tenant_allows(storage: Storag
     state = await grants.set_person_setting("acme", CONTEXT_MAX, {FAST: 5, GPT: 9}, by=CAROL)
     assert state.effective == {FAST: 5, GPT: 9}, "a name the tenant says nothing of is free"
     assert (await _mine(grants, CAROL, COMPACT_AUTO)).person is None, "the refused wrote nothing"
+
+
+async def test_a_persons_preference_is_theirs_whatever_the_layers_above_chose(
+    storage: Storage,
+) -> None:
+    """None of its values lets anyone do more, so nothing bounds it (lattice ADR-0052)."""
+    drink = Setting(
+        "drink",
+        Choice(("tea", "coffee", "water")),
+        default="tea",
+        lowest="person",
+        description="What to drink.",
+        fails_to="base",
+        rule="nearest",
+    )
+    grants = await _grants(storage, settings=registry(drink), operator_settings={"drink": "coffee"})
+    assert await _got(grants, "carol", "drink") == "coffee"
+    await grants.set_setting("acme", "drink", "tea", by=ALICE)
+    in_w1 = await grants.set_setting("acme", "drink", "coffee", workspace="w1", by=BOB)
+    assert (in_w1.effective, in_w1.ceiling) == ("coffee", "tea")
+    state = await grants.set_person_setting("acme", "drink", "water", by=CAROL)
+    assert (state.effective, state.kind.rule) == ("water", "nearest")
+    assert await _got(grants, "carol", "drink") == "water"
+    assert await _got(grants, "erin", "drink") == "coffee", "another's is the workspace's"
+    with pytest.raises(Invalid, match="drink is one of tea, coffee, water"):
+        await grants.set_person_setting("acme", "drink", "juice", by=CAROL)
+    await grants.set_person_setting("acme", "drink", None, by=CAROL)
+    assert await _got(grants, "carol", "drink") == "coffee"
 
 
 async def test_each_kind_is_switched_lowered_or_narrowed_by_a_person(storage: Storage) -> None:

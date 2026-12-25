@@ -41,9 +41,9 @@ EXPECTED: dict[str, tuple[str, str]] = {
         "cannot import name 'FailedRead' from 'lattice_core.settings'",
     ),
     "grantr": (
-        "it imports FailedRead from lattice_core.settings, which lattice-core-ai has from the"
-        " release after 0.21.1: its floor rises to that one, once it is published",
-        "cannot import name 'FailedRead' from 'lattice_core.settings'",
+        "it imports Choice and FailedRead from lattice_core.settings, which lattice-core-ai has"
+        " from the release after 0.21.1: its floor rises to that one, once it is published",
+        "cannot import name 'Choice' from 'lattice_core.settings'",
     ),
 }
 """The packages whose floors are known to be too low: why, and what the import says when it fails

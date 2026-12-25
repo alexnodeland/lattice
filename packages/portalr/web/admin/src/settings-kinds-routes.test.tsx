@@ -1,7 +1,8 @@
 /**
  * Settings of the kinds a chat's limits need (lattice ADR-0051), as a route over a stubbed grantr:
  * a switch, told by its words and never by a colour, and a number for each model. Each is set at
- * the version read, narrowed by a layer above, refused in the page's words, and unset.
+ * the version read, narrowed by a layer above, refused in the page's words, and unset. And two
+ * preferences, a choice and a number, which no layer above bounds (lattice ADR-0052).
  */
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -13,7 +14,10 @@ const by = { kind: "user", id: "alice" } as const;
 const FAST = "anthropic/fast";
 const STANDARD = "openai/gpt-5.2";
 
-type Layer = { value: boolean | Record<string, number> | null; version: number };
+type Layer = {
+  value: boolean | number | string | Record<string, number> | null;
+  version: number;
+};
 
 /** The rows grantr keeps, by setting and level: the tenant's under "", a workspace's by name. */
 const rows = new Map<string, Layer>();
@@ -88,6 +92,44 @@ function amountsOf(workspace: string | null) {
   };
 }
 
+/** A preference at a level: the nearest layer that sets one decides, and none bounds it. */
+function preferenceOf(key: "drink" | "cups", workspace: string | null) {
+  const otherwise = key === "drink" ? "tea" : 3;
+  const tenant = at_(key, null);
+  const here = workspace === null ? null : at_(key, workspace);
+  const onTenant = tenant?.value ?? otherwise;
+  return {
+    key,
+    description: key === "drink" ? "What to drink." : "How many cups.",
+    kind:
+      key === "drink"
+        ? {
+            type: "choice",
+            rule: "nearest",
+            universe: ["tea", "coffee"],
+            labels: { tea: "Tea with milk" },
+          }
+        : { type: "int_range", rule: "nearest", low: 1, high: 9 },
+    default: otherwise,
+    lowest: "person",
+    operator: null,
+    tenant: layer(tenant),
+    workspace: workspace === null ? null : layer(here),
+    version: (workspace === null ? tenant : here)?.version ?? 0,
+    ceiling: workspace === null ? otherwise : onTenant,
+    ceiling_set_by: workspace !== null && tenant !== null ? "tenant" : "default",
+    effective: here?.value ?? onTenant,
+  };
+}
+
+/** Each setting at a level, as grantr decides it. */
+const stateOf = (key: string, workspace: string | null) =>
+  key === "compact:auto"
+    ? switchOf(workspace)
+    : key === "context-max"
+      ? amountsOf(workspace)
+      : preferenceOf(key === "drink" ? "drink" : "cups", workspace);
+
 async function grantr(request: Request, path: string): Promise<Response | undefined> {
   if (path === "/artifactr/v1/workspaces") {
     return Response.json(["notes"]);
@@ -117,9 +159,12 @@ async function grantr(request: Request, path: string): Promise<Response | undefi
     const { value } = JSON.parse(body) as { value: Layer["value"] };
     const stored = at_(key, workspace);
     rows.set(`${key} ${workspace ?? ""}`, { value, version: (stored?.version ?? 0) + 1 });
-    return Response.json(key === "compact:auto" ? switchOf(workspace) : amountsOf(workspace));
+    return Response.json(stateOf(key, workspace));
   }
-  return Response.json({ settings: [switchOf(workspace), amountsOf(workspace)], unknown: [] });
+  const settings = ["compact:auto", "context-max", "drink", "cups"].map((name) =>
+    stateOf(name, workspace),
+  );
+  return Response.json({ settings, unknown: [] });
 }
 
 const open = (path: string) => opened(path, ["grantr:manage_settings"], grantr);
@@ -283,4 +328,50 @@ test("a number grantr refuses is said in the page's words on the first box", asy
       ),
     );
   expect(screen.getByText(/grantr's own words/).elements()).toHaveLength(0);
+});
+
+test("a choice is made among its names, whatever the tenant chose, and unset to it", async () => {
+  rows.set("drink ", { value: "coffee", version: 1 });
+  const { screen } = await open("/t/acme/settings?workspace=notes");
+  const group = screen.getByRole("radiogroup", { name: "What to drink." });
+  await expect.element(group.getByRole("radio", { name: "coffee" })).toBeChecked();
+  await expect
+    .element(
+      screen.getByText(
+        "Applies: coffee. Yours to choose here. Unset, it is coffee: the tenant's value.",
+      ),
+    )
+    .toBeVisible();
+  await group.getByRole("radio", { name: "Tea with milk" }).click();
+  await screen.getByRole("button", { name: "Save What to drink." }).click();
+  await expect.element(screen.getByText("What to drink.: Tea with milk applies.")).toBeVisible();
+  await expect
+    .element(screen.getByText(/^Set here to Tea with milk by alice@acme\.test/))
+    .toBeVisible();
+  await screen.getByRole("button", { name: "Use the tenant's for What to drink." }).click();
+  await expect.element(group.getByRole("radio", { name: "coffee" })).toBeChecked();
+  expect(sent).toEqual(['drink notes "0" {"value":"tea"}', 'drink notes "1" {"value":null}']);
+});
+
+test("a choice grantr refuses is said in the page's words, and keeps what was chosen", async () => {
+  const { screen } = await open("/t/acme/settings");
+  const group = screen.getByRole("radiogroup", { name: "What to drink." });
+  await group.getByRole("radio", { name: "coffee" }).click();
+  refusing = 422;
+  await screen.getByRole("button", { name: "Save What to drink." }).click();
+  await expect
+    .element(screen.getByText("What to drink. wasn't changed: that value isn't allowed here."))
+    .toBeVisible();
+  await expect.element(group.getByRole("radio", { name: "coffee" })).toBeChecked();
+});
+
+test("a number that is a preference may be more than what the tenant chose", async () => {
+  rows.set("cups ", { value: 2, version: 1 });
+  const { screen } = await open("/t/acme/settings?workspace=notes");
+  const box = screen.getByRole("textbox", { name: "How many cups." });
+  await expect.element(screen.getByText("Enter a whole number from 1 to 9.")).toBeVisible();
+  await box.fill("8");
+  await screen.getByRole("button", { name: "Save How many cups." }).click();
+  await expect.element(screen.getByText("How many cups.: 8 applies.")).toBeVisible();
+  expect(sent).toEqual(['cups notes "0" {"value":8}']);
 });

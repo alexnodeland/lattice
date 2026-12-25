@@ -2437,20 +2437,17 @@
           "integration": null
         },
         "input_schema": {
-          "additionalProperties": false,
-          "properties": {
-            "key": {
-              "description": "The setting's key.",
-              "title": "Key",
-              "type": "string"
-            },
-            "value": {
+          "$defs": {
+            "Wire": {
               "anyOf": [
                 {
                   "type": "boolean"
                 },
                 {
                   "type": "integer"
+                },
+                {
+                  "type": "string"
                 },
                 {
                   "items": {
@@ -2463,13 +2460,27 @@
                     "type": "integer"
                   },
                   "type": "object"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "description": "The setting's key.",
+              "title": "Key",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Wire"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "On or off, a whole number, or a whole number for each of some names, within what your\ntenant allows; null to unset it. It is always your own: no one's else can be named.",
-              "title": "Value"
+              "description": "On or off, a whole number, a choice's name, or a whole number for each of some names, within\nwhat your tenant allows; null to unset it. It is always your own: no one's else can be named."
             },
             "version": {
               "anyOf": [
@@ -2522,20 +2533,17 @@
           "integration": null
         },
         "input_schema": {
-          "additionalProperties": false,
-          "properties": {
-            "key": {
-              "description": "The setting's key.",
-              "title": "Key",
-              "type": "string"
-            },
-            "value": {
+          "$defs": {
+            "Wire": {
               "anyOf": [
                 {
                   "type": "boolean"
                 },
                 {
                   "type": "integer"
+                },
+                {
+                  "type": "string"
                 },
                 {
                   "items": {
@@ -2548,13 +2556,27 @@
                     "type": "integer"
                   },
                   "type": "object"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "description": "The setting's key.",
+              "title": "Key",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Wire"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "On or off, a whole number, names, or a whole number for each of some names, within the\nlayer above's; null to unset it.",
-              "title": "Value"
+              "description": "On or off, a whole number, a choice's name, names, or a whole number for each of some names,\nwithin the layer above's; null to unset it."
             },
             "version": {
               "anyOf": [

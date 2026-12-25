@@ -6,11 +6,18 @@ import {
   numberOf,
   refusedWhy,
   said,
+  sayIn,
   settersOf,
   settingRowsOf,
 } from "./settings";
 
-const RANGE = { type: "int_range", low: 0, high: 1000, universe: null } as const;
+const RANGE = {
+  type: "int_range",
+  low: 0,
+  high: 1000,
+  universe: null,
+  rule: "narrows",
+} as const;
 
 const state = (over: Partial<Parameters<typeof nameOf>[0]> = {}) => ({
   key: "connect-per-hour:freecad",
@@ -52,7 +59,7 @@ test("a clamped value says why: the settings now allow more, or less", () => {
     "What is set here doesn't apply: 60 does, as no more is allowed now.",
   );
   const raised = state({
-    kind: { type: "int_range", low: 10, high: 1000, universe: null },
+    kind: { ...RANGE, low: 10 },
     tenant: {
       value: 5,
       version: 1,
@@ -73,6 +80,7 @@ test("a superset is at least the layer above's, and clamped when more is asked f
     description: "Which tiers of capability need a person's approval.",
     kind: {
       type: "superset",
+      rule: "narrows",
       low: null,
       high: null,
       universe: ["outbound", "read", "run_code", "write"],
@@ -167,6 +175,7 @@ test("a refused change is said from what the page shows, never in grantr's words
 
 const SWITCH = {
   type: "switch",
+  rule: "narrows",
   low: null,
   high: null,
   universe: null,
@@ -174,6 +183,7 @@ const SWITCH = {
 
 const AMOUNTS = {
   type: "amounts" as const,
+  rule: "narrows" as const,
   low: 1,
   high: 200000,
   universe: ["a/m", "b/m"],
@@ -297,5 +307,67 @@ test("a refused switch or amount is said from what the page shows", () => {
   });
   expect(refusedWhy(open, 422, { "a/m": 10 })).toBe(
     `${open.name} wasn't changed: that value isn't allowed here.`,
+  );
+});
+
+const DRINK = {
+  type: "choice" as const,
+  rule: "nearest" as const,
+  universe: ["tea", "coffee", "water"],
+  labels: { tea: "Tea with milk", coffee: "Coffee" },
+};
+
+test("a choice is said by its label, or by its name where it has none", () => {
+  expect(said("tea")).toBe("tea");
+  expect([sayIn(DRINK, "tea"), sayIn(DRINK, "water")]).toEqual(["Tea with milk", "water"]);
+  expect(sayIn({ ...DRINK, labels: null }, "tea")).toBe("tea");
+  expect(sayIn(RANGE, 1000)).toBe("1,000");
+});
+
+test("a preference says that it is chosen here, and what it is unset, and bounds nothing", () => {
+  const row = rowOf({
+    key: "drink",
+    kind: DRINK,
+    default: "tea",
+    ceiling: "tea",
+    ceiling_set_by: "tenant",
+    effective: "coffee",
+  });
+  expect(row.effective).toBe("Coffee");
+  expect(row.ceiling).toBe("Yours to choose here. Unset, it is Tea with milk: the tenant's value.");
+  expect(refusedWhy(row, 422, "juice")).toBe(
+    `${row.name} wasn't changed: that value isn't allowed here.`,
+  );
+  const cups = rowOf({
+    key: "cups",
+    kind: { ...RANGE, low: 1, high: 9, rule: "nearest" },
+    default: 3,
+    ceiling: 3,
+    ceiling_set_by: "default",
+    effective: 8,
+  });
+  expect(cups.ceiling).toBe("Yours to choose here. Unset, it is 3: the default.");
+  expect(refusedWhy(cups, 422, 8)).toBe(
+    `${cups.name} wasn't changed: that value isn't allowed here.`,
+  );
+});
+
+test("a choice that is no longer one says what applies instead", () => {
+  const row = rowOf({
+    key: "drink",
+    kind: DRINK,
+    default: "tea",
+    ceiling: "tea",
+    effective: "tea",
+    workspace: {
+      value: "juice",
+      version: 1,
+      by: { kind: "user", id: "a" },
+      at: "2026-12-24T09:00:00Z",
+      clamped: true,
+    },
+  });
+  expect(row.clamped).toBe(
+    "What is set here is no longer one of its choices: Tea with milk applies.",
   );
 });

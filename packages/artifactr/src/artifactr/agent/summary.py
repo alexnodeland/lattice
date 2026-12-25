@@ -27,7 +27,7 @@ from pydantic_ai import (
     UserPromptPart,
 )
 
-from artifactr.agent.compaction import PEOPLES_WORDS
+from artifactr.agent.compaction import PEOPLES_WORDS, SUMMARY_MARK
 from artifactr.agent.shown import shown_artifact
 from artifactr.core import (
     PEOPLES_SECTIONS,
@@ -58,9 +58,8 @@ MIN_QUOTE: Final = 8
 MAX_QUOTE: Final = 300
 MAX_STATEMENT: Final = 600
 
-SUMMARY_MARK: Final = "artifactr.summary"
 _ARTIFACT_ID: Final = re.compile(r"art_[0-9a-f]{16}")
-_QUOTESUMMARY_MARKS: Final = "\"'\u201c\u201d\u2018\u2019\u00ab\u00bb`"
+_QUOTE_MARKS: Final = "\"'\u201c\u201d\u2018\u2019\u00ab\u00bb`"
 
 
 def _normal(text: str) -> str:
@@ -234,25 +233,20 @@ def check(answer: str, found: Sequence[Source]) -> tuple[list[SummaryLine], list
             continue
         section: Section = next(s for s in SECTIONS if s == match.group(1).lower())
         statement, _, quote_text = match.group(2).rpartition("|")
-        text, quote = _normal(statement), _normal(quote_text).strip(_QUOTESUMMARY_MARKS)
+        text, quote = _normal(statement), _normal(quote_text).strip(_QUOTE_MARKS)
         quote = quote.strip()
         reason = _refusal(section, text, quote, found)
         if reason is not None:
             dropped.append(DroppedLine(text=_normal(raw)[:MAX_STATEMENT], reason=reason))
             continue
         holding = [source for source in found if quote in source.text]
-        allowed = [
-            source
-            for source in holding
-            if section not in PEOPLES_SECTIONS or source.origin == "person"
-        ]
         key = (section, text, quote)
         if key in seen:
             dropped.append(DroppedLine(text=text, reason="said twice"))
             continue
         seen.add(key)
         origin: Origin = (
-            "person" if any(s.origin == "person" for s in allowed) else allowed[0].origin
+            "person" if any(s.origin == "person" for s in holding) else holding[0].origin
         )
         tied = sorted({artifact for source in holding for artifact in source.artifacts})
         kept.append(

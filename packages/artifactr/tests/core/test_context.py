@@ -12,10 +12,13 @@ from artifactr.core import (
     RunPaused,
     RunStarted,
     RunUsage,
+    SettingValues,
     StepUsage,
     ThreadCompacted,
+    ThreadSettings,
     ThreadUsage,
     UserActor,
+    limits_in_effect,
     thread_context,
     thread_usage,
 )
@@ -251,3 +254,32 @@ def test_with_no_request_counted_the_last_compactions_estimate_is_all_that_is_kn
     assert usage.measured_tokens is None
     assert usage.estimated_tokens == 300 + estimate_tokens("after")
     assert thread_context(usage, model=None, window=WINDOW).fill.basis == "not_measured"
+
+
+def test_how_full_it_is_of_its_maximum_is_said_beside_how_full_of_the_model() -> None:
+    usage = thread_usage(log(started(), ended(step(4000, 1000))))
+    limits = limits_in_effect(
+        ThreadSettings(context_max={"local": 5000}),
+        model="local",
+        starter=SettingValues(),
+        workspace=SettingValues(),
+        window=WINDOW,
+    )
+    context = thread_context(usage, model=None, window=WINDOW, limits=limits)
+    assert context.limits == limits
+    assert context.fill.fraction == 0.5
+    assert context.fraction_of_maximum == 1.0
+
+    nothing = thread_context(ThreadUsage(), model=None, window=WINDOW, limits=limits)
+    assert nothing.fraction_of_maximum is None, "nothing measured it: not empty, and not full"
+    unlimited = limits_in_effect(
+        ThreadSettings(),
+        model="local",
+        starter=SettingValues(),
+        workspace=SettingValues(),
+        window=UNKNOWN_WINDOW,
+    )
+    unknown = thread_context(usage, model=None, window=UNKNOWN_WINDOW, limits=unlimited)
+    assert unknown.fraction_of_maximum is None, "there is no maximum to be full of"
+    without = thread_context(usage, model=None, window=WINDOW)
+    assert (without.limits, without.fraction_of_maximum) == (None, None)

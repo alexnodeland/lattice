@@ -113,6 +113,7 @@ EDITOR_COMMANDS: Final = frozenset(
         "artifactr:answer_deferred",
         "artifactr:set_focus",
         "artifactr:set_thread_mode",
+        "artifactr:set_thread_setting",
         "artifactr:compact_thread",
         "artifactr:create_artifact",
         "artifactr:create_native_file",

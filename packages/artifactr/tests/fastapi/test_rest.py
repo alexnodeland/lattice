@@ -4,9 +4,10 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from artifactr.workspace import integration_gate
+from artifactr.workspace import Limits, integration_gate
 from lattice_core.context import UNKNOWN_WINDOW, ContextWindow, estimate_tokens
 from lattice_core.refusals import Refused, RejectionDetail
+from lattice_core.settings import context_max
 from tests.agent.conftest import Script, call, say
 from tests.fastapi.conftest import build, command, wait_for
 from tests.workspace.gating import NOTES, Switch, key_of
@@ -288,3 +289,76 @@ def test_without_a_host_that_knows_model_sizes_every_window_is_unknown(client: T
     context = client.get(f"{BASE}/threads/t1/context", params={"model": "local"}).json()
     assert context["fill"]["window"] == {"tokens": None, "source": None}
     assert context["model"] == "local"
+
+
+def test_a_threads_limits_say_who_set_each_and_how_full_it_is_of_the_maximum_in_use() -> None:
+    async def window_of(_model: str | None) -> ContextWindow:
+        return ContextWindow(tokens=100_000, source="operator")
+
+    async def never(_model: str | None) -> ContextWindow:
+        raise AssertionError("the workspaces' own limits say what a model can read")
+
+    limits = Limits(
+        context_max=context_max(("local",), high=1_000_000),
+        window_of=window_of,
+        own_model="local",
+    )
+    app, _ = build(Script(say("Done.")), limits=limits, window_of=never)
+    with TestClient(app) as client:
+
+        def send(number: int, **fields: Any) -> Any:
+            return client.post(f"{BASE}/commands", json=command(f"c{number}", **fields))
+
+        def own(number: int, **fields: Any) -> Any:
+            return send(number, type="set_thread_setting", thread_id="t1", **fields)
+
+        context = f"{BASE}/threads/t1/context"
+        send(1, type="create_thread", thread_id="t1")
+        before = client.get(context).json()
+        assert before["fraction_of_maximum"] is None, "nothing has measured it yet"
+        assert before["limits"] == {
+            "model": "local",
+            "compact_auto": {"value": True, "source": "workspace", "workspace": True},
+            "compact_at": {
+                "value": 80,
+                "source": "workspace",
+                "workspace": 80,
+                "tokens": 80_000,
+            },
+            "context_max": {
+                "value": 100_000,
+                "source": "model",
+                "workspace": None,
+                "ceiling": 100_000,
+            },
+        }
+
+        send(2, type="post_message", thread_id="t1", content="Draft a note")
+        wait_for(lambda: client.get(context).json()["fill"]["basis"] == "measured")
+        assert own(3, key="context-max", model="local", value=1000).json()["ok"] is True
+        after = client.get(context).json()
+        used = after["fill"]["used_tokens"]
+        assert after["fill"]["fraction"] == used / 100_000, "fill is of what the model reads"
+        assert after["fraction_of_maximum"] == used / 1000
+        assert after["limits"]["context_max"]["source"] == "chat"
+        assert after["limits"]["compact_at"]["tokens"] == 800
+
+        refused = own(4, key="context-max", model="local", value=100_001)
+        assert refused.status_code == 409
+        assert refused.json()["rejection"]["reason"] == "above_ceiling"
+        assert refused.json()["rejection"]["ceiling"] == 100_000
+        assert own(5, key="compact:at", value=99).status_code == 422
+        assert own(6, key="compact:at", value=True).status_code == 422
+
+
+def test_an_application_with_no_settings_has_the_defaults_and_what_the_model_can_read() -> None:
+    async def window_of(_model: str | None) -> ContextWindow:
+        return ContextWindow(tokens=32_000, source="gateway")
+
+    app, _ = build(Script(), window_of=window_of)
+    with TestClient(app) as client:
+        client.post(f"{BASE}/commands", json=command("c1", type="create_thread", thread_id="t1"))
+        limits = client.get(f"{BASE}/threads/t1/context", params={"model": "x"}).json()["limits"]
+    assert limits["compact_auto"]["value"] is True
+    assert (limits["compact_at"]["value"], limits["compact_at"]["tokens"]) == (80, 25_600)
+    assert (limits["context_max"]["value"], limits["context_max"]["source"]) == (32_000, "model")

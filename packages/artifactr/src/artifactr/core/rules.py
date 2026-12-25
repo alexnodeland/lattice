@@ -20,6 +20,7 @@ from artifactr.core.actors import (
     EvaluatorActor,
     ExternalAgentActor,
     SystemActor,
+    UserActor,
     acts_as,
     is_agent,
 )
@@ -39,8 +40,10 @@ from artifactr.core.commands import (
     RespondToProposal,
     SetFocus,
     SetThreadMode,
+    SetThreadSetting,
 )
 from artifactr.core.errors import (
+    AboveCeiling,
     AlreadyExists,
     Forbidden,
     InvalidState,
@@ -66,6 +69,7 @@ from artifactr.core.events import (
     ThreadCompacted,
     ThreadCreated,
     ThreadModeChanged,
+    ThreadSettingChanged,
     ToolCalled,
     ToolReturned,
 )
@@ -77,6 +81,7 @@ from artifactr.core.feedback import (
     load_feedback,
 )
 from artifactr.core.ids import ArtifactId, ProposalId, RunId, ThreadId, TraceId
+from artifactr.core.limits import Ceiling
 from artifactr.core.patches import Patch, apply_patch, describe_patch, diff
 from artifactr.core.questions import ASK_USER, check_answer
 from artifactr.core.state import (
@@ -151,7 +156,7 @@ def _wanted(item: Command | Fact, actor: Actor, state: State) -> Needs:
             )
         case PostMessage():
             return Needs(threads=frozenset({item.thread_id}), messages=frozenset({item.message_id}))
-        case CreateThread() | SetThreadMode() | CompactThread():
+        case CreateThread() | SetThreadMode() | SetThreadSetting() | CompactThread():
             return Needs(threads=frozenset({item.thread_id}))
         case SetFocus():
             return Needs(
@@ -201,6 +206,7 @@ def commit(
     actor: Actor,
     direct: frozenset[str] | None = None,
     cut: Cut | None = None,
+    ceiling: Ceiling | None = None,
 ) -> CommitResult:
     """Decide a command against the loaded state.
 
@@ -208,7 +214,8 @@ def commit(
     unless its kind is in ``direct``: the kinds whose agents' writes apply directly, which the
     host resolves (ADR-0009). Without ``direct``, they are the kinds whose ``write_policy`` is
     ``"direct"``. A compaction needs its ``cut``, which only the thread's history says
-    (ADR-0110).
+    (ADR-0110), and a thread's own limit the ``ceiling`` its workspace and model put on it, which
+    the host resolves too (ADR-0113).
 
     Returns:
         What to persist, and the outcome to report.
@@ -231,13 +238,15 @@ def commit(
         case RespondToProposal():
             return _respond(command, state, actor)
         case CreateThread():
-            return _create_thread(command, state)
+            return _create_thread(command, state, actor)
         case PostMessage():
             return _post_message(command, state, actor)
         case SetFocus():
             return _set_focus(command, state)
         case SetThreadMode():
             return _set_thread_mode(command, state)
+        case SetThreadSetting():
+            return _set_thread_setting(command, state, ceiling)
         case CompactThread():
             return _compact_thread(command, state, cut)
         case AnswerDeferred():
@@ -576,13 +585,16 @@ def _apply_archive(
     )
 
 
-def _create_thread(command: CreateThread, state: State) -> CommitResult:
+def _create_thread(command: CreateThread, state: State, actor: Actor) -> CommitResult:
     if _loaded(state.threads, command.thread_id, "thread") is not None:
         raise AlreadyExists("thread", command.thread_id)
+    # A person who started it themselves, not one an agent or a client acted for: migration 0007
+    # reads the same of the actor of an older thread's ``thread_created``.
+    started_by = actor if isinstance(actor, UserActor) else None
     return CommitResult(
         outcome=Recorded(),
         events=(ThreadCreated(thread_id=command.thread_id, title=command.title),),
-        threads=(Thread(id=command.thread_id, title=command.title),),
+        threads=(Thread(id=command.thread_id, title=command.title, started_by=started_by),),
     )
 
 
@@ -629,6 +641,29 @@ def _set_thread_mode(command: SetThreadMode, state: State) -> CommitResult:
         outcome=Recorded(),
         events=(ThreadModeChanged(thread_id=thread.id, mode=command.mode),),
         threads=(thread.model_copy(update={"mode": command.mode}),),
+    )
+
+
+def _set_thread_setting(
+    command: SetThreadSetting, state: State, ceiling: Ceiling | None
+) -> CommitResult:
+    thread = _thread(state, command.thread_id)
+    key, model, value = command.key, command.model, command.value
+    if value is not None:  # following the settings again goes past nothing
+        if ceiling is None:
+            raise InvalidState(
+                "a thread's own limit is bounded by its workspace's settings, which core doesn't "
+                "read: carry the command out through a Workspace"
+            )
+        if ceiling.value is not None and not ceiling.allows(value):
+            raise AboveCeiling(key, model=model, ceiling=ceiling.value, source=ceiling.source)
+    settings = thread.settings.having(key, model, value)
+    if settings == thread.settings:
+        return CommitResult(outcome=Recorded())
+    return CommitResult(
+        outcome=Recorded(),
+        events=(ThreadSettingChanged(thread_id=thread.id, key=key, model=model, value=value),),
+        threads=(thread.model_copy(update={"settings": settings}),),
     )
 
 

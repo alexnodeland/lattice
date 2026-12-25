@@ -40,6 +40,7 @@ from artifactr.core import (
     Artifact,
     ArtifactId,
     ArtifactTarget,
+    Ceiling,
     Command,
     CommitResult,
     CreateArtifact,
@@ -72,9 +73,11 @@ from artifactr.core import (
     RunId,
     RunStarted,
     RunStatus,
+    SetThreadSetting,
     State,
     TenantId,
     Thread,
+    ThreadContext,
     ThreadCreated,
     ThreadId,
     ThreadTarget,
@@ -91,6 +94,7 @@ from artifactr.core import (
     needs,
     new_message_id,
     record,
+    thread_context,
     thread_usage,
 )
 from artifactr.core.commands import AnswerDeferred, CompactThread, SetFocus, SetThreadMode
@@ -124,6 +128,7 @@ from artifactr.telemetry.attributes import (
 )
 from artifactr.telemetry.metrics import COMMANDS, COMMIT_DURATION
 from artifactr.telemetry.traces import untraced
+from artifactr.workspace.limits import Limits, WindowOf
 from artifactr.workspace.storage import HistoryChunk, Scope, Storage
 from lattice_core.text import holds_nul
 
@@ -143,6 +148,7 @@ ACTIONS: Final = frozenset(
         "artifactr:post_message",
         "artifactr:set_focus",
         "artifactr:set_thread_mode",
+        "artifactr:set_thread_setting",
         "artifactr:compact_thread",
         "artifactr:answer_deferred",
         "artifactr:give_feedback",
@@ -326,6 +332,8 @@ class Workspaces:
             workspace, asked on each agent's write (ADR-0009); without it, those whose
             ``write_policy`` is ``"direct"``. Give it
             :func:`~artifactr.workspace.direct_writes_from`.
+        limits: Where a chat's limits come from: the settings that bound them, and what each
+            model can read (ADR-0113). Without it, lattice-core's defaults, and no maximum.
         hidden_refresh: How often an open subscription asks ``hidden`` again.
         tracer_provider: Where commit spans go. Defaults to the global tracer provider.
         meter_provider: Where artifactr's metrics go. Defaults to the global meter provider.
@@ -342,6 +350,7 @@ class Workspaces:
         hidden: Hidden | None = None,
         gate: Gate | None = None,
         direct_writes: DirectWrites | None = None,
+        limits: Limits | None = None,
         hidden_refresh: timedelta = timedelta(seconds=30),
         tracer_provider: TracerProvider | None = None,
         meter_provider: MeterProvider | None = None,
@@ -354,6 +363,7 @@ class Workspaces:
             hidden=hidden,
             gate=gate,
             direct_writes=direct_writes,
+            limits=limits or Limits(),
             hidden_refresh=hidden_refresh.total_seconds(),
             telemetry=Telemetry(tracer_provider=tracer_provider, meter_provider=meter_provider),
         )
@@ -425,6 +435,7 @@ class _Context:
     hidden: Hidden | None
     gate: Gate | None
     direct_writes: DirectWrites | None
+    limits: Limits
     hidden_refresh: float
     telemetry: Telemetry
 
@@ -562,6 +573,7 @@ class Workspace:
         | PostMessage
         | SetFocus
         | SetThreadMode
+        | SetThreadSetting
         | CompactThread
         | AnswerDeferred
         | GiveFeedback,
@@ -621,9 +633,12 @@ class Workspace:
                 if (check := self._context.checks.get(command.type)) is not None:
                     await check(self, command)
                 direct = await self._direct(command)
+                ceiling = await self._ceiling(command)
                 outcome = await self._transact(
                     command,
-                    lambda state: commit(command, state, actor=self._actor, direct=direct, cut=cut),
+                    lambda state: commit(
+                        command, state, actor=self._actor, direct=direct, cut=cut, ceiling=ceiling
+                    ),
                     cursor=cursor,
                     claim=claim,
                 )
@@ -649,6 +664,17 @@ class Workspace:
         if not isinstance(command, CreateArtifact | EditArtifact | ArchiveArtifact):
             return None
         return await hook(self._scope.tenant_id, self._scope.workspace_id)
+
+    async def _ceiling(self, command: Command) -> Ceiling | None:
+        """The most a thread's own limit may be set to here, for a command that sets one.
+
+        A workspace that narrows between this and the commit is not lost: the value is clamped
+        as it is read, too.
+        """
+        if not isinstance(command, SetThreadSetting):
+            return None
+        scope = self._scope
+        return await self._context.limits.ceiling(scope.tenant_id, scope.workspace_id, command)
 
     def _count(
         self, command: Command, started: float, *, outcome: str, rejection: str | None = None
@@ -1050,6 +1076,42 @@ class Workspace:
             NotFound: If there is no such thread.
         """
         await self.thread(thread_id)
+        return await self._usage(thread_id)
+
+    async def thread_context(
+        self,
+        thread_id: ThreadId,
+        *,
+        model: str | None = None,
+        window_of: WindowOf | None = None,
+    ) -> ThreadContext:
+        """Return how full a thread is for ``model``, and the limits in effect with it (ADR-0113).
+
+        What it answers is the same for everyone who may read the thread: its limits follow
+        whoever started it, never the reader.
+
+        Args:
+            thread_id: The thread.
+            model: The model that will answer its next message, by the name a message gives it;
+                ``None`` for the agent's own.
+            window_of: What a model can read, for an application whose ``Workspaces`` wasn't
+                given a :class:`~artifactr.workspace.Limits` that says.
+
+        Raises:
+            NotFound: If there is no such thread.
+        """
+        _check_text(thread_id, model)
+        thread = await self.thread(thread_id)
+        usage = await self._usage(thread_id)
+        limits, scope = self._context.limits, self._scope
+        window = await limits.window(model, otherwise=window_of)
+        in_effect = await limits.in_effect(
+            scope.tenant_id, scope.workspace_id, thread, model=model, window=window
+        )
+        return thread_context(usage, model=model, window=window, limits=in_effect)
+
+    async def _usage(self, thread_id: ThreadId) -> ThreadUsage:
+        """What a visible thread's log says of its size, for :meth:`thread_usage`."""
         found: list[Envelope] = []
         before: int | None = None
         while True:
@@ -1398,7 +1460,7 @@ def _access(command: Command) -> Access:
             return Access(
                 action=action, thread_id=command.thread_id, artifact_id=command.artifact_id
             )
-        case PostMessage() | SetFocus() | SetThreadMode() | CompactThread():
+        case PostMessage() | SetFocus() | SetThreadMode() | SetThreadSetting() | CompactThread():
             return Access(action=action, thread_id=command.thread_id)
         case GiveFeedback(target=ArtifactTarget(artifact_id=artifact_id)):
             return Access(action=action, artifact_id=artifact_id)

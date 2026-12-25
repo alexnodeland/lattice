@@ -17,7 +17,7 @@ from starlette.requests import HTTPConnection
 from artifactr.agent import ArtifactWorkspace, Runner, Session
 from artifactr.core import Actor, Forbidden, TenantId, UserActor, WorkspaceId
 from artifactr.fastapi import Unauthorized, artifactr_router
-from artifactr.workspace import Access, Gate, Hidden, InMemoryStorage, Workspaces
+from artifactr.workspace import Access, Gate, Hidden, InMemoryStorage, Limits, Workspaces
 from tests.agent.conftest import Script
 from tests.artifact_types import Checklist, Note
 
@@ -76,6 +76,7 @@ def build(
     hidden: Hidden | None = None,
     hidden_refresh: timedelta = timedelta(seconds=30),
     gate: Gate | None = None,
+    limits: Limits | None = None,
     ask: bool = False,
     **options: Any,
 ) -> tuple[FastAPI, Runner[Latch]]:
@@ -94,6 +95,7 @@ def build(
         hidden=hidden,
         hidden_refresh=hidden_refresh,
         gate=gate,
+        limits=limits,
     )
     app = closing(runner)
     router = artifactr_router(workspaces, runner, resolve_actor=resolve_actor, **options)

@@ -36,6 +36,7 @@ An application's own, with its custom roles, is in its `access.md` ([Roles and g
 | `artifactr:save_cursor` |  | ✓ |  |  |  |  |  |  |  |
 | `artifactr:set_focus` |  |  | ✓ | ✓ |  | ✓ | ✓ |  |  |
 | `artifactr:set_thread_mode` |  |  | ✓ | ✓ |  | ✓ | ✓ |  |  |
+| `artifactr:set_thread_setting` |  |  | ✓ | ✓ |  | ✓ | ✓ |  |  |
 | `artifactr:stop_run` |  |  | ✓ | ✓ |  | ✓ | ✓ |  |  |
 | `artifactr:use_model` |  |  | ✓ | ✓ |  | ✓ | ✓ |  |  |
 | `grantr:add_member` |  |  | ✓ | ✓ |  |  |  |  |  |

@@ -20,6 +20,8 @@ from pydantic import (
     Discriminator,
     Field,
     JsonValue,
+    StrictBool,
+    StrictInt,
     Tag,
 )
 
@@ -61,6 +63,25 @@ class ThreadModeChanged(_Event):
     type: Literal["thread_mode_changed"] = "thread_mode_changed"
     thread_id: ThreadId
     mode: ThreadMode
+
+
+class ThreadSettingChanged(_Event):
+    """One of a thread's own limits was set, or follows the settings again (ADR-0113).
+
+    A chat's settings are everyone's in it, so it says to what, as a person's own never does.
+    """
+
+    type: Literal["thread_setting_changed"] = "thread_setting_changed"
+    thread_id: ThreadId
+    key: str
+    """The setting's key: ``compact:auto``, ``compact:at`` or ``context-max``. Any string, since
+    a later version may have more, and a log that holds one must still be read by this."""
+
+    model: str | None = None
+    """Whose maximum ``context-max`` set; ``None`` for the others."""
+
+    value: StrictBool | StrictInt | None
+    """What it was set to, or ``None``: it follows the settings again."""
 
 
 class FocusChanged(_Event):
@@ -511,6 +532,7 @@ class UnknownEvent(BaseModel):
 KnownEvent = (
     ThreadCreated
     | ThreadModeChanged
+    | ThreadSettingChanged
     | ThreadCompacted
     | FocusChanged
     | MessagePosted
@@ -554,6 +576,7 @@ def scope_of(event: KnownEvent) -> tuple[ThreadId | None, RunId | None]:
 Event = Annotated[
     Annotated[ThreadCreated, Tag("thread_created")]
     | Annotated[ThreadModeChanged, Tag("thread_mode_changed")]
+    | Annotated[ThreadSettingChanged, Tag("thread_setting_changed")]
     | Annotated[ThreadCompacted, Tag("thread_compacted")]
     | Annotated[FocusChanged, Tag("focus_changed")]
     | Annotated[MessagePosted, Tag("message_posted")]

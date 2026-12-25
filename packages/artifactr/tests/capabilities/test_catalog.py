@@ -17,9 +17,10 @@ from artifactr.agent import Runner, Session
 from artifactr.capabilities import FILES, ArtifactrCatalogProvider, CommandRejected
 from artifactr.commands import CATALOG
 from artifactr.core import Forbidden, NotFound, UserActor
-from artifactr.workspace import Access, InMemoryStorage, Workspace, Workspaces
+from artifactr.workspace import Access, InMemoryStorage, Limits, Workspace, Workspaces
 from lattice_core.capabilities import CallContext, Capability, PersonCaller, Scope, ToolResult
 from lattice_core.commands import NotExposed
+from lattice_core.settings import context_max
 from lattice_core.taint import Clean
 from tests.agent.conftest import Gate, Script, call, make_agent, say, settled
 from tests.artifact_types import Checklist, Note
@@ -58,7 +59,8 @@ def app_tools() -> FunctionToolset[Session[Gate]]:
 
 @pytest.fixture
 def workspaces() -> Workspaces:
-    return Workspaces(InMemoryStorage(), types=[Note, Checklist])
+    limits = Limits(context_max=context_max(("fast",), high=100_000))
+    return Workspaces(InMemoryStorage(), types=[Note, Checklist], limits=limits)
 
 
 @pytest.fixture
@@ -321,3 +323,44 @@ async def test_a_thread_is_compacted_by_a_call_and_one_with_nothing_to_clear_is_
         assert compaction.note == "x"
     finally:
         await runner.aclose()
+
+
+async def test_a_threads_own_limits_are_set_by_a_call_and_one_too_high_says_how_high(
+    provider: ArtifactrCatalogProvider, workspaces: Workspaces
+) -> None:
+    name = "artifactr.set_thread_setting"
+    ws = await opened(workspaces)
+    thread = (await ws.create_thread("Launch")).id
+    told = [
+        await run(provider, name, thread_id=thread, key="compact:auto", value=False),
+        await run(provider, name, thread_id=thread, key="compact:auto", value=True),
+        await run(provider, name, thread_id=thread, key="compact:at", value=50),
+        await run(provider, name, thread_id=thread, key="context-max", model="fast", value=9000),
+    ]
+    assert told == [
+        f"Thread {thread}'s own compact:auto is off.",
+        f"Thread {thread}'s own compact:auto is on.",
+        f"Thread {thread}'s own compact:at is 50.",
+        f"Thread {thread}'s own context-max for fast is 9000.",
+    ]
+    assert (await ws.thread(thread)).settings.model_dump() == {
+        "compact_auto": True,
+        "compact_at": 50,
+        "context_max": {"fast": 9000},
+    }
+    with pytest.raises(CommandRejected) as refused:
+        await run(provider, name, thread_id=thread, key="compact:at", value=81)
+    assert refused.value.payload() == {
+        "type": "invalid_state",
+        "message": "compact:at may be at most 80 here, which is what the workspace allows",
+        "reason": "above_ceiling",
+        "key": "compact:at",
+        "model": None,
+        "ceiling": 80,
+        "source": "workspace",
+    }
+    with pytest.raises(ValidationError, match="context-max is set for a model"):
+        await run(provider, name, thread_id=thread, key="context-max", value=9000)
+    back = await run(provider, name, thread_id=thread, key="context-max", model="fast", value=None)
+    assert back == f"Thread {thread} follows the settings again for context-max for fast."
+    assert (await ws.thread(thread)).settings.context_max == {}

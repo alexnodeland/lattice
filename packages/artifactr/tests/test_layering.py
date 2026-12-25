@@ -53,6 +53,7 @@ LAYERS: dict[str, tuple[set[str], set[str]]] = {
         {"artifactr.core", "artifactr.telemetry", "artifactr.workspace"},
         {
             "pydantic",
+            "lattice_core.context",
             "lattice_core.integrations",
             "lattice_core.settings",
             "lattice_core.text",

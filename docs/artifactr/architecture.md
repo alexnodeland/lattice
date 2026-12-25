@@ -82,9 +82,9 @@ The inner layers (core, telemetry, workspace, agent) form a hexagon of ports and
 
 | Package | Depends on | Role | Responsibility |
 |---|---|---|---|
-| `artifactr.core` | pydantic, jsonpatch, lattice-core's `schema` | Inner | Every rule. Pure, synchronous, no I/O, no pydantic-ai, no OpenTelemetry. |
+| `artifactr.core` | pydantic, jsonpatch, lattice-core's `schema`, `context` and `text` | Inner | Every rule. Pure, synchronous, no I/O, no pydantic-ai, no OpenTelemetry. |
 | `artifactr.telemetry` | core, the OpenTelemetry API, lattice-core's telemetry contract | Inner; its port is the OpenTelemetry API | Span attribution, the metric registry, and recording through the API. |
-| `artifactr.workspace` | core, telemetry, lattice-core's `text` and `integrations` | Inner; owns the `Storage` port | `Workspaces`, `Workspace`, storage protocols, in-memory storage. |
+| `artifactr.workspace` | core, telemetry, lattice-core's `text`, `integrations`, `settings` and `context` | Inner; owns the `Storage` port | `Workspaces`, `Workspace`, storage protocols, in-memory storage. |
 | `artifactr.agent` | workspace, telemetry, pydantic-ai | Inner; owns the `TurnContext`, `TurnEvaluator` and `CommandResults` ports | The `ArtifactWorkspace` capability, `Session`, `Runner`, live-output helpers, and the memory of commands' results. |
 | `artifactr.scores` (needs evalr, from the `langfuse` or `evals` extra) | telemetry, workspace, evalr's core | Uses evalr's `ScoreSink` and `ScoreConfigStore` ports | Feedback as scores, named as each type is registered, and the mirror that records a workspace's feedback in a sink. |
 | `artifactr.sql` (extra) | workspace, SQLAlchemy 2 async, Alembic, lattice-core's `sql` | Adapter for `Storage` | Durable storage on PostgreSQL and SQLite, and its migrations. |

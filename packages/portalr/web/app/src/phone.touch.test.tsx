@@ -131,7 +131,8 @@ test("a plain approval holds the window's foot, so the bar has nothing to mirror
     "/t/acme/w/notes/threads/thr_1",
     serve,
     () => null,
-    APPROVAL(undefined),
+    // As the server sends a plain one: a review with nothing in it.
+    APPROVAL({}),
   );
   const approve = screen.getByRole("button", { name: "Approve" });
   await expect.element(approve).toBeInTheDocument();

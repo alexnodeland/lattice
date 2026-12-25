@@ -165,7 +165,7 @@ As a turn begins in a chat that has reached its start, the `Runner` compacts it 
 - **The turn may start later for it,** by as long as the model takes to write a page. A `compacting` live event says so, and `thread_compacted` has `automatic`, with what the chat used, its start and its maximum.
 - **It never costs anyone their turn.** Where the summary fails, takes longer than `Liveness` waits for a first output, or keeps no line, old results are cleared if that frees a tenth of the maximum, and the turn goes on. Stopping the run stops both.
 - **It is not tried at every turn.** A model is asked again only once a tenth of the maximum has passed out of the newest two turns since it was last asked.
-- **Your `authorize` is asked for `artifactr:compact_thread` as the `Runner`,** `SystemActor(name="runner")`, and not as the turn's author: someone who may post and not compact still has a chat that goes on. If you refuse the `Runner`, no chat is compacted by itself, and a warning in the log says so once. grantr's built-in `application` role refuses it for now, so with grantr no chat is compacted by itself yet.
+- **It is recorded as a step of the turn.** Your `authorize` is asked for `artifactr:record` as the `Runner`, `SystemActor(name="runner")`, and not for `artifactr:compact_thread`, which is for someone who asks: whoever may post and not compact still has a chat that goes on. To turn it off, set `compact:auto` off.
 - **It needs a size that was measured:** the last request's count, from your provider. A chat whose provider reports no usage is never known to be near its maximum.
 - **A run that goes on after an answer isn't compacted,** and neither is a turn's own work while it runs: the next turn makes the room.
 

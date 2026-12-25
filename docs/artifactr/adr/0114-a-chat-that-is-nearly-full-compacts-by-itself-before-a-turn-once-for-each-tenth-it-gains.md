@@ -14,7 +14,11 @@ What makes that hard is what each compaction costs. It loses the prompt cache on
 
 ## Decision
 
-**1. The chat's setting asks for it, and the Runner carries it out.** On demand asks `artifactr:compact_thread` of the person. By itself it asks nothing of whoever's turn it is: someone who may post and not compact would have a chat that fills up. The action is asked of the Runner, who commits it, so the actor of the event is the Runner. An application whose `authorize` refuses its own Runner that action turns this off. That is logged as a warning, once per process, since nobody would see it otherwise.
+**1. The chat's setting asks for it, and it is a step of the turn.** On demand asks `artifactr:compact_thread` of the person. By itself it asks nothing of whoever's turn it is: someone who may post and not compact would have a chat that fills up. The Runner commits it, and is asked `artifactr:record`, as it is for whatever else it records of a turn. So the actor of the event is the Runner.
+
+- A command's action is its type ([ADR-0056](0056-access-asked-in-every-workspace-method.md)), and this is the one exception. The cut decides: one with `automatic` asks `artifactr:record`, one without asks `artifactr:compact_thread`. ADR-0110 didn't record a compaction under `record` because that asks the runner's own action and not whoever asked for it. Here nobody did.
+- No surface takes a cut: `compact_thread` has no field for one, and REST, the WebSocket and the catalog refuse a command with a field it doesn't have. So only code in the application's process can say that a compaction was automatic, and only as an actor who may record a turn.
+- It is asked before a model is, and again at the commit. An application that refuses its Runner `artifactr:record` still has turns, whose steps the agent records for their author. There this fails before anything is spent, which is logged as an error, and the turn goes on.
 
 **2. What the model reads is what the turn's author may see, and it is the turn's own model.** The request for the summary is made as the agent acting for that author, by the code that serves on demand, so the same rules hold: what is hidden from someone is in nothing they are sent or shown, and what is hidden from the author is named, to whoever may see it, as left out (ADR-0112 and its amendment). The event's actor no longer says for whom a summary was written. `automatic.run_id` names the run, and the run's `run_started` says whom it acts for.
 
@@ -34,7 +38,7 @@ What is freed is counted without the artifacts the chat follows, which ADR-0110'
 
 *What it costs the cache.* A chat that is cleared now and summarized later loses its cache twice, where a summary at once would have lost it once. The rule above keeps the two at least a tenth of the maximum apart, since the clearing left the chat that far below the start. In return, a chat full of tool results never waits for a model, and loses no words.
 
-**7. That a model is about to be asked is saved before it is.** The mark is a cursor of the Runner's, at the newest chunk of history that had grown old. A process that dies while the model answers leaves the mark, so the next turn doesn't ask again. The thread's claim keeps two processes from asking at once, and the compaction is committed under that claim. The cursor itself isn't: a process that lost its claim between reading the mark and saving it could have one more asked.
+**7. That a model is about to be asked is saved before it is.** The mark is a cursor of the Runner's, beside those it keeps already, at the newest chunk of history that had grown old. A process that dies while the model answers leaves the mark, so the next turn doesn't ask again. The thread's claim keeps two processes from asking at once, and the compaction is committed under that claim. The cursor itself isn't: a process that lost its claim between reading the mark and saving it could have one more asked.
 
 **8. It never costs anyone their turn.** A summary that fails, hangs, is empty or is a call to a tool leaves the clearing, if that frees a tenth, or nothing; the event says why, as on demand. The wait is bounded by the model's first-output limit (`Liveness`: two minutes, or five for a local model). If someone compacts the chat meanwhile, theirs is the one that counts. Any other error is logged, and the turn goes on.
 
@@ -54,6 +58,7 @@ What is freed is counted without the artifacts the chat follows, which ADR-0110'
 | Option | Why not |
 |---|---|
 | **Ask the turn's author for `artifactr:compact_thread`** | A chat where only someone who may not compact writes would fill up. |
+| **Ask the Runner for `artifactr:compact_thread`, and give it to grantr's `application` role** | This was built first. That role holds none of a person's other commands ([grantr's ADR-0019](../../grantr/adr/0019-runtime-actions-and-the-application-role.md)), so in an application generated with grantr no chat compacted by itself, with one warning in the log. With the action, the application's code rules, which are checked as the same principal, could compact a chat on demand, which nobody asked for. And any other application could turn this off without meaning to. |
 | **Do it as the turn ends, not as one begins** | Nobody would wait. But most chats never have another turn, and each would have paid for a summary; and the model of the next turn isn't known yet. |
 | **Do it before `run_started`** | It couldn't be stopped, and a crash would leave the message to start it all again. |
 | **Always summarize, never clear alone** | One lost cache fewer for a chat that is cleared and later summarized. But each chat full of tool results would wait for a model, and pay for a request, where nothing had to be written. |
@@ -61,8 +66,7 @@ What is freed is counted without the artifacts the chat follows, which ADR-0110'
 
 ## Consequences
 
-- **Easier:** a long chat goes on without anyone looking after it. Any application that gives `Limits` a `window_of`, or whose settings have a `context-max`, and that lets the Runner compact, has this from its next release on: `compact:auto` is on by default and starts at 80%. One that gives neither, as docplan, has no maximum, and nothing changes.
-- **Under grantr it is off for now.** The Runner is checked as grantr's built-in `application` role, which doesn't hold `artifactr:compact_thread`: [grantr's ADR-0019](../../grantr/adr/0019-runtime-actions-and-the-application-role.md) gives it none of a person's other commands. So an application generated from stackr's template with grantr, which is its default, logs the warning once and compacts nothing by itself. To give the role that action also lets the application's code rules, which are checked as the same principal, compact a chat on demand. That is a decision of grantr's, and isn't made here.
+- **Easier:** a long chat goes on without anyone looking after it. Any application that gives `Limits` a `window_of`, or whose settings have a `context-max`, has this from its next release on: `compact:auto` is on by default and starts at 80%. One that gives neither, as docplan, has no maximum, and nothing changes.
 - **Harder:** a turn may start with a wait of as long as the model takes to write a page. A client that doesn't know `compacting` shows a turn that hasn't begun to answer.
 - **Each new turn reads the chat's context,** which is a page or more of the log and the settings. The history is read again only for a chat that is due.
 - **`Limits(window_of=...)` must be given.** The HTTP router's own `window_of` answers its context read alone, and the Runner doesn't have it.
@@ -73,7 +77,6 @@ What is freed is counted without the artifacts the chat follows, which ADR-0110'
 
 1. [x] `compaction_due`, the Runner's `_make_room`, `automatic` on the event and the thread, the `compacting` live event
 2. [x] The client's types, and a run's `compacting`
-3. [ ] grantr's `application` role may compact, or it is decided that it may not
-4. [ ] A full chat refuses the message
-5. [ ] Room inside a running turn
-6. [ ] The portal shows it
+3. [ ] A full chat refuses the message
+4. [ ] Room inside a running turn
+5. [ ] The portal shows it

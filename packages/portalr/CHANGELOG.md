@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.29.0...portalr-v0.30.0) (2026-12-25)
+
+
+### Features
+
+* **portalr:** Phosphor's icons in place of the kit's own ([#1750](https://github.com/alexnodeland/lattice/issues/1750)) ([8829408](https://github.com/alexnodeland/lattice/commit/882940863f0413f95bf51cd9e825f7ab1fa9cf49))
+
 ## [0.29.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.28.0...portalr-v0.29.0) (2026-12-25)
 
 

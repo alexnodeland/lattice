@@ -76,8 +76,8 @@ export function say(
     basis === "other_model"
       ? ` Counted by ${(measured && (labelled(measured) ?? measured)) || "another model"}, which counts differently.`
       : "";
-  // What was said since the last request is an estimate, and makes the whole one.
-  const amount = `${estimated > 0 ? "about " : ""}${count(used ?? 0)}`;
+  // What was said since the last request, or a compaction left out, is an estimate: so is the whole.
+  const amount = `${estimated !== 0 ? "about " : ""}${count(used ?? 0)}`;
   if (fraction === null || !window.tokens) {
     return {
       sentence: capital(

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.16.0...grantr-v0.17.0) (2026-12-25)
+
+
+### Features
+
+* **grantr:** a person's own settings, starting with how long chats compact ([#1679](https://github.com/alexnodeland/lattice/issues/1679)) ([0752009](https://github.com/alexnodeland/lattice/commit/075200952f2293639693e5feb7448741c02515a0))
+
 ## [0.16.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.15.0...grantr-v0.16.0) (2026-12-25)
 
 

@@ -41,7 +41,8 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
-unset DOCKER_DEFAULT_PLATFORM
+DOCKER_DEFAULT_PLATFORM=$(../../scripts/docker-platform)
+export DOCKER_DEFAULT_PLATFORM
 
 readonly name=stackr-files-check
 status=0

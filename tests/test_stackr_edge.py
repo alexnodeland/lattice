@@ -6,6 +6,8 @@ only three calls reach GoTrue, the ones supabase-js's sign-in makes, and every o
 the admin API, however it is escaped or traversed, must not. These tests send the raw requests.
 """
 
+import functools
+import os
 import re
 import shutil
 import socket
@@ -18,7 +20,8 @@ from pathlib import Path
 
 import pytest
 
-HOST = Path(__file__).parent.parent / "packages" / "stackr" / "deploy" / "host"
+ROOT = Path(__file__).parent.parent
+HOST = ROOT / "packages" / "stackr" / "deploy" / "host"
 DOMAIN = "example.test"
 APP = f"app.{DOMAIN}"
 AUTH = f"auth.{DOMAIN}"
@@ -27,8 +30,19 @@ STUB = ':{port} {{\n\trespond "{name} {{http.request.uri}}"\n}}\n'
 pytestmark = pytest.mark.skipif(shutil.which("docker") is None, reason="needs docker")
 
 
+@functools.cache
+def native() -> dict[str, str]:
+    """The environment, with the platform Docker itself runs on, whatever the shell asks for."""
+    asked = subprocess.run(
+        [ROOT / "scripts" / "docker-platform"], capture_output=True, text=True, check=True
+    )
+    return os.environ | {"DOCKER_DEFAULT_PLATFORM": asked.stdout.strip()}
+
+
 def docker(*args: str) -> str:
-    done = subprocess.run(["docker", *args], capture_output=True, text=True, check=True)
+    done = subprocess.run(
+        ["docker", *args], env=native(), capture_output=True, text=True, check=True
+    )
     return done.stdout.strip()
 
 

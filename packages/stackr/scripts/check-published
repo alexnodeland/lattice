@@ -29,6 +29,7 @@ project's name alone. Needs Docker with Compose; it pulls the images the parts n
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import re
@@ -48,6 +49,15 @@ import yaml
 
 from _env import ROOT
 from _published import generate
+
+
+@functools.cache
+def native() -> dict[str, str]:
+    """The environment, with the platform Docker itself runs on, whatever the shell asks for."""
+    script = ROOT.parent.parent / "scripts" / "docker-platform"
+    asked = subprocess.run([script], capture_output=True, text=True, check=True)
+    return os.environ | {"DOCKER_DEFAULT_PLATFORM": asked.stdout.strip()}
+
 
 MEMORY = {
     "clickhouse": "1g",
@@ -157,7 +167,7 @@ class Project:
 
     @property
     def env(self) -> dict[str, str]:
-        base = {k: v for k, v in os.environ.items() if k != "DOCKER_DEFAULT_PLATFORM"}
+        base = dict(native())
         base.pop("COMPOSE_PROFILES", None)
         base["COMPOSE_PROJECT_NAME"] = self.name
         return base | {name: str(port) for name, port in self.ports.items()}
@@ -415,9 +425,8 @@ READ_ALL = (
 
 
 def docker(*args: str, timeout: int = 600) -> subprocess.CompletedProcess[str]:
-    env = {k: v for k, v in os.environ.items() if k != "DOCKER_DEFAULT_PLATFORM"}
     return subprocess.run(
-        ["docker", *args], env=env, capture_output=True, text=True, timeout=timeout
+        ["docker", *args], env=native(), capture_output=True, text=True, timeout=timeout
     )
 
 

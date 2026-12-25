@@ -19,6 +19,7 @@ tasks:
       - 'Dockerfile'
       - '/scripts/image'
       - '/scripts/compose-project.sh'
+      - '/scripts/docker-platform'
       - 'Dockerfile.dockerignore'
       - 'README.md'
       - 'pyproject.toml'

@@ -103,9 +103,7 @@ test("how full the chat is is read as the menu opens, for the model the next mes
   await expect.element(screen.getByRole("button", { name: "Thread actions" })).toBeVisible();
   expect(GET).not.toHaveBeenCalled();
   await screen.getByRole("button", { name: "Thread actions" }).click();
-  await expect
-    .element(screen.getByText("About 40% of what this model can read at once."))
-    .toBeVisible();
+  await expect.element(screen.getByText("4,000 of 10,000 tokens used (40%).")).toBeVisible();
   expect(GET).toHaveBeenCalledOnce();
   expect(GET.mock.calls[0]).toEqual([
     null,
@@ -121,9 +119,7 @@ test("how full the chat is is read as the menu opens, for the model the next mes
   expect(menu.element().querySelector("[aria-hidden] > [style]")).not.toBeNull();
   // Announced as the menu opens: the menu is described by the sentence.
   const said = menu.element().getAttribute("aria-describedby") ?? "";
-  expect(document.getElementById(said)?.textContent).toBe(
-    "About 40% of what this model can read at once.",
-  );
+  expect(document.getElementById(said)?.textContent).toBe("4,000 of 10,000 tokens used (40%).");
   const { violations } = await axe.run(menu.element(), { resultTypes: ["violations"] });
   expect(violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.failureSummary}`))).toEqual([]);
   // Nothing in it takes the arrow keys: the first arrow goes to an item.
@@ -135,11 +131,11 @@ test("each time the menu opens it asks again, and a run that ends while it is op
   const { api: read, GET } = api();
   const screen = await render(<Menu fill={fillOf(read)} />);
   await screen.getByRole("button", { name: "Thread actions" }).click();
-  await expect.element(screen.getByText(/^About 40%/)).toBeVisible();
+  await expect.element(screen.getByText(/^4,000 of 10,000/)).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(screen.getByRole("menu")).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "Thread actions" }).click();
-  await expect.element(screen.getByText(/^About 40%/)).toBeVisible();
+  await expect.element(screen.getByText(/^4,000 of 10,000/)).toBeVisible();
   expect(GET).toHaveBeenCalledTimes(2);
   await screen.rerender(<Menu fill={fillOf(read, { running: true })} />);
   expect(GET).toHaveBeenCalledTimes(2);

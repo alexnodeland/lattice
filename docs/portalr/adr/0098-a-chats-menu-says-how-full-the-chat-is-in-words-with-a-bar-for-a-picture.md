@@ -1,6 +1,6 @@
 # ADR-0098: A chat's menu says how full the chat is, in words, with a bar for a picture
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-24 (see Amendment), and by [ADR-0099](0099-good-is-a-blue-and-bad-an-orange-in-the-brand-kit.md) (the bar's colours)
 **Date:** 2026-12-24
 **Deciders:** Alex Nodeland
 **Implements:** the portal's half of [artifactr ADR-0108](../../artifactr/adr/0108-what-a-model-holds-and-how-full-a-chat-is.md) and [RFC-0018](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md)'s first Tracking item, "how full the chat is, in the chat's menu"
@@ -39,3 +39,15 @@ Three limits shape the drawing. The first page's size is a ceiling the owner rai
 - Easier: compaction's notice and `/compact` can say the same sentence, from the same function.
 - Harder: nothing in the first load grows by more than the loader; the bar's colours follow the brand kit's.
 - To revisit: a real screen reader's reading of the menu; blue and orange tokens; the figure for the model the composer will choose, before the picker has loaded and when the remembered model is no longer offered.
+
+## Amendment (2026-12-24)
+
+The sentences gave a share of "what this model can read at once", and not how much that is. The owner found that opaque: the maximum differs from model to model, and the server says it exactly. So the sentence gives the tokens, the maximum and the model, and the share after them:
+
+- measured: "51,200 of 128,000 tokens used (40%) with Fast."; from 80% on, "Nearly full: …"; at the maximum, "Full: …";
+- "about" before the tokens where part of them is an estimate, of what was said since the last request, and only there;
+- over: "Over the maximum: 12,000 of 10,000 tokens (120%) with Fast. The next message may fail.";
+- nothing sent yet: "Nothing has been sent to a model yet. Fast can read up to 128,000 tokens.";
+- a maximum that isn't known: "3,214 tokens used. The most Fast can read isn't known."
+
+The model has the label its picker gives it, read as the menu opens unless the picker has already read it. It isn't named where only one model is offered, or where the models can't be read. How a share is rounded is unchanged.

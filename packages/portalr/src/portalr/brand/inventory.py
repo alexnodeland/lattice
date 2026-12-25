@@ -140,6 +140,14 @@ ROLES: tuple[Group, ...] = (
         ),
     ),
     Group(
+        "Good and bad, as marks and never as text: a blue where there is no need to act, and an"
+        " orange where there is, never a green and a red. Each is 3:1 or more on the paper and the"
+        " surface, and the pair is 20 or more apart, to CIEDE2000, to every reader. The orange is"
+        " near the gold and the red above to some readers, so a status keeps its shape and its"
+        " word, and these two are for what has only these two states (portalr ADR-0099).",
+        _rows("color", ("color.good", "--good"), ("color.bad", "--bad")),
+    ),
+    Group(
         "A chart's series, in this order and no more: tints of the brand violet, then one accent,"
         " a teal, as marks and never as text (ADR-0021, ADR-0036). Each is 3:1 or more on the"
         " paper and the surface, and the pairs are 20 or more apart, to CIEDE2000, to every"

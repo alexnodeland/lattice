@@ -136,6 +136,16 @@ def test_marks_too_close_to_tell_apart_are_refused(kit: Path) -> None:
     assert "to protanopia" in said
 
 
+def test_a_good_and_a_bad_that_a_reader_without_green_cant_tell_apart_are_refused(
+    kit: Path,
+) -> None:
+    pair = {"good": {"$value": "#3f7d20"}, "bad": {"$value": "#b0452a"}}
+    write(kit, {"color": pair}, "tokens.light.json")
+    said = faults(kit)
+    assert "light: --good and --bad are 1.6 apart to deuteranopia, under 20" in said
+    assert "apart to every reader" not in said
+
+
 def test_motion_past_its_guard_rails_is_refused(kit: Path) -> None:
     write(
         kit,

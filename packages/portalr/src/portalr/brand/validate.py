@@ -37,8 +37,13 @@ _DERIVED = {
 }
 """The colours base.css mixes from the kit's: each the first at a share, with the second."""
 
-_MARKS = (("chart-1", "chart-2", "chart-3"), ("status-failed", "status-warn", "chart-3"))
-"""Sets whose members must be told apart to every reader: the series, and the statuses."""
+_MARKS = (
+    ("chart-1", "chart-2", "chart-3"),
+    ("status-failed", "status-warn", "chart-3"),
+    ("good", "bad"),
+)
+"""Sets whose members must be told apart to every reader: the series, the statuses, and the pair
+that says good or bad."""
 
 
 def _rgba(value: object) -> Rgba:

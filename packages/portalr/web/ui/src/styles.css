@@ -261,6 +261,8 @@
   --color-danger: var(--danger);
   --color-status-failed: var(--status-failed);
   --color-status-warn: var(--status-warn);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
   --color-on-danger: var(--on-danger);
   --color-danger-hover: var(--danger-hover);
   --color-danger-wash: var(--danger-wash);

@@ -62,6 +62,10 @@ class Compaction(BaseModel):
 
     lines: tuple[SummaryLine, ...] = ()
     carries: tuple[Carried, ...] = ()
+    left_out: tuple[ArtifactId, ...] = ()
+    """The artifacts the summarized turns show that were hidden from whom they were summarized
+    for, as its reader may see them (ADR-0112's amendment)."""
+
     dropped: tuple[DroppedLine, ...] = ()
     reason: str = ""
     model: str | None = None
@@ -93,6 +97,9 @@ class Cut(BaseModel):
     """The lines it adds to those in effect."""
 
     carries: tuple[Carried, ...] = ()
+    left_out: tuple[ArtifactId, ...] = ()
+    """The artifacts it adds to those the summary leaves out."""
+
     dropped: tuple[DroppedLine, ...] = ()
     reason: str = ""
     model: str | None = None

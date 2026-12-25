@@ -215,6 +215,11 @@ class ThreadCompacted(_Event):
     compaction holds them all; the later win."""
 
     carries: tuple[Carried, ...] = ()
+    left_out: tuple[ArtifactId, ...] = ()
+    """The artifacts the summarized turns show that no line may be of, since each was hidden from
+    whom the summary of its turn was written for; the earlier compactions' too. A reader has
+    those they may see, and nothing says that there are others (ADR-0112's amendment)."""
+
     dropped: tuple[DroppedLine, ...] = ()
     """The lines the model wrote that were not kept."""
 

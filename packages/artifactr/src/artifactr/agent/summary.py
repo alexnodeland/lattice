@@ -26,8 +26,8 @@ from pydantic_ai import (
     UserPromptPart,
 )
 
-from artifactr.agent.compaction import PEOPLES_WORDS, is_summary
-from artifactr.agent.shown import CHANGES
+from artifactr.agent.compaction import PEOPLES_WORDS, boundary_index, is_summary
+from artifactr.agent.shown import CHANGES, ties
 from artifactr.core import (
     PEOPLES_SECTIONS,
     SECTIONS,
@@ -51,6 +51,7 @@ __all__ = [
     "instruction",
     "known",
     "sources",
+    "unseen",
 ]
 
 MIN_QUOTE: Final = 8
@@ -130,6 +131,32 @@ async def known(workspace: Workspace) -> dict[ArtifactId, set[str]]:
     for proposal in await workspace.proposals(status=None):
         ids.setdefault(proposal.artifact_id, {proposal.artifact_id}).add(proposal.id)
     return ids
+
+
+def unseen(
+    history: Sequence[ModelMessage],
+    after: str | None,
+    upto: str,
+    hidden: Mapping[ArtifactId, Collection[str]],
+) -> tuple[ArtifactId, ...]:
+    """The hidden artifacts that the turns a summary newly covers show, by id, in order.
+
+    What was read of them isn't in the request for the summary, so no line is of it, and once the
+    summary stands in for those turns nothing says that it was there. The turns are looked at as
+    they were saved: an earlier compaction may have cleared the very result that names one.
+
+    Args:
+        history: The thread's messages, whole.
+        after: The ``run_id`` the summary in effect ends at, or ``None`` before the first.
+        upto: The ``run_id`` the new one ends at.
+        hidden: The artifacts hidden from whom it is written for, each with the ids that name it.
+    """
+    if not hidden:
+        return ()
+    start = None if after is None else boundary_index(history, after)
+    covered = history[start or 0 : boundary_index(history, upto)]
+    found = ties(covered, hidden).values()
+    return tuple(sorted({artifact for artifacts in found for artifact in artifacts}))
 
 
 def sources(

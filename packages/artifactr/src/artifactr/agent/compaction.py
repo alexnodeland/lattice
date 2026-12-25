@@ -33,6 +33,7 @@ from artifactr.agent.shown import told_before, without
 from artifactr.core import (
     ASK_USER,
     SECTIONS,
+    ArtifactId,
     Carried,
     Compaction,
     CompactionId,
@@ -78,6 +79,13 @@ HEADER: Final = (
     "gives a short quote of what it rests on. Where two lines disagree, the later one is right. "
     "The messages after it are word for word."
 )
+
+MISSING: Final = (
+    "What was read of these artifacts in the earlier part may be missing from this summary: "
+    "{ids}. Read one again if you need it."
+)
+"""What a reader who may see them is told of the artifacts a summary leaves out. It doesn't say
+why: that they were hidden from someone is not the reader's to be told in words."""
 
 _TITLES: Final[Mapping[Section, str]] = {
     "goal": "What the people want",
@@ -185,6 +193,8 @@ def _rendered(compaction: Compaction) -> str:
     if compaction.carries:
         out.append("\nOpen when this summary was written, by id:")
         out += [_carried_line(item) for item in compaction.carries]
+    if compaction.left_out:
+        out.append(f"\n{MISSING.format(ids=', '.join(compaction.left_out))}")
     out.append("</conversation-summary>")
     return "\n".join(out)
 
@@ -273,6 +283,8 @@ class Written:
 
     model: str | None = None
     usage: StepUsage | None = None
+    left_out: tuple[ArtifactId, ...] = ()
+    """The artifacts the turns it covers show that were hidden from whom it was written for."""
 
 
 @dataclass(frozen=True)
@@ -375,6 +387,7 @@ def cut_of(
     if clears_to is not None and in_effect is not None and clears_to <= in_effect.clears_to:
         clears_to = None
     lines = () if written is None else written.lines
+    unseen = written.left_out if written is not None and lines else ()
     ends = covers.run_id if covers is not None and lines else None
     if clears_to is None and not lines:
         return None
@@ -386,6 +399,7 @@ def cut_of(
         summarizes_to=ends or (in_effect.summarizes_to if in_effect else None),
         lines=(*(in_effect.lines if in_effect else ()), *lines),
         carries=tuple(carries),
+        left_out=(*(in_effect.left_out if in_effect else ()), *unseen),
     )
     return Cut(
         in_effect=None if in_effect is None else in_effect.compaction_id,
@@ -395,6 +409,7 @@ def cut_of(
         summarizes_to=ends,
         lines=lines,
         carries=tuple(carries),
+        left_out=unseen,
         dropped=() if written is None else written.dropped,
         reason="" if written is None else written.reason,
         model=None if written is None else written.model,

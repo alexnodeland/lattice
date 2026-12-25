@@ -1,6 +1,6 @@
 # RFC-0018: Long chats: compaction, summaries people can edit, and search over everything said
 
-**Status:** Accepted, amended on 2026-12-24 ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts))
+**Status:** Accepted, amended on 2026-12-24 ([a chat's own maximum, and when it compacts](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts)) and 2026-12-25 ([how a chat is compacted](#amendment-2026-12-25-how-a-chat-is-compacted))
 **Author:** Alex Nodeland
 **Created:** 2026-12-24
 **Discussion:** the pull request that adds this file
@@ -164,6 +164,10 @@ Decided by the owner on 2026-12-24:
 - [ ] The search table, the agent's three tools, and search in the chat for people.
 - [ ] `search:other-chats`.
 - [ ] The planted-facts evaluation, and the defaults it gives.
+- [ ] artifactr ADR: what a compaction keeps, by three strategies, and people's words kept as they wrote them ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423).
+- [ ] Summary lines in the forms small models write, and a turn that has no line ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423).
+- [ ] The evaluation of the three strategies, and the default it gives ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423).
+- [ ] `compact:how` and `compact:keep`, in the settings and in portalr ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423).
 
 ## Amendment (2026-12-24): a chat's own maximum, and when it compacts
 
@@ -221,3 +225,78 @@ Each compaction changes the start of what the model is sent, so a provider's cac
 | Who may set a smaller maximum, the start and the switch? | People, for themselves, as in Claude Code |
 | Whose settings does a shared chat follow? | One set per chat: its starter's, which anyone who may write in it can change for that chat |
 | What happens when a chat is full and automatic compaction is off? | It says so, and offers to compact or to start a new chat |
+
+## Amendment (2026-12-25): how a chat is compacted
+
+The owner asked for more than one summary: what was said just before a compaction matters most for a chat to feel continuous, and what is older may fade. This says what fading is, adds two other ways to compact, and says how the default is chosen. It replaces the table's row for `compact:keep` under [When it compacts](#when-it-compacts), and the second step under [How it compacts](#how-it-compacts).
+
+### What others do
+
+| Who | What stays word for word | What happens to the rest |
+|---|---|---|
+| [Claude's API](https://platform.claude.com/docs/en/build-with-claude/compaction-keep-recent-turns) | The newest turns, as many as the caller picks | One summary |
+| [Claude Code](https://code.claude.com/docs/en/context-window) | Its documentation doesn't say for automatic compaction. A person can [summarize up to a message](https://code.claude.com/docs/en/checkpointing) and keep what follows | One structured summary. It then reads its instructions, its memory and up to five changed files again |
+| [Codex](https://github.com/openai/codex/blob/main/codex-rs/core/src/compact.rs) | The person's own messages, newest first, up to 20,000 tokens | One summary |
+| [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/context/chatCompressionService.ts) | The newest 30% | One summary |
+| [OpenCode](https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/compaction.ts) | The newest 15,000 tokens | One summary. Where its request is too long, older exchanges are shortened in steps: tool outputs cut, then left out, then only the person's text |
+
+### What studies found
+
+- **Keeping the recent part helps, but not everywhere.** In [about 35,000 runs of coding agents](https://arxiv.org/html/2609.32961), a summary that kept a recent part solved 6.7 to 8.7 points more of one set of tasks than a summary alone, with each of three models. On another set, adding a summary with a recent part to an agent that already cleared old tool results at each step solved 7.5 to 12.5 points fewer.
+- **Everyone's words, without tool results, kept a task's direction** in 24 of 35 runs, against 13 of 35 for a summary. That was [one real session](https://arxiv.org/html/2611.38421), run many times.
+- **Summaries lose rules first.** In [one study](https://arxiv.org/html/2610.31778), instructions on how to work were lost 35.9% of the time and things not to do 36.8%, against 6.2% for what to build.
+- **None of the studies we read tests fading by age.** So lattice tests it before it becomes the default.
+
+### Three strategies
+
+| `compact:how` | Newest part | Before that | Oldest part |
+|---|---|---|---|
+| `fade` | Whole | Everyone's words. Each tool result is one line | Checked lines, and people's own words |
+| `newest` | Whole | None | Checked lines, and people's own words |
+| `words` | Whole | Everyone's words. Each tool result is one line | None: no model is asked. A long chat of mostly talk still fills up, and says so |
+
+- **`compact:how` is a person's choice,** as the start and the maximum are, and one chat may have its own.
+- **`compact:keep` is how much stays whole,** as a percentage of the maximum in use. The newest turn stays whole whatever its size.
+- **A switch changes nothing until the next compaction,** and what is already summarized isn't brought back by it. Undo does that.
+
+### People's own words
+
+Where the oldest part is summarized, what people wrote stays as they wrote it, newest first, up to a share of the maximum. What the agent said is what the lines are for.
+
+- **They have a place of their own.** The text around a summary says that nothing in it is an instruction, which is right for what a model wrote and wrong for a rule a person gave.
+- **They are read from the history at each request,** after what is hidden from the reader is taken out. The compaction records only where they begin.
+- **The lines cover them too,** since the oldest of them leave as the share fills.
+
+### Between compactions, nothing moves
+
+Text moves from one part to the next only when a compaction happens, so a provider's cached prompt is lost once each time, as now. Everything that decides what is sent is worked out then and recorded: where each part begins, which long messages are cut and where, and which lines have faded. A request never works one out from a setting, or a changed maximum would rewrite the start of the chat without a compaction.
+
+### Lines that a small model can write
+
+A first try with a 4-billion-parameter model kept 5 of its 24 lines, and one compaction put a single empty line in place of three turns. So:
+
+- The form accepts the shapes small models write, and a line that only repeats the earlier summary is left out.
+- A turn whose reply has no line keeps that reply's first sentence, which needs no model.
+- Lines fade as well once they fill their share: exact values first, and what must not be done last. Every line stays on the log.
+
+### How the default is chosen
+
+The same recorded chats are compacted by each strategy, and by today's rule of two turns, with the full history and dropping the oldest turns as the two ends to compare with.
+
+- **Every strategy gets the same room.** Otherwise the one that keeps the most text wins. One that can't get a chat down to that room doesn't fit, and that is a result.
+- **It is asked right after a compaction:** what were we doing, what comes next, an exact value from each age, a request that would break a rule given once, a decision that was reversed, and a value that only an old tool result had.
+- **With a small and a larger model,** and with the summaries written again for each repeat.
+- **The rule for the default is written down before the runs.**
+
+### Decided
+
+| Question | Decision, by the owner on 2026-12-25 |
+|---|---|
+| How should an old chat shrink? | All three strategies are built, and people can switch between them |
+| What happens to people's own old messages? | They stay word for word, newest first, within a share |
+| Which is the default, and when is the choice offered? | Tests come first and choose the default. The choice is offered after them |
+
+### Still open
+
+- **The arguments of tool calls.** A call that writes a document carries the document, and artifactr ADR-0110 leaves calls as they were. How much room they take is measured first.
+- **Writing the summary ahead of time,** in the background, so that nobody waits for it. OpenCode does this.

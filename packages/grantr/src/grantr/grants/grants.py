@@ -268,13 +268,19 @@ class Grants:
         and those who may restrict it: the workspace's admins, and the tenant's owners and
         admins. The application's own principal sees everything.
         """
-        items = await self._storage.restricted(tenant, workspace)
-        if not items or await self._sees_everything(subject):
+        return await self._hidden(self._storage, tenant, subject, workspace)
+
+    async def _hidden(
+        self, reads: Reads, tenant: TenantId, subject: Subject, workspace: WorkspaceId | None
+    ) -> Visibility:
+        """What :meth:`hidden` answers, as ``reads`` has it: in every workspace, for None."""
+        items = await reads.restricted(tenant, workspace)
+        if not items or await self._sees_everything(reads, subject):
             return Visibility()
         hidden = list(items)
         if not isinstance(subject, Agent):
-            grants = _implied(tenant, subject, await self._storage.grants(tenant, subject))
-            custom = await self._custom(self._storage, tenant, grants)
+            grants = _implied(tenant, subject, await reads.grants(tenant, subject))
+            custom = await self._custom(reads, tenant, grants)
             hidden = [
                 item
                 for item in items
@@ -285,12 +291,12 @@ class Grants:
             artifacts=frozenset(item.id for item in hidden if item.kind == "artifact" and item.id),
         )
 
-    async def _sees_everything(self, subject: Subject) -> bool:
+    async def _sees_everything(self, reads: Reads, subject: Subject) -> bool:
         """Whether a subject is the application's own principal, holding its role."""
         return (
             isinstance(subject, ServicePrincipal)
             and subject == self._application
-            and await self._storage.has(_application(subject))
+            and await reads.has(_application(subject))
         )
 
     async def resources(
@@ -1384,6 +1390,7 @@ class Grants:
             change=self._change,
             holds=self._answers_by,
             is_member=self._is_member,
+            hidden=self._hidden,
             clock=clock,
             poll=poll,
         )

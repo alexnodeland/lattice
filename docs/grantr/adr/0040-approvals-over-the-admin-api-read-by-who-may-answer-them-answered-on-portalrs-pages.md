@@ -1,6 +1,6 @@
 # ADR-0040: Approvals over the admin API, read by who may answer them, answered on portalr's pages
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-24 (see Amendment)
 **Date:** 2026-11-01
 **Deciders:** Alex Nodeland
 **Implements:** lattice [RFC-0011](../../rfcs/0011-the-v0-3-platform-capabilities-approvals-secrets-egress-and-adapters.md)'s grantr and portalr rows, what portalr's approvals page and confirm page read and answer; beside [ADR-0038](0038-approvals-stored-per-tenant-answered-by-grantrs-subjects-groups-and-grants.md)
@@ -55,3 +55,14 @@ Three paths in the admin API, each for a member of the tenant it names:
 1. [x] `answerable` and `shown` in the store, tested on memory, SQLite and PostgreSQL with row-level security; the three paths, tested over HTTP; the OpenAPI document and the client's types.
 2. [ ] portalr's approvals page and confirm page on these paths.
 3. [ ] `grantr:read_approvals`, with admin's view of every approval.
+
+## Amendment (2026-12-24): a restricted item's approval isn't shown to those it is restricted from
+
+Whoever may answer an approval read its arguments, even about an artifact [restricted](0003-visible-to-the-workspace-unless-restricted.md) from them, and could approve it. This held for a person or group an approval names, for a role that holds `grantr:answer_approval` and not `grantr:restrict`, and for the person a call was asked for, where the artifact was restricted while the approval waited. A workspace's admins, and a tenant's owners and admins, see every restricted item, so nothing changes for them.
+
+- **Not shown, not listed, not approved.** An approval that names a thread or artifact restricted from someone is unknown to them in `shown`, and missing from `pending` and `answerable`. Their approval of it is refused (`NotAnAnswerer`). It is decided from what the store holds then: a restriction added while the approval waits counts, and so does a role granted on the item.
+- **They may still deny it.** In the item's thread they learn that a call waits, without what it says, and may decline it (artifactr [ADR-0062](../../artifactr/adr/0062-restricted-items-left-out-of-every-read.md)). Over the admin API the approval isn't there for them, so there is nothing to deny.
+- **They don't count as another who could answer.** An asker who is otherwise alone ([ADR-0038](0038-approvals-stored-per-tenant-answered-by-grantrs-subjects-groups-and-grants.md)'s amendment) isn't held back by someone who could only deny.
+- **Named by its id.** The check is lattice-core's `names`, which artifactr's own uses too: the id anywhere in the title, the summary, the diff or the arguments. A short id may match more than it must, and then an admin answers.
+
+Not covered: arguments that quote a restricted item and never hold its id, and an approval asked from a restricted thread, whose id the approval doesn't keep.

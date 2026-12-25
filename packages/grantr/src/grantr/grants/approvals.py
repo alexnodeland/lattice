@@ -32,6 +32,7 @@ from grantr.core import (
     Subject,
     TenantId,
     User,
+    Visibility,
     WorkspaceId,
     principal_named,
 )
@@ -56,6 +57,7 @@ from lattice_core.approvals import (
 )
 from lattice_core.approvals import Subject as Answerer
 from lattice_core.capabilities import Caller, PersonCaller, Scope
+from lattice_core.text import names
 
 type Record = Callable[[TenantId | None, Subject | None, AuditEvent], Awaitable[AuditEntry]]
 """Appends an audit entry in a change's transaction."""
@@ -69,6 +71,9 @@ service principal by a grant made to it, and not to a group it is in."""
 
 type IsMember = Callable[[Reads, TenantId, Member], Awaitable[bool]]
 """Whether a user or service principal is a member of a tenant."""
+
+type HiddenFrom = Callable[[Reads, TenantId, Member, WorkspaceId | None], Awaitable[Visibility]]
+"""The threads and artifacts restricted from a member in a workspace, or in every one for None."""
 
 PREFIX: Final = "apr"
 """What an approval's id starts with."""
@@ -133,6 +138,17 @@ async def _stored(reads: Reads, id: ApprovalId) -> Approval:
     return approval
 
 
+async def _hidden_from_all(
+    reads: Reads, tenant: TenantId, _member: Member, workspace: WorkspaceId | None
+) -> Visibility:
+    """Every restricted thread and artifact, whoever asks: where nothing says who sees them."""
+    items = await reads.restricted(tenant, workspace)
+    return Visibility(
+        threads=frozenset(item.id for item in items if item.kind == "thread" and item.id),
+        artifacts=frozenset(item.id for item in items if item.kind == "artifact" and item.id),
+    )
+
+
 def _utc_now() -> datetime:
     return datetime.now(UTC)
 
@@ -160,6 +176,11 @@ class GrantrApprovals:
     An approval is shown (:meth:`shown`) to whoever may answer it, and to the person it was
     asked for, while each is a member of its tenant; to anyone else it isn't there.
 
+    One that names a thread or artifact restricted from any of these isn't there for them
+    either, and they can't approve it. They may still deny it, where they learn of it without
+    what it says, as in its thread (artifactr ADR-0062). So they don't count as someone who
+    could answer in place of a person who is alone.
+
     The groups an answerer says it is in count for nothing: grantr's own do. Nothing offers a
     scope yet, so an answer that carries one is refused. An approval past its deadline takes
     no answer, though only :meth:`expire_due`, the sweep, closes it.
@@ -171,6 +192,8 @@ class GrantrApprovals:
             :class:`~grantr.grants.Grants`.
         is_member: Whether a subject is a member of a tenant, from
             :class:`~grantr.grants.Grants`.
+        hidden: What is restricted from a member, from :class:`~grantr.grants.Grants`; if
+            omitted, every restricted item is, for everyone.
         clock: The time now; the system's, in UTC, if omitted.
         poll: How often :meth:`watch` reads an approval it waits on.
     """
@@ -182,6 +205,7 @@ class GrantrApprovals:
         change: Change,
         holds: Holds,
         is_member: IsMember,
+        hidden: HiddenFrom = _hidden_from_all,
         clock: Callable[[], datetime] | None = None,
         poll: timedelta = POLL,
     ) -> None:
@@ -189,11 +213,15 @@ class GrantrApprovals:
         self._change = change
         self._holds = holds
         self._is_member = is_member
+        self._hidden = hidden
         self._clock = clock or _utc_now
         self._poll = poll.total_seconds()
 
     async def may_answer(self, approval: Approval, answerer: Answerer, /) -> bool:
-        """Whether the answerer may answer the approval, on some surface."""
+        """Whether the answerer may answer the approval, on some surface.
+
+        It may be only to deny it: what is restricted from them, they can't approve.
+        """
         return await self._may_answer(self._storage, approval, answerer)
 
     async def _may_answer(self, reads: Reads, approval: Approval, answerer: Answerer) -> bool:
@@ -207,6 +235,13 @@ class GrantrApprovals:
         if approval.answerers.different_approver and answerer.id == _person(approval.asked_by):
             return await self._asker_alone(reads, approval, answerer)
         return await self._could_answer(reads, approval, answerer)
+
+    async def _sees(self, reads: Reads, approval: Approval, answerer: Answerer) -> bool:
+        """Whether nothing the approval says names what is restricted from the answerer."""
+        scope = approval.scope
+        hidden = await self._hidden(reads, scope.tenant_id, _member(answerer), scope.workspace_id)
+        said = approval.rendering.model_dump(mode="json")
+        return not names(said, hidden.threads | hidden.artifacts)
 
     async def _could_answer(self, reads: Reads, approval: Approval, answerer: Answerer) -> bool:
         """The rule for answering, which leaves the asker's exclusion to :meth:`_may_answer`."""
@@ -233,9 +268,9 @@ class GrantrApprovals:
 
         Only where the approval says so, they are a member of the tenant and answer for
         themself, and no other member, a person or a service principal, could answer it by
-        :meth:`_could_answer`: decided from what the transaction reads now, so a member who
-        joined since it was asked is the one who must answer. A policy of lattice-core's
-        that doesn't know ``alone`` never says so.
+        :meth:`_could_answer` and see what it says, as they must to approve it: decided from
+        what the transaction reads now, so a member who joined since it was asked is the one
+        who must answer. A policy of lattice-core's that doesn't know ``alone`` never says so.
         """
         if not getattr(approval.answerers, "alone", False) or asker.service:
             return False
@@ -247,8 +282,9 @@ class GrantrApprovals:
             other = grant.to
             if other == person or not isinstance(other, User | ServicePrincipal):
                 continue
-            if await self._could_answer(
-                reads, approval, Answerer(id=other.id, service=isinstance(other, ServicePrincipal))
+            they = Answerer(id=other.id, service=isinstance(other, ServicePrincipal))
+            if await self._could_answer(reads, approval, they) and await self._sees(
+                reads, approval, they
             ):
                 return False
         return True
@@ -297,7 +333,8 @@ class GrantrApprovals:
             UnknownApproval: If there is no approval of the id.
             AlreadyAnswered: If someone answered first.
             NotPending: If it expired, is past its deadline, or was withdrawn.
-            NotAnAnswerer: If the subject may not answer it, or not on that surface.
+            NotAnAnswerer: If the subject may not answer it, or not on that surface, or approves
+                one that names what is restricted from them.
             DigestMismatch: If the answer was given to other arguments.
             ScopeNotOffered: If the answer carries a scope: nothing offers one yet.
         """
@@ -312,6 +349,8 @@ class GrantrApprovals:
                 raise NotPending(approval, f"approval {id} is past its deadline")
             if not await self._may_answer(tx, approval, subject):
                 raise NotAnAnswerer(f"{subject.id} may not answer approval {id}")
+            if answer.approved and not await self._sees(tx, approval, subject):
+                raise NotAnAnswerer(f"{subject.id} may not see what approval {id} is about")
             if approval.answerers.confirmation and answer.surface != CONFIRM_SURFACE:
                 raise NotAnAnswerer(f"approval {id} is confirmed on {CONFIRM_SURFACE} alone")
             if answer.arguments_digest != approval.arguments_digest:
@@ -417,12 +456,14 @@ class GrantrApprovals:
             approval
             for approval in asked
             if await self._may_answer(self._storage, approval, subject)
+            and await self._sees(self._storage, approval, subject)
         ]
 
     async def shown(self, id: ApprovalId, subject: Answerer, /) -> Approval:
         """Return the approval as it stands, to one who may answer it or who it was asked for.
 
-        Either is a member of its tenant still; the approval is shown whatever its state.
+        Either is a member of its tenant still, and nothing it names is restricted from them;
+        the approval is shown whatever its state.
 
         Raises:
             UnknownApproval: If there is no approval of the id, or the subject may see it
@@ -431,9 +472,10 @@ class GrantrApprovals:
         approval = await _stored(self._storage, id)
         tenant = approval.scope.tenant_id
         asker = not subject.service and subject.id == _person(approval.asked_by)
-        if asker and await self._is_member(self._storage, tenant, User(id=subject.id)):
-            return approval
-        if await self._may_answer(self._storage, approval, subject):
+        allowed = asker and await self._is_member(self._storage, tenant, User(id=subject.id))
+        if (allowed or await self._may_answer(self._storage, approval, subject)) and (
+            await self._sees(self._storage, approval, subject)
+        ):
             return approval
         raise UnknownApproval(id)
 

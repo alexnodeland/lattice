@@ -12,7 +12,7 @@ import logging
 import re
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
-from contextlib import closing
+from contextlib import AsyncExitStack, closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, override
@@ -44,7 +44,14 @@ from artifactr.core import (
 )
 from artifactr.litellm import LiteLLMGateway
 from artifactr.sql import SqlStorage, create_schema
-from artifactr.workspace import Access, InMemoryStorage, Limits, Storage, Workspace, Workspaces
+from artifactr.workspace import (
+    Access,
+    InMemoryStorage,
+    Limits,
+    Storage,
+    Workspace,
+    Workspaces,
+)
 from lattice_core.context import ContextWindow, estimate_tokens
 from lattice_core.litellm import litellm_model
 from lattice_core.settings import SettingsDefaults
@@ -586,7 +593,7 @@ class Off(SettingsDefaults):
 @pytest.mark.parametrize(
     "how",
     [{"maximum": None}, {"counts": False}, {"settings": Off()}],
-    ids=["no-maximum", "not-measured", "settings-say-off"],
+    ids=["no-maximum", "provider-counts-nothing", "settings-say-off"],
 )
 async def test_nothing_is_compacted(make: MakeRoom, how: dict[str, Any]) -> None:
     room = await make(**how)
@@ -928,6 +935,26 @@ async def test_a_watcher_is_told_before_the_answer_and_no_more_than_that(make: M
     await run.wait()
     assert [frame.type for frame in frames][:3] == ["compacting", "compacting", "part_started"]
     assert [frame.model_dump() for frame in frames[:2]] == BOTH
+
+
+async def test_a_process_that_lost_the_thread_meanwhile_compacts_nothing(make: MakeRoom) -> None:
+    """As across a stall: its claim lapses as the model writes, and another process has it."""
+    now = [datetime(2026, 12, 25, tzinfo=UTC)]
+    async with AsyncExitStack() as another:
+
+        async def taken(room: Room, body: str) -> str:
+            now[0] += timedelta(minutes=1)
+            theirs = await room.as_(SystemActor(name="another"))
+            await another.enter_async_context(theirs.claim_thread(room.thread.id, holder="another"))
+            return await summary(room, body)
+
+        storage = InMemoryStorage(clock=lambda: now[0])
+        room = await make(storage=storage, writes=taken, raises=True)
+        for _ in range(5):
+            await room.turn(1_400)
+        await room.turn(1_400)  # a run's end isn't fenced, so the turn still has its answer
+        assert len(room.asked) == 1
+        assert await room.compactions() == [], "the thread is another's to compact"
 
 
 async def test_where_no_model_is_asked_there_is_nothing_to_wait_for(make: MakeRoom) -> None:

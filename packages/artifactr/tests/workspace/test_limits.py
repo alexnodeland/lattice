@@ -240,6 +240,19 @@ async def test_the_agents_own_model_has_the_hosts_name_for_it() -> None:
     assert (await _said(unnamed, "t1")).context_max.value == 200_000
 
 
+async def test_the_agents_own_model_is_held_to_what_it_can_read_by_its_name_too() -> None:
+    async def only_its_own(model: str | None) -> ContextWindow:
+        """A host whose list of models leaves its own out."""
+        return UNKNOWN_WINDOW if model else ContextWindow(tokens=50_000, source="operator")
+
+    ws = await _open(_limits(Port(), window_of=only_its_own))
+    with pytest.raises(AboveCeiling) as refused:
+        await _set(ws, "context-max", 50_001, "default")
+    assert (refused.value.ceiling, refused.value.source) == (50_000, "model")
+    assert (await _said(ws, "t1", model="default")).context_max.value == 50_000
+    assert (await _said(ws, "t1", model="fast")).context_max.value is None
+
+
 async def test_a_maximum_serves_a_model_whose_window_isnt_known() -> None:
     ws = await _open(_limits(Port(), window_of=None))
     before = (await _said(ws, "t1", model="fast")).context_max

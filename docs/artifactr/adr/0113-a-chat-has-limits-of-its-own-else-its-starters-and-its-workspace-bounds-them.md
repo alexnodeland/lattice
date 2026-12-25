@@ -32,7 +32,7 @@ A chat isn't a person, though. Several people and an agent may write in one, and
 
 **2. One command changes one value.** `set_thread_setting` takes `thread_id`, `key`, `model` (for `context-max`, and only there) and `value`, where `null` follows the settings again. `value` must be given, so leaving it out unsets nothing. One at a time, because two people who change different ones must not undo each other's. It records `thread_setting_changed` with what the value was set to, and only if something changed. A person's own setting never says that much, in grantr's audit log or anywhere else; a chat's is everyone's in it.
 
-Its action is `artifactr:set_thread_setting`. An editor holds it, as it holds `artifactr:compact_thread`.
+Its action is `artifactr:set_thread_setting`. An editor holds it, as it holds `artifactr:compact_thread`. It is in the catalog as a tool, as compacting is, so an MCP client or a code session whose person may do it can.
 
 **3. The workspace bounds it, and not the starter.** Someone who may write in the chat may set a value above its starter's, up to what the workspace allows, and may turn automatic compaction on where only the starter had turned it off. No one goes past the workspace, or past what the model can read.
 
@@ -55,7 +55,7 @@ Its action is `artifactr:set_thread_setting`. An editor holds it, as it holds `a
 
 The answer is the same for everyone in the chat, since it follows the starter and never the reader. So the starter's value can be seen by others where it is the one in effect, which the owner decided. Nothing else of the starter's settings shows: where the chat has a value of its own, or the workspace's clamps it, theirs is nowhere in the answer.
 
-**7. Chats that exist are filled once.** Migration 0007 reads the actor of each thread's `thread_created` and writes `started_by`, by the same rule as a new thread. A chat whose event isn't in the log keeps none, and follows its workspace. It is the first data migration since row-level security ([ADR-0066](0066-row-level-security-under-the-scoping.md)). The tables' owner, which the migrations run as, isn't held by the policies. A role that is would see no rows, change nothing and record the migration as done; so it turns `row_security` off for its transaction, which makes PostgreSQL refuse such a role instead.
+**7. Chats that exist are filled once.** Migration 0007 reads the actor of each thread's `thread_created` and writes `started_by`, by the same rule as a new thread. A chat whose event isn't in the log keeps none, and follows its workspace. It is the first data migration since row-level security ([ADR-0066](0066-row-level-security-under-the-scoping.md)). The tables' owner, which the migrations run as, isn't held by the policies. A role that is would see no rows, change nothing and record the migration as done; so it turns `row_security` off, which makes PostgreSQL refuse such a role instead. That holds to the end of `migrate`'s one transaction, for any migration after it too.
 
 **8. None of it changes what a model is sent.** The agent isn't told of a chat's limits, and `thread_setting_changed` isn't among the notes it reads. A test has the same chat twice through a real client, once with a limit changed between turns, during one and while one waits, and compares the requests byte for byte.
 
@@ -128,7 +128,7 @@ Not chosen, and open to change. A chat a person starts through their own MCP cli
 
 - An application passes `Workspaces(limits=Limits(...))` to have any of it but the defaults. The template does, with `context-max` over the models it offers.
 - `window_of` on `artifactr_router` still works, for how full a chat is. Given there alone, it isn't known as a limit is set, so a maximum above the model's window is then only clamped as it is read. Give it to `Limits`.
-- The context read asks the settings twice for a chat a person started. Both are one call each.
+- The context read asks the settings twice for a chat a person started, in one call each. A port that doesn't know `context-max` costs four calls each time, one that fails and one for each key, which matters more once every turn asks. Declaring `context-max` avoids it, and so does giving no port.
 - While processes of an older version still run, one that saves a thread drops the two new fields, as it doesn't know them. That chat then follows its workspace, and the limits set for it are lost. Deploying the servers together avoids it.
 - Where the settings can't be read, `compact:auto` answers off (lattice ADR-0051), so turning it on for a chat is refused as if the workspace had it off, until they can be.
 - A chat's maximum is kept by the model's name. A model that is renamed, or no longer offered, leaves its number unused; it can still be unset.

@@ -94,8 +94,14 @@ class Limits:
     async def window(
         self, model: str | None, *, otherwise: WindowOf | None = None
     ) -> ContextWindow:
-        """What ``model`` can read, as the host says, or as ``otherwise`` does if it gave no way."""
+        """What ``model`` can read, as the host says, or as ``otherwise`` does if it gave no way.
+
+        The agent's own model is asked for as such, by its name too: a host may know the name
+        only as its own, and what is refused as a maximum is set must be what is read.
+        """
         window_of = self._window_of or otherwise
+        if model == self._own_model:
+            model = None
         return UNKNOWN_WINDOW if window_of is None else await window_of(model)
 
     async def in_effect(

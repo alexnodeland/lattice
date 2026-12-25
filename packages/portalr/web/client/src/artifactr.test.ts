@@ -616,7 +616,7 @@ test("feedback on a message is kept with it, oldest first", () => {
   expect(second?.feedback).toEqual([]);
 });
 
-test("feedback on anything but a message, a compaction, the application's events and unknown events change nothing", () => {
+test("feedback on anything but a message, a compaction, a chat's own limits, the application's events and unknown events change nothing", () => {
   const state = artifactr.initial();
   for (const event of [
     {
@@ -635,6 +635,7 @@ test("feedback on anything but a message, a compaction, the application's events
       tokens_before: 9000,
       tokens_after: 1200,
     },
+    { type: "thread_setting_changed", thread_id: "thr_1", key: "compact:auto", value: false },
     { type: "something_new", detail: 1 },
   ]) {
     expect(apply(state, envelope(event, 1))).toBe(state);

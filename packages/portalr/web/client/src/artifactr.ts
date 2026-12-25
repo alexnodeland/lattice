@@ -588,6 +588,8 @@ const handlers: Handlers = {
   // A compaction leaves old tool results out of what the agent is sent; the chat shows every
   // message as before, and nothing of it yet (RFC-0018 comes to the portal later).
   thread_compacted: ignore,
+  // A chat's own limits are the server's to weigh: its context read says which are in effect.
+  thread_setting_changed: ignore,
 };
 
 /** Whether this version knows the event's type. */

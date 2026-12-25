@@ -40,6 +40,12 @@ EXPECTED: dict[str, tuple[str, str]] = {
         " the release after 0.14.0: its floor rises to that one, once it is published",
         "No module named 'lattice_core.context'",
     ),
+    "grantr": (
+        "it imports AmountMap and the rest of a person's settings from lattice_core.settings,"
+        " which lattice-core-ai has from the release after 0.14.0: its floor rises to that one,"
+        " once it is published",
+        "cannot import name 'AmountMap' from 'lattice_core.settings'",
+    ),
     "relayr": (
         "it imports own_capability from artifactr.agent, which artifactr-ai has from the release"
         " after 0.12.1: its floor rises to that one, once it is published",

@@ -12,13 +12,15 @@ hide:
 ![portalr](assets/brand/lockup-light.svg#gh-light-mode-only)
 ![portalr](assets/brand/lockup-dark.svg#gh-dark-mode-only)
 
-The portal into an application built on lattice: an `app` UI for the people who use it, to chat with its agents and see their artifacts, proposals, rules and runs, and an `admin` UI for those who run it, to manage access and see feedback, evaluations, usage and spend.
+The portal into an application built on lattice: an `app` UI for the people who use it, to chat with its agents and see their files, proposals, automations and runs, and an `admin` UI for those who run it, to manage access and see feedback, evaluations, usage and spend.
 
 </div>
 
+On screen the portal says **chats**, **files** and **automations**. The libraries' docs, the APIs and the code call them threads, artifacts and rules: they are the same things ([ADR-0104](adr/0104-on-screen-its-chats-files-and-automations-and-the-code-keeps-its-names.md)).
+
 !!! note "Built, and released"
 
-    Built and tested: the router and its readers, the app's areas (threads and chat, artifacts, proposals, runs, rules, restricting and sharing a thread), the admin UI (home, access, audit, feedback, usage, traces, logs and health, runs, and the operators' tenants, deployment audit and tools), people shown by email, and the `portal` question of [stackr's template](../stackr/guides/template.md), which mounts it in a generated application. Each area has a scenario in a browser against a test application, and a few run against an application the template generated ([ADR-0040](adr/0040-scenarios-against-a-generated-application-and-size-budgets.md)), with the UIs' size budgets checked. The [guides](getting-started.md) describe what is built, and [the architecture](architecture.md) how.
+    Built and tested: the router and its readers, the app's areas (chats, files, proposals, runs, automations, restricting and sharing a chat), the admin UI (home, access, audit, feedback, usage, traces, logs and health, runs, and the operators' tenants, deployment audit and tools), people shown by email, and the `portal` question of [stackr's template](../stackr/guides/template.md), which mounts it in a generated application. Each area has a scenario in a browser against a test application, and a few run against an application the template generated ([ADR-0040](adr/0040-scenarios-against-a-generated-application-and-size-budgets.md)), with the UIs' size budgets checked. The [guides](getting-started.md) describe what is built, and [the architecture](architecture.md) how.
 
     Not built yet: magic links and other sign-in providers. It is on PyPI, and its wheel carries both UIs ([Getting started](getting-started.md#install)).
 
@@ -30,7 +32,7 @@ Every surface in lattice is an API, a WebSocket or an MCP server, so an applicat
 
 ## What it does
 
-- **The browser calls each package's own routes.** A chat goes to artifactr's WebSocket, a rule to reflexr's REST, a grant to grantr's API, on one origin with one token. portalr's router serves the UIs and adds only what no package has ([ADR-0001](adr/0001-a-router-the-application-mounts.md)).
+- **The browser calls each package's own routes.** A chat goes to artifactr's WebSocket, an automation to reflexr's REST, a grant to grantr's API, on one origin with one token. portalr's router serves the UIs and adds only what no package has ([ADR-0001](adr/0001-a-router-the-application-mounts.md)).
 - **Two static apps on Vite, in React 19 and TanStack,** sharing a typed `client`, whose types are generated from each package's committed documents, and a `ui` kit ([ADR-0002](adr/0002-react-and-tanstack-as-two-static-single-page-apps.md)).
 - **A chat of its own,** thin, over artifactr's protocol ([ADR-0003](adr/0003-a-chat-of-its-own.md)).
 - **A tenant's own observability,** in the admin UI: its feedback, evaluations, usage and spend, traces and logs, with deep links out to the tools for operators ([ADR-0004](adr/0004-native-views-of-a-tenants-observability.md), [ADR-0005](adr/0005-operators-see-across-tenants.md)).

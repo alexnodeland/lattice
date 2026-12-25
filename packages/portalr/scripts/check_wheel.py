@@ -21,10 +21,12 @@ LICENCES = (
     "OFL-schibsted-grotesk.txt",
     "OFL-fragment-mono.txt",
     "tremor.txt",
+    "phosphor.txt",
     "excalidraw-faces.txt",
     "NOTICE",
 )
-"""The typefaces' licences, and Tremor's, whose charts ``ui`` adapts, and the notice saying so."""
+"""The typefaces' licences, Tremor's, whose charts ``ui`` adapts, and Phosphor's, whose icons it
+draws, and the notice saying so."""
 
 SANDBOX = "portalr/static/sandbox/index.html"
 """The page mini apps run in, which app's build writes beside the UIs (portalr ADR-0051)."""

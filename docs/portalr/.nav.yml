@@ -113,6 +113,7 @@ nav:
   - adr/0099-good-is-a-blue-and-bad-an-orange-in-the-brand-kit.md
   - adr/0100-the-approval-card-says-what-the-agent-had-read-before-it-asked.md
   - adr/0101-a-full-chat-says-so-above-the-words-it-didnt-take-with-the-ways-out-that-work.md
+  - adr/0102-the-icons-are-phosphors-one-module-each.md
 - RFCs:
   - rfcs/README.md
   - rfcs/0001-v0.1-implementation-plan.md

@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from grantr.commands import ADMIN_HIGH, CATALOG, GrantrProvider, provider
 from grantr.core import GRANTR_ACTIONS, ClientInfo, ServicePrincipal, User
@@ -221,6 +222,47 @@ async def test_connections_are_listed_and_revoked_as_the_caller() -> None:
     assert own["event"]["type"] == "connection_revoked"
     theirs = await _call(bound, "grantr.revoke_member_connection", connection=bobs.id)
     assert theirs["event"]["user"] == "bob"
+
+
+async def test_a_person_lists_and_sets_only_their_own_settings_through_the_catalog() -> None:
+    grants = await _grants()
+    bound = provider(grants)
+    bob = User(id="bob")
+    await grants.add_member("acme", bob, by=ALICE)
+    as_bob = _context(PersonCaller(id="bob"))
+    listed = await _call(bound, "grantr.list_my_settings", as_bob)
+    assert [s["key"] for s in listed["settings"]] == ["compact:auto", "compact:at"]
+    set_ = await _call(bound, "grantr.set_my_setting", as_bob, key="compact:at", value=50)
+    assert (set_["person"]["value"], set_["effective"]) == (50, 50)
+    off = await _call(bound, "grantr.set_my_setting", as_bob, key="compact:auto", value=False)
+    assert off["person"]["value"] is False
+    mine = await _call(bound, "grantr.list_my_settings", as_bob)
+    assert [(s["key"], s["effective"]) for s in mine["settings"]] == [
+        ("compact:auto", False),
+        ("compact:at", 50),
+    ]
+    alices = await _call(bound, "grantr.list_my_settings")
+    assert [(s["key"], s["person"]) for s in alices["settings"]] == [
+        ("compact:auto", None),
+        ("compact:at", None),
+    ], "an owner reads their own, not Bob's"
+    # No argument names another person: a call that tries is refused before it runs.
+    for other in ({"user": "bob"}, {"person": "bob"}, {"by": {"kind": "user", "id": "bob"}}):
+        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+            await _call(bound, "grantr.set_my_setting", key="compact:at", value=10, **other)
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        await _call(bound, "grantr.list_my_settings", user="bob")
+    assert (await grants.values("acme", "w1", "bob", ["compact:at"]))["compact:at"] == 50
+    assert (await grants.values("acme", "w1", "alice", ["compact:at"]))["compact:at"] == 80
+    # A run acting for a person sets that person's; one acting for no one, or an agent, has none.
+    run = _context(RunCaller(id="run_1", agent="helper", on_behalf_of="bob"))
+    acting = await _call(bound, "grantr.set_my_setting", run, key="compact:at", value=45)
+    assert acting["person"]["value"] == 45
+    nobody = _context(RunCaller(id="run_2", agent="nightly"))
+    with pytest.raises(Refused, match="only a person has settings of their own"):
+        await _call(bound, "grantr.set_my_setting", nobody, key="compact:at", value=10)
+    with pytest.raises(Refused):
+        await _call(bound, "grantr.list_my_settings", _context(PersonCaller(id="mallory")))
 
 
 async def test_approvals_are_read_by_who_may_answer_them() -> None:

@@ -151,6 +151,56 @@ async def test_a_tenant_neither_reads_nor_writes_anothers_integrations(
     assert not await grants.is_enabled("globex", "w1", "excalidraw")
 
 
+PERSON_SETTINGS = text(
+    "SELECT tenant_id, person_id, key FROM grantr_person_settings ORDER BY tenant_id, person_id"
+)
+ANOTHERS_PERSON_SETTING = text(
+    "INSERT INTO grantr_person_settings (tenant_id, person_id, key, value, version, written)"
+    " VALUES ('globex', 'dave', 'compact:at', '50', 1, CAST(:written AS json))"
+)
+
+
+@pytest.mark.postgres
+async def test_a_tenant_neither_reads_nor_writes_anothers_person_settings(
+    engines: tuple[AsyncEngine, AsyncEngine],
+) -> None:
+    owner, application = engines
+    storage = SqlStorage(application, row_level_security=True, across_tenants=owner)
+    grants = Grants(storage, catalogs=[ARTIFACTR])
+    for tenant in ("acme", "globex"):
+        person = User(id=f"{tenant}-owner")
+        await grants.set_person_setting(tenant, "compact:at", 50, by=person)
+    async with _session(application, "acme") as session:
+        assert [tuple(row) for row in await session.execute(PERSON_SETTINGS)] == [
+            ("acme", "acme-owner", "compact:at")
+        ], "no other tenant's person is read"
+        connection = await session.connection()
+        for statement in (
+            "UPDATE grantr_person_settings SET key = 'x'",
+            "DELETE FROM grantr_person_settings",
+        ):
+            changed = await connection.execute(text(f"{statement} WHERE tenant_id = 'globex'"))
+            assert changed.rowcount == 0
+    written = json.dumps({"by": {"kind": "user", "id": "dave"}, "at": "2026-12-24T00:00:00Z"})
+    with pytest.raises(ProgrammingError, match="row-level security"):
+        async with _session(application, "acme") as session:
+            await session.execute(ANOTHERS_PERSON_SETTING, {"written": written})
+    with pytest.raises(ProgrammingError, match="row-level security"):
+        async with _session(application, "acme") as session:
+            await session.execute(
+                text("UPDATE grantr_person_settings SET tenant_id = 'globex' WHERE 1 = 1")
+            )
+    async with owner.connect() as connection:
+        assert [tuple(row) for row in await connection.execute(PERSON_SETTINGS)] == [
+            ("acme", "acme-owner", "compact:at"),
+            ("globex", "globex-owner", "compact:at"),
+        ], "globex's setting is as it was, and only it"
+    async with _session(application, "nobody") as session:
+        assert list(await session.execute(PERSON_SETTINGS)) == [], "a tenant with no rows"
+    values = await grants.values("globex", "w1", "globex-owner", ["compact:at"])
+    assert values == {"compact:at": 50}
+
+
 @pytest.mark.postgres
 async def test_a_tenant_writes_only_its_rows(engines: tuple[AsyncEngine, AsyncEngine]) -> None:
     _, application = engines

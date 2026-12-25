@@ -26,7 +26,7 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, StrictInt, StrictStr
 
 from grantr.core import (
     TENANT,
@@ -43,6 +43,7 @@ from grantr.core import (
     User,
     UserId,
 )
+from grantr.core.roles import READ_PERSON_SETTINGS, SET_PERSON_SETTING
 from grantr.grants import Grants
 from grantr.grants.calls import subject_of_call
 from lattice_core.approvals import Subject as Answerer
@@ -168,10 +169,21 @@ class _Integration(_Arguments):
 class _Setting(_Arguments):
     key: str
     """The setting's key."""
-    value: int | list[str] | None
-    """A whole number or names, within the layer above's; null to unset it."""
+    value: StrictBool | StrictInt | list[StrictStr] | dict[StrictStr, StrictInt] | None
+    """On or off, a whole number, names, or a whole number for each of some names, within the
+    layer above's; null to unset it."""
     workspace: str | None = None
     """In this workspace; on the tenant if omitted."""
+    version: int | None = None
+    """The version read, so a change made since is refused; the last write wins if omitted."""
+
+
+class _MySetting(_Arguments):
+    key: str
+    """The setting's key."""
+    value: StrictBool | StrictInt | list[StrictStr] | dict[StrictStr, StrictInt] | None
+    """On or off, a whole number, or a whole number for each of some names, within what your
+    tenant allows; null to unset it. It is always your own: no one's else can be named."""
     version: int | None = None
     """The version read, so a change made since is refused; the last write wins if omitted."""
 
@@ -544,6 +556,22 @@ _SPECS: Final[tuple[_Spec, ...]] = (
             g.set_setting(t, a.key, a.value, version=a.version, workspace=a.workspace, by=by)
         ),
         route=f"{ADMIN}/settings",
+    ),
+    _read(
+        "grantr.list_my_settings",
+        "List the settings you may set for yourself in the tenant: your own values, and the most"
+        " the tenant allows of each. No one's else can be read.",
+        READ_PERSON_SETTINGS,
+        None,
+        lambda g, _a, t, by: _one(g.person_settings(t, by=by)),
+    ),
+    _Spec(
+        "grantr.set_my_setting",
+        "Set one of your own settings in the tenant, within what the tenant allows, or unset it."
+        " It holds in every workspace of the tenant, and no one's else can be set.",
+        SET_PERSON_SETTING,
+        _MySetting,
+        lambda g, a, t, by: _one(g.set_person_setting(t, a.key, a.value, version=a.version, by=by)),
     ),
     _read(
         "grantr.list_bindings",

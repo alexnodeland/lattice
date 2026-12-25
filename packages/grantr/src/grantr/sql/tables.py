@@ -201,6 +201,23 @@ class SettingRowRecord(Base):
     profile_version: Mapped[str | None] = mapped_column(nullable=True)
 
 
+class PersonSettingRowRecord(Base):
+    """A person's own setting in a tenant: per tenant and person, never per workspace.
+
+    As a tenant's and a workspace's setting is: its value is JSON, null once unset, its version
+    counts each change, and who set it and when are JSON (grantr ADR-0044).
+    """
+
+    __tablename__ = "grantr_person_settings"
+
+    tenant_id: Mapped[str] = mapped_column(primary_key=True)
+    person_id: Mapped[str] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(primary_key=True)
+    value: Mapped[Any] = mapped_column(JSON, nullable=True)
+    version: Mapped[int] = mapped_column(Integer)
+    written: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
 class KeyRow(Base):
     """A service principal's key: its id, and its secret's digest, never the secret."""
 

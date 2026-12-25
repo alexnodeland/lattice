@@ -29,6 +29,7 @@ TENANT_COLUMNS: Final = {
     "grantr_approvals": "tenant_id",
     "grantr_bindings": "tenant_id",
     "grantr_connections": "tenant_id",
+    "grantr_person_settings": "tenant_id",
 }
 """Each table, and the column that names its tenant."""
 

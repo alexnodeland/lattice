@@ -43,6 +43,8 @@ GRANTR_ACTIONS: Final = frozenset(
         "read_approvals",
         "read_connections",
         "revoke_connection",
+        "read_person_settings",
+        "set_person_setting",
     )
 )
 """grantr's own catalog: the actions that change access and switch integrations, read its audit
@@ -71,6 +73,13 @@ READ_CONNECTIONS: Final = "grantr:read_connections"
 
 REVOKE_CONNECTION: Final = "grantr:revoke_connection"
 """Revoking a connection: every member revokes their own; who adds the tenant's members, any."""
+
+READ_PERSON_SETTINGS: Final = "grantr:read_person_settings"
+"""Reading one's own settings (lattice ADR-0051, grantr ADR-0044): every member of a tenant holds
+it, and what it reads is only their own; no action reads another person's."""
+
+SET_PERSON_SETTING: Final = "grantr:set_person_setting"
+"""Setting one's own settings: every member of a tenant holds it, for themselves alone."""
 
 MANAGE_BINDINGS: Final = "grantr:manage_bindings"
 """Binding a source's connections to the tenant's workspaces, and reading its bindings: a
@@ -323,7 +332,13 @@ class Catalog:
                 ("tenant", "owner"): owner,
                 ("tenant", "admin"): owner - {"grantr:delete_tenant"},
                 ("tenant", MEMBER): MEMBERS_READS & libraries
-                | {READ_APPROVALS, READ_CONNECTIONS, REVOKE_CONNECTION},
+                | {
+                    READ_APPROVALS,
+                    READ_CONNECTIONS,
+                    REVOKE_CONNECTION,
+                    READ_PERSON_SETTINGS,
+                    SET_PERSON_SETTING,
+                },
                 ("workspace", "admin"): libraries - BOOKKEEPING - ABOVE_WORKSPACES
                 | WORKSPACE_GRANTS,
                 ("workspace", "editor"): editor,

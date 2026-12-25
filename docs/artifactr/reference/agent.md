@@ -22,6 +22,8 @@ See [The agent](../guides/agent.md).
 
 ::: artifactr.agent.last_seen
 
+::: artifactr.agent.cleared
+
 ## Running agents in threads
 
 See [Running the agent](../guides/agent.md#running-the-agent).

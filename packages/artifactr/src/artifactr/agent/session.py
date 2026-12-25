@@ -163,7 +163,7 @@ async def load_history(workspace: Workspace, thread_id: ThreadId) -> list[ModelM
     """Return a thread's model history, to pass as ``message_history``.
 
     It is whole: a compaction leaves nothing out of it. What a request is sent is that history
-    after :func:`artifactr.agent.compaction.cleared` (ADR-0110).
+    after :func:`artifactr.agent.cleared` (ADR-0110).
     """
     return [message for chunk in await history_chunks(workspace, thread_id) for message in chunk]
 

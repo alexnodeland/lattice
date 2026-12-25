@@ -113,5 +113,6 @@ Each record captures one decision: the context that forced it, the options consi
 | [0105](0105-a-connected-apps-command-is-its-vetted-releases-own-program-checked-where-it-is-installed.md) | A connected app's command is its vetted release's own program, checked where it is installed | Accepted |
 | [0106](0106-a-connected-apps-edit-that-deletes-waits-for-a-person.md) | A connected app's edit that deletes waits for a person | Accepted |
 | [0108](0108-what-a-model-holds-and-how-full-a-chat-is.md) | What a model holds, and how full a chat is | Accepted |
+| [0110](0110-compaction-clears-old-tool-results-once-and-every-request-reads-the-cut.md) | Compaction clears old tool results once, and every request reads the cut | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

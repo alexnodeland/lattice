@@ -62,7 +62,7 @@ def cleared(messages: Iterable[ModelMessage], compaction: Compaction | None) -> 
       each call is still paired with its result, and a taint that goes by the tool's name still
       counts it.
     - What ``ask_user`` returned is people's words, and is never left out.
-    - An artifact piece told under another compaction is dropped (:func:`told_before`): the
+    - An artifact piece told under another compaction is dropped (``told_before``): the
       lines that changed since a version, or "as ``read_artifact`` returned it", would need what
       was just left out. Its artifacts are shown again, whole, once. Pieces about the thread's
       mode and the agent's proposals stay.

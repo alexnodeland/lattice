@@ -1314,6 +1314,9 @@ export const stale = {
       case "feedback_given":
       case "app_event":
         return [];
+      // Ignored for now: the web client shows nothing of a compaction yet.
+      case "thread_compacted":
+        return [];
       default:
         return event satisfies never;
     }

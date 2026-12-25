@@ -60,6 +60,12 @@ test.each([
     "About 4,000 of 10,000 tokens used (40%).",
     0.4,
   ],
+  // just compacted: the last count, less an estimate of what was left out
+  [
+    context({ fraction: 0.2, used_tokens: 2000, estimated_tokens: -5300 }),
+    "About 2,000 of 10,000 tokens used (20%).",
+    0.2,
+  ],
   [
     context({ fraction: 0.9, used_tokens: 9000, estimated_tokens: 12 }),
     "Nearly full: about 9,000 of 10,000 tokens used (90%).",

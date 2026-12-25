@@ -11,17 +11,58 @@ from datetime import datetime
 from types import MappingProxyType
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from artifactr.core.actors import Actor
 from artifactr.core.artifacts import Artifact, Versioned
 from artifactr.core.commands import ProposedChange, ThreadMode
 from artifactr.core.events import DeferredRequest, KnownEvent
-from artifactr.core.ids import ArtifactId, MessageId, ProposalId, RunId, ThreadId, TraceId
+from artifactr.core.ids import (
+    ArtifactId,
+    CompactionId,
+    MessageId,
+    ProposalId,
+    RunId,
+    ThreadId,
+    TraceId,
+)
 from artifactr.core.patches import Patch
 from artifactr.core.tagged import tag_required
 
 # ─── entities ─────────────────────────────────────────────────────────────────
+
+
+class Compaction(BaseModel):
+    """A compaction of a thread: where its old tool results end, as the log recorded it.
+
+    It is the cut, worked out once and then read by every request (ADR-0110); what a request
+    does with it is :func:`artifactr.agent.cleared`'s.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    compaction_id: CompactionId
+    clears_to: AwareDatetime
+    """The timestamp of the last tool result cleared."""
+    form: int = 1
+    """Which wording replaces a result."""
+    tokens_before: int = Field(default=0, ge=0)
+    tokens_after: int = Field(default=0, ge=0)
+    note: str = ""
+
+
+class Cut(BaseModel):
+    """Where to cut a thread's history: what a command needs that core can't read for itself.
+
+    Only the thread's history says it, and core doesn't read the history (ADR-0110), so the
+    runner that carries a compaction out works it out and hands it to the workspace.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    clears_to: AwareDatetime
+    tokens_before: int = Field(ge=0)
+    tokens_after: int = Field(ge=0)
 
 
 class Thread(BaseModel):
@@ -33,6 +74,8 @@ class Thread(BaseModel):
     title: str = ""
     mode: ThreadMode = "edit"
     focus: tuple[ArtifactId, ...] = ()
+    compaction: Compaction | None = None
+    """The compaction in effect, the latest, or ``None`` before the first."""
 
 
 class DeferredAnswer(BaseModel):

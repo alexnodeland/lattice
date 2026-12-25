@@ -30,6 +30,7 @@ from artifactr.commands import ARGUMENTS, ArtifactrCommands
 from artifactr.commands.arguments import (
     Arguments,
     ArtifactArguments,
+    CompactArguments,
     CreateArguments,
     EditArguments,
     EditTextArguments,
@@ -48,6 +49,7 @@ from artifactr.commands.arguments import (
 from artifactr.core import (
     Artifact,
     Command,
+    CompactThread,
     CreateArtifact,
     CreateThread,
     EditArtifact,
@@ -184,6 +186,17 @@ class ArtifactrCatalogProvider(ArtifactrCommands):
                 command = SetThreadMode(thread_id=given.thread_id, mode=given.mode)
                 await self._execute(workspace, command)
                 return f"Thread {given.thread_id} is in {given.mode} mode."
+            case CompactArguments():
+                await self._execute(
+                    workspace, CompactThread(thread_id=given.thread_id, note=given.note)
+                )
+                compaction = (await workspace.thread(given.thread_id)).compaction
+                assert compaction is not None, "a compaction that was recorded is in effect"
+                return (
+                    f"Thread {given.thread_id}'s old tool results are left out of what its agent "
+                    f"is sent: about {compaction.tokens_before} tokens of messages, now about "
+                    f"{compaction.tokens_after}."
+                )
             case NewThreadArguments():
                 thread_id = await self._new_thread(workspace, given.title)
                 return f"Started thread {thread_id}."

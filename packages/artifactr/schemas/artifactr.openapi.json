@@ -460,6 +460,7 @@
               "mapping": {
                 "answer_deferred": "#/components/schemas/AnswerDeferred",
                 "archive_artifact": "#/components/schemas/ArchiveArtifact",
+                "compact_thread": "#/components/schemas/CompactThread",
                 "create_artifact": "#/components/schemas/CreateArtifact",
                 "create_thread": "#/components/schemas/CreateThread",
                 "edit_artifact": "#/components/schemas/EditArtifact",
@@ -503,6 +504,9 @@
               },
               {
                 "$ref": "#/components/schemas/SetThreadMode"
+              },
+              {
+                "$ref": "#/components/schemas/CompactThread"
               },
               {
                 "$ref": "#/components/schemas/AnswerDeferred"
@@ -621,6 +625,79 @@
         ],
         "title": "CommandResult",
         "type": "object"
+      },
+      "CompactThread": {
+        "additionalProperties": false,
+        "description": "Leave a thread's old tool results out of what its agent is sent (ADR-0110).\n\nNothing is deleted: the thread's history stays whole, and only each request's messages are\nshorter. What the cut is, and so how much is left out, is worked out from the thread's\nhistory by whoever carries the command out, which core doesn't read.",
+        "properties": {
+          "compaction_id": {
+            "$ref": "#/components/schemas/CompactionId"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "thread_id": {
+            "$ref": "#/components/schemas/ThreadId"
+          },
+          "type": {
+            "const": "compact_thread",
+            "default": "compact_thread",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "type"
+        ],
+        "title": "CompactThread",
+        "type": "object"
+      },
+      "Compaction": {
+        "description": "A compaction of a thread: where its old tool results end, as the log recorded it.\n\nIt is the cut, worked out once and then read by every request (ADR-0110); what a request\ndoes with it is :func:`artifactr.agent.cleared`'s.",
+        "properties": {
+          "clears_to": {
+            "format": "date-time",
+            "title": "Clears To",
+            "type": "string"
+          },
+          "compaction_id": {
+            "$ref": "#/components/schemas/CompactionId"
+          },
+          "form": {
+            "default": 1,
+            "title": "Form",
+            "type": "integer"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "tokens_after": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Tokens After",
+            "type": "integer"
+          },
+          "tokens_before": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Tokens Before",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "compaction_id",
+          "clears_to"
+        ],
+        "title": "Compaction",
+        "type": "object"
+      },
+      "CompactionId": {
+        "type": "string"
       },
       "ContextFill": {
         "description": "How full a chat is of what its model can read: a measured part and an estimated part.",
@@ -1030,6 +1107,9 @@
               },
               {
                 "$ref": "#/components/schemas/ThreadModeChanged"
+              },
+              {
+                "$ref": "#/components/schemas/ThreadCompacted"
               },
               {
                 "$ref": "#/components/schemas/FocusChanged"
@@ -2781,6 +2861,16 @@
       "Thread": {
         "description": "A chat, with its mode and the artifacts it is focused on.",
         "properties": {
+          "compaction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Compaction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "focus": {
             "default": [],
             "items": {
@@ -2811,6 +2901,58 @@
           "id"
         ],
         "title": "Thread",
+        "type": "object"
+      },
+      "ThreadCompacted": {
+        "description": "A thread's old tool results are left out of what its agent is sent, from now on.\n\nNothing is deleted. Who asked is the envelope's actor (ADR-0110).",
+        "properties": {
+          "clears_to": {
+            "format": "date-time",
+            "title": "Clears To",
+            "type": "string"
+          },
+          "compaction_id": {
+            "$ref": "#/components/schemas/CompactionId"
+          },
+          "form": {
+            "default": 1,
+            "title": "Form",
+            "type": "integer"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "thread_id": {
+            "$ref": "#/components/schemas/ThreadId"
+          },
+          "tokens_after": {
+            "minimum": 0.0,
+            "title": "Tokens After",
+            "type": "integer"
+          },
+          "tokens_before": {
+            "minimum": 0.0,
+            "title": "Tokens Before",
+            "type": "integer"
+          },
+          "type": {
+            "const": "thread_compacted",
+            "default": "thread_compacted",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "compaction_id",
+          "clears_to",
+          "tokens_before",
+          "tokens_after",
+          "type"
+        ],
+        "title": "ThreadCompacted",
         "type": "object"
       },
       "ThreadContext": {
@@ -3089,6 +3231,7 @@
                 "run_ended",
                 "run_paused",
                 "run_started",
+                "thread_compacted",
                 "thread_created",
                 "thread_mode_changed",
                 "tool_called",

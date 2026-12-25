@@ -12,13 +12,14 @@ from typing import Any, override
 
 import httpx2
 import pytest
-from pydantic_ai import Agent, DeferredToolRequests, ModelRequest
+from pydantic_ai import Agent, DeferredToolRequests, ModelRequest, ToolReturnPart
 
 from artifactr.agent import ArtifactWorkspace, Runner, Session, load_history
 from artifactr.agent.shown import shown, without
 from artifactr.core import (
     Actor,
     AnswerDeferred,
+    CompactThread,
     MarkdownArtifact,
     RespondToProposal,
     SetFocus,
@@ -318,3 +319,216 @@ async def test_a_followed_artifact_is_shown_as_far_as_the_limit(
     )
     await agent.run("hi", deps=Session.start(ws, thread.id, app=None))
     assert f'version="1">\n{"Ship Friday"[:limit]}\n</artifact>' in script.told(0)[0]
+
+
+# ─── a compaction between requests (ADR-0110) ─────────────────────────────────
+
+type Step = str | tuple[str, dict[str, Any]]
+
+
+def _read() -> Step:
+    return ("read_artifact", {"artifact_id": "plan"})
+
+
+def step_edit(old: str, new: str) -> Step:
+    return ("edit_text", {"artifact_id": "plan", "old": old, "new": new})
+
+
+class Chat:
+    """A thread over a scripted gateway, whose requests are kept as their bodies were sent."""
+
+    def __init__(self, ws: Workspace, thread: Thread, script: list[Step]) -> None:
+        self.ws, self.thread, self.script = ws, thread, script
+        self.sent: list[dict[str, Any]] = []
+        self.during: dict[int, Any] = {}
+        """Something to do as the gateway answers the nth request (counting from 1)."""
+
+        async def answer(request: httpx2.Request) -> httpx2.Response:
+            self.sent.append(json.loads(request.content))
+            if (act := self.during.get(len(self.sent))) is not None:
+                await act()
+            chunks = _chunks(self.script[len(self.sent) - 1], len(self.sent))
+            events = [*(json.dumps(chunk) for chunk in chunks), "[DONE]"]
+            return httpx2.Response(
+                200,
+                headers={"content-type": "text/event-stream"},
+                text="".join(f"data: {event}\n\n" for event in events),
+            )
+
+        self.client = httpx2.AsyncClient(transport=httpx2.MockTransport(answer))
+        model = litellm_model(
+            "local", api_base="http://gateway", api_key="k", http_client=self.client
+        )
+        agent = Agent(
+            model,
+            deps_type=Session[None],
+            output_type=[str, DeferredToolRequests],
+            capabilities=[ArtifactWorkspace(types=[Note, Checklist], ask=True)],
+        )
+        self.runner = Runner(agent, app=None)
+
+    async def say(self, words: str) -> None:
+        await started(await self.runner.send(self.ws, self.thread.id, words)).wait()
+
+    async def compact(self) -> None:
+        result = await self.runner.execute(
+            self.ws, CompactThread(thread_id=self.thread.id), command_id=f"c{len(self.sent)}"
+        )
+        assert result.ok, result.rejection
+
+    async def edit(self, old: str, new: str) -> None:
+        await self.ws.commit((await self.ws.get(Note, "plan")).edit_text(old, new))
+
+    def starts_afresh(self) -> list[int]:
+        """The requests (from 1) that don't start with the whole of the one before them."""
+        return [
+            number
+            for number, (before, after) in enumerate(itertools.pairwise(self.sent), start=2)
+            if after["messages"][: len(before["messages"])] != before["messages"]
+        ]
+
+    def tools_never_change(self) -> bool:
+        return all(body["tools"] == self.sent[0]["tools"] for body in self.sent)
+
+    def body(self, number: int) -> str:
+        return json.dumps(self.sent[number - 1]["messages"])
+
+
+LEFT_OUT = "was left out to make room."
+
+
+@pytest.fixture
+async def chat(ws: Workspace, thread: Thread) -> Chat:
+    await ws.create(Note(text="\n".join(LINES)), artifact_id="plan")
+    await ws.commit(SetFocus(thread_id=thread.id, artifact_ids=("plan",)))
+    return Chat(ws, thread, [])
+
+
+async def test_a_compaction_between_turns_changes_one_request_and_no_other(chat: Chat) -> None:
+    chat.script += [
+        _read(),  # 1
+        "Read.",
+        "Nothing wrong.",  # 3
+        "Looks fine.",
+        "Ok.",  # 5
+        "Yes.",  # 6: the first request after the compaction
+        step_edit("Step 1, urgent:", "Step 1, late:"),
+        "Done.",  # 8
+        "Fine.",
+    ]
+    await chat.say("Read it.")
+    await chat.say("Is anything wrong?")
+    await chat.edit("Step 1:", "Step 1, urgent:")
+    await chat.say("Look again.")
+    await chat.say("Ok?")
+    await chat.compact()
+    await chat.say("And now?")
+    await chat.edit("Step 8:", "Step 8, last:")
+    await chat.say("Put step 1 later.")
+    await chat.say("Fine?")
+    await chat.client.aclose()
+
+    assert len(chat.sent) == len(chat.script)
+    assert chat.starts_afresh() == [6], "once, and every request after starts with the last"
+    assert chat.tools_never_change()
+    assert LEFT_OUT not in chat.body(5)
+    assert chat.body(6).count(LEFT_OUT) == 1, "the first turn's read, and no other result"
+    assert "Step 1: the crew" in chat.body(5)
+    told = [
+        text
+        for message in chat.sent[-1]["messages"]
+        if message["role"] == "user" and isinstance(message["content"], list)
+        for text in (part["text"] for part in message["content"])
+    ]
+    assert sum("Step 5:" in text for text in told) == 1, "the plan is shown whole, once more"
+    assert "Step 1, urgent: the crew" in told[0], "as it was, with what Alice wrote between turns"
+
+
+async def test_what_a_kept_turn_read_is_still_what_the_agent_was_shown(chat: Chat) -> None:
+    chat.script += [_read(), "Read.", _read(), "Read again.", "Ok.", "Yes.", "Fine."]
+    await chat.say("Read it.")
+    await chat.say("Read it again.")
+    await chat.say("Ok?")
+    await chat.compact()
+    await chat.say("And now?")
+    await chat.edit("Step 8:", "Step 8, last:")
+    await chat.say("Fine?")
+    await chat.client.aclose()
+
+    assert chat.starts_afresh() == [6]
+    assert chat.body(6).count(LEFT_OUT) == 1
+    told = [
+        text
+        for message in chat.sent[-1]["messages"]
+        if message["role"] == "user" and isinstance(message["content"], list)
+        for text in (part["text"] for part in message["content"])
+    ]
+    assert sum("As read_artifact returned it" in text for text in told) == 1
+    assert sum("Step 5:" in text for text in told) == 0, "the read that is kept is the whole"
+    assert sum("The lines that changed since version 1" in text for text in told) == 1
+
+
+async def test_a_compaction_during_a_run_changes_one_request_and_no_other(
+    chat: Chat, ws: Workspace, thread: Thread
+) -> None:
+    chat.script += [
+        _read(),  # 1
+        "Read.",
+        "Nothing wrong.",  # 3
+        "Ok.",  # 4
+        _read(),  # 5: the compaction is made as it is answered
+        "Read it, and it holds.",  # 6: the first request that leaves results out
+        "Anything else?",
+    ]
+    chat.during[5] = chat.compact
+    await chat.say("Read it.")
+    await chat.say("Is anything wrong?")
+    await chat.say("Ok?")
+    await chat.say("Read it once more.")
+    await chat.say("Go on.")
+    await chat.client.aclose()
+
+    assert chat.starts_afresh() == [6]
+    assert chat.tools_never_change()
+    assert chat.body(6).count(LEFT_OUT) == 1
+    assert "Step 1: the crew" in chat.body(5)
+    reads = [
+        part
+        for message in await load_history(ws, thread.id)
+        for part in message.parts
+        if isinstance(part, ToolReturnPart) and part.tool_name == "read_artifact"
+    ]
+    assert len(reads) == 2
+    assert all("Step 1: the crew" in str(part.content) for part in reads), "saved whole"
+
+
+async def test_two_compactions_in_turn_change_two_requests(chat: Chat) -> None:
+    chat.script += [
+        _read(),  # 1
+        "Read.",
+        "Two.",  # 3
+        "Three.",
+        _read(),  # 5
+        "Read.",
+        "Five.",  # 7: the first compaction's first request
+        "Six.",
+        "Seven.",  # 9
+        "Eight.",  # 10: the second compaction's first request
+        "Nine.",
+    ]
+    await chat.say("One.")
+    await chat.say("Two.")
+    await chat.say("Three.")
+    await chat.say("Four.")
+    await chat.compact()
+    await chat.say("Five.")
+    await chat.say("Six.")
+    await chat.say("Seven.")
+    await chat.compact()
+    await chat.say("Eight.")
+    await chat.say("Nine.")
+    await chat.client.aclose()
+
+    assert chat.starts_afresh() == [7, 10]
+    assert chat.tools_never_change()
+    assert chat.body(11).count(LEFT_OUT) == 2, "each of the older read results, once"

@@ -82,6 +82,8 @@ Intents to change a workspace. See [Commands and outcomes](../guides/workspaces.
 
 ::: artifactr.core.SetThreadMode
 
+::: artifactr.core.CompactThread
+
 ::: artifactr.core.ThreadMode
 
 ::: artifactr.core.AnswerDeferred
@@ -176,6 +178,10 @@ Threads, proposals, revisions and runs, as stored.
 
 ::: artifactr.core.Thread
 
+::: artifactr.core.Compaction
+
+::: artifactr.core.Cut
+
 ::: artifactr.core.Proposal
 
 A revision's `at` is when it was committed, its events' `ts`; one saved before revisions were dated has none.
@@ -205,6 +211,8 @@ Facts on a workspace's log, and the envelope each travels in. See [The log](../g
 ::: artifactr.core.ThreadModeChanged
 
 ::: artifactr.core.FocusChanged
+
+::: artifactr.core.ThreadCompacted
 
 ::: artifactr.core.MessagePosted
 

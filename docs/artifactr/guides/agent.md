@@ -99,6 +99,23 @@ The lines that changed since version 7:
 - **It is saved with the thread's messages,** in its place, so each request starts with the whole of the one before it. That start is what a provider's prompt cache, and a local model server, keep: they read only what is new.
 - **A turn for someone an artifact is hidden from isn't sent it.** The thread keeps what an earlier turn was shown, and the request leaves it out ([ADR-0062](../adr/0062-restricted-items-left-out-of-every-read.md)).
 
+## Compacting a long chat
+
+A thread keeps every message, and a long one fills the model's window with old tool results. `CompactThread` (`artifactr.compact_thread` in the catalog; action `artifactr:compact_thread`, which editors hold) leaves them out of what the model is sent ([ADR-0110](../adr/0110-compaction-clears-old-tool-results-once-and-every-request-reads-the-cut.md)):
+
+```python
+from artifactr.agent import Runner
+from artifactr.core import CompactThread
+
+result = await runner.execute(workspace, CompactThread(thread_id, note="before the review"))
+```
+
+- **Only the model's requests change.** A result older than the thread's newest two turns becomes `[The result of <tool> was left out to make room.]`. Saved history, `Workspace.history` and what a run holds stay whole, and nothing a person or the agent said is touched: prompts, replies, call arguments, and what `ask_user` and `ask_form` returned.
+- **A provider's cache is lost once.** The cut is a timestamp recorded in the `thread_compacted` event, and every later request reads the same cut and writes the same line, so each request again starts with the whole of the one before it. Artifacts the thread follows are shown whole again, once, at the end of the first request after it.
+- **It holds from the next request,** for a run that is active or paused as well. Every call is still paired with its result, so a paused question or approval is answered as before.
+- **It is refused as `invalid_state`** when nothing is left to clear: no result older than the newest two turns, or none since the last compaction. A thread the caller can't see is `not_found`.
+- **`thread_usage` takes off what was left out** from the last counted request, by an estimate, until the next one is counted. The artifacts shown again aren't added, so it is low by their size.
+
 Keep it so in what you add. Instructions that change from one request to the next, such as the time or a count, make the model read the whole thread again: tell the agent in a message, with `ctx.enqueue(...)`, or let a tool return it.
 
 ## Change notes and steering

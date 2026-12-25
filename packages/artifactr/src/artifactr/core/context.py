@@ -11,7 +11,14 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 
-from artifactr.core.events import Envelope, MessagePosted, RunEnded, RunPaused, RunStarted
+from artifactr.core.events import (
+    Envelope,
+    MessagePosted,
+    RunEnded,
+    RunPaused,
+    RunStarted,
+    ThreadCompacted,
+)
 from artifactr.core.ids import RunId
 from lattice_core.context import ContextFill, ContextWindow, context_fill, estimate_tokens
 
@@ -38,7 +45,8 @@ class ThreadUsage(BaseModel):
     """The run that request belonged to."""
     estimated_tokens: int = 0
     """An estimate of the messages posted since that request's run ended, or of every message,
-    where none was measured."""
+    where none was measured. What a compaction since that request took out is taken off, by the
+    compaction's own estimate (ADR-0110), so it is below 0 where more was taken out than said."""
 
 
 def thread_usage(envelopes: Iterable[Envelope]) -> ThreadUsage:
@@ -53,10 +61,20 @@ def thread_usage(envelopes: Iterable[Envelope]) -> ThreadUsage:
     What the estimate covers is the messages posted after that run's end, notices included. A
     tool's result is part of a run, and so of its measurement; a message that reached the run
     after its last request, or was posted while it ran, is left out.
+
+    A compaction (ADR-0110) makes the next request shorter than the last one counted, by about
+    what it estimated it took out. That is taken off until a request is counted again, and the
+    count, which holds the instructions and the tools, stays the basis. An estimate may be well
+    over in some languages, so the whole is never put below the messages the compaction leaves.
+    With no request counted, those messages are all that is known. A run that began before the
+    compaction and ended after it counts as a request after it; one whose last request was sent
+    before is counted high, the safe side.
     """
     asked: dict[RunId, str | None] = {}
     measured: tuple[int, str | None, RunId] | None = None
     said: list[str] = []
+    since = 0  # how many of `said` were there at the last compaction
+    freed = left = 0  # what compactions took out since the count, and what the last one left
     for envelope in envelopes:
         event = envelope.event
         if isinstance(event, RunStarted):
@@ -71,13 +89,17 @@ def thread_usage(envelopes: Iterable[Envelope]) -> ThreadUsage:
                     asked.get(event.run_id),
                     event.run_id,
                 )
-                said = []
+                said, since, freed, left = [], 0, 0, 0
+        elif isinstance(event, ThreadCompacted):
+            freed += event.tokens_before - event.tokens_after
+            since, left = len(said), event.tokens_after
         elif isinstance(event, MessagePosted):
             said.append(event.content)
-    estimated = estimate_tokens(*said)
+    least = left + estimate_tokens(*said[since:])
     if measured is None:
-        return ThreadUsage(estimated_tokens=estimated)
+        return ThreadUsage(estimated_tokens=least)
     tokens, model, run_id = measured
+    estimated = max(estimate_tokens(*said) - freed, least - tokens)
     return ThreadUsage(
         measured_tokens=tokens, measured_model=model, run_id=run_id, estimated_tokens=estimated
     )

@@ -15,3 +15,11 @@ legend, tooltip and axes were restyled to the kit's tokens, in a theme of the ki
 or in a list beside the donut; and the figures are offered as a table. The tracker's blocks take
 a level each, marked in the kit's tokens, and named in a legend; its hover card is a title, and
 its figures are a table too.
+
+The icons (src/icons/, written by `moon run ui:icons` from icons.json) are the paths of Phosphor
+Icons' regular weight, from the npm package @phosphor-icons/core 2.1.1
+(https://github.com/phosphor-icons/core, https://phosphoricons.com), Copyright (c) 2023 Phosphor
+Icons, licensed under the MIT License, whose text is licenses/phosphor.txt.
+
+Changes: none to a path; the kit names each by its own name (icons.json), and draws it filled in
+the text's colour (src/icon.tsx).

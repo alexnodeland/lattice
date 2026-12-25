@@ -125,6 +125,11 @@ export default defineConfig({
           },
         },
       },
+      // The icons written from Phosphor's package, held to it from Node (`scripts/icons.ts`).
+      {
+        extends: true,
+        test: { name: "icons", include: ["scripts/**/*.test.ts"], environment: "node" },
+      },
       // The Markdown under portalr's Content-Security-Policy: a page built as the UIs are, served
       // with the policy, which Playwright drives from Node (portalr ADR-0043).
       {

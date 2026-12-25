@@ -46,7 +46,7 @@ The count is of the last run that the chat *kept*. A run that failed or was stop
 
 **6. One answer, worked out without a model, serves the refusal, the plan and the turn** (`artifactr.agent.full`): what leaving old results out frees, and what the shortest possible summary would. If they were worked out in three places, a message could be accepted and then dropped, or a button could lead to a second refusal. What stays word for word is one function too (`stays_from`), and nothing in a refusal knows what it answers, so that it can change.
 
-**7. At the maximum, a turn tries again whatever ADR-0114's mark says.** That mark keeps a model from being asked again until a tenth of the maximum has grown old. Below the maximum it saves money. At the maximum it would refuse a message because a summary came to nothing two turns ago. In a trial with a local model that was one turn away. So for a message that wouldn't fit:
+**7. At the maximum, a turn tries again whatever ADR-0114's mark says.** That mark keeps a model from being asked again until a tenth of the maximum has grown old. Below the maximum it saves money. At the maximum it would refuse a message because a summary came to nothing two turns ago. In a trial with a local model, a turn started above the maximum for that reason. So for a message that wouldn't fit:
 
 - **A model is asked if the shortest summary could make it fit,** and not otherwise. Where even that is too long, nobody is asked at any turn, and the message is refused.
 - **A summary is kept if the message and its reply fit with it,** however little it frees beyond that. The rule that a compaction leaves a tenth below the start, or frees a tenth, is about how often it is worth the cache. Here it is that or no reply.
@@ -62,7 +62,7 @@ The count is of the last run that the chat *kept*. A run that failed or was stop
 **10. A maximum that somebody set never locks a chat.** The model could read more, so where such a chat can't be brought below it, the message goes through:
 
 - A setting of a workspace's or a person's knows no chat, so it may be below what one chat's instructions and tools take. **The floor used when it is read is what the chat could be brought to:** if it would take no message even after its best compaction (one of a reply's length, with room for a reply), the setting refuses nothing in it. The setting isn't changed, and the context read still shows it.
-- The same holds if a summary was needed and came to nothing a short while ago. With a small model that is the usual case and not a rare one: in the trial, a model of 4 billion parameters was asked four times, and of its lines the checks kept 0 of 9, 4 of 5, 1 of 5 and 0 of 5. With automatic compaction on, no message is refused there. With it off, one is, and once someone has compacted the chat in vain the next goes through.
+- The same holds if a summary was needed and came to nothing a short while ago. With a small model that is common: in two trials, a model of 4 billion parameters was asked for 12 summaries, and in 4 of them no line passed the checks. With automatic compaction on, no message is refused there. With it off, one is, and once someone has compacted the chat in vain the next goes through.
 - A chat's own maximum is held to as long as it may be raised far enough, since raising it is a way out.
 
 **11. A chat's own maximum can't be set below the least that would do.** `set_thread_setting` for `context-max` is refused with `reason: below_least` and the `least`: what the chat takes once compacted, and three replies' room, for a summary, a message and its reply. Only where that is known. Never where it raises the maximum or unsets it, however low: that is a way out. And not where the least is past what the chat may be given, since there would be nothing to set.
@@ -84,7 +84,7 @@ The count is of the last run that the chat *kept*. A run that failed or was stop
 ## Out of scope
 
 - **Room inside a running turn.** A turn whose own tool results fill the chat still fails as before.
-- **The pages.** The portal shows the refusal's words, and none of its buttons, until its own part.
+- **The pages.** Until its own part, the portal gives the words back to the box they were written in and says only that the server refused them, not why.
 - **A provider that reports no usage** ([#1710](https://github.com/alexnodeland/lattice/issues/1710)). Such a chat is never refused.
 
 ## Options considered
@@ -106,6 +106,7 @@ The count is of the last run that the chat *kept*. A run that failed or was stop
 - **A command id remembers a refusal** as it does any other result ([ADR-0048](0048-surfaces-over-the-runner.md)). After making room, a client sends the message under a new command id; the message id may stay the same.
 - **`invalid_state` from `post_message` no longer means that the message is there.** A client that retries reads `reason: already_exists`. The portal does already.
 - **The estimate of a message is far over in some languages** (90% for Japanese and Russian, ADR-0108), so a long message there may be refused a little early. One as long as a reply is off by less than a reply.
+- **Tried with that model on a server that holds 3,072 tokens,** and with a maximum of 3,000 that someone set where it holds 16,384. With automatic compaction on, no message was refused. In both chats one summary came to nothing, the next message was past the maximum, and it was compacted and answered. With it off, the tenth message was refused with no request to the model, and after compacting it went through. The server never refused a prompt as too long.
 - **To revisit:** what a person sees of a setting that refuses nothing because it is too low.
 
 ## Action items

@@ -152,7 +152,7 @@ class ContextFill(BaseModel):
     estimated_tokens: int
     """An estimate (:func:`estimate_tokens`) of what has been said since the measured request,
     or, with none, of everything said: then it leaves out the instructions and tools, and is
-    only a lower bound."""
+    only a lower bound. Below 0 where more was taken out of the chat since than was said."""
     used_tokens: int | None
     """Measured plus estimated; ``None`` where nothing was measured, since an estimate of the
     messages alone would leave out the instructions and tools, most of a small request."""

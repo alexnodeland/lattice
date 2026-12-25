@@ -75,7 +75,6 @@ from artifactr.core import (
     State,
     TenantId,
     Thread,
-    ThreadCompacted,
     ThreadCreated,
     ThreadId,
     ThreadTarget,
@@ -1063,12 +1062,7 @@ class Workspace:
             begun = any(
                 isinstance(e.event, ThreadCreated) for e in page if e.thread_id == thread_id
             )
-            # A compaction forgets what was measured before it, so with none since, nothing older
-            # is read.
-            compacted = usage.run_id is None and any(
-                isinstance(e.event, ThreadCompacted) and e.thread_id == thread_id for e in found
-            )
-            if usage.run_id in starts or begun or compacted or len(page) < PAGE:
+            if usage.run_id in starts or begun or len(page) < PAGE:
                 return usage
             before = page[0].seq
 

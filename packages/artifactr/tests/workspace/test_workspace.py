@@ -819,7 +819,7 @@ async def test_a_threads_size_is_its_last_counted_request_and_what_was_said_sinc
         await ws.thread_usage("thr_nope")
 
 
-async def test_a_compaction_ends_the_read_back_for_a_measure_and_forgets_the_one_before_it(
+async def test_a_threads_size_after_a_compaction_reads_back_to_the_count_before_it(
     ws: Workspace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("artifactr.workspace.workspace.PAGE", 3)
@@ -830,13 +830,14 @@ async def test_a_compaction_ends_the_read_back_for_a_measure_and_forgets_the_one
     run = RunUsage(requests=1, steps=steps)
     ended = RunEnded(run_id="run_1", thread_id=thread.id, status="completed", usage=run)
     await agent.record(ended)
-    cut = Cut(clears_to=datetime(2026, 12, 24, tzinfo=UTC), tokens_before=9_060, tokens_after=1_200)
+    cut = Cut(clears_to=datetime(2026, 12, 24, tzinfo=UTC), tokens_before=6_200, tokens_after=1_200)
     await ws.commit(CompactThread(thread_id=thread.id), cut=cut)
     for index in range(8):
         await ws.post_message(thread.id, f"after {index}")
     size = await ws.thread_usage(thread.id)
-    assert size.measured_tokens is None
-    assert size.estimated_tokens == 1_200 + estimate_tokens(*(f"after {i}" for i in range(8)))
+    assert (size.measured_tokens, size.measured_model) == (9_060, "local")
+    said = estimate_tokens(*(f"after {i}" for i in range(8)))
+    assert size.estimated_tokens == said - 5_000, "less what the compaction took out"
 
 
 async def test_a_new_threads_size_reads_back_to_its_beginning_not_to_the_workspaces(

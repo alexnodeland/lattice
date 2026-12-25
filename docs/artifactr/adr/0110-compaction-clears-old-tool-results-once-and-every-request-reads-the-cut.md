@@ -43,7 +43,7 @@ The other limit is what people said. A thread keeps every message, and the studi
 
 **A run that is active or paused.** The command is taken. Clearing keeps every call paired with its result, so a paused run's answer still matches, and a pending approval is still the one the call paused for. What a run saved before it ended is the history the cut is worked out from, so a run's own results, which come after it, are never cleared by a compaction made while it runs.
 
-**How full it is afterwards.** `thread_usage` takes `tokens_after` as its basis from a compaction until the next request is counted, and never shows a figure from before it. It is then `not_measured`, with the estimate as a lower bound, as [ADR-0108](0108-what-a-model-holds-and-how-full-a-chat-is.md) says of a chat no request has counted. A run that began before the compaction and ended after it counts as a request after it. If its last request was in fact sent before, the figure is high, the safe side.
+**How full it is afterwards.** The last counted request holds the instructions and the tools, which no estimate of the messages does, so it stays the basis. `thread_usage` takes off what the compaction estimated it took out, `tokens_before` less `tokens_after`, until a request is counted again, and `estimated_tokens` is then below 0. The estimate can be well over in some languages, so the whole is never put below the messages the compaction left. With no request counted, those messages are all that is known, and the chat is `not_measured`, as [ADR-0108](0108-what-a-model-holds-and-how-full-a-chat-is.md) says. A run that began before the compaction and ended after it counts as a request after it. If its last request was in fact sent before, the figure is high, the safe side.
 
 **No migration.** A thread is stored as a JSON body, and `Thread.compaction` has a default, so a stored thread from before reads as having none. The event is in the log's JSON as every event is. The storage contract tests keep an aware `clears_to` and a compaction round trip on SQLite and PostgreSQL.
 
@@ -65,7 +65,7 @@ The other limit is what people said. A thread keeps every message, and the studi
 
 - A prompt cache is lost once for each compaction and then kept. The gate in `tests/agent/test_shown.py` compares the bodies as sent over a thread, for a compaction between turns and one during a run, and for two in a row: exactly one request in each starts differently from the last, and every other starts with the whole of the one before it.
 - A thread's artifacts are shown whole again at the end of the first request after a compaction, so that request is longer by their size. A thread with many followed artifacts pays for them once.
-- `tokens_after` leaves out those, and the instructions and tools. A chat is measured as soon as its next request is counted.
+- `tokens_before` and `tokens_after` count the messages alone, and leave out those, the instructions and the tools. Until the next request is counted, a chat's size is low by the artifacts shown again.
 - A tool result shorter than its line stays: the line would be longer.
 - A tool's result timestamp is the time it was created, on the process that ran it. Hosts whose clocks disagree could place a result on the wrong side of the cut; the cut never reaches a kept turn's own first result.
 - A result that is a cleared line when the agent comes to rely on it can't be re-read except by calling the tool again. RFC-0018's `read_conversation` is a later slice.

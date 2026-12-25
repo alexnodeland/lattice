@@ -114,7 +114,7 @@ result = await runner.execute(workspace, CompactThread(thread_id, note="before t
 - **A provider's cache is lost once.** The cut is a timestamp recorded in the `thread_compacted` event, and every later request reads the same cut and writes the same line, so each request again starts with the whole of the one before it. Artifacts the thread follows are shown whole again, once, at the end of the first request after it.
 - **It holds from the next request,** for a run that is active or paused as well. Every call is still paired with its result, so a paused question or approval is answered as before.
 - **It is refused as `invalid_state`** when nothing is left to clear: no result older than the newest two turns, or none since the last compaction. A thread the caller can't see is `not_found`.
-- **`thread_usage` starts from the compaction's estimate** until the next request is counted. The estimate leaves out the instructions, the tools and the artifacts shown again, so it is low.
+- **`thread_usage` takes off what was left out** from the last counted request, by an estimate, until the next one is counted. The artifacts shown again aren't added, so it is low by their size.
 
 Keep it so in what you add. Instructions that change from one request to the next, such as the time or a count, make the model read the whole thread again: tell the agent in a message, with `ctx.enqueue(...)`, or let a tool return it.
 

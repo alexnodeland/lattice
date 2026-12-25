@@ -273,6 +273,7 @@ async def test_a_deferred_call_pauses_naming_its_approval_and_goes_ahead_on_it(
     [request] = (await ws.run(run_id)).pending
     [asked] = store.all()
     assert (request.kind, request.approval, request.args) == ("approval", asked.id, ARGS)
+    assert request.read == (), "a clean thread read nothing to say"
     await runner.answer(ws, AnswerDeferred(run_id=run_id, tool_call_id="a1", approved=True))
     await _completed(ws, run_id)
     [approval] = store.all()  # the call resumed on its approval, not asking another

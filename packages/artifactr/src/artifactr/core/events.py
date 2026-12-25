@@ -181,6 +181,24 @@ class ProposalResolved(_Event):
 # ─── agent runs ───────────────────────────────────────────────────────────────
 
 
+class ReadCause(BaseModel):
+    """What an agent had read that may have steered it, as an approval's card says it.
+
+    A capability whose result it read, or an event whose untrusted content it read, and when.
+    Never the content, nor the hosts it reached (ADR-0111). Exactly one of ``capability`` and
+    ``event`` is set, as lattice-core's ``Cause`` has it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    capability: str | None = None
+    """The name of the capability whose result was read."""
+    event: str | None = None
+    """The id of the event whose untrusted content was read."""
+    at: datetime
+    """When it was read."""
+
+
 class DeferredRequest(BaseModel):
     """A tool call a paused run is waiting on: a question to answer or a call to approve."""
 
@@ -197,6 +215,10 @@ class DeferredRequest(BaseModel):
     """The id of the approval an approval waits on, in the application's store of approvals,
     when lattice's enforcer asked it (lattice RFC-0011): it is answered there, and given back to
     the call as the run resumes (ADR-0101). ``None`` for one artifactr's own tools asked."""
+    read: tuple[ReadCause, ...] = ()
+    """What the agent had read before it asked, for an approval lattice's enforcer asked of a call
+    whose thread had read untrusted content: each distinct cause once, as the approval's own page
+    lists them (ADR-0111). Empty for a clean thread, for a question, and in events stored before."""
 
 
 class StepUsage(BaseModel):

@@ -3,6 +3,7 @@ language: 'python'
 layer: 'application'
 dependsOn:
   - 'reflexr'
+  - 'lattice-core'
 
 tasks:
   image:

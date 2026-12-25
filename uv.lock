@@ -1120,6 +1120,7 @@ source = { editable = "examples/docplan" }
 dependencies = [
     { name = "artifactr-ai", extra = ["evals", "fastapi", "langfuse", "litellm", "mcp", "otel", "postgres", "sqlite"] },
     { name = "httpx" },
+    { name = "lattice-core-ai" },
     { name = "prompt-toolkit" },
     { name = "pydantic-ai-slim", extra = ["anthropic", "openai"] },
     { name = "rich" },
@@ -1157,6 +1158,7 @@ requires-dist = [
     { name = "artifactr-ai", extras = ["fastapi", "mcp", "sqlite", "postgres", "otel", "langfuse", "litellm", "evals"], editable = "packages/artifactr" },
     { name = "evalr", extras = ["dspy"], marker = "extra == 'dspy'", editable = "packages/evalr" },
     { name = "httpx", specifier = ">=0.28" },
+    { name = "lattice-core-ai", editable = "packages/lattice-core" },
     { name = "prompt-toolkit", specifier = ">=3.0.53" },
     { name = "pydantic-ai-slim", extras = ["anthropic", "openai"], specifier = ">=2.51" },
     { name = "rich", specifier = ">=15.0" },
@@ -2948,6 +2950,7 @@ version = "0.1.0"
 source = { editable = "examples/oncall" }
 dependencies = [
     { name = "httpx" },
+    { name = "lattice-core-ai" },
     { name = "pydantic-ai-slim", extra = ["anthropic", "openai"] },
     { name = "reflexr", extra = ["evals", "fastapi", "langfuse", "litellm", "mcp", "otel", "postgres", "sqlite"] },
     { name = "rich" },
@@ -2978,6 +2981,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.28" },
+    { name = "lattice-core-ai", editable = "packages/lattice-core" },
     { name = "pydantic-ai-slim", extras = ["anthropic", "openai"], specifier = ">=2.51" },
     { name = "reflexr", extras = ["fastapi", "mcp", "sqlite", "postgres", "litellm", "otel", "langfuse", "evals"], editable = "packages/reflexr" },
     { name = "rich", specifier = ">=15.0" },

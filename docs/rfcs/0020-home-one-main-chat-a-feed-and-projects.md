@@ -1,9 +1,9 @@
 # RFC-0020: Home: one main chat, a feed, and projects
 
-**Status:** Discussion
+**Status:** Accepted
 **Author:** Alex Nodeland
 **Created:** 2026-12-25
-**Discussion:** the pull request that adds this file
+**Discussion:** [#1753](https://github.com/alexnodeland/lattice/pull/1753)
 
 ## Summary
 
@@ -215,9 +215,20 @@ Each step is of use on its own, and the settings that keep a chat private and a 
 - **A model writes the catch-up.** It reads better, costs a request at each visit, and can leave out what matters.
 - **A project as a workspace.** That is a wall, with members and settings of its own, and too much for six chats about a kitchen.
 
+## Decided
+
+| Question | Decision, by the owner on 2026-12-25 |
+|---|---|
+| Who reads a main chat in the portal? | Its person alone, and no admin |
+| Who sees a file made in one? | Its person, until they share it |
+| Who sees a side chat the agent starts from one? | Its person, until they share it |
+| May a person allow what their workspace doesn't? | No. They can only be stricter |
+| Who may change a project's instructions? | Anyone who may edit in the workspace. An agent may only propose |
+| Do a person's connected apps read their private chats? | Not at first |
+
 ## Unresolved questions
 
-- Whether your own connected apps may read your main chat, by a choice you make on your account.
+- A switch on your account that lets a connected app of yours read your private chats, if a need for it shows.
 - Whether a project can be private as a whole. It needs grantr's grants on a third kind of item.
 - What a workspace with no model that reports its token use shows for "how full" ([#1710](https://github.com/alexnodeland/lattice/issues/1710)), which matters more in a chat that never ends.
 

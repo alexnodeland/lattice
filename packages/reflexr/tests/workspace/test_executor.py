@@ -200,7 +200,8 @@ async def test_a_scopes_backlog_does_not_hold_up_other_scopes(build: Build) -> N
     await executor.evaluate()
     # More runs of busy wait than execute's limit (100), and quiet's one run fired last.
     assert await executor.execute() == 2
-    assert [r.scope["service"] for r in deps.calls] == ["busy", "quiet"]
+    # One pass runs its claims side by side, so either may be the first to start.
+    assert sorted(str(r.scope["service"]) for r in deps.calls) == ["busy", "quiet"]
 
 
 @pytest.mark.parametrize("depth", [2, 25])

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type Bundled, loadedWithout } from "../bundled";
+import { type Bundled, loadedWithEntry, loadedWithout } from "../bundled";
 
 /** An add-on's parts, as an app's build guards them. */
 const PARTS_OF_FILES = /[\\/](on-demand[\\/]files|native-file|file-pages)\.tsx$/;
@@ -49,4 +49,20 @@ test("a part a route holds itself loads without the add-on", () => {
   const bundle = app({ dynamicImports: ["files.js"] });
   const held = { ...bundle, "route.js": chunk(null, [PAGES], { dynamicImports: ["files.js"] }) };
   expect(loadedWithout(held, PARTS_OF_FILES)).toEqual([PAGES]);
+});
+
+test("what loads with the entry is what it imports, however far, and nothing it loads later", () => {
+  const bundle: Bundled = {
+    "index.js": chunk("/web/app/src/main.tsx", [], {
+      isEntry: true,
+      imports: ["react.js"],
+      dynamicImports: ["route.js"],
+    }),
+    // Two chunks may import each other.
+    "react.js": chunk(null, [], { imports: ["runtime.js"] }),
+    "runtime.js": chunk(null, [], { imports: ["react.js", "index.css"] }),
+    "route.js": chunk("/web/app/src/routes/artifact.tsx", [], { imports: ["react.js"] }),
+    "index.css": { type: "asset" },
+  };
+  expect([...loadedWithEntry(bundle)]).toEqual(["index.js", "react.js", "runtime.js"]);
 });

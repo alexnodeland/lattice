@@ -1,10 +1,10 @@
 /**
- * Checks of what a UI's build holds, which fail the build: app's, admin's and the CSP harness's
- * Vite configs use them.
+ * Checks of what a UI's build holds, which fail the build, and what keeps it small: app's, admin's
+ * and the CSP harness's Vite configs use them.
  */
 
 import type { Plugin } from "vite";
-import { loadedWithout } from "./bundled";
+import { loadedWithEntry, loadedWithout } from "./bundled";
 
 /**
  * Fails the build where a module that `heavy` matches loads with the entry, rather than with the
@@ -14,20 +14,7 @@ export function lean(heavy: RegExp): Plugin {
   return {
     name: "lean",
     generateBundle(_, bundle) {
-      const loaded = new Set<string>();
-      const load = (file: string) => {
-        const chunk = bundle[file];
-        if (loaded.has(file) || chunk?.type !== "chunk") {
-          return;
-        }
-        loaded.add(file);
-        chunk.imports.forEach(load);
-      };
-      for (const [file, chunk] of Object.entries(bundle)) {
-        if (chunk.type === "chunk" && chunk.isEntry) {
-          load(file);
-        }
-      }
+      const loaded = loadedWithEntry(bundle);
       const heavyModules = [...loaded].flatMap((file) => {
         const chunk = bundle[file];
         return chunk?.type === "chunk"
@@ -81,6 +68,33 @@ export function onlyWithAddOn(addon: RegExp): Plugin {
       if (found.length > 0) {
         this.error(`these load without their add-on:\n${found.join("\n")}`);
       }
+    },
+  };
+}
+
+/**
+ * Leaves out of each dynamic import's list of files to preload those that loaded with the entry.
+ * Vite names every file the import reaches, though its loader skips what the page already has. Each
+ * route has such a list, and the first page holds them all: without those names it is 5 KB smaller.
+ */
+export function preloadsOnlyNew(): Plugin {
+  let loaded: ReadonlySet<string> = new Set();
+  return {
+    name: "preloads-only-new",
+    enforce: "pre",
+    config: () => ({
+      build: {
+        modulePreload: {
+          resolveDependencies: (_, files, { hostType }) =>
+            hostType === "js" ? files.filter((file) => !loaded.has(file)) : files,
+        },
+      },
+    }),
+    generateBundle: {
+      order: "pre",
+      handler(_, bundle) {
+        loaded = loadedWithEntry(bundle);
+      },
     },
   };
 }

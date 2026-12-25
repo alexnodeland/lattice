@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import { absent, lean, onlyWithAddOn, RAW_HTML } from "../ui/bundle-checks";
+import { absent, lean, onlyWithAddOn, preloadsOnlyNew, RAW_HTML } from "../ui/bundle-checks";
 import { excalidraw } from "./excalidraw";
 
 /**
@@ -63,6 +63,7 @@ export default defineConfig({
     tanstackRouter({ ...ROUTES, autoCodeSplitting: true }),
     react(),
     tailwindcss(),
+    preloadsOnlyNew(),
     // The diff library is the file views' and proposals', never the first page's.
     lean(/[\\/]node_modules[\\/]diff[\\/]/),
     absent(RAW_HTML),

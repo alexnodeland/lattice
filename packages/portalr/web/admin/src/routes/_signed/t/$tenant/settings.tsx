@@ -34,6 +34,7 @@ import {
   refusedWhy,
   type SettingRow,
   said,
+  sayIn,
   settersOf,
   settingRowsOf,
   settingsPlaces,
@@ -199,6 +200,7 @@ function controlOf(form: HTMLFormElement | null, field: string, draft: Draft) {
     case "names":
       return form?.querySelector('[role="checkbox"]:not([data-disabled])') ?? null;
     case "switch":
+    case "choice":
       return form?.querySelector('[role="radio"]:not([data-disabled])') ?? null;
     case "amounts":
       // The box a refusal is about, else the first.
@@ -210,27 +212,31 @@ function controlOf(form: HTMLFormElement | null, field: string, draft: Draft) {
   }
 }
 
-/** A setting's value as a change sends it: on or off, a number, names, amounts, or null. */
+/** A setting's value as a change sends it: on or off, a number, a name, names, amounts, or null. */
 type Sent = SettingValue;
 
-/** What a field holds before it is sent: a number's text, on or off, names, or amounts' texts. */
+/** What a field holds before it is sent: a number's text, on or off, a name, names, or amounts' texts. */
 type Draft =
   | { readonly kind: "number"; readonly text: string }
   | { readonly kind: "switch"; readonly on: boolean }
+  | { readonly kind: "choice"; readonly name: string }
   | { readonly kind: "names"; readonly names: readonly string[] }
   | { readonly kind: "amounts"; readonly texts: Readonly<Record<string, string>> };
 
 /**
  * What a row's field starts from: what is set here, or, unset, what applies. A subset starts from
  * those the layer above still offers, so none is checked that can't be unchecked; a superset
- * starts with those the layer above asks for, which stay checked (lattice ADR-0038). A switch
- * starts from what applies, and amounts from what is set here alone: a blank box says nothing.
+ * starts with those the layer above asks for, which stay checked (lattice ADR-0038). A switch and
+ * a choice start from what applies, and amounts from what is set here alone: a blank box says nothing.
  */
 function draftOf(row: SettingRow): Draft {
   const value = row.here?.value ?? row.effectiveValue;
   switch (row.kind.type) {
     case "switch":
       return { kind: "switch", on: value === true };
+    case "choice":
+      // What applies, not what is set: a name the registry no longer has can't be chosen.
+      return { kind: "choice", name: said(row.effectiveValue) };
     case "amounts": {
       const set = row.here !== null && typeof row.here.value === "object" ? row.here.value : {};
       const texts: Record<string, string> = {};
@@ -333,7 +339,7 @@ function Setting({
   async function sent(value: Sent) {
     const answer = await commands.grantr.setSetting(tenant, row.key, value, row.version, workspace);
     if (answer.outcome === "done") {
-      setDone(`${row.name}: ${said(answer.result.effective)} applies.`);
+      setDone(`${row.name}: ${sayIn(row.kind, answer.result.effective)} applies.`);
       if (value === null) {
         // Its unset button goes once nothing is set here: the field keeps the focus instead.
         focusWithin(form.current, controlOf(form.current, field, draft));
@@ -348,11 +354,11 @@ function Setting({
         setKept({ version: now.version, draft: tried });
       }
       const here = workspace === undefined ? now?.tenant : now?.workspace;
-      const what = value === null ? "unset it" : `set ${said(value)}`;
+      const what = value === null ? "unset it" : `set ${sayIn(row.kind, value)}`;
       setStale(
         `${row.name} was changed by someone else since you read it: ${
-          here ? `it is set here to ${said(here.value)} now` : "nothing is set here now"
-        }, and ${now ? said(now.effective) : "what it was"} applies. You tried to ${what}, which wasn't saved: save again if you still want it.`,
+          here ? `it is set here to ${sayIn(row.kind, here.value)} now` : "nothing is set here now"
+        }, and ${now ? sayIn(row.kind, now.effective) : "what it was"} applies. You tried to ${what}, which wasn't saved: save again if you still want it.`,
       );
     } else {
       setError(refusedWhy(row, answer.status, value));
@@ -362,12 +368,21 @@ function Setting({
     }
   }
 
-  const ceiling = typeof row.ceilingValue === "number" ? row.ceilingValue : 0;
   const low = row.low ?? 0;
+  // Nothing above bounds a preference but its own range (lattice ADR-0052).
+  const ceiling =
+    typeof row.ceilingValue !== "number"
+      ? 0
+      : row.kind.rule === "nearest"
+        ? (row.high ?? row.ceilingValue)
+        : row.ceilingValue;
   const save = () => {
     switch (draft.kind) {
       case "switch":
         void send(draft.on);
+        return;
+      case "choice":
+        void send(draft.name);
         return;
       case "names":
         void send(draft.names);
@@ -405,7 +420,7 @@ function Setting({
           <span>{row.description}</span>
           <span>{`Applies: ${row.effective}. ${row.ceiling}`}</span>
           {row.here && (
-            <span>{`Set here to ${said(row.here.value)} by ${row.here.by}, ${new Date(row.here.at).toLocaleString()}.`}</span>
+            <span>{`Set here to ${sayIn(row.kind, row.here.value)} by ${row.here.by}, ${new Date(row.here.at).toLocaleString()}.`}</span>
           )}
           {row.clamped && <span>{row.clamped}</span>}
         </span>
@@ -451,6 +466,17 @@ function Setting({
                 },
                 { value: "off", label: "Off", line: "It can't be turned on below this." },
               ]}
+            />
+          )}
+          {draft.kind === "choice" && (
+            <ChoiceList
+              label={row.name}
+              value={draft.name}
+              onChange={(name) => setDraft({ kind: "choice", name })}
+              options={(row.kind.universe ?? []).map((name) => ({
+                value: name,
+                label: row.kind.labels?.[name] ?? name,
+              }))}
             />
           )}
           {draft.kind === "names" && (
@@ -513,7 +539,9 @@ function Setting({
               ))}
             </fieldset>
           )}
-          {draft.kind === "switch" && error !== null && <Alert tone="warn">{error}</Alert>}
+          {(draft.kind === "switch" || draft.kind === "choice") && error !== null && (
+            <Alert tone="warn">{error}</Alert>
+          )}
           {/* There before anything is said, so what is said is announced as it changes. */}
           <p role="status" className="text-muted text-sm">
             {done}

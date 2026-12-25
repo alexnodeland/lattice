@@ -28,7 +28,10 @@ export interface SettingRow {
   /** What applies at this level, said, and as it is. */
   readonly effective: string;
   readonly effectiveValue: Value;
-  /** How far this level may go, and which layer says so: at most, or a superset's at least. */
+  /**
+   * How far this level may go, and which layer says so: at most, or a superset's at least. A
+   * preference may be anything: nothing above bounds it (lattice ADR-0052).
+   */
   readonly ceiling: string;
   readonly ceilingValue: Value;
   /** Who sets the ceiling, for a choice it leaves out: "the operator", "the tenant". */
@@ -47,8 +50,8 @@ export interface SettingRow {
 }
 
 /**
- * A value as a sentence says it: on or off, a number, names joined, or each name's number. A
- * switch is said in words, never by a colour or a mark alone.
+ * A value as a sentence says it: on or off, a number, a name, names joined, or each name's number.
+ * A switch is said in words, never by a colour or a mark alone.
  */
 export function said(value: Said): string {
   if (typeof value === "boolean") {
@@ -56,6 +59,9 @@ export function said(value: Said): string {
   }
   if (typeof value === "number") {
     return numbers.format(value);
+  }
+  if (typeof value === "string") {
+    return value;
   }
   if (isNames(value)) {
     return value.length > 0 ? value.join(", ") : "none";
@@ -65,6 +71,10 @@ export function said(value: Said): string {
     ? amounts.map(([name, n]) => `${name}: ${numbers.format(n)}`).join(", ")
     : "none";
 }
+
+/** A setting's value said as its own choice names it: a choice by its label, where it has one. */
+export const sayIn = (kind: SettingState["kind"], value: Said): string =>
+  (typeof value === "string" && kind.type === "choice" && kind.labels?.[value]) || said(value);
 
 const SETTERS = {
   default: "the default",
@@ -105,6 +115,9 @@ function clampedOf(state: SettingState, value: Value): string {
   if (typeof value === "number" && low != null && value < low) {
     return `The settings now allow at least ${low}: ${said(state.effective)} applies.`;
   }
+  if (state.kind.type === "choice") {
+    return `What is set here is no longer one of its choices: ${sayIn(state.kind, state.effective)} applies.`;
+  }
   if (state.kind.type === "superset") {
     return `What is set here doesn't apply: ${said(state.effective)} does, as more is asked for now.`;
   }
@@ -117,10 +130,13 @@ function clampedOf(state: SettingState, value: Value): string {
 /**
  * How far a level may go: at most the layer above's, or, for a superset, at least it; a switch
  * may be turned off, and on only where the layer above leaves it on; amounts are held for the
- * names the layer above has.
+ * names the layer above has. A preference may be anything, whatever the layer above chose.
  */
 function boundOf(state: SettingState): string {
   const by = SETTERS[state.ceiling_set_by];
+  if (state.kind.rule === "nearest") {
+    return `Yours to choose here. Unset, it is ${sayIn(state.kind, state.ceiling)}: ${by}.`;
+  }
   if (state.kind.type === "switch") {
     return state.ceiling === true
       ? `On or off: ${by} leaves it on.`
@@ -145,7 +161,7 @@ export function settingRowsOf(
       name: nameOf(state),
       description: state.description,
       kind: state.kind,
-      effective: said(state.effective),
+      effective: sayIn(state.kind, state.effective),
       effectiveValue: state.effective,
       ceiling: boundOf(state),
       ceilingValue: state.ceiling,
@@ -291,6 +307,9 @@ function whyRefused(row: SettingRow, status: number, tried: Said | null): string
   }
   if (status !== 422) {
     return "the server couldn't do it just now. Try again in a moment.";
+  }
+  if (row.kind.rule === "nearest") {
+    return "that value isn't allowed here.";
   }
   if (row.kind.type === "switch") {
     return tried === true && row.ceilingValue === false

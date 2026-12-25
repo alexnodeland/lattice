@@ -26,10 +26,11 @@ type CreatedTenant = Portalr["schemas"]["CreatedTenant"];
 type IntegrationState = Grantr["schemas"]["IntegrationState"];
 type SettingState = Grantr["schemas"]["SettingState"];
 
-/** A setting's value as it is sent: on or off, a number, names, a number for each name, or null. */
+/** A setting's value as it is sent: on or off, a number, a name, names, a number for each, or null. */
 export type SettingValue =
   | boolean
   | number
+  | string
   | readonly string[]
   | Readonly<Record<string, number>>
   | null;
@@ -354,8 +355,8 @@ export function createCommands(api: Api, unsigned: () => void = () => {}) {
 /** A setting's value as JSON carries it: names and amounts are copied, never shared. */
 function sentValue(
   value: SettingValue,
-): boolean | number | string[] | Record<string, number> | null {
-  if (value === null || typeof value === "boolean" || typeof value === "number") {
+): boolean | number | string | string[] | Record<string, number> | null {
+  if (value === null || typeof value !== "object") {
     return value;
   }
   return isNames(value) ? [...value] : { ...value };

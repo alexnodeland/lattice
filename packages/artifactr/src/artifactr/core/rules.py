@@ -42,6 +42,7 @@ from artifactr.core.commands import (
     SetThreadMode,
     SetThreadSetting,
 )
+from artifactr.core.context import faded
 from artifactr.core.errors import (
     AboveCeiling,
     AlreadyExists,
@@ -667,7 +668,7 @@ def _set_thread_setting(
     )
 
 
-NOTHING_TO_CLEAR = "this thread has no tool results older than its newest two turns to leave out"
+NOTHING_TO_CLEAR = "this thread has no tool results older than what stays whole to leave out"
 NOTHING_NEW = "nothing is left to clear since the last compaction"
 RACED = "another compaction took effect while this one was being written: ask again"
 
@@ -698,7 +699,9 @@ def _compact_thread(command: CompactThread, state: State, cut: Cut | None) -> Co
         tokens_after=cut.tokens_after,
         note=command.note,
         summarizes_to=cut.summarizes_to or (in_effect.summarizes_to if in_effect else None),
-        lines=(*before, *cut.lines),
+        lines=faded((*before, *cut.lines), cut.lines_most),
+        words_from=cut.words_from,
+        how=cut.how,
         carries=cut.carries,
         left_out=tuple(dict.fromkeys(left_out)),
         dropped=cut.dropped,

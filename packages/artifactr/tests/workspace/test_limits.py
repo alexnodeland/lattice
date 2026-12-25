@@ -38,6 +38,8 @@ from lattice_core.context import UNKNOWN_WINDOW, ContextWindow
 from lattice_core.settings import (
     COMPACT_AT,
     COMPACT_AUTO,
+    COMPACT_HOW,
+    COMPACT_KEEP,
     CONTEXT_MAX,
     KNOWN_SETTINGS,
     AmountMap,
@@ -116,9 +118,11 @@ async def _said(ws: Workspace, thread_id: str, model: str | None = None) -> Thre
 
 
 async def _set(
-    ws: Workspace, key: ThreadSettingKey, value: bool | int | None, model: str | None = None
+    ws: Workspace, key: ThreadSettingKey, value: bool | int | str | None, model: str | None = None
 ) -> None:
-    command = SetThreadSetting(thread_id="t1", key=key, model=model, value=value)
+    command = SetThreadSetting.model_validate(
+        {"thread_id": "t1", "key": key, "model": model, "value": value}
+    )
     assert isinstance(await ws.commit(command), Recorded)
 
 
@@ -130,6 +134,8 @@ async def test_an_application_that_gives_no_settings_has_the_defaults_and_no_max
         "compact_auto": {"value": True, "source": "workspace", "workspace": True},
         "compact_at": {"value": 80, "source": "workspace", "workspace": 80, "tokens": None},
         "context_max": {"value": None, "source": None, "workspace": None, "ceiling": None},
+        "compact_how": {"value": "newest", "source": "workspace", "workspace": "newest"},
+        "compact_keep": {"value": 40, "source": "workspace", "workspace": 40},
         "unread": False,
     }
     await _set(ws, "compact:at", 50)
@@ -157,6 +163,25 @@ async def test_a_chat_follows_its_starter_and_not_who_reads_it() -> None:
     assert limits.compact_at.workspace == 70
     assert limits.context_max.ceiling == 32_000
     assert limits == await _said(ws.as_actor(ALICE), "t1", model="fast")
+
+
+async def test_how_a_chat_is_compacted_is_the_nearests_choice_whatever_the_workspaces() -> None:
+    port = Port(
+        {COMPACT_HOW: "words", COMPACT_KEEP: 20},
+        {"alice": {COMPACT_HOW: "fade", COMPACT_KEEP: 50}},
+    )
+    ws = await _open(_limits(port))
+    hers = await _said(ws, "t1")
+    assert (hers.compact_how.value, hers.compact_how.source) == ("fade", "starter")
+    assert (hers.compact_keep.value, hers.compact_keep.source) == (50, "starter")
+    await _set(ws, "compact:how", "newest")
+    await _set(ws, "compact:keep", 60)
+    own = await _said(ws, "t1")
+    assert (own.compact_how.value, own.compact_how.source) == ("newest", "chat")
+    assert (own.compact_keep.value, own.compact_keep.source) == (60, "chat")
+    assert (own.compact_how.workspace, own.compact_keep.workspace) == ("words", 20)
+    await _set(ws, "compact:how", None)
+    assert (await _said(ws, "t1")).compact_how == hers.compact_how
 
 
 @pytest.mark.parametrize(
@@ -284,6 +309,8 @@ async def test_a_port_that_doesnt_know_one_key_still_answers_the_others() -> Non
     [
         ("compact:at", None, 19, "from 20 to 95"),
         ("compact:at", None, 96, "from 20 to 95"),
+        ("compact:keep", None, 9, "from 10 to 60"),
+        ("compact:keep", None, 61, "from 10 to 60"),
         ("context-max", "fast", 0, "from 1 to 1000000"),
         ("context-max", "fast", 1_000_001, "from 1 to 1000000"),
     ],
@@ -303,7 +330,17 @@ async def test_a_maximum_is_for_a_model_the_application_offers() -> None:
 
 
 @pytest.mark.parametrize(
-    "values", [{COMPACT_AUTO: 1}, {COMPACT_AT: True}, {COMPACT_AT: ("a",)}, {CONTEXT_MAX: 9}]
+    "values",
+    [
+        {COMPACT_AUTO: 1},
+        {COMPACT_AT: True},
+        {COMPACT_AT: ("a",)},
+        {COMPACT_HOW: 1},
+        {COMPACT_HOW: "shuffle"},
+        {COMPACT_KEEP: True},
+        {COMPACT_KEEP: "40"},
+        {CONTEXT_MAX: 9},
+    ],
 )
 async def test_a_port_that_answers_another_kind_is_wrong(values: dict[str, Value]) -> None:
     ws = await _open(_limits(Port(values)))

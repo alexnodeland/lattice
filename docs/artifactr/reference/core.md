@@ -194,6 +194,10 @@ Threads, proposals, revisions and runs, as stored.
 
 ::: artifactr.core.PercentInEffect
 
+::: artifactr.core.StrategyInEffect
+
+::: artifactr.core.Strategy
+
 ::: artifactr.core.MaximumInEffect
 
 ::: artifactr.core.LimitSource

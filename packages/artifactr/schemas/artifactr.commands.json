@@ -1459,10 +1459,12 @@
           "description": "One of a thread's own limits.",
           "properties": {
             "key": {
-              "description": "``compact:auto``: whether it is compacted by itself, ``true`` or ``false``.\n``compact:at``: how much of its maximum it may use before that, in percent. ``context-max``:\nthe most tokens it may use with ``model``.",
+              "description": "``compact:auto``: whether it is compacted by itself, ``true`` or ``false``.\n``compact:at``: how much of its maximum it may use before that, in percent. ``compact:how``:\nby which strategy, ``newest``, ``fade`` or ``words``. ``compact:keep``: how much of its\nmessages stays, in percent. ``context-max``: the most tokens it may use with ``model``.",
               "enum": [
                 "compact:auto",
                 "compact:at",
+                "compact:how",
+                "compact:keep",
                 "context-max"
               ],
               "title": "Key",
@@ -1495,6 +1497,14 @@
                 },
                 {
                   "type": "integer"
+                },
+                {
+                  "enum": [
+                    "newest",
+                    "fade",
+                    "words"
+                  ],
+                  "type": "string"
                 },
                 {
                   "type": "null"

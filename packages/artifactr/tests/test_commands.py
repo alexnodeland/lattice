@@ -18,6 +18,7 @@ from artifactr.commands.schema import catalog_document
 from artifactr.core import (
     ArtifactTarget,
     MessageTarget,
+    Strategy,
     ThreadMode,
     ThreadSettingKey,
     ThreadTarget,
@@ -95,7 +96,9 @@ def test_a_threads_modes_are_cores() -> None:
 
 
 def test_a_threads_own_limits_are_cores() -> None:
-    assert get_args(SettingArguments.model_fields["key"].annotation) == get_args(ThreadSettingKey)
+    fields = SettingArguments.model_fields
+    assert get_args(fields["key"].annotation) == get_args(ThreadSettingKey)
+    assert Strategy in get_args(fields["value"].annotation)
 
 
 def test_the_committed_catalog_is_current() -> None:

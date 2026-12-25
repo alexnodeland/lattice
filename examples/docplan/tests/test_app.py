@@ -200,6 +200,8 @@ def test_a_chats_limits_are_the_defaults_since_docplan_gives_no_settings(
         "model": None,
         "compact_auto": {"value": True, "source": "workspace", "workspace": True},
         "compact_at": {"value": 80, "source": "workspace", "workspace": 80, "tokens": None},
+        "compact_how": {"value": "newest", "source": "workspace", "workspace": "newest"},
+        "compact_keep": {"value": 40, "source": "workspace", "workspace": 40},
         "context_max": {"value": None, "source": None, "workspace": None, "ceiling": None},
         "unread": False,
     }

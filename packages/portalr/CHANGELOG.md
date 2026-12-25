@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.20.0...portalr-v0.21.0) (2026-12-25)
+
+
+### Features
+
+* **artifactr:** compact a long chat on demand, by leaving old tool results out of each request ([#1671](https://github.com/alexnodeland/lattice/issues/1671)) ([426e655](https://github.com/alexnodeland/lattice/commit/426e655d6cd30bd7bd0e496648907fc82acd87fe))
+
 ## [0.20.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.19.0...portalr-v0.20.0) (2026-12-25)
 
 

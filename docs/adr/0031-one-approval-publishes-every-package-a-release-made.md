@@ -1,6 +1,6 @@
 # ADR-0031: One approval publishes every package a release made
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-25 (see Amendment)
 **Date:** 2026-10-30
 **Deciders:** Alex Nodeland
 
@@ -40,3 +40,13 @@ Two constraints shape the change. PyPI's trusted publisher names one environment
 1. [x] `release.yml`: `pypi-approve`, multi-tag dispatch, one summary command; `release_plan.py` and its tests.
 2. [ ] Owner, before this merges: create `pypi-approval` with the maintainer as required reviewer and deployment tags `*-v*` only (a job naming a missing environment creates it unprotected).
 3. [ ] Owner, after this merges and after every release tagged before it is published: remove the required reviewers from each `pypi-<distribution>` environment, keeping its `*-v*` tag policy.
+
+## Amendment (2026-12-25)
+
+Two approvals were spent on runs that then published nothing. Each leg asked PyPI for the exact version that every sibling package had at the tag's commit, and only after the approval. reflexr 0.9.0 asked for lattice-core-ai 0.15.0, which was released here but never published, so no later run of that tag could pass either.
+
+- **A leg requires what the package itself requires:** a version in the range its `pyproject.toml` gives, such as `lattice-core-ai>=0.12.2`. That is what an installer goes by, and CI tests each range's lowest version (`scripts/lowest_direct.py`).
+- **`pypi-check` asks the same for the whole run before the approval** (`scripts/pypi.py order`), counting the packages that the run publishes earlier. Each leg still asks again just before it publishes.
+- **A range the check can't read is refused,** not guessed. A test reads every range that the packages give each other.
+
+A package can now be published while a newer version of a sibling waits. One that needs the newer version says so by raising its range.

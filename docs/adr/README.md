@@ -36,7 +36,7 @@ Outside its own series, a record is named with its package, as in "reflexr ADR-0
 | [0028](0028-a-stuck-test-fails-by-a-signal-and-its-worker-carries-on.md) | A stuck test fails by a signal, and its worker carries on | Accepted |
 | [0029](0029-each-wheel-checked-at-its-floors.md) | Each wheel checked at its floors | Accepted |
 | [0030](0030-settings-typed-declared-in-lattice-core-and-only-narrowed-below.md) | Settings: typed, declared in lattice-core, and only narrowed below the operator | Accepted, amended by 0038 and 0051, and amended 2026-12-24 |
-| [0031](0031-one-approval-publishes-every-package-a-release-made.md) | One approval publishes every package a release made | Accepted |
+| [0031](0031-one-approval-publishes-every-package-a-release-made.md) | One approval publishes every package a release made | Accepted, amended 2026-12-25 |
 | [0032](0032-the-capability-registry-in-lattice-core-four-tiers-three-effects-and-entry-points.md) | The capability registry in lattice-core: four tiers, three effects, and entry points | Accepted |
 | [0033](0033-egress-pinned-by-an-original-dst-cluster-that-the-authorizer-addresses.md) | Egress pinned by an ORIGINAL_DST cluster that the authorizer addresses | Accepted |
 | [0034](0034-two-secrets-stores-in-0-3-0-supabase-vault-where-postgres-can-hold-it-aws-secrets-manager-on-aws.md) | Two secrets stores in 0.3.0: Supabase Vault where Postgres can hold it, AWS Secrets Manager on AWS | Accepted |

@@ -3,10 +3,13 @@
 Usage:
   scripts/pypi.py report DIR            what PyPI has of each wheel and sdist in DIR, by hash
   scripts/pypi.py wait DIR              wait until PyPI serves each wheel and sdist in DIR
-  scripts/pypi.py require NAME==VERSION...   fail unless PyPI serves each (the packages a
-                                        release's earlier stages published, before a later one)
+  scripts/pypi.py require NAME>=VERSION...   fail unless PyPI serves a version in each range (the
+                                        repository's packages that the one published next requires)
+  scripts/pypi.py order JSON            fail unless each package of a run would find what it
+                                        requires, on PyPI or published before it in the run
 
-``release.yml`` runs these in ``pypi-check`` and in each publishing job. They read the simple
+``release.yml`` runs these in ``pypi-check`` and in each publishing job. ``order`` is what
+``require`` will find in each of them, asked before anyone approves the run. They read the simple
 index (PEP 691's JSON), which is what installers read, not the JSON API, which can lead the index
 or be cached as missing: a file is served when an installer would find it. A file PyPI has with
 another hash than ours is an error: PyPI keeps a version for ever, so a release run that finds one
@@ -24,7 +27,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -172,15 +175,76 @@ def wait(
     raise TimeoutError("PyPI does not serve " + ", ".join(path.name for path in pending))
 
 
-def require(requirements: Sequence[str], get: Fetch = fetch) -> list[str]:
-    """The ``name==version`` requirements PyPI does not serve a file of."""
+def release(version: str) -> tuple[int, ...] | None:
+    """A version as numbers to compare, or None for one an installer leaves out, as ``1.0.dev0``."""
+    if not re.fullmatch(r"\d+(\.\d+)*", version):
+        return None
+    numbers = [int(number) for number in version.split(".")]
+    while numbers and numbers[-1] == 0:  # 1.0 is 1.0.0
+        numbers.pop()
+    return tuple(numbers)
+
+
+def in_range(version: str, range_: str) -> bool:
+    """Whether a version is in a range such as ``>=0.6.2`` or ``>=1,<2``; any is in an empty one.
+
+    Raises:
+        ValueError: If the range has an operator the repository's packages don't use for each
+            other: guessing what it allows could publish a package nobody can install.
+    """
+    found = release(version)
+    if found is None:
+        return False
+    for clause in filter(None, range_.split(",")):
+        match = re.fullmatch(r"(>=|<=|==|>|<)(\d+(?:\.\d+)*)", clause)
+        bound = None if match is None else release(match[2])
+        if match is None or bound is None:
+            raise ValueError(f"can't tell which versions {range_} allows")
+        compared = (found > bound) - (found < bound)
+        if (
+            compared
+            not in {">=": (0, 1), "<=": (-1, 0), "==": (0,), ">": (1,), "<": (-1,)}[match[1]]
+        ):
+            return False
+    return True
+
+
+def require(
+    requirements: Sequence[str], get: Fetch = fetch, coming: Mapping[str, str] | None = None
+) -> list[str]:
+    """The requirements, such as ``reflexr>=0.6.2``, that no version PyPI serves is in.
+
+    Args:
+        requirements: Each a name and a range.
+        get: Gets a page of the index.
+        coming: Versions that will be on PyPI by then, by name, as ``normalize`` spells it.
+    """
     missing: list[str] = []
     for requirement in requirements:
-        name, _, version = requirement.partition("==")
-        files = served(name, get) or {}
-        if not any(split(filename) == (normalize(name), version) for filename in files):
+        name = re.split(r"[<>=!~]", requirement, maxsplit=1)[0]
+        versions = [split(filename)[1] for filename in served(name, get) or {}]
+        versions += [version for each, version in (coming or {}).items() if each == normalize(name)]
+        if not any(in_range(version, requirement[len(name) :]) for version in versions):
             missing.append(requirement)
     return missing
+
+
+def order(ordered: Sequence[Mapping[str, Any]], get: Fetch = fetch) -> list[str]:
+    """What each package of a run would not find on PyPI when its turn comes, in words.
+
+    Args:
+        ordered: The run's packages in the order they are published, as ``release_plan.py`` gives
+            them: each one's ``name``, ``version`` and ``requires``.
+        get: Gets a page of the index.
+    """
+    problems: list[str] = []
+    coming: dict[str, str] = {}
+    for package in ordered:
+        missing = require(package["requires"], get, coming)
+        if missing:
+            problems.append(f"{package['name']} {package['version']} requires {', '.join(missing)}")
+        coming[normalize(package["name"])] = package["version"]
+    return problems
 
 
 def main(
@@ -209,14 +273,20 @@ def main(
             sys.stderr.write(f"pypi: {error}\n")
             return 1
         return 0
-    if command == "require":
+    if command in ("require", "order"):
+        again = retried(get, sleep=sleep)
         try:
-            missing = require(rest, retried(get, sleep=sleep))
+            missing = (
+                require(rest, again) if command == "require" else order(json.loads(rest[0]), again)
+            )
         except OSError as error:
             sys.stderr.write(f"pypi: PyPI could not be read: {error}\n")
             return 1
+        except ValueError as error:
+            sys.stderr.write(f"pypi: {error}\n")
+            return 1
         if missing:
-            sys.stderr.write(f"pypi: PyPI does not serve {', '.join(missing)}, which come first\n")
+            sys.stderr.write(f"pypi: PyPI serves no version for: {'; '.join(missing)}\n")
         return 1 if missing else 0
     sys.stderr.write(f"pypi: no command {command}\n")
     return 2

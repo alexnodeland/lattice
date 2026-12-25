@@ -23,8 +23,9 @@
 # trusted publishing, one at a time in dependency order, in a job in the package's own
 # environment, `pypi-<distribution>`, which PyPI's trusted publisher names and which has no
 # reviewers of its own; and only where the repository variable PYPI_PUBLISH is `true`. A tag can
-# still be dispatched alone. Each leg fails unless PyPI serves the packages of this repository
-# that its package requires. The workflow can
+# still be dispatched alone. Each leg fails unless PyPI serves a version in each range that its
+# package gives the others of this repository, and the run asks that of every package before it
+# asks for the approval. The workflow can
 # also be run by hand and by default it WRITES NOTHING: mode `rehearse` builds and checks, on a
 # branch (every wheel at its head) or on a tag (that release, again): it attaches nothing to a
 # release, attests nothing, pushes no image, rewrites no release notes and publishes nothing (the
@@ -274,6 +275,13 @@ jobs:
           fi
           jq --raw-output 'to_entries[] | "  \(.key + 1). \(.value.name) \(.value.version) (stage \(.value.stage))"' <<<"$ORDERED"
           python3 scripts/pypi.py report dist
+      # What each publishing job will ask, before anyone approves: an approval is not spent on a
+      # run that can't publish. A run that publishes nothing has nothing to refuse.
+      - name: Each package will find what it requires
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          ORDERED: ${{ needs.plan.outputs.ordered }}
+        run: python3 scripts/pypi.py order "$ORDERED"
 
   # The one approval (ADR-0031): the `pypi-approval` environment's required reviewers approve this
   # job, once for every package the run publishes. It does nothing else and holds no permission.
@@ -296,7 +304,7 @@ jobs:
   # Publishes the wheels, one package at a time, in the order their requirements need: a matrix
   # that runs one leg at once, in plan order, and stops at the first failure (fail-fast), so a
   # later package never goes out after an earlier one failed. Each leg also checks that PyPI serves
-  # every package before it in this release, before it publishes its own. Each leg runs in its
+  # what its package requires of the others, in the ranges it gives, before it publishes its own. Each leg runs in its
   # package's own environment, `pypi-<distribution>`, since PyPI lets one pending publisher's
   # configuration (owner, repository, workflow, environment) stand for one project only, and the
   # environment is the field that differs. It has no required reviewers: the approval is

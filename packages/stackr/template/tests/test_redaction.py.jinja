@@ -83,6 +83,7 @@ def at_root() -> Iterator[list[logging.LogRecord]]:
     root.setLevel(before)
     for name in RECORDS:
         logging.getLogger(name).setLevel(logging.NOTSET)
+        logging.getLogger(name).handlers.clear()
 
 
 def test_the_records_that_are_kept_reach_the_root_handlers_at_info(
@@ -98,6 +99,18 @@ def test_the_records_that_are_kept_reach_the_root_handlers_at_info(
         ("portalr.access", "an operator's links"),
         ("lattice.calls", "a call of an agent's tool"),
     ]
+
+
+def test_a_call_of_an_agents_tool_is_written_where_nothing_else_keeps_it(
+    capsys: pytest.CaptureFixture[str], at_root: list[logging.LogRecord]
+) -> None:
+    """With no telemetry root has no handler, so the line goes to stderr with uvicorn's own."""
+    logging.getLogger("lattice.calls").info("%s", "a call of an agent's tool")
+    logging.getLogger("grantr.audit").info("%s", "an audit entry")
+    written = capsys.readouterr().err
+    assert "a call of an agent's tool" in written
+    assert "an audit entry" not in written, "grantr's audit log keeps it"
+    assert len(at_root) == 2, "and both are still exported"
 
 
 def test_no_other_logger_is_let_through_at_info(at_root: list[logging.LogRecord]) -> None:

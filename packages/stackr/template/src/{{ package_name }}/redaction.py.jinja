@@ -11,8 +11,9 @@ sees it. grantr's audit entries (``grantr.audit``), portalr's record of an opera
 links into the tools (``portalr.access``) and, with no access control, the line the enforcer logs
 for each call of an agent's tool (``lattice.calls``, which is that application's audit log) are
 INFO, so each of the three loggers is set to INFO, and still propagates to root's handlers, which
-is where the application's logs are exported. A library doesn't configure logging itself: the
-application does.
+is where the application's logs are exported. The last is written to stderr too, with uvicorn's own
+logs: with no access control nothing else keeps it, and root has no handler without telemetry. A
+library doesn't configure logging itself: the application does.
 """
 
 import copy
@@ -53,9 +54,10 @@ def _log_config() -> dict[str, Any]:
         config["loggers"][name]["filters"] = ["redacted"]
     for handler in config["handlers"].values():
         handler["filters"] = ["redacted"]
-    # Their own level, so INFO is let through; they have no handler, and propagate to root's.
+    # Their own level, so INFO is let through; they propagate to root's handlers.
     for name in RECORDS:
         config["loggers"][name] = {"level": "INFO"}
+    config["loggers"]["lattice.calls"]["handlers"] = ["default"]
     return config
 
 

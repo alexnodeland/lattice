@@ -3451,6 +3451,14 @@
           "title": "Form",
           "type": "integer"
         },
+        "left_out": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ArtifactId"
+          },
+          "title": "Left Out",
+          "type": "array"
+        },
         "lines": {
           "default": [],
           "items": {

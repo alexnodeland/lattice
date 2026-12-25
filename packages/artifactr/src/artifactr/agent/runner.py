@@ -112,7 +112,7 @@ from artifactr.agent.liveness import Liveness, watched
 from artifactr.agent.results import CommandKey, CommandResults, InMemoryCommandResults
 from artifactr.agent.session import Session, Trigger, history_chunks, last_seen, load_history
 from artifactr.agent.shown import ties
-from artifactr.agent.summary import carried, check, instruction, known, sources
+from artifactr.agent.summary import carried, check, instruction, known, sources, unseen
 from artifactr.core import (
     ASK_USER,
     NOTHING_NEW,
@@ -835,7 +835,9 @@ class Runner[AppDepsT]:
         run. Whatever goes wrong is a reason, not a failure: clearing alone is what is left.
 
         Each line is recorded with the artifacts its quote is of, and with all that the model had
-        read, by ``ids``: every artifact the person who compacts may read, and what names it.
+        read, by ``ids``: every artifact the person who compacts may read, and what names it. The
+        artifacts the turns show that are hidden from that person are recorded too: no line is of
+        them, and whoever may see one is told so.
         """
         if covers.run_id is None:
             return Written(reason=covers.reason)
@@ -849,6 +851,7 @@ class Runner[AppDepsT]:
         )
         history = repair_messages([message for chunk in chunks for message in chunk])
         hidden = await hidden_from(session.workspace, history)
+        withheld = await _naming(session.workspace)
         sent = view(history, thread.compaction, hidden)
         at = boundary_index(sent, covers.run_id)
         if at is None:
@@ -880,8 +883,15 @@ class Runner[AppDepsT]:
         had = {artifact for artifacts in shows.values() for artifact in artifacts}
         lines, dropped = check(response.text or "", found, had)
         reason = "" if lines else "no line the model wrote was kept"
+        ends = None if thread.compaction is None else thread.compaction.summarizes_to
+        left_out = await asyncio.to_thread(unseen, history, ends, covers.run_id, withheld)
         return Written(
-            lines=tuple(lines), dropped=tuple(dropped), reason=reason, model=used, usage=usage
+            lines=tuple(lines),
+            dropped=tuple(dropped),
+            left_out=left_out,
+            reason=reason,
+            model=used,
+            usage=usage,
         )
 
     async def _answer(
@@ -1507,6 +1517,28 @@ async def _check_starting(workspace: Workspace, thread_id: ThreadId) -> None:
 def _runner(workspace: Workspace) -> Workspace:
     """A handle on the same workspace for the Runner's own work, checked as the Runner."""
     return workspace.as_actor(_RUNNER)
+
+
+async def _naming(workspace: Workspace) -> dict[ArtifactId, Collection[str]]:
+    """The artifacts hidden from whom a summary is written for, each with the ids that name it.
+
+    A call that proposed one returned the proposal's id alone, and who may not see the artifact
+    can't see that the proposal is about it. So which are is asked as the Runner; where the
+    application lets it read neither, an artifact is known by its own id.
+    """
+    hidden = (await workspace.hidden()).artifacts
+    if not hidden:
+        return {}
+    try:
+        ids = await known(_runner(workspace))
+    except Forbidden:
+        logger.warning(
+            "the runner may not read the artifacts and proposals of workspace %s, so a summary "
+            "may not say that it leaves out one it knows only by a proposal",
+            workspace.workspace_id,
+        )
+        ids = dict[ArtifactId, set[str]]()
+    return {artifact: ids.get(artifact, {artifact}) for artifact in hidden}
 
 
 def _sent(recorded: Recorded, run: RunHandle | None) -> Sent:

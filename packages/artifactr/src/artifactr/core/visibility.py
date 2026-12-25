@@ -200,13 +200,15 @@ def _seen_summary(of: Compaction | ThreadCompacted, hidden: Hides) -> dict[str, 
     A line whose quote is of a hidden artifact goes, and so does an open item about one. What the
     model wrote after it had read one may be of it, whatever it quotes: of such a line the quote
     alone is left, which the actor may read where it was said, and of one that wasn't kept, only
-    why.
+    why. The artifacts the summary leaves out are those the actor may see, and nothing says that
+    there were others.
     """
     lines = [line for line in of.lines if hidden.artifacts.isdisjoint(line.artifacts)]
     return {
         "lines": tuple(_unsaid(line, hidden) for line in lines),
         "dropped": tuple(_unsaid(line, hidden) for line in of.dropped),
         "carries": tuple(c for c in of.carries if hidden.artifacts.isdisjoint(c.artifacts)),
+        "left_out": _shown_of(of.left_out, hidden),
     }
 
 

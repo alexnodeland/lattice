@@ -244,6 +244,7 @@ export type Reason1 = string;
 export type Text = string;
 export type Dropped = DroppedLine[];
 export type Form = number;
+export type LeftOut = ArtifactId[];
 export type Artifacts1 = ArtifactId[];
 export type Origin = "person" | "agent" | "tool";
 export type Quote = string;
@@ -1022,6 +1023,7 @@ export interface ThreadCompacted {
   compaction_id: CompactionId;
   dropped?: Dropped;
   form?: Form;
+  left_out?: LeftOut;
   lines?: Lines;
   model?: Model3;
   note?: Note1;

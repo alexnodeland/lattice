@@ -103,6 +103,19 @@ class UsageUpdate(_LiveEvent):
     version, which sends no estimate."""
 
 
+class Compacting(_LiveEvent):
+    """The run's thread is being compacted before the turn's first request (ADR-0114).
+
+    It says no more than that, to everyone alike: what is hidden from whom is in no frame. It is
+    sent as a model is asked for a summary, which takes about as long as a page's writing, and
+    again with ``done`` as that is over, whatever came of it: a compaction that took effect is
+    on the log, as ``thread_compacted``.
+    """
+
+    type: Literal["compacting"] = "compacting"
+    done: bool = False
+
+
 LiveEvent = Annotated[
     PartStarted
     | TextDelta
@@ -111,7 +124,8 @@ LiveEvent = Annotated[
     | PartEnded
     | Draft
     | AppLive
-    | UsageUpdate,
+    | UsageUpdate
+    | Compacting,
     Field(discriminator="type"),
 ]
 """Any live event, discriminated by ``type``."""

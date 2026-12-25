@@ -7,6 +7,7 @@ from typing import Literal
 import pytest
 
 from artifactr.core import (
+    CompactionDue,
     Envelope,
     KnownEvent,
     MessagePosted,
@@ -17,9 +18,11 @@ from artifactr.core import (
     SettingValues,
     StepUsage,
     ThreadCompacted,
+    ThreadContext,
     ThreadSettings,
     ThreadUsage,
     UserActor,
+    compaction_due,
     limits_in_effect,
     thread_context,
     thread_usage,
@@ -303,3 +306,45 @@ def test_how_full_it_is_of_its_maximum_is_said_beside_how_full_of_the_model() ->
     assert unknown.fraction_of_maximum is None, "there is no maximum to be full of"
     without = thread_context(usage, model=None, window=WINDOW)
     assert (without.limits, without.fraction_of_maximum) == (None, None)
+
+
+def _full(
+    used: int, *, auto: bool = True, at: int = 80, window: ContextWindow = WINDOW, by: str = "local"
+) -> ThreadContext:
+    """How full a thread is that has used this many tokens, measured by a model of this name."""
+    limits = limits_in_effect(
+        ThreadSettings(compact_auto=auto, compact_at=at),
+        model="local",
+        starter=SettingValues(compact_at=95),
+        workspace=SettingValues(compact_at=95),
+        window=window,
+    )
+    usage = thread_usage(log(started(model=by), ended(step(used, 0))))
+    return thread_context(usage, model="local", window=window, limits=limits)
+
+
+def test_a_thread_is_due_from_its_start_on_and_says_what_it_went_by() -> None:
+    assert compaction_due(_full(7_999)) is None
+    assert compaction_due(_full(8_000)) == CompactionDue(used=8_000, start=8_000, maximum=10_000)
+    assert compaction_due(_full(5_000, at=50)) is not None, "the thread's own start"
+    by_another = _full(8_000, by="big")
+    assert by_another.fill.basis == "other_model"
+    assert compaction_due(by_another) is not None, "a little early or late does no harm"
+
+
+def test_a_thread_that_isnt_known_to_be_full_is_not_due() -> None:
+    assert compaction_due(_full(9_000, auto=False)) is None
+    assert compaction_due(_full(9_000, window=UNKNOWN_WINDOW)) is None, "there is no maximum"
+    full = _full(9_000)
+    unmeasured = thread_context(
+        ThreadUsage(estimated_tokens=9_000), model="local", window=WINDOW, limits=full.limits
+    )
+    assert compaction_due(unmeasured) is None, "an estimate alone leaves out most of a request"
+    assert compaction_due(full.model_copy(update={"limits": None})) is None
+
+
+def test_a_compaction_has_to_leave_a_tenth_of_the_maximum_below_the_start() -> None:
+    due = CompactionDue(used=8_500, start=8_000, maximum=10_001)
+    assert due.tenth == 1_001, "rounded up"
+    assert not due.leaves_room(1_500)
+    assert due.leaves_room(1_501)

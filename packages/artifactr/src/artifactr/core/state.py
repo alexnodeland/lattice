@@ -17,6 +17,7 @@ from artifactr.core.actors import Actor, UserActor
 from artifactr.core.artifacts import Artifact, Versioned
 from artifactr.core.commands import ProposedChange, ThreadMode
 from artifactr.core.events import (
+    AutomaticCompaction,
     Carried,
     DeferredRequest,
     DroppedLine,
@@ -70,6 +71,8 @@ class Compaction(BaseModel):
     reason: str = ""
     model: str | None = None
     usage: StepUsage | None = None
+    automatic: AutomaticCompaction | None = None
+    """What it went by, where nobody asked for it (ADR-0114)."""
 
 
 class Cut(BaseModel):
@@ -104,6 +107,7 @@ class Cut(BaseModel):
     reason: str = ""
     model: str | None = None
     usage: StepUsage | None = None
+    automatic: AutomaticCompaction | None = None
 
 
 class Thread(BaseModel):

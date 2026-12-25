@@ -411,6 +411,21 @@ export interface components {
             version: number;
         };
         /**
+         * AutomaticCompaction
+         * @description What a compaction nobody asked for went by, as a turn was about to start (ADR-0114).
+         *
+         *     A later change of the thread's limits doesn't change what this says.
+         */
+        AutomaticCompaction: {
+            /** Maximum Tokens */
+            maximum_tokens: number;
+            run_id: components["schemas"]["RunId"];
+            /** Start Tokens */
+            start_tokens: number;
+            /** Used Tokens */
+            used_tokens: number;
+        };
+        /**
          * Carried
          * @description One open item a summary carries by id, read from the log when it was written.
          */
@@ -501,6 +516,7 @@ export interface components {
          *     does with it is :func:`artifactr.agent.cleared`'s.
          */
         Compaction: {
+            automatic?: components["schemas"]["AutomaticCompaction"] | null;
             /**
              * Carries
              * @default []
@@ -1605,9 +1621,11 @@ export interface components {
          * ThreadCompacted
          * @description A thread's old tool results are left out of what its agent is sent, from now on.
          *
-         *     Nothing is deleted. Who asked is the envelope's actor (ADR-0110).
+         *     Nothing is deleted. Who asked is the envelope's actor (ADR-0110); where nobody did, that is
+         *     the Runner, and ``automatic`` says why (ADR-0114).
          */
         ThreadCompacted: {
+            automatic?: components["schemas"]["AutomaticCompaction"] | null;
             /**
              * Carries
              * @default []

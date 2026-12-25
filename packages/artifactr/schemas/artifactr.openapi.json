@@ -452,6 +452,34 @@
         "title": "ArtifactTarget",
         "type": "object"
       },
+      "AutomaticCompaction": {
+        "description": "What a compaction nobody asked for went by, as a turn was about to start (ADR-0114).\n\nA later change of the thread's limits doesn't change what this says.",
+        "properties": {
+          "maximum_tokens": {
+            "title": "Maximum Tokens",
+            "type": "integer"
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/RunId"
+          },
+          "start_tokens": {
+            "title": "Start Tokens",
+            "type": "integer"
+          },
+          "used_tokens": {
+            "title": "Used Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "used_tokens",
+          "start_tokens",
+          "maximum_tokens"
+        ],
+        "title": "AutomaticCompaction",
+        "type": "object"
+      },
       "Carried": {
         "description": "One open item a summary carries by id, read from the log when it was written.",
         "properties": {
@@ -706,6 +734,16 @@
       "Compaction": {
         "description": "A compaction of a thread: where its old tool results end, as the log recorded it.\n\nIt is the cut, worked out once and then read by every request (ADR-0110); what a request\ndoes with it is :func:`artifactr.agent.cleared`'s.",
         "properties": {
+          "automatic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutomaticCompaction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "carries": {
             "default": [],
             "items": {
@@ -3369,8 +3407,18 @@
         "type": "object"
       },
       "ThreadCompacted": {
-        "description": "A thread's old tool results are left out of what its agent is sent, from now on.\n\nNothing is deleted. Who asked is the envelope's actor (ADR-0110).",
+        "description": "A thread's old tool results are left out of what its agent is sent, from now on.\n\nNothing is deleted. Who asked is the envelope's actor (ADR-0110); where nobody did, that is\nthe Runner, and ``automatic`` says why (ADR-0114).",
         "properties": {
+          "automatic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutomaticCompaction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "carries": {
             "default": [],
             "items": {

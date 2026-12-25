@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.28.0...portalr-v0.29.0) (2026-12-25)
+
+
+### Features
+
+* **portalr:** say when a chat is full, with the ways out that work ([#1744](https://github.com/alexnodeland/lattice/issues/1744)) ([787980b](https://github.com/alexnodeland/lattice/commit/787980b077b0eb5da88920aaa0174710392192df))
+
 ## [0.28.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.27.0...portalr-v0.28.0) (2026-12-25)
 
 

@@ -1438,6 +1438,43 @@
       "tenant_wide": true,
       "toolset": "admin"
     },
+    "grantr.list_my_settings": {
+      "capability": {
+        "description": "List the settings you may set for yourself in the tenant: your own values, and the most the tenant allows of each. No one's else can be read.",
+        "effects": [
+          "reads_private"
+        ],
+        "gate": {
+          "action": "grantr:read_person_settings",
+          "different_approver": false,
+          "integration": null
+        },
+        "input_schema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "limits": [],
+        "name": "grantr.list_my_settings",
+        "output_schema": null,
+        "provider": "command",
+        "reversibility": "none",
+        "risk_class": null,
+        "tier": "read",
+        "version": "1.0.0"
+      },
+      "exposure": "tool",
+      "resource": null,
+      "route": null,
+      "surfaces": [
+        "acp",
+        "mcp",
+        "portalr",
+        "webmcp"
+      ],
+      "tenant_wide": true,
+      "toolset": "admin"
+    },
     "grantr.list_restrictions": {
       "capability": {
         "description": "List the threads and artifacts restricted in a workspace.",
@@ -1655,6 +1692,7 @@
                 "unrestricted",
                 "integration_set",
                 "setting_set",
+                "person_setting_set",
                 "binding_added",
                 "binding_removed",
                 "approval_asked",
@@ -2389,6 +2427,91 @@
       "tenant_wide": true,
       "toolset": "admin"
     },
+    "grantr.set_my_setting": {
+      "capability": {
+        "description": "Set one of your own settings in the tenant, within what the tenant allows, or unset it. It holds in every workspace of the tenant, and no one's else can be set.",
+        "effects": [],
+        "gate": {
+          "action": "grantr:set_person_setting",
+          "different_approver": false,
+          "integration": null
+        },
+        "input_schema": {
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "description": "The setting's key.",
+              "title": "Key",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "On or off, a whole number, or a whole number for each of some names, within what your\ntenant allows; null to unset it. It is always your own: no one's else can be named.",
+              "title": "Value"
+            },
+            "version": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The version read, so a change made since is refused; the last write wins if omitted.",
+              "title": "Version"
+            }
+          },
+          "required": [
+            "key",
+            "value"
+          ],
+          "type": "object"
+        },
+        "limits": [],
+        "name": "grantr.set_my_setting",
+        "output_schema": null,
+        "provider": "command",
+        "reversibility": "compensable",
+        "risk_class": null,
+        "tier": "write",
+        "version": "1.0.0"
+      },
+      "exposure": "tool",
+      "resource": null,
+      "route": null,
+      "surfaces": [
+        "acp",
+        "mcp",
+        "portalr",
+        "webmcp"
+      ],
+      "tenant_wide": true,
+      "toolset": "admin"
+    },
     "grantr.set_setting": {
       "capability": {
         "description": "Narrow a setting on the tenant or in a workspace, within the layer above, or unset it.",
@@ -2409,6 +2532,9 @@
             "value": {
               "anyOf": [
                 {
+                  "type": "boolean"
+                },
+                {
                   "type": "integer"
                 },
                 {
@@ -2418,10 +2544,16 @@
                   "type": "array"
                 },
                 {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object"
+                },
+                {
                   "type": "null"
                 }
               ],
-              "description": "A whole number or names, within the layer above's; null to unset it.",
+              "description": "On or off, a whole number, names, or a whole number for each of some names, within the\nlayer above's; null to unset it.",
               "title": "Value"
             },
             "version": {

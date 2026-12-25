@@ -115,7 +115,8 @@ def per_hour_setting(settings: Settings, app: str) -> PerHour:
 
     async def read(tenant_id: str, workspace_id: str) -> int:
         value = await settings.value(tenant_id, workspace_id, key)
-        if isinstance(value, tuple):
+        # A switch is a bool, which is an int: a number is neither it nor names nor amounts.
+        if isinstance(value, bool) or not isinstance(value, int):
             raise TypeError(f"{key} holds a number")
         return value
 

@@ -80,6 +80,7 @@ A custom role is a tenant's own set of actions, granted wherever `editor` can be
 | `restrict` | `grantr:restrict` on the thread or artifact; it sets or clears its restricted flag |
 | `set_integration` | `grantr:manage_integrations` on the tenant, or on the workspace; it turns an integration on or off there, or unsets it, and records only a real change |
 | `set_setting` | `grantr:manage_settings` on the tenant, or on the workspace, at a level the setting's `lowest` reaches; it narrows a setting there, never past the layer above (a superset's names a layer asks for, so it may only add to them: [lattice ADR-0038](../adr/0038-approval-asked-by-tiers-a-union-resolved-setting-names-and-admin-high-confirmed-by-its-caller.md)), or unsets it, at the version the caller read, and records only a real change |
+| `set_person_setting`, `person_settings` | `grantr:set_person_setting` and `grantr:read_person_settings` on the tenant, which every member holds, for **one's own** settings alone: they take no person, so no one, an admin included, sets or reads another's. A value narrows the tenant's layers, never past them, or is unset, at the version the caller read, and records only a real change ([ADR-0044](adr/0044-a-persons-own-settings-stored-per-tenant-read-and-set-only-by-the-person.md)) |
 | `bindings().bind`, `bindings().unbind` | `grantr:manage_bindings` on the tenant, which its owners and admins hold; binds a source's connection to a workspace, or removes a tenant's binding, never the operator's ([ADR-0041](adr/0041-bindings-stored-per-tenant-beside-the-operators-read-across-tenants-for-the-intake.md)) |
 | `connections().connect`, `.revoke` | `grantr:read_connections` on the tenant, which every member holds, to connect a client for oneself; `grantr:revoke_connection` to revoke one's own, and `grantr:add_member` too for another's ([ADR-0043](adr/0043-connections-grantr-objects-one-tenant-each-read-on-every-call-revoked-at-once.md)) |
 | `audit` | `grantr:read_audit`, or `grantr:grant_operator` for the deployment's log |
@@ -106,6 +107,16 @@ An admin reads each list with the action of the command that changes it ([ADR-00
 - **`integrations` and `set_integration`** read and change a level's settings with `grantr:manage_integrations` there, which a tenant's owners and admins hold everywhere in it, and a workspace's admin in that workspace. `set_integration` records an `integration_set` entry for a real change only: setting what is set already records nothing.
 - **`integrations_enabled`** answers every key for whoever can open the workspace, for the client that hides what is off.
 - **An external provider only narrows,** by wrapping `is_enabled` in an `Integrations` of the application's that is on only where both are. lattice builds none.
+
+## A person's own settings
+
+A person's own settings are the layer below a workspace's ([lattice ADR-0051](../adr/0051-a-persons-own-layer-a-switch-a-number-for-each-name-and-what-a-failed-read-answers.md), [ADR-0044](adr/0044-a-persons-own-settings-stored-per-tenant-read-and-set-only-by-the-person.md)). `Grants` answers lattice-core's `PersonSettings` port, `values(tenant_id, workspace_id, person_id, keys)`, in one session and two queries whatever the number of keys, and `value` is unchanged: it answers the tenant's and the workspace's, which is every person's ceiling.
+
+- **Own-only, by construction.** `person_settings` and `set_person_setting` have no person argument: the person is `by`. A service principal or an agent is refused, since only a person has settings of their own. The catalog's commands, `list_my_settings` and `set_my_setting`, and the routes under `/me/settings`, are the same two.
+- **An admin sees nothing of them.** `settings` lists the tenant's and a workspace's layers only. The audit log has `person_setting_set`, with the key and the version, never the value.
+- **A write is checked against the tenant's ceiling, and a workspace that narrowed further clamps the row at read,** so a row is never rewritten by a lower ceiling, and applies again when the ceiling rises.
+- **A non-member has no layer,** so the port answers the workspace's value. **Removing a member deletes their rows,** and a deleted tenant's go with it.
+- **A failed read answers what each setting declares** (lattice ADR-0051): its floor, or the operator's value for a setting that says `"base"`.
 
 ## Approvals
 
@@ -184,7 +195,7 @@ The contract test, `tests/grants/test_contract.py`, runs every behaviour on this
 
 ### SQL
 
-`SqlStorage` keeps grantr in the application's database, in eleven `grantr_`-prefixed tables, with Alembic migrations that record their version in `grantr_alembic_version` ([ADR-0016](adr/0016-the-sql-adapter.md)).
+`SqlStorage` keeps grantr in the application's database, in twelve `grantr_`-prefixed tables, with Alembic migrations that record their version in `grantr_alembic_version` ([ADR-0016](adr/0016-the-sql-adapter.md)).
 
 - **A subject and a resource are stored in typed columns,** their kind, workspace and id, with an empty string for a part they don't have. A grant's primary key, its tenant, resource, subject and role, is the index a check reads, and every other query has an index that leads with its filter.
 - **A check is one query, one more when a grant names a custom role, and one more, by primary key, on a thread or artifact** when a grant around it applies; the subject's groups are a subquery of the first.
@@ -195,6 +206,7 @@ The contract test, `tests/grants/test_contract.py`, runs every behaviour on this
 - **Bindings are `grantr_bindings`,** by tenant and id, with the workspace, source and connection as columns, indexed after the tenant for a connection's and a workspace's, and the binding as JSON. Migration 0009 creates it, with the tenant policy ([ADR-0041](adr/0041-bindings-stored-per-tenant-beside-the-operators-read-across-tenants-for-the-intake.md)).
 - **Connections are `grantr_connections`,** by tenant and id, with the person and the client as columns, indexed after the tenant for a person's connection of a client, and the connection as JSON. Migration 0010 creates it, with the tenant policy every table has.
 - **Approvals are `grantr_approvals`,** by tenant and id, with the state and the workspace as columns, indexed after the tenant for the reads of pending approvals, and the approval as JSON. Migration 0008 creates it, with the tenant policy ([ADR-0038](adr/0038-approvals-stored-per-tenant-answered-by-grantrs-subjects-groups-and-grants.md)).
+- **A person's own settings are `grantr_person_settings`,** by tenant, person and key, with the value as JSON, its version and who wrote it; migration 0011 creates it, with the tenant policy ([ADR-0044](adr/0044-a-persons-own-settings-stored-per-tenant-read-and-set-only-by-the-person.md)).
 - **Every database call is awaited to its end,** even when its caller is cancelled, as in the libraries' SQL storage.
 - **Row-level security is an option** ([ADR-0026](adr/0026-row-level-security-under-the-scoping.md)). With `row_level_security=True`, each transaction names its tenant, or `~deployment`, in `lattice.tenant_id`, and the policies migration 0003 creates on PostgreSQL keep every command to its tenant's rows, and let it read the deployment's grants and group members besides. `migrate(application_role=...)` grants a role that owns nothing the tables. `tenant_grants`, `key` and `tenants`, which span tenants, go to `across_tenants`, an engine as the tables' owner, and nothing else does.
 
@@ -232,6 +244,7 @@ Each route says the command it calls in the document's `x-lattice-command`, or w
 | `GET /tenants/{tenant}/approvals`, `GET .../approvals/{id}`, `POST .../approvals/{id}/answer` | The pending approvals the caller may answer, in every workspace or one (`workspace=`); one approval, for whoever may answer it or the person it was asked for; and an answer, `{approved, arguments_digest, reason, surface}`, on `portalr` or `portalr:confirm` ([ADR-0040](adr/0040-approvals-over-the-admin-api-read-by-who-may-answer-them-answered-on-portalrs-pages.md)) |
 | `GET`, `POST /tenants/{tenant}/bindings`; `DELETE /tenants/{tenant}/bindings/{id}` | The bindings reaching the tenant's workspaces, the operator's first (`workspace=` for one); binding a source's connection, `{workspace, source, connection, select, types, trust, options}`; and removing one; with `grantr:manage_bindings` on the tenant ([ADR-0041](adr/0041-bindings-stored-per-tenant-beside-the-operators-read-across-tenants-for-the-intake.md)) |
 | `GET /tenants/{tenant}/connections`, `DELETE /tenants/{tenant}/connections/{id}` | The connections the caller may read, revoked ones too: their own, or every one with `grantr:add_member` (`user=` for one person's); revoking one, their own or, with `grantr:add_member`, another's |
+| `GET /tenants/{tenant}/me/settings`, `PUT /tenants/{tenant}/me/settings/{key}` | The caller's own settings, each with what applies to them, the tenant's ceiling and their version; and setting one with `{"value": ...}`, `null` to unset, at `If-Match`. A person alone: a service key is refused, and the path names no one else ([ADR-0044](adr/0044-a-persons-own-settings-stored-per-tenant-read-and-set-only-by-the-person.md)) |
 
 Refusals keep the libraries' shapes, `{"type", "message"}`: 401 `unauthorized` without a caller, 403 `forbidden`, 404 `not_found` for an approval the caller may not see, 409 `version_conflict` and `invalid_state`, 422 `invalid`, and 400 `tenant_required` when a caller in several tenants names none. Its OpenAPI document is committed in `packages/grantr/schemas/grantr.openapi.json`; `moon run grantr:schema` regenerates it, and a test fails when it drifts.
 

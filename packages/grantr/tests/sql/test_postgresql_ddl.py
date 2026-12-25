@@ -23,6 +23,7 @@ SETTINGS = VERSIONS / "0007_settings.py"
 APPROVALS = VERSIONS / "0008_approvals.py"
 BINDINGS = VERSIONS / "0009_bindings.py"
 CONNECTIONS = VERSIONS / "0010_connections.py"
+PERSON_SETTINGS = VERSIONS / "0011_person_settings.py"
 
 POLICIES = 10
 """How many policies the migration creates: one per table it names, frozen in it."""
@@ -76,7 +77,16 @@ def test_create_schema_creates_the_policies_the_migration_does(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     migrated = Recorder()
-    for path in (MIGRATION, CREATION, INTEGRATIONS, SETTINGS, APPROVALS, BINDINGS, CONNECTIONS):
+    for path in (
+        MIGRATION,
+        CREATION,
+        INTEGRATIONS,
+        SETTINGS,
+        APPROVALS,
+        BINDINGS,
+        CONNECTIONS,
+        PERSON_SETTINGS,
+    ):
         _migration(migrated, monkeypatch, path).upgrade()
     created = Recorder()
     _row_level_security(cast("Connection", created))

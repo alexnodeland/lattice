@@ -38,6 +38,7 @@ from grantr.core import (
     Role,
     RulePrincipal,
     ServicePrincipal,
+    SettingLayers,
     SettingRow,
     Subject,
     TenantId,
@@ -56,6 +57,7 @@ from grantr.sql.tables import (
     GroupRow,
     IntegrationRow,
     KeyRow,
+    PersonSettingRowRecord,
     ResourceRow,
     RoleRow,
     SettingRowRecord,
@@ -366,17 +368,35 @@ class _Reads:
                 SettingRowRecord.workspace == (workspace or ""),
             )
         )
-        return {
-            row.key: SettingRow.model_validate(
-                {
-                    **row.written,
-                    "value": row.value,
-                    "version": row.version,
-                    "profile_version": row.profile_version,
-                }
+        return {row.key: _setting_row(row) for row in rows}
+
+    @awaited_to_the_end
+    async def person_settings(self, tenant: TenantId, person: UserId) -> dict[str, SettingRow]:
+        rows = await self._session.scalars(
+            select(PersonSettingRowRecord).where(
+                PersonSettingRowRecord.tenant_id == tenant,
+                PersonSettingRowRecord.person_id == person,
             )
-            for row in rows
-        }
+        )
+        return {row.key: _person_row(row) for row in rows}
+
+    @awaited_to_the_end
+    async def setting_layers(
+        self, tenant: TenantId, workspace: WorkspaceId | None, person: UserId | None
+    ) -> SettingLayers:
+        """The tenant's, the workspace's and the person's rows: two queries, one session."""
+        wanted = {""} if workspace is None else {"", workspace}
+        rows = await self._session.scalars(
+            select(SettingRowRecord).where(
+                SettingRowRecord.tenant_id == tenant, SettingRowRecord.workspace.in_(wanted)
+            )
+        )
+        on_tenant: dict[str, SettingRow] = {}
+        in_workspace: dict[str, SettingRow] = {}
+        for row in rows:
+            (on_tenant if row.workspace == "" else in_workspace)[row.key] = _setting_row(row)
+        own = {} if person is None else await self.person_settings(tenant, person)
+        return SettingLayers(tenant=on_tenant, workspace=in_workspace, person=own)
 
     @awaited_to_the_end
     async def keys(self, tenant: TenantId) -> list[Key]:
@@ -429,6 +449,7 @@ class _Transaction(_Reads):
             ResourceRow,
             IntegrationRow,
             SettingRowRecord,
+            PersonSettingRowRecord,
             ApprovalRow,
             BindingRow,
             ConnectionRow,
@@ -487,6 +508,12 @@ class _Transaction(_Reads):
             await self._session.execute(
                 delete(ConnectionRow).where(
                     ConnectionRow.tenant_id == tenant, ConnectionRow.user_id == member.id
+                )
+            )
+            await self._session.execute(
+                delete(PersonSettingRowRecord).where(
+                    PersonSettingRowRecord.tenant_id == tenant,
+                    PersonSettingRowRecord.person_id == member.id,
                 )
             )
 
@@ -634,6 +661,22 @@ class _Transaction(_Reads):
                 version=row.version,
                 written=row.model_dump(mode="json", include={"by", "at"}),
                 profile_version=row.profile_version,
+            )
+        )
+        await self._session.flush()
+
+    @awaited_to_the_end
+    async def set_person_setting(
+        self, tenant: TenantId, person: UserId, key: str, row: SettingRow
+    ) -> None:
+        await self._session.merge(
+            PersonSettingRowRecord(
+                tenant_id=tenant,
+                person_id=person,
+                key=key,
+                value=row.value,
+                version=row.version,
+                written=row.model_dump(mode="json", include={"by", "at"}),
             )
         )
         await self._session.flush()
@@ -863,6 +906,18 @@ class SqlStorage:
         """The settings stored on a tenant, with None, or in one of its workspaces, by key."""
         return await self._read(tenant, lambda reads: reads.settings(tenant, workspace))
 
+    async def person_settings(self, tenant: TenantId, person: UserId) -> dict[str, SettingRow]:
+        """A person's own settings in a tenant, by key."""
+        return await self._read(tenant, lambda reads: reads.person_settings(tenant, person))
+
+    async def setting_layers(
+        self, tenant: TenantId, workspace: WorkspaceId | None, person: UserId | None
+    ) -> SettingLayers:
+        """The tenant's, the workspace's and the person's settings, in one session."""
+        return await self._read(
+            tenant, lambda reads: reads.setting_layers(tenant, workspace, person)
+        )
+
     async def approval(self, tenant: TenantId, id: ApprovalId) -> Approval | None:
         """One of the tenant's approvals, as it stands; None if it has no such approval."""
         return await self._read(tenant, lambda reads: reads.approval(tenant, id))
@@ -998,3 +1053,20 @@ def audit_query(
     if last is not None:
         return query.order_by(AuditRow.seq.desc()).limit(last)
     return query.order_by(AuditRow.seq).limit(limit)
+
+
+def _setting_row(row: SettingRowRecord) -> SettingRow:
+    """A stored tenant's or workspace's setting, as grantr's model has it."""
+    return SettingRow.model_validate(
+        {
+            **row.written,
+            "value": row.value,
+            "version": row.version,
+            "profile_version": row.profile_version,
+        }
+    )
+
+
+def _person_row(row: PersonSettingRowRecord) -> SettingRow:
+    """A stored person's own setting, as grantr's model has it: none is under a profile."""
+    return SettingRow.model_validate({**row.written, "value": row.value, "version": row.version})

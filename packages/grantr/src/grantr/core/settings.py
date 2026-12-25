@@ -1,29 +1,46 @@
-"""Settings, narrowed: how four layers decide a setting's value in a workspace (lattice ADR-0030).
+"""Settings, narrowed: how five layers decide a setting's value in a workspace (lattice ADR-0030).
 
 A setting's default is the registry's, which the operator's value, in the deployment's
-configuration, replaces. A tenant's admins, and then a workspace's, may each only narrow the
-layer above: a number lowered, a subset shrunk, a superset added to (lattice ADR-0038). A stored
+configuration, replaces. A tenant's admins, then a workspace's and, for a setting meant for it, a
+person's own (lattice ADR-0051, grantr ADR-0044) may each only narrow the layer above: a number
+lowered, a switch turned off, amounts lowered for each name, a subset shrunk, a superset added to
+(lattice ADR-0038). A person's layer is stored per tenant, not per workspace, and is what the
+admin's reads never show. A stored
 value that would widen its layer, after the operator lowered the ceiling under it, is kept but
 clamped: the narrower wins, and the value is shown as clamped. A value a changed registry no
 longer takes is kept narrowed to it, never widened, and a stored key no registry declares any
 more is never applied, and is listed as unknown.
 """
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
 
 from grantr.core.subjects import Subject
-from lattice_core.settings import IntRange, Setting, Superset, Tier, Value
+from lattice_core.settings import (
+    AmountMap,
+    Amounts,
+    IntRange,
+    Setting,
+    Superset,
+    Switch,
+    Tier,
+    Value,
+)
 
-type Wire = int | list[str]
-"""A setting's value as JSON carries it: a whole number, or names, sorted."""
+type Wire = StrictBool | StrictInt | list[StrictStr] | dict[StrictStr, StrictInt]
+"""A setting's value as JSON carries it: on or off, a whole number, names (sorted), or a whole
+number for each of some names, as an object. Each is strict: a switch's True is never read as the
+number 1, and a string is never read as a number."""
 
 
 def wire(value: Value) -> Wire:
     """A value as JSON carries it."""
-    return list(value) if isinstance(value, tuple) else value
+    if isinstance(value, tuple):
+        return list(value)
+    return dict(value) if isinstance(value, AmountMap) else value
 
 
 class SettingRow(BaseModel):
@@ -45,6 +62,18 @@ class SettingRow(BaseModel):
     """The profile it was set under, for a later rollback to judge it by; none yet."""
 
 
+@dataclass(frozen=True)
+class SettingLayers:
+    """The stored layers of a person's settings in a tenant's workspace, each by key."""
+
+    tenant: dict[str, SettingRow]
+    workspace: dict[str, SettingRow]
+    """The workspace's rows; none when no workspace was asked for."""
+
+    person: dict[str, SettingRow]
+    """The person's rows in the tenant; none when no person was asked for."""
+
+
 class SettingLayer(BaseModel):
     """One level's setting as an admin reads it."""
 
@@ -59,22 +88,24 @@ class SettingLayer(BaseModel):
 
 
 class SettingKind(BaseModel):
-    """What a setting's value is: a whole number within bounds, or some of a set of names.
+    """What a setting's value is: a number, a switch, a number for each name, or some names.
 
-    A ``subset``'s names are what a layer allows, so a lower layer may only take names out; a
-    ``superset``'s are what a layer asks for, so a lower layer may only add names (lattice
-    ADR-0038).
+    A number is whole and within bounds. A ``subset``'s names are what a layer allows, so a
+    lower layer may only take names out; a ``superset``'s are what a layer asks for, so a lower
+    layer may only add names (lattice ADR-0038). A ``switch`` is on or off, and a lower layer may
+    only turn it off; ``amounts`` is a number from ``low`` to ``high`` for each of some names,
+    such as a model's, which a lower layer may only lower (lattice ADR-0051).
     """
 
     model_config = ConfigDict(frozen=True)
 
-    type: Literal["int_range", "subset", "superset"]
+    type: Literal["int_range", "switch", "amounts", "subset", "superset"]
     low: int | None = None
     high: int | None = None
     universe: list[str] | None = None
     labels: dict[str, str] | None = None
-    """What each of a subset's or superset's names is, in words, where the registry says: such
-    as a tool's risk."""
+    """What each of a subset's, superset's or amounts' names is, in words, where the registry
+    says: such as a tool's risk."""
 
 
 class SettingState(BaseModel):
@@ -138,6 +169,16 @@ def kind(setting: Setting) -> SettingKind:
     """A setting's kind, as JSON carries it."""
     if isinstance(setting.kind, IntRange):
         return SettingKind(type="int_range", low=setting.kind.low, high=setting.kind.high)
+    if isinstance(setting.kind, Switch):
+        return SettingKind(type="switch")
+    if isinstance(setting.kind, Amounts):
+        return SettingKind(
+            type="amounts",
+            low=setting.kind.low,
+            high=setting.kind.high,
+            universe=sorted(setting.kind.universe),
+            labels=dict(setting.labels),
+        )
     return SettingKind(
         type="superset" if isinstance(setting.kind, Superset) else "subset",
         universe=sorted(setting.kind.universe),
@@ -211,4 +252,95 @@ def _differs(kept: Value, stored: Wire) -> bool:
     """Whether what applies of a row differs from what was set: names compared as a set."""
     if isinstance(kept, tuple):
         return not isinstance(stored, list) or set(kept) != set(stored)
-    return kept != stored
+    if isinstance(kept, AmountMap):
+        return not isinstance(stored, dict) or dict(kept) != stored
+    return same(kept, stored) is False
+
+
+def same(one: Wire | Value | None, other: Wire | Value | None) -> bool:
+    """Whether two values are the same: a switch's True is never the number 1."""
+    return type(one) is type(other) and one == other
+
+
+def resolved(
+    setting: Setting,
+    *,
+    operator: Value | None,
+    tenant: SettingRow | None,
+    workspace: SettingRow | None,
+    person: SettingRow | None,
+) -> Value:
+    """A setting's value for a person: each layer narrows the one above it, as stored today.
+
+    A layer that isn't there, or is unset, leaves the one above as it is. A person's row holds in
+    every workspace of the tenant, so a workspace that narrowed since it was written clamps it
+    here, and so does an operator who lowered the ceiling: the narrower wins (lattice ADR-0051).
+    """
+    value = setting.default if operator is None else operator
+    for row in (tenant, workspace, person):
+        value = setting.narrow(value, stored(setting, row))
+    return value
+
+
+class PersonSettingState(BaseModel):
+    """A setting as a person reads their own: the ceiling their tenant sets, and their own row.
+
+    It names no workspace's value and no other person's, and an admin reads none of it (grantr
+    ADR-0044).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    key: str
+    description: str
+    kind: SettingKind
+    default: Wire
+    person: SettingLayer | None
+    """The person's own setting; ``None`` if unset."""
+
+    version: int
+    """The version of the person's setting, which a change names: 0 if it was never set."""
+
+    ceiling: Wire
+    """The widest value the person may set: the operator's, narrowed by the tenant's."""
+
+    ceiling_set_by: Literal["default", "operator", "tenant"]
+    """Which layer the ceiling is."""
+
+    effective: Wire
+    """The person's value in the tenant, before any workspace narrows it."""
+
+
+class PersonSettingsView(BaseModel):
+    """Every setting a person may set, as they read their own."""
+
+    model_config = ConfigDict(frozen=True)
+
+    settings: list[PersonSettingState]
+
+
+def person_state(
+    setting: Setting,
+    *,
+    operator: Value | None,
+    tenant: SettingRow | None,
+    person: SettingRow | None,
+) -> PersonSettingState:
+    """A setting as its person reads it, worked out from the layers above and their own."""
+    base = setting.default if operator is None else operator
+    on_tenant_value = stored(setting, tenant)
+    on_tenant = setting.narrow(base, on_tenant_value)
+    own = stored(setting, person)
+    return PersonSettingState(
+        key=setting.key,
+        description=setting.description,
+        kind=kind(setting),
+        default=wire(setting.default),
+        person=_layer(setting, person, own, on_tenant),
+        version=0 if person is None else person.version,
+        ceiling=wire(on_tenant),
+        ceiling_set_by="tenant"
+        if on_tenant_value is not None and not same(on_tenant, base)
+        else _top(operator),
+        effective=wire(setting.narrow(on_tenant, own)),
+    )

@@ -26,6 +26,7 @@ from grantr.core import (
     Resource,
     Role,
     ServicePrincipal,
+    SettingLayers,
     SettingRow,
     Subject,
     TenantId,
@@ -73,6 +74,11 @@ class _Data:
         default_factory=dict[tuple[TenantId, WorkspaceId | None, str], SettingRow]
     )
     """Each setting's row, by tenant, workspace (None for the tenant's) and key."""
+
+    person_settings: dict[tuple[TenantId, UserId, str], SettingRow] = field(
+        default_factory=dict[tuple[TenantId, UserId, str], SettingRow]
+    )
+    """Each person's own setting's row, by tenant, person and key."""
     approvals: dict[tuple[TenantId, ApprovalId], Approval] = field(
         default_factory=dict[tuple[TenantId, ApprovalId], Approval]
     )
@@ -217,6 +223,22 @@ class _Reads:
             if (t, w) == (tenant, workspace)
         }
 
+    async def person_settings(self, tenant: TenantId, person: UserId) -> dict[str, SettingRow]:
+        return {
+            key: row
+            for (t, p, key), row in self._data.person_settings.items()
+            if (t, p) == (tenant, person)
+        }
+
+    async def setting_layers(
+        self, tenant: TenantId, workspace: WorkspaceId | None, person: UserId | None
+    ) -> SettingLayers:
+        return SettingLayers(
+            tenant=await self.settings(tenant),
+            workspace={} if workspace is None else await self.settings(tenant, workspace),
+            person={} if person is None else await self.person_settings(tenant, person),
+        )
+
     async def groups(self, tenant: TenantId) -> dict[str, frozenset[Member]]:
         return {
             group.id: members for (t, group), members in self._data.groups.items() if t == tenant
@@ -260,6 +282,9 @@ class _Transaction(_Reads):
                 key: setting for key, setting in data.integrations.items() if key[0] != tenant
             },
             settings={key: row for key, row in data.settings.items() if key[0] != tenant},
+            person_settings={
+                key: row for key, row in data.person_settings.items() if key[0] != tenant
+            },
             approvals={key: a for key, a in data.approvals.items() if key[0] != tenant},
             bindings={key: b for key, b in data.bindings.items() if key[0] != tenant},
             connections={key: c for key, c in data.connections.items() if key[0] != tenant},
@@ -273,6 +298,7 @@ class _Transaction(_Reads):
 
     async def remove_member(self, tenant: TenantId, member: Member) -> None:
         data = self._data
+        person = member.id if isinstance(member, User) else None
         self._data = replace(
             data,
             grants=frozenset(g for g in data.grants if g.tenant != tenant or g.to != member),
@@ -289,6 +315,11 @@ class _Transaction(_Reads):
                 key: connection
                 for key, connection in data.connections.items()
                 if key[0] != tenant or connection.user != member
+            },
+            person_settings={
+                key: row
+                for key, row in data.person_settings.items()
+                if key[0] != tenant or key[1] != person
             },
         )
 
@@ -336,6 +367,14 @@ class _Transaction(_Reads):
     ) -> None:
         self._data = replace(
             self._data, settings={**self._data.settings, (tenant, workspace, key): row}
+        )
+
+    async def set_person_setting(
+        self, tenant: TenantId, person: UserId, key: str, row: SettingRow
+    ) -> None:
+        self._data = replace(
+            self._data,
+            person_settings={**self._data.person_settings, (tenant, person, key): row},
         )
 
     async def put_approval(self, approval: Approval) -> None:

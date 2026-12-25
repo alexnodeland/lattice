@@ -17,6 +17,7 @@ from grantr.core.grants import Grant
 from grantr.core.ids import TenantId, UserId, WorkspaceId
 from grantr.core.resources import Resource
 from grantr.core.roles import Role
+from grantr.core.settings import Wire
 from grantr.core.subjects import Member, ServicePrincipal, Subject
 
 
@@ -231,14 +232,30 @@ class SettingSet(BaseModel):
     """The workspace it was set in; ``None`` for the tenant."""
 
     key: str
-    old: int | list[str] | None
+    old: Wire | None
     """Its value before; ``None`` for unset."""
 
-    new: int | list[str] | None
+    new: Wire | None
     """Its new value; ``None`` for unset, which inherits the level above."""
 
     version: int
     """The level's version of the setting once changed: one more than before."""
+
+
+class PersonSettingSet(BaseModel):
+    """A person changed one of their own settings, or unset it.
+
+    From lattice ADR-0051 and grantr ADR-0044. It names the key and the version, and not the
+    value: the log is read by admins, and a person's own settings are theirs. Who changed it is
+    the entry's ``by``.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["person_setting_set"] = "person_setting_set"
+    key: str
+    version: int
+    """The version of the person's setting once changed: one more than before."""
 
 
 class BindingAdded(BaseModel):
@@ -407,6 +424,7 @@ type AuditEvent = Annotated[
     | Unrestricted
     | IntegrationSet
     | SettingSet
+    | PersonSettingSet
     | BindingAdded
     | BindingRemoved
     | ApprovalAsked
@@ -458,6 +476,7 @@ type AuditType = Literal[
     "unrestricted",
     "integration_set",
     "setting_set",
+    "person_setting_set",
     "binding_added",
     "binding_removed",
     "approval_asked",

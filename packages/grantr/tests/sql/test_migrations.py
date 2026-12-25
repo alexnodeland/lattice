@@ -54,6 +54,27 @@ async def test_create_schema_builds_the_same_schema(engine: AsyncEngine) -> None
         assert await connection.run_sync(_differences) == []
 
 
+async def test_a_persons_settings_come_and_go_with_their_migration(engine: AsyncEngine) -> None:
+    await migrate(engine)
+    async with engine.connect() as connection:
+        assert "grantr_person_settings" in await connection.run_sync(_tables)
+    async with engine.begin() as connection:
+        await connection.run_sync(lambda c: command.downgrade(_alembic_config(c), "0010"))
+        assert "grantr_person_settings" not in await connection.run_sync(_tables)
+        assert "grantr_connections" in await connection.run_sync(_tables), "only that table"
+    await migrate(engine)
+    async with engine.connect() as connection:
+        assert await connection.run_sync(_differences) == []
+        columns = await connection.run_sync(
+            lambda c: [col["name"] for col in inspect(c).get_columns("grantr_person_settings")]
+        )
+        keys = await connection.run_sync(
+            lambda c: inspect(c).get_pk_constraint("grantr_person_settings")["constrained_columns"]
+        )
+    assert columns == ["tenant_id", "person_id", "key", "value", "version", "written"]
+    assert keys == ["tenant_id", "person_id", "key"], "per tenant and person, never per workspace"
+
+
 ROW_SECURITY = text(
     "SELECT relrowsecurity FROM pg_class"
     " WHERE relnamespace = current_schema()::regnamespace AND relkind = 'r'"

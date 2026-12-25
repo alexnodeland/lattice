@@ -159,7 +159,10 @@ export const STEPPED = {
     ]),
   ],
 };
-export const APPROVAL = (review: Record<string, unknown> | undefined) => ({
+export const APPROVAL = (
+  review: Record<string, unknown> | undefined,
+  read: readonly { capability: string; at: string }[] = [],
+) => ({
   artifactrLog: [
     ...LOG.slice(0, 8),
     asked([
@@ -169,6 +172,7 @@ export const APPROVAL = (review: Record<string, unknown> | undefined) => ({
         tool_name: "send_note",
         args: { to: "launch@acme.test" },
         ...(review && { review }),
+        ...(read.length > 0 && { read }),
       },
     ]),
   ],

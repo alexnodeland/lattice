@@ -173,6 +173,22 @@ for (const [what, review] of [
   });
 }
 
+test("an approval whose agent had read something from outside is never mirrored either", async () => {
+  await page.viewport(390, 844);
+  const read = [{ capability: "web.fetch", at: "2026-11-01T08:00:00Z" }];
+  const { screen } = await open(
+    "/t/acme/w/notes/threads/thr_1",
+    serve,
+    () => null,
+    APPROVAL(undefined, read),
+  );
+  await expect.element(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+  await expect.element(screen.getByRole("region", { name: "What it had read" })).toBeVisible();
+  window.scrollTo(0, 0);
+  await quiet();
+  expect(bar()).toBeNull();
+});
+
 /**
  * Once the page has settled and the bar has read it: the dock's height steady, then two frames,
  * the one the bar reads in and the one its answer is drawn in. What the bar does then, it does.

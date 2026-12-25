@@ -200,8 +200,8 @@ Decided by the owner on 2026-12-24:
 
 ## Tracking
 
-- [ ] The template's agents run through the enforcer (#1422), with the ask-before-leaving default (#903).
-- [ ] A person who is alone may approve what their own agent sends after reading something untrusted (#1597).
+- [x] The template's agents run through the enforcer (#1422), with the ask-before-leaving default (#903): [#1570](https://github.com/alexnodeland/lattice/pull/1570), [#1641](https://github.com/alexnodeland/lattice/pull/1641), and the two examples' in [#1651](https://github.com/alexnodeland/lattice/pull/1651).
+- [x] A person who is alone may approve what their own agent sends after reading something untrusted (#1597): [#1615](https://github.com/alexnodeland/lattice/pull/1615).
 - [ ] The published image and its `setup`, `provision`, `backup` and `restore`, with an ADR (#1037).
 - [ ] The memory budget and a restore, tested in CI on the published Compose file (#1037).
 - [x] A request small enough for a local model, and its instructions in one system message ([#1582](https://github.com/alexnodeland/lattice/pull/1582)).

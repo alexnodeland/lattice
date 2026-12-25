@@ -14,6 +14,7 @@ from pydantic_ai import (
     RetryPromptPart,
     TextContent,
     TextPart,
+    ThinkingPart,
     ToolCallPart,
     ToolReturnPart,
     UserPromptPart,
@@ -327,3 +328,8 @@ def test_tokens_are_an_estimate_of_the_messages_a_request_sends() -> None:
     assert full - short > 40
     with_system = [*messages, ModelRequest(parts=[RetryPromptPart("again", tool_name="web")])]
     assert message_tokens(with_system) > full
+
+
+def test_what_a_model_thought_is_not_counted_in_what_a_request_adds() -> None:
+    thought = ModelResponse(parts=[ThinkingPart(content="x" * 4000)])
+    assert message_tokens([thought]) == message_tokens([ModelResponse(parts=[])])

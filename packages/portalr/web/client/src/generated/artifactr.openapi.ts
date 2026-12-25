@@ -476,7 +476,7 @@ export interface components {
          * @description A compaction of a thread: where its old tool results end, as the log recorded it.
          *
          *     It is the cut, worked out once and then read by every request (ADR-0110); what a request
-         *     does with it is :func:`artifactr.agent.compaction.cleared`'s.
+         *     does with it is :func:`artifactr.agent.cleared`'s.
          */
         Compaction: {
             /**

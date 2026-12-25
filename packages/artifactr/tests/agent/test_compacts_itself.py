@@ -11,7 +11,7 @@ import json
 import re
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
-from contextlib import AsyncExitStack, closing
+from contextlib import AsyncExitStack, asynccontextmanager, closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, override
@@ -53,7 +53,17 @@ from artifactr.workspace import (
 )
 from lattice_core.context import ContextWindow, estimate_tokens
 from lattice_core.litellm import litellm_model
-from lattice_core.settings import SettingsDefaults
+from lattice_core.settings import (
+    COMPACT_AUTO,
+    CONTEXT_MAX,
+    KNOWN_SETTINGS,
+    AmountMap,
+    FailedRead,
+    SettingsDefaults,
+    Value,
+    context_max,
+    registry,
+)
 from tests.agent.conftest import ALICE, Gate, asking, in_words, settle, started
 from tests.agent.test_shown import FAILS, LEFT_OUT, Step, chunks
 from tests.artifact_types import Checklist, Note
@@ -62,6 +72,9 @@ from tests.databases import SQL_BACKENDS, empty_database
 BOB = UserActor(id="bob", name="Bob")
 MAXIMUM, START, TENTH = 10_000, 8_000, 1_000
 """What the model reads, where 80% of it is, and what a compaction has to be worth."""
+
+LARGE = 100_000
+"""What a larger model reads."""
 
 FIXED = 300
 """What the gateway counts for the instructions and the tools."""
@@ -130,6 +143,7 @@ class Room:
         counts: bool = True,
         raises: bool = False,
         small: int | None = None,
+        own_model: str | None = "local",
     ) -> None:
         self.maximum, self.hidden, self.refuses = maximum, dict(hidden or {}), refuses
         self.writes, self.counts = writes, counts
@@ -141,6 +155,15 @@ class Room:
         """What the model answers next; "Ok." once there is no more."""
 
         self.raises, self.small = raises, small
+        self.held: Gate | None = None
+        """Holds an answer that is no summary, once it is asked for."""
+
+        self.strict = False
+        """Whether the model refuses what it can't read, as a provider does."""
+
+        self.thinks, self.says_so = 0, False
+        """The tokens it thinks for in each answer, and whether the gateway says they were."""
+
         self.said = 0
         self.storage = storage or InMemoryStorage()
         self.workspaces = Workspaces(
@@ -148,7 +171,12 @@ class Room:
             types=[Note, Checklist],
             hidden=self._hidden,
             authorize=self._authorize,
-            limits=Limits(settings, window_of=self._window, own_model="local"),
+            limits=Limits(
+                settings,
+                context_max=context_max(("large", "local", "small"), high=1_000_000),
+                window_of=self._window,
+                own_model=own_model,
+            ),
         )
         self.client = httpx2.AsyncClient(transport=httpx2.MockTransport(self._answer))
         tools = FunctionToolset[Session[None]]()
@@ -181,7 +209,7 @@ class Room:
         return not self.refuses(actor, access)
 
     async def _window(self, model: str | None) -> ContextWindow:
-        most = self.small if model == "small" else self.maximum
+        most = {"small": self.small, "large": LARGE}.get(model or "", self.maximum)
         return ContextWindow(tokens=most, source=None if most is None else "operator")
 
     async def _answer(self, request: httpx2.Request) -> httpx2.Response:
@@ -193,12 +221,27 @@ class Room:
             self.asked.append(number)
             step = await self.writes(self, json.dumps(body["messages"]))
         else:
+            if self.held is not None:
+                await self.held.wait()
             step = self.steps.pop(0) if self.steps else "Ok."
         if step == FAILS:
             return httpx2.Response(400, json={"error": {"message": "the model fell over"}})
+        if self.strict and self.maximum is not None and prompt > self.maximum:
+            return httpx2.Response(400, json={"error": {"message": "the prompt is too long"}})
         answered = [*chunks(step, number)]
+        if self.thinks:
+            thought = {"role": "assistant", "reasoning_content": "Hm."}
+            choice = {"index": 0, "delta": thought, "finish_reason": None}
+            answered.insert(0, {**answered[0], "choices": [choice]})
         if self.counts:
-            usage = {"prompt_tokens": prompt, "completion_tokens": 5, "total_tokens": prompt + 5}
+            wrote = 5 + self.thinks
+            usage: dict[str, Any] = {
+                "prompt_tokens": prompt,
+                "completion_tokens": wrote,
+                "total_tokens": prompt + wrote,
+            }
+            if self.says_so:
+                usage["completion_tokens_details"] = {"reasoning_tokens": self.thinks}
             answered.append({**answered[-1], "choices": [], "usage": usage})
         events = [*(json.dumps(chunk) for chunk in answered), "[DONE]"]
         return httpx2.Response(
@@ -261,11 +304,48 @@ class Room:
         return now[: len(was)] == was
 
 
+KNOWN = registry(*KNOWN_SETTINGS.values(), context_max(("large", "local", "small"), high=1_000_000))
+
+
+class Port:
+    """The settings: the workspace's, and those of whoever starts a thread below them."""
+
+    def __init__(
+        self,
+        workspace: Mapping[str, Value] | None = None,
+        person: Mapping[str, Value] | None = None,
+        *,
+        unread: bool = False,
+    ) -> None:
+        self.workspace, self.person, self.unread = workspace or {}, person or {}, unread
+
+    async def values(
+        self, _tenant: str, _workspace: str | None, person: str | None, keys: Sequence[str], /
+    ) -> Mapping[str, Value]:
+        own = self.person if person is not None else {}
+        found = {key: own.get(key, self.workspace.get(key, KNOWN[key].default)) for key in keys}
+        return FailedRead({**found, COMPACT_AUTO: False}) if self.unread else found
+
+
+def capped(tokens: int = MAXIMUM) -> dict[str, Any]:
+    """A room whose workspace sets the maximum, well below what the model reads."""
+    return {
+        "maximum": LARGE,
+        "settings": Port({CONTEXT_MAX: AmountMap({"local": tokens})}),
+    }
+
+
 type MakeRoom = Callable[..., Awaitable[Room]]
 
 
 @pytest.fixture
 async def make(caplog: pytest.LogCaptureFixture) -> AsyncIterator[MakeRoom]:
+    async with making(caplog) as make_room:
+        yield make_room
+
+
+@asynccontextmanager
+async def making(caplog: pytest.LogCaptureFixture) -> AsyncIterator[MakeRoom]:
     """Makes rooms, and holds that compacting raised in none that wasn't meant to.
 
     The turn goes on whatever happens, so a test would pass with nothing compacted for a reason
@@ -595,7 +675,7 @@ class Off(SettingsDefaults):
 )
 async def test_nothing_is_compacted(make: MakeRoom, how: dict[str, Any]) -> None:
     room = await make(**how)
-    for _ in range(7):
+    for _ in range(6):
         await room.turn(1_400)
     assert room.asked == []
     assert await room.compactions() == []
@@ -611,7 +691,7 @@ async def test_a_thread_whose_own_setting_is_off_is_left_alone_until_it_is_on(
         await (await room.as_(ALICE)).commit(change)
 
     await switch(False)
-    for _ in range(7):
+    for _ in range(6):
         await room.turn(1_400)
     assert room.asked == []
     await switch(None)
@@ -645,8 +725,11 @@ async def test_a_run_that_goes_on_is_not_a_new_turn(make: MakeRoom) -> None:
 async def test_a_thread_above_its_start_for_fifty_turns_asks_once_a_tenth(
     make: MakeRoom, writes: Writes
 ) -> None:
-    """A summary that comes to nothing is tried again only once a tenth has grown old."""
-    room = await make(writes=writes)
+    """A summary that comes to nothing is tried again only once a tenth has grown old.
+
+    Someone set the maximum, so the model still reads the thread once it is past that (ADR-0115).
+    """
+    room = await make(writes=writes, **capped())
     for _ in range(26):
         await room.turn(270)
     assert room.asked == []
@@ -657,7 +740,8 @@ async def test_a_thread_above_its_start_for_fifty_turns_asks_once_a_tenth(
     assert len(room.sent) - above == 50 + len(room.asked)
     turn = estimate_tokens(words(10, 270)) + estimate_tokens("Ok.")
     every = -(-TENTH // turn)
-    assert 50 // every <= len(room.asked) <= 50 // every + 1
+    once_full = 1  # it is asked once more as the thread passes its maximum, whatever the mark
+    assert 50 // every <= len(room.asked) <= 50 // every + 1 + once_full
     assert await room.compactions() == []
 
 
@@ -809,12 +893,12 @@ async def test_where_there_is_no_place_to_end_a_summary_no_model_is_asked(
         for _ in range(5):
             await room.turn(1_400)
         nowhere = Cover(None, reason="the first message that stays carries no run id")
-        monkeypatch.setattr("artifactr.agent.runner.cover_of", lambda *_: nowhere)
+        monkeypatch.setattr("artifactr.agent.full.cover_of", lambda *_: nowhere)
     else:
         for _ in range(2):
             await room.turn(3_800)
-    assert await room.used() + 1_400 >= START
-    run = await room.begin(1_400)
+    assert await room.used() + 1_000 >= START
+    run = await room.begin(1_000)
     frames = await _frames(room, run.run_id)
     assert room.asked == []
     assert await room.compactions() == []

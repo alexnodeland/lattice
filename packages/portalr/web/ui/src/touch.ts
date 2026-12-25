@@ -34,7 +34,7 @@ function query(media: string) {
 }
 
 /** Whether `media` matches now, re-read as it changes. */
-function useMedia(media: string): boolean {
+export function useMedia(media: string): boolean {
   return useSyncExternalStore(
     (onChange) => {
       const { listeners } = query(media);

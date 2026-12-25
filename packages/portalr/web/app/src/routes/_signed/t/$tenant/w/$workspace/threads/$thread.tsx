@@ -306,7 +306,9 @@ function Chat() {
       <NotFoundPage
         title="Chat not found"
         action={
-          <ButtonLink render={<Link to="/t/$tenant/w/$workspace" params={{ tenant, workspace }} />}>
+          <ButtonLink
+            render={<Link to="/t/$tenant/w/$workspace/chats" params={{ tenant, workspace }} />}
+          >
             All chats
           </ButtonLink>
         }

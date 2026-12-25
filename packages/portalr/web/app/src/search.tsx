@@ -1,5 +1,13 @@
 import { deploymentAt } from "@portalr/client";
-import { glyphs, IconButton, useCoarsePointer, useLoaded, useTouch } from "@portalr/ui";
+import {
+  Button,
+  glyphs,
+  Icon,
+  IconButton,
+  useCoarsePointer,
+  useLoaded,
+  useTouch,
+} from "@portalr/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import {
@@ -148,16 +156,10 @@ export function SearchPalette({
 }
 
 /**
- * The magnifier, which opens the palette: on the top bar, or, `docked`, at the end of a phone's
- * tab bar, which the palette's field then takes the place of.
+ * The magnifier, which opens the palette: in the panel, or, `docked`, at a phone's top, whose
+ * search then holds the window's foot, where its keyboard is.
  */
-export function SearchButton({
-  docked = false,
-  className,
-}: {
-  docked?: boolean;
-  className?: string;
-}) {
+export function SearchButton({ docked = false }: { docked?: boolean }) {
   const opening = useContext(Opening);
   const own = useRef<HTMLButtonElement>(null);
   if (!opening) {
@@ -172,8 +174,28 @@ export function SearchButton({
       aria-keyshortcuts="Control+K Meta+K /"
       aria-haspopup="dialog"
       aria-expanded={opening.shown}
-      {...(className && { className })}
       onClick={() => opening.open(ref, docked)}
     />
+  );
+}
+
+/** On a phone's Chats, the search as the field it opens, over chats and files (portalr ADR-0105). */
+export function SearchField() {
+  const opening = useContext(Opening);
+  const own = useRef<HTMLButtonElement>(null);
+  return (
+    opening && (
+      <Button
+        ref={own}
+        variant="secondary"
+        aria-haspopup="dialog"
+        aria-expanded={opening.shown}
+        className="hidden justify-start font-normal text-muted phone:flex"
+        onClick={() => opening.open(own, true)}
+      >
+        <Icon icon={glyphs.search} />
+        Search chats and files
+      </Button>
+    )
   );
 }

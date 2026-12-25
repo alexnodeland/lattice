@@ -53,5 +53,9 @@
   "route": "path",
   "coins": "coins",
   "listChecks": "list-checks",
-  "wrench": "wrench"
+  "wrench": "wrench",
+  "inbox": "tray",
+  "sidebar": "sidebar-simple",
+  "compose": "note-pencil",
+  "files": "files"
 }

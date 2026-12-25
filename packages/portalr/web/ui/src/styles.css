@@ -12,11 +12,10 @@
  */
 @source "./";
 /*
- * Less admin's rail and its navigation, which the app doesn't draw (portalr ADR-0087): their
+ * Less admin's rail and its own parts, which the app doesn't draw (portalr ADR-0087): their
  * classes are `rail.css`'s, which admin imports in place of this.
  */
 @source not "./rail-shell.tsx";
-@source not "./side-nav.tsx";
 @source not "./breadcrumbs.tsx";
 @source not "./integration-list.tsx";
 @source not "./log-list.tsx";
@@ -49,8 +48,6 @@
  * would cover most of the page, so the composer's dock stays in the flow (`short:static`).
  */
 @custom-variant short (@media (max-height: 30rem));
-/* The smallest phones, 360 pixels and under: the app's bar names the workspace alone (portalr ADR-0087). */
-@custom-variant tiny (@media (max-width: 22.5rem));
 
 /*
  * A sheet (portalr ADR-0082): what floats, sitting along the bottom of the window on a phone, the
@@ -221,6 +218,20 @@
     mask-image: linear-gradient(to left, black calc(100% - 2rem), transparent);
   }
 }
+/*
+ * What scrolls in the panel between its places and the account (portalr ADR-0105): up and down
+ * alone, fading at its foot, where there is room after the last of it. Its padding, which its
+ * margin takes back, keeps a focus ring and a chosen item's shadow from being cut at its sides.
+ */
+@utility as-side-lists {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  margin-inline: -0.25rem;
+  padding: 0 0.25rem 1.5rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  mask-image: linear-gradient(black calc(100% - 1.5rem), transparent);
+}
 @utility as-pinned-column {
   & th:first-child {
     position: sticky;
@@ -255,8 +266,8 @@
 
   /*
    * The frame's header is pinned to the top of the window: what a link or the keyboard scrolls to
-   * stops below it. The app's bar is pinned at every width (admin's rail, at lg, takes no room
-   * above: `rail.css`); a page without the frame has nothing pinned, so keeps none.
+   * stops below it. The app's is there where its panel isn't (portalr ADR-0105), and admin's
+   * where its rail isn't (`rail.css`); a page with nothing pinned keeps none.
    */
   html:has([data-frame-header]) {
     scroll-padding-top: calc(var(--header-clearance) + env(safe-area-inset-top));

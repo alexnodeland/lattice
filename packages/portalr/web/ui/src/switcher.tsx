@@ -73,35 +73,28 @@ export function Switcher({
   /** A link to every workspace in the tenant, such as the router's, shown under them. */
   every?: ReactElement;
 }) {
-  const where = workspace === undefined ? null : { tenant, workspace };
   return (
     <Menu.Root>
       <Menu.Trigger
-        aria-label={where ? `Workspace: ${tenant}, ${where.workspace}` : `Tenant: ${tenant}`}
+        aria-label={
+          workspace === undefined ? `Tenant: ${tenant}` : `Workspace: ${tenant}, ${workspace}`
+        }
         className={trigger}
       >
-        {where ? (
-          <>
-            {/* At 360 pixels and under, the workspace alone; the tenant is in the menu (ADR-0087). */}
-            <span aria-hidden="true" className="truncate font-medium text-muted tiny:hidden">
-              {where.tenant}
-            </span>
-            <span aria-hidden="true" className="font-normal text-muted tiny:hidden">
-              /
-            </span>
-            <span aria-hidden="true" className="truncate">
-              {where.workspace}
-            </span>
-          </>
-        ) : (
-          <span aria-hidden="true" className="truncate">
-            {tenant}
-          </span>
-        )}
-        <Icon icon={glyphs.chevronDown} className="ml-auto text-muted" />
+        {/* The workspace alone, its first letter on a chip, or the tenant where none is chosen; the
+            tenant is in the name and in the menu (portalr ADR-0105). The letter is drawn, not said. */}
+        <span
+          aria-hidden="true"
+          data-initial={(workspace ?? tenant).charAt(0).toUpperCase()}
+          className="grid size-6 shrink-0 place-items-center rounded-md bg-wash text-accent text-xs before:content-[attr(data-initial)]"
+        />
+        <span aria-hidden="true" className="truncate">
+          {workspace ?? tenant}
+        </span>
+        <Icon icon={glyphs.chevronDown} className="text-muted" />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner sideOffset={12} align="start" className="z-30">
+        <Menu.Positioner sideOffset={12} align="start" className="z-50">
           <Menu.Popup className={popup}>
             <Choices
               label={`Workspaces in ${tenant}`}

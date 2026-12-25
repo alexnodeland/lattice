@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.16.0...artifactr-v0.17.0) (2026-12-25)
+
+
+### Features
+
+* **core:** know how much a model holds, and how full a chat is ([#1637](https://github.com/alexnodeland/lattice/issues/1637)) ([eee97ed](https://github.com/alexnodeland/lattice/commit/eee97ed2471f3439adc43ab87939f0587cad6cba))
+
 ## [0.16.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.15.1...artifactr-v0.16.0) (2026-12-24)
 
 

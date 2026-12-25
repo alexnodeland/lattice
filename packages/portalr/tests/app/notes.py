@@ -14,7 +14,8 @@ after the check-in. ``write`` makes it create a Word document and a presentation
 (lattice#874). ``draw`` makes it draw a flowchart of the stack from Mermaid, a diagram it
 proposes (lattice RFC-0006). ``wait`` keeps its turn running until it is stopped, and ``fail``
 fails its turn, for admin's count of failed turns. Anything else gets its words back. Each run
-streams, as every run does.
+streams, as every run does. The script reads at most ``READS`` tokens, so a chat can be too full for
+a message.
 """
 
 import asyncio
@@ -64,10 +65,11 @@ from artifactr.files.native import NativeFiles
 from artifactr.files.tools import native_file_tools
 from artifactr.ui import UI_TYPES, ui_checks
 from artifactr.ui.agent import ui_tools
-from artifactr.workspace import Check, Workspace, integration_gate
+from artifactr.workspace import Check, Limits, Workspace, integration_gate
 from grantr.core import Agent as AgentSubject
 from grantr.core import ServicePrincipal, Subject, User
 from grantr.grants import Grants
+from lattice_core.context import ContextWindow
 from lattice_core.integrations import Integrations
 from tests.app.documents import document_tools, native_files
 
@@ -344,6 +346,15 @@ def build_agent(
     )
 
 
+READS = 32_000
+"""The most tokens the scripted model reads: past any scenario's chat but the one that fills one."""
+
+
+async def reads(_model: str | None) -> ContextWindow:
+    """What each model here can read, as an operator would say it."""
+    return ContextWindow(tokens=READS, source="operator")
+
+
 APPLICATION = ServicePrincipal(id="portalr-test")
 """The test application's own principal, which its runner acts as, holding grantr's
 ``application`` role."""
@@ -393,6 +404,7 @@ def collaboration(grants: Grants, blobs: Blobs) -> tuple[Workspaces, Runner[None
         gate=integration_gate(
             grants, lambda kind, data: excalidraw_key_of(kind, data) or files.key_of(kind, data)
         ),
+        limits=Limits(window_of=reads),
     )
     runner = Runner[None](build_agent(workspaces, files, grants), app=None, agent_name="assistant")
     return workspaces, runner, files

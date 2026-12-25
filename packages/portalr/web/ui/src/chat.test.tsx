@@ -880,6 +880,29 @@ test("a command refused as an integration off here says it isn't available", asy
     .toHaveTextContent("Not available in this workspace.");
 });
 
+test("a chat too full for a message says so where the page has nothing better to say", async () => {
+  const full = vi.fn(async () => ({
+    outcome: "refused" as const,
+    result: { rejection: { type: "invalid_state", reason: "thread_full" } },
+  }));
+  const screen = await render(<Composer onSend={full} />);
+  await screen.getByRole("textbox", { name: "Message" }).fill("Hello");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("That wasn't sent: this chat doesn't have room for it.");
+});
+
+test("a refusal the page has said itself is said once, and the words still come back", async () => {
+  const said = vi.fn(async () => ({ outcome: "refused" as const, said: true }));
+  const screen = await render(<Composer onSend={said} />);
+  const box = screen.getByRole("textbox", { name: "Message" });
+  await box.fill("Hello");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(box).toHaveValue("Hello");
+  expect(screen.getByRole("alert").elements()).toHaveLength(0);
+});
+
 test("thumbs the application doesn't define say so, rather than that the server refused", async () => {
   const none = vi.fn(async () => ({
     outcome: "refused" as const,
@@ -1373,6 +1396,9 @@ test("the strip says what the turn is doing, in one status, and how long since i
   await expect
     .element(group.getByText("Waiting on the model, 21 s since the last output"))
     .toBeVisible();
+  // Compacting streams nothing, so how long since the last output isn't a sign of anything.
+  await screen.rerender(strip({ compacting: true, at: now.getTime() - 40_000 }, now));
+  await expect.element(group.getByText("Compacting the chat", { exact: true })).toBeVisible();
   // Phases that go by in a blink are announced at most every few seconds: the last is pending.
   expect(group.getByRole("status").element().textContent).not.toContain("21 s");
 });

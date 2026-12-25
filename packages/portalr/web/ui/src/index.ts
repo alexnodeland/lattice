@@ -84,6 +84,7 @@ export { type FormOf, PANELS, type PanelProps, type PanelRenderers } from "./das
 export { DashboardView } from "./dashboard-view";
 export { Dialog, WholeDialog } from "./dialog";
 export { Disclosure } from "./disclosure";
+export { moveDraft } from "./drafts";
 export { EmptyState } from "./empty-state";
 export { ErrorState } from "./error-state";
 export { failureLogged, failureSaid, signInRefused } from "./failure";

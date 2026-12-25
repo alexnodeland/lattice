@@ -84,7 +84,7 @@ The count is of the last run that the chat *kept*. A run that failed or was stop
 ## Out of scope
 
 - **Room inside a running turn.** A turn whose own tool results fill the chat still fails as before.
-- **The pages.** Until its own part, the portal gives the words back to the box they were written in and says only that the server refused them, not why.
+- **The pages.** What the portal shows is [portalr ADR-0101](../../portalr/adr/0101-a-full-chat-says-so-above-the-words-it-didnt-take-with-the-ways-out-that-work.md).
 - **A provider that reports no usage** ([#1710](https://github.com/alexnodeland/lattice/issues/1710)). Such a chat is never refused.
 
 ## Options considered
@@ -113,4 +113,4 @@ The count is of the last run that the chat *kept*. A run that failed or was stop
 
 1. [x] `full_for`, `TooFull`, `ThreadFull`, `BelowLeast`, `FailedRead`; the Runner's check at the send and at the plan; relayr
 2. [ ] Room inside a running turn
-3. [ ] The portal shows the refusal and its buttons
+3. [x] The portal shows the refusal and its buttons: [portalr ADR-0101](../../portalr/adr/0101-a-full-chat-says-so-above-the-words-it-didnt-take-with-the-ways-out-that-work.md)

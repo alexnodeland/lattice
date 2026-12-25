@@ -139,3 +139,29 @@ Then("the answer shows them finding it helpful", async ({ page }) => {
     posted(page, "Assistant").getByRole("button", { name: "Helpful", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
 });
+
+/** Past the 32,000 tokens the test application's model reads (`tests/app/notes.py`). */
+const LONG = "All of the minutes, word for word. ".repeat(4500).trim();
+const box = (page: Page) => page.getByRole("textbox", { name: "Message" });
+
+When("they send more than the chat has room for", async ({ page }) => {
+  await box(page).fill(LONG);
+  await page.getByRole("button", { name: "Send" }).click();
+});
+
+Then("the thread says it wasn't sent, and they still have their words", async ({ page }) => {
+  const said = page.getByRole("alert").filter({ hasText: "This chat doesn't have room" });
+  await expect(said).toContainText("of 32,000 tokens used");
+  await expect(said).toContainText("It wasn't sent. A shorter message would fit.");
+  await expect(box(page)).toHaveValue(LONG);
+});
+
+When("they take their words to a new chat", async ({ page }) => {
+  await page.getByRole("link", { name: "New chat" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Threads");
+});
+
+Then("the new chat has their words", async ({ page }) => {
+  await expect(box(page)).toHaveValue(LONG);
+  await expect(box(page)).toBeFocused();
+});

@@ -26,6 +26,7 @@ import { Button, ButtonLink } from "./button";
 import { cn } from "./cn";
 import { CopyButton } from "./copy-button";
 import { Disclosure } from "./disclosure";
+import { draftKey, store, stored } from "./drafts";
 import { endedBy, readAskForm } from "./form-schema";
 import { useFullView } from "./full-view";
 import { unhidden } from "./hidden";
@@ -653,28 +654,6 @@ export function InlineArtifact({
   );
 }
 
-/** A tab's kept draft, or null where storage is refused. */
-function stored(key: string) {
-  try {
-    return sessionStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-/** Keep a tab's draft, or let it go once it is empty; refused storage keeps nothing. */
-function store(key: string, text: string) {
-  try {
-    if (text) {
-      sessionStorage.setItem(key, text);
-    } else {
-      sessionStorage.removeItem(key);
-    }
-  } catch {
-    // storage refused: the draft lives as long as the page
-  }
-}
-
 /**
  * Write a message: Enter sends it, Shift+Enter starts a new line, and composing text waits. It
  * grows with its lines, to a height, then scrolls (portalr ADR-0079). It clears as it sends, as
@@ -710,7 +689,7 @@ export function Composer({
    */
   draft?: string;
 }) {
-  const kept = draft && `portalr:draft:${draft}`;
+  const kept = draft && draftKey(draft);
   const [text, setText] = useState(() => (kept && stored(kept)) || "");
   const hint = useId();
   const box = useRef<HTMLTextAreaElement>(null);

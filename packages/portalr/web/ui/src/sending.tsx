@@ -14,6 +14,8 @@ import { isObject } from "./json";
 export type Sent = Promise<{
   readonly outcome: "done" | "refused" | "closed";
   readonly result?: { readonly rejection?: unknown };
+  /** The caller says why it wasn't done, in a place of its own: the part says nothing more. */
+  readonly said?: boolean;
 }>;
 
 const UNSENT = {
@@ -23,6 +25,8 @@ const UNSENT = {
   not_enabled: "Not available in this workspace.",
   // The application defines no such feedback: said of the workspace, with the type left out.
   no_feedback: "Thumbs aren't available in this workspace.",
+  // Said here only where nothing better says it: the chat's page offers what makes room.
+  thread_full: "That wasn't sent: this chat doesn't have room for it.",
 } as const;
 
 /** Why a command wasn't done, in words, by how it ended and the server's rejection. */
@@ -33,6 +37,9 @@ const unsentSaid = (outcome: "refused" | "closed", rejection: unknown) => {
     }
     if (rejection.type === "not_found" && rejection.entity === "feedback type") {
       return UNSENT.no_feedback;
+    }
+    if (rejection.reason === "thread_full") {
+      return UNSENT.thread_full;
     }
   }
   return UNSENT[outcome];
@@ -57,7 +64,7 @@ export function useSending() {
     if (settled.outcome === "done") {
       return true;
     }
-    if (!told?.(settled)) {
+    if (!told?.(settled) && !settled.said) {
       setUnsent(unsentSaid(settled.outcome, settled.result?.rejection));
     }
     return false;

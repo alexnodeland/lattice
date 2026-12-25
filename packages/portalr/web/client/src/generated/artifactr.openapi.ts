@@ -691,6 +691,11 @@ export interface components {
             tool_call_id: string;
             /** Tool Name */
             tool_name: string;
+            /**
+             * Withheld
+             * @default false
+             */
+            withheld: boolean;
         };
         /**
          * DroppedLine

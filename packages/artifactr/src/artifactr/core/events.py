@@ -328,6 +328,9 @@ class DeferredRequest(BaseModel):
     """What the agent had read before it asked, for an approval lattice's enforcer asked of a call
     whose thread had read untrusted content: each distinct cause once, as the approval's own page
     lists them (ADR-0111). Empty for a clean thread, for a question, and in events stored before."""
+    withheld: bool = False
+    """Whether what the call says was left out, as it is about an artifact hidden from the reader,
+    who may decline it and not approve it (ADR-0062). Set as it is read, and never stored."""
 
 
 class RunUsage(BaseModel):

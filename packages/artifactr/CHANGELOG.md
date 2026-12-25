@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.2](https://github.com/alexnodeland/lattice/compare/artifactr-v0.22.1...artifactr-v0.22.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **agent:** let a model try an artifact tool three times more before its turn fails ([#1717](https://github.com/alexnodeland/lattice/issues/1717)) ([474f54c](https://github.com/alexnodeland/lattice/commit/474f54c42e9307360ae9bd4eb1ea0b9bff8a5bc3))
+
 ## [0.22.1](https://github.com/alexnodeland/lattice/compare/artifactr-v0.22.0...artifactr-v0.22.1) (2026-12-25)
 
 

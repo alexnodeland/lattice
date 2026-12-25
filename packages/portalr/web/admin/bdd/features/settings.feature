@@ -26,6 +26,6 @@ Feature: Settings
     When they open Settings for the tenant
     Then "Compact a long chat by itself" is on, in words
     When they choose "Off" for "Compact a long chat by itself" and save
-    Then "Compact a long chat by itself" is off, set here
+    Then "Compact a long chat by itself" is off, in words, set here
     When they set "Compact a long chat by itself" back to the default
     Then "Compact a long chat by itself" is on, in words

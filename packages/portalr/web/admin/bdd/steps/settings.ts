@@ -88,7 +88,7 @@ When(
   },
 );
 
-Then("{string} is off, set here", async ({ page }, name: string) => {
+Then("{string} is off, in words, set here", async ({ page }, name: string) => {
   await expect(switchOf(page, name).getByRole("radio", { name: "Off" })).toBeChecked();
   await expect(page.getByText("Applies: off.")).toBeVisible();
   await expect(page.getByText(/^Set here to off by /)).toBeVisible();

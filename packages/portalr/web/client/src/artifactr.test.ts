@@ -133,6 +133,7 @@ test("a run streams its text until its message is posted, and keeps its status",
       truncated: true, // its first frame wasn't a part's start
       framed: true,
       usage: null,
+      compacting: false,
     },
     requests: [],
     answered: [],
@@ -1025,6 +1026,26 @@ test("text keeps its real newlines through deltas, a replay after a reconnect, a
     envelope({ type: "run_ended", run_id: "run_1", thread_id: "thr_1", status: "stopped" }, 2),
   );
   expect(stopped.runs.run_1).toMatchObject({ status: "stopped", text: reply });
+});
+
+test("a run says that its chat is being compacted until that is over, or its answer begins", () => {
+  expect(started().runs.run_1?.live.compacting).toBe(false);
+  const compacting = streamed(started(), [{ type: "compacting" }]);
+  expect(compacting.runs.run_1?.live).toMatchObject({
+    compacting: true,
+    phase: "starting",
+    framed: true,
+    truncated: false, // it comes before anything streams: a replay that sends it misses no start
+  });
+  expect(
+    streamed(compacting, [{ type: "compacting", done: true }]).runs.run_1?.live.compacting,
+  ).toBe(false);
+  // Its end may be lost with the oldest frames, or to a reconnect: the answer says as much.
+  const answers = streamed(compacting, [{ type: "part_started", part: 0, part_kind: "text" }]);
+  expect(answers.runs.run_1?.live).toMatchObject({ compacting: false, truncated: false });
+  const end = { type: "run_ended", run_id: "run_1", thread_id: "thr_1", status: "stopped" };
+  expect(apply(compacting, envelope(end, 2)).runs.run_1?.live.compacting).toBe(false);
+  expect(applyWelcome(compacting, welcomed(), 9).runs.run_1?.live.compacting).toBe(false);
 });
 
 /** A `usage` frame: what request `step` used, and the run's total over `requests` requests. */

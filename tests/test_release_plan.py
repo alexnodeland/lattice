@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 
+import pypi
 import pytest
 import release_plan as rp
 import yaml
@@ -520,6 +521,17 @@ def test_each_pypi_leg_verifies_then_requires_then_publishes_then_waits() -> Non
     assert order == sorted(order), "verify, require what comes first, publish, then wait"
 
 
+def test_what_each_package_requires_is_checked_before_the_approval() -> None:
+    """An approval was once spent on a run whose first package could not be published."""
+    [step] = [
+        each for each in JOBS["pypi-check"]["steps"] if "pypi.py order" in each.get("run", "")
+    ]
+    assert "if" not in step, "a rehearsal runs it too, so its first run isn't a publish"
+    assert "elif [[ $PUBLISH == true ]]; then\n  exit 1\n" in step["run"]
+    assert step["env"]["PUBLISH"] == "${{ needs.plan.outputs.publish }}"
+    assert "needs.pypi-check.result == 'success'" in JOBS["pypi-approve"]["if"]
+
+
 def test_the_build_job_is_read_only() -> None:
     assert JOBS["build"]["permissions"] == {"contents": "read"}
 
@@ -535,16 +547,39 @@ def test_a_release_run_does_not_publish_to_pypi() -> None:
 
 
 def test_a_package_requires_the_repositorys_packages_it_names_released_or_not() -> None:
-    """A dispatch publishes one package: what it needs of the others must already be on PyPI."""
-    versions = {rp.distribution(path): str(rp.project(path)["version"]) for path in rp.WHEELS}
-    assert rp.entry("packages/portalr")["requires"] == [
-        f"grantr=={versions['grantr']}",
-        f"lattice-core-ai=={versions['lattice-core-ai']}",
-    ]
+    """A dispatch publishes one package: what it needs of the others must already be on PyPI, in
+    the range the package gives, and not at the version the repository has."""
+    portalr = rp.entry("packages/portalr")["requires"]
+    assert [name.split(">=")[0] for name in portalr] == ["grantr", "lattice-core-ai"]
+    declared = (rp.ROOT / "packages/portalr/pyproject.toml").read_text()
+    for each in portalr:
+        name, floor = each.split(">=")
+        assert re.search(rf'"{name}(\[[\w,-]+\])?>={re.escape(floor)}"', declared), each
     assert rp.entry("packages/lattice-core")["requires"] == []
     assert rp.entry("packages/evalr")["requires"] == [], "its own extras name evalr: not itself"
     relayr = rp.entry("packages/relayr")["requires"]
-    assert {name.split("==")[0] for name in relayr} >= {"artifactr-ai", "reflexr", "evalr"}
+    assert {name.split(">=")[0] for name in relayr} >= {"artifactr-ai", "reflexr", "evalr"}
+
+
+@pytest.mark.parametrize("path", rp.WHEELS)
+def test_every_range_the_packages_give_each_other_can_be_read(path: str) -> None:
+    """So a release never finds at its approval that ``pypi.py`` can't tell what a range allows."""
+    assert pypi.require(rp.entry(path)["requires"], lambda _: None) == rp.entry(path)["requires"]
+    for each in rp.entry(path)["requires"]:
+        pypi.in_range("1.0", re.sub(r"^[\w-]+", "", each))
+
+
+def test_a_requirements_extras_and_marker_are_not_its_range(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        "[project]\n"
+        "dependencies = [\"Lattice_Core-ai[sql, otel] >= 0.12.2 ; python_version > '3.12'\"]\n"
+        '[project.optional-dependencies]\nall = ["evalr", "grantr>=1,<2"]\n'
+    )
+    assert rp.requirements(".", tmp_path) == {
+        ("lattice-core-ai", ">=0.12.2"),
+        ("evalr", ""),
+        ("grantr", ">=1,<2"),
+    }
 
 
 def test_a_tag_dispatched_alone_still_carries_its_requirements() -> None:

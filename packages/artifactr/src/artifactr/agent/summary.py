@@ -39,8 +39,8 @@ from artifactr.core import (
     SummaryLine,
     Thread,
 )
-from artifactr.core.visibility import names
 from artifactr.workspace import Workspace
+from lattice_core.text import names
 
 __all__ = [
     "MAX_QUOTE",

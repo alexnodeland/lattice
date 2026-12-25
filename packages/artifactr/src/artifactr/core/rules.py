@@ -690,6 +690,7 @@ def _compact_thread(command: CompactThread, state: State, cut: Cut | None) -> Co
     if in_effect is not None and cut.clears_to is not None and cut.clears_to <= in_effect.clears_to:
         raise InvalidState(NOTHING_NEW)
     before = () if in_effect is None else in_effect.lines
+    left_out = (*(() if in_effect is None else in_effect.left_out), *cut.left_out)
     compaction = Compaction(
         compaction_id=command.compaction_id,
         clears_to=cut.clears_to or (EPOCH if in_effect is None else in_effect.clears_to),
@@ -699,6 +700,7 @@ def _compact_thread(command: CompactThread, state: State, cut: Cut | None) -> Co
         summarizes_to=cut.summarizes_to or (in_effect.summarizes_to if in_effect else None),
         lines=(*before, *cut.lines),
         carries=cut.carries,
+        left_out=tuple(dict.fromkeys(left_out)),
         dropped=cut.dropped,
         reason=cut.reason,
         model=cut.model,

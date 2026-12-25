@@ -996,6 +996,9 @@ function Question({
     const read = request.read ?? [];
     const described = read.length > 0 ? readId : undefined;
     const plain = Object.keys(request.review ?? {}).length === 0 && read.length === 0;
+    // About something hidden from who reads it: the server sent no more than the tool's name, and
+    // refuses their approval, so only Deny is offered (artifactr ADR-0062).
+    const withheld = request.withheld === true;
     return (
       <section className={cn(card, "gap-3", ASKING)} aria-label={`Approve ${request.tool_name}?`}>
         {/* A head line, as a question's (portalr ADR-0085): what is asked, then what it does. */}
@@ -1009,29 +1012,39 @@ function Question({
           read={read}
           limit={approval === undefined ? undefined : READ_ON_CARD}
         />
+        {withheld && (
+          <p>
+            This is about something you don't have access to, so you can't approve it. Someone with
+            access can. You may still deny it.
+          </p>
+        )}
         <Review review={request.review ?? {}} />
         {args && (
           <pre className="overflow-x-auto rounded-(--code-block-radius) border border-line bg-paper p-(--code-panel-pad) font-mono text-xs">
             {unhidden(JSON.stringify(request.args, null, 2))}
           </pre>
         )}
-        {approval && (
+        {/* The approval's own page isn't there for someone it is withheld from (grantr ADR-0040). */}
+        {approval && !withheld && (
           <ButtonLink size="sm" variant="ghost" render={approval} className="self-start">
             Who may answer it
           </ButtonLink>
         )}
         <span className="flex gap-2 sm:justify-end">
+          {!withheld && (
+            <Button
+              ref={first}
+              disabled={answered}
+              pending={pending}
+              onClick={() => void answer({ approved: true })}
+              aria-describedby={described}
+              {...(plain && { "data-thumb-action": "" })}
+            >
+              Approve
+            </Button>
+          )}
           <Button
-            ref={first}
-            disabled={answered}
-            pending={pending}
-            onClick={() => void answer({ approved: true })}
-            aria-describedby={described}
-            {...(plain && { "data-thumb-action": "" })}
-          >
-            Approve
-          </Button>
-          <Button
+            ref={withheld ? first : undefined}
             variant="secondary"
             disabled={answered}
             pending={pending}

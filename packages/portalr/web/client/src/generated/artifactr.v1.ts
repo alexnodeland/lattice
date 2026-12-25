@@ -313,6 +313,7 @@ export type Event1 = string | null;
 export type Read2 = ReadCause[];
 export type ToolCallId3 = string;
 export type ToolName2 = string;
+export type Withheld = boolean;
 export type Type33 = "run_paused";
 export type CacheReadTokens1 = number;
 export type CacheWriteTokens1 = number;
@@ -1230,6 +1231,7 @@ export interface DeferredRequest {
   review?: Review;
   tool_call_id: ToolCallId3;
   tool_name: ToolName2;
+  withheld?: Withheld;
 }
 export interface Args {
   [k: string]: JsonValue;

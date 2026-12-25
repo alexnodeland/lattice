@@ -495,6 +495,35 @@ test("only an approval with nothing to read first is marked for a phone's thumb 
   await expect.element(approve).not.toHaveAttribute("data-thumb-action");
 });
 
+test("a call about what the reader may not see says so, and can only be denied", async () => {
+  const onAnswer = sent();
+  const request: ArtifactrV1.DeferredRequest = {
+    kind: "approval",
+    tool_call_id: "t1",
+    tool_name: "mail__send",
+    args: {},
+    review: {},
+    read: FETCHED(1),
+    approval: "apr_1",
+    withheld: true,
+  };
+  const screen = await render(
+    <Request request={request} onAnswer={onAnswer} approval={<a href="/approvals/apr_1" />} />,
+  );
+  const card = screen.getByRole("region", { name: "Approve mail__send?" });
+  await expect
+    .element(card.getByText(/you don't have access to, so you can't approve/))
+    .toBeVisible();
+  await expect.element(card.getByRole("region", { name: "What it had read" })).toBeVisible();
+  expect(card.getByRole("button", { name: "Approve" }).elements()).toEqual([]);
+  expect(card.getByRole("link").elements()).toEqual([]);
+  const deny = card.getByRole("button", { name: "Deny" });
+  await expect.element(deny).toHaveFocus();
+  await expect.element(deny).not.toHaveAttribute("data-thumb-action");
+  await deny.click();
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith({ approved: false });
+});
+
 test("a connected app's code is shown whole, with what it runs as and what a scan found", async () => {
   const onAnswer = sent();
   const code = "import os\nos.listdir('.')\n";

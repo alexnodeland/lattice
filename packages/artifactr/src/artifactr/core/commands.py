@@ -170,18 +170,20 @@ class SetThreadMode(_Command):
 
 
 class CompactThread(_Command):
-    """Leave a thread's old tool results out of what its agent is sent (ADR-0110).
+    """Compact a thread: leave old tool results out and summarize older turns (ADR-0110, 0112).
 
     Nothing is deleted: the thread's history stays whole, and only each request's messages are
     shorter. What the cut is, and so how much is left out, is worked out from the thread's
-    history by whoever carries the command out, which core doesn't read.
+    history by whoever carries the command out, which core doesn't read. The summary is asked of
+    a model there, too, and checked.
     """
 
     type: Literal["compact_thread"] = "compact_thread"
     thread_id: ThreadId
     compaction_id: Annotated[CompactionId, _NOT_EMPTY] = Field(default_factory=new_compaction_id)
     note: str = ""
-    """What the person asked to keep. Recorded with the compaction; nothing reads it yet."""
+    """What the person asked to keep. Recorded with the compaction, and passed on to the model
+    that summarizes the older turns."""
 
 
 class AnswerDeferred(_Command):

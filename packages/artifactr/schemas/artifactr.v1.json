@@ -797,7 +797,7 @@
     },
     "CompactThread": {
       "additionalProperties": false,
-      "description": "Leave a thread's old tool results out of what its agent is sent (ADR-0110).\n\nNothing is deleted: the thread's history stays whole, and only each request's messages are\nshorter. What the cut is, and so how much is left out, is worked out from the thread's\nhistory by whoever carries the command out, which core doesn't read.",
+      "description": "Compact a thread: leave old tool results out and summarize older turns (ADR-0110, 0112).\n\nNothing is deleted: the thread's history stays whole, and only each request's messages are\nshorter. What the cut is, and so how much is left out, is worked out from the thread's\nhistory by whoever carries the command out, which core doesn't read. The summary is asked of\na model there, too, and checked.",
       "properties": {
         "compaction_id": {
           "$ref": "#/$defs/CompactionId"

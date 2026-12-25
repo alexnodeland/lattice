@@ -154,6 +154,8 @@ nav:
     - adr/0108-what-a-model-holds-and-how-full-a-chat-is.md
     - adr/0110-compaction-clears-old-tool-results-once-and-every-request-reads-the-cut.md
     - adr/0111-a-paused-approvals-request-carries-what-the-thread-had-read.md
+||||||| parent of 9b40e2a7 (docs(artifactr): ADR-0112, and the summary in the agent guide, protocol and architecture)
+    - adr/0112-a-summary-is-lines-with-quotes-asked-for-as-the-threads-own-next-request-and-committed-with-the-clearing.md
   - RFCs:
     - rfcs/README.md
     - rfcs/0001-v0.1-implementation-plan.md

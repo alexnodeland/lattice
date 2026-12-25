@@ -272,8 +272,15 @@ async def test_each_call_opens_its_workspace_as_its_actor(gate: Gate) -> None:
     await asyncio.sleep(0)
 
 
+@pytest.mark.parametrize(
+    ("answer", "summarized"),
+    [
+        ('goal | The person asks to read the page | "Read it."', True),
+        ("None.", False),
+    ],
+)
 async def test_a_thread_is_compacted_by_a_call_and_one_with_nothing_to_clear_is_refused(
-    workspaces: Workspaces, gate: Gate
+    workspaces: Workspaces, gate: Gate, answer: str, summarized: bool
 ) -> None:
     page = "\n".join(
         f"Step {n}: the crew of {n} signs the survey, then moves the crane." for n in range(8)
@@ -284,6 +291,7 @@ async def test_a_thread_is_compacted_by_a_call_and_one_with_nothing_to_clear_is_
         say("Two."),
         say("Three."),
         say("Four."),
+        say(answer),
     )
     runner = Runner(make_agent(script), app=gate)
     provider = ArtifactrCatalogProvider(workspaces, runner, types=[Note, Checklist])
@@ -302,11 +310,14 @@ async def test_a_thread_is_compacted_by_a_call_and_one_with_nothing_to_clear_is_
         told = await run(provider, "artifactr.compact_thread", thread_id=thread.id, note="x")
         compaction = (await ws.thread(thread.id)).compaction
         assert compaction is not None
-        assert told == (
+        expected = (
             f"Thread {thread.id}'s old tool results are left out of what its agent is sent: "
             f"about {compaction.tokens_before} tokens of messages, now about "
             f"{compaction.tokens_after}."
         )
+        if summarized:
+            expected += " The turns before its newest two are summarized in 1 checked lines."
+        assert told == expected
         assert compaction.note == "x"
     finally:
         await runner.aclose()

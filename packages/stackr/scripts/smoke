@@ -68,6 +68,8 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
+DOCKER_DEFAULT_PLATFORM=$(../../scripts/docker-platform)
+export DOCKER_DEFAULT_PLATFORM
 
 # A setting as Compose reads it: from the environment, then .env, then .env.example, each where
 # the one before leaves it unset or empty.
@@ -1241,7 +1243,6 @@ AUTH_SERVICE_ROLE_KEY=$supabase_secret"
     auth=gotrue
     gotrue_ready || { log "FAIL: app: on $adapter, it needs GoTrue, the auth profile"; return 1; }
   fi
-  unset DOCKER_DEFAULT_PLATFORM
 
   app_dir="$(mktemp -d)/$app_name"
   log "app: generating $app_name from the template, and building it"

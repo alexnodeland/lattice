@@ -16,6 +16,8 @@
 # it ends. It publishes Umami on 127.0.0.1 alone, at a port the system picks.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+DOCKER_DEFAULT_PLATFORM=$(../../scripts/docker-platform)
+export DOCKER_DEFAULT_PLATFORM
 
 name=stackr-retention-check-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
 umami_image=$(sed -n 's|^    image: \(ghcr.io/umami-software/umami:[^ ]*\)$|\1|p' compose.yaml |

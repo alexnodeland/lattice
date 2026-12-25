@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from mcp import Client
 from mcp.types import TextContent
+from pydantic_ai.exceptions import ModelHTTPError
 
 from artifactr.capabilities import ArtifactrCatalogProvider, CommandRejected
 from artifactr.core import (
@@ -30,14 +31,13 @@ from artifactr.core import (
     SetThreadMode,
     SetThreadSetting,
     StopRun,
-    SystemActor,
     ThreadSettingKey,
     acting_for,
     new_id,
     new_message_id,
 )
 from artifactr.mcp import ArtifactrMcp
-from artifactr.workspace import Access
+from artifactr.workspace import Access, InMemoryStorage
 from lattice_core.capabilities import CallContext, PersonCaller, Scope
 from lattice_core.context import estimate_tokens
 from lattice_core.settings import (
@@ -62,9 +62,11 @@ from tests.agent.test_compacts_itself import (
     making,
     nothing,
     summary,
+    unfounded,
     with_salaries,
     words,
 )
+from tests.agent.test_shown import FAILS
 
 MORE = "Go on, then."
 """A message too short to fill anything by itself."""
@@ -183,16 +185,32 @@ async def test_a_message_that_joins_a_running_turn_is_taken_by_it(make: MakeRoom
     assert "And hurry." in json.dumps(room.sent[-1]["messages"])
 
 
+async def test_a_message_that_joins_a_turn_of_another_process_is_too(make: MakeRoom) -> None:
+    storage = InMemoryStorage()
+    room = await filled(make, storage=storage, **capped(12_000))
+    room.held = Gate()
+    first = await say(room)
+    await room.held.entered.wait()
+    assert (await limit(room, "context-max", MAXIMUM)).ok
+    other = await make(opens=False, storage=storage, **capped(12_000))
+    other.thread = room.thread
+    joined = await say(other, "And hurry.")
+    assert joined.ok, joined.rejection
+    room.held.release.set()
+    await accepted(room, first)
+    assert "And hurry." in json.dumps(room.sent[-1]["messages"])
+
+
 @pytest.mark.parametrize("reply", [True, False], ids=["a-reply", "an-answer"])
 async def test_what_a_paused_run_waits_for_is_taken(make: MakeRoom, *, reply: bool) -> None:
     room = await make()
     assert (await limit(room, "compact:auto", value=False)).ok
     for _ in range(5):
         await room.turn(1_400)
-    await room.turn(1_900, ("ask_user", asking("Which day?")))
+    await room.turn(1_400, LOOKS_UP[0], ("ask_user", asking("Which day?")))
     paused = (await room.log())[-1].event
     assert isinstance(paused, RunPaused)
-    assert await room.used() > MAXIMUM - 600
+    assert await room.used() > MAXIMUM - 500, "full, for anything but an answer"
     [request] = paused.requests
     answer = AnswerDeferred(
         run_id=paused.run_id, tool_call_id=request.tool_call_id, answer=in_words("Monday")
@@ -285,6 +303,23 @@ async def test_a_figure_a_request_has_shown_to_be_wrong_refuses_nothing(make: Ma
     await accepted(room, await say(room))
 
 
+async def test_a_run_the_thread_kept_nothing_of_doesnt_measure_it(make: MakeRoom) -> None:
+    """It failed after it had read a lot, and the next request carries none of that."""
+    room = await make()
+    assert (await limit(room, "compact:auto", value=False)).ok
+    await room.turn(1_400)
+    reads = [("look_up", {"tokens": 3_900})] * 3
+    with pytest.raises(ModelHTTPError):
+        await room.turn(100, *reads, FAILS)
+    await rest(room)
+    [*_, ended] = await room.log()
+    assert isinstance(ended.event, RunEnded)
+    assert ended.event.status == "failed"
+    assert MAXIMUM - 500 < await room.used() < MAXIMUM, "says the context, of its last request"
+    await accepted(room, await say(room))
+    assert await room.used() < 3_000
+
+
 @pytest.mark.parametrize("said", [False, True], ids=["unsaid", "said"])
 async def test_what_a_model_thought_isnt_in_the_next_request(make: MakeRoom, *, said: bool) -> None:
     """Few local servers say how much of an answer was thinking, which isn't sent back."""
@@ -296,6 +331,16 @@ async def test_what_a_model_thought_isnt_in_the_next_request(make: MakeRoom, *, 
     await room.turn(100)
     assert (await room.used() > MAXIMUM - 500) is not said
     await accepted(room, await say(room))
+
+
+async def test_it_is_asked_of_the_model_that_will_answer(make: MakeRoom) -> None:
+    """Whoever may not use the one they ask for is answered by the thread's own."""
+
+    def refuses(_actor: Actor, access: Access) -> bool:
+        return access.action == "artifactr:use_model" and access.model == "large"
+
+    room = await filled(make, refuses=refuses)
+    assert refused(await say(room, model="large"))["model"] == "local"
 
 
 # ─── what no request will count can't fill a thread ───────────────────────────
@@ -350,6 +395,7 @@ async def test_a_setting_too_low_for_a_thread_doesnt_lock_it(
     assert (await limit(room, "compact:auto", value=auto)).ok
     for _ in range(6):
         await accepted(room, await say(room))
+    assert room.asked == [], "even the shortest summary wouldn't bring it below that"
 
 
 async def test_a_threads_own_maximum_that_nobody_may_raise_doesnt_lock_it(make: MakeRoom) -> None:
@@ -358,6 +404,27 @@ async def test_a_threads_own_maximum_that_nobody_may_raise_doesnt_lock_it(make: 
     assert (await limit(room, "compact:auto", value=False)).ok
     for _ in range(6):
         await accepted(room, await say(room))
+
+
+async def at_the_top(make: MakeRoom, **how: Any) -> Room:
+    """A thread that is full of its newest two turns, which no compaction takes out."""
+    room = await make(**how)
+    assert (await limit(room, "context-max", MAXIMUM)).ok
+    for tokens in (300, 4_600, 4_000):
+        await room.turn(tokens)
+    return room
+
+
+async def test_a_threads_own_maximum_holds_where_raising_it_is_the_way_out(make: MakeRoom) -> None:
+    more = words(9, 300)
+    room = await at_the_top(make, **capped(LARGE))
+    why = refused(await say(room, more))
+    assert (why["maximum_source"], why["compacting"]) == ("chat", False)
+    assert why["ways"] == ["raise_maximum"]
+    assert (await limit(room, "context-max", why["needed_tokens"])).ok
+    await accepted(room, await say(room, more))
+    bounded = await at_the_top(make, **capped())
+    await accepted(bounded, await say(bounded, more))
 
 
 # ─── the ways out ─────────────────────────────────────────────────────────────
@@ -384,6 +451,18 @@ async def test_clearing_alone_is_one_where_a_summary_cant_be_asked_for(make: Mak
     assert "too long" in event.reason
     assert event.lines == ()
     await accepted(room, await say(room))
+
+
+async def test_where_neither_a_summary_nor_clearing_can_help_compacting_isnt_offered(
+    make: MakeRoom,
+) -> None:
+    """The refusal says what works, and that is another model or a new thread."""
+    room = await filled(make)
+    assert refused(await say(room))["compacting"] is True
+    room.maximum, room.strict = await room.used() + 40, True
+    why = refused(await say(room))
+    assert (why["compacting"], why["ways"]) == (False, [])
+    await accepted(room, await say(room, model="large"))
 
 
 async def test_a_compaction_that_frees_little_is_one_too(make: MakeRoom) -> None:
@@ -457,7 +536,7 @@ async def test_a_shorter_message_is_a_way_out(make: MakeRoom) -> None:
     await accepted(room, await say(room))
 
 
-@pytest.mark.parametrize("writes", [nothing, fails], ids=["nothing", "fails"])
+@pytest.mark.parametrize("writes", [nothing, fails, unfounded], ids=["none", "fails", "unfounded"])
 async def test_a_model_that_writes_no_summary_doesnt_lock_a_thread_someone_limited(
     make: MakeRoom, writes: Any
 ) -> None:
@@ -480,7 +559,7 @@ async def test_a_model_that_writes_no_summary_doesnt_lock_a_thread_someone_limit
     assert refusals <= 3, "two long turns grew old meanwhile"
 
 
-@pytest.mark.parametrize("writes", [nothing, fails], ids=["nothing", "fails"])
+@pytest.mark.parametrize("writes", [nothing, fails, unfounded], ids=["none", "fails", "unfounded"])
 async def test_nor_does_it_with_automatic_compaction_on(make: MakeRoom, writes: Any) -> None:
     room = await filled(make, auto=None, writes=writes, **capped())
     for _ in range(12):
@@ -812,15 +891,24 @@ async def test_a_maximum_lowered_before_the_turn_is_told(make: MakeRoom) -> None
     assert "compact it, raise its maximum, turn on" in await told(room)
 
 
-async def test_a_runner_that_died_after_the_notice_doesnt_post_it_twice(make: MakeRoom) -> None:
+async def test_a_runner_that_died_after_the_notice_doesnt_post_it_twice(
+    make: MakeRoom, monkeypatch: pytest.MonkeyPatch
+) -> None:
     room = await filled(make)
-    alice, runner = await room.as_(ALICE), await room.as_(SystemActor())
-    taken = f"artifactr.runner/{room.thread.id}/taken"
-    before = await runner.cursor(taken)
+    alice, saves = await room.as_(ALICE), room.storage.save_cursor
+    died: list[str] = []
+
+    async def dies_once(scope: Any, name: str, *rest: Any, **more: Any) -> None:
+        if name.endswith("/taken") and not died:
+            died.append(name)
+            raise ConnectionError("the process is gone")
+        await saves(scope, name, *rest, **more)
+
+    monkeypatch.setattr(room.storage, "save_cursor", dies_once)
     await alice.post_message(room.thread.id, MORE)
-    assert await room.runner.ask(alice, room.thread.id) is None
-    await told(room)
-    await runner.save_cursor(taken, before)
+    with pytest.raises(ConnectionError):
+        await room.runner.ask(alice, room.thread.id)
+    assert len(await notices(room)) == 1
     assert await room.runner.ask(alice, room.thread.id) is None
     await told(room)
 
@@ -895,7 +983,7 @@ async def test_a_threads_own_maximum_is_no_lower_than_it_can_be_brought_to(
 
 
 async def test_raising_a_maximum_is_never_refused(make: MakeRoom) -> None:
-    room = await make(**capped(400))
+    room = await make(**capped(LARGE))
     assert (await limit(room, "context-max", 300)).ok
     await room.turn(1_000)
     assert (await limit(room, "context-max", 350)).ok, "too low still, and higher than it was"

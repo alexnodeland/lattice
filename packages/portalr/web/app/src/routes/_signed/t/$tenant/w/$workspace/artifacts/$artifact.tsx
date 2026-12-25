@@ -10,6 +10,7 @@ import {
   FiredContext,
   FormHostContext,
   firedOf,
+  kindIn,
   NotFound as NotFoundPage,
   PageHeader,
   ProposalCard,
@@ -64,7 +65,7 @@ export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/artifacts/
       {
         // Not found, named as its heading is (portalr ADR-0068).
         title: match.context.title(
-          `${match.status === "notFound" ? "Artifact not found" : params.artifact} · ${params.workspace}`,
+          `${match.status === "notFound" ? "File not found" : params.artifact} · ${params.workspace}`,
         ),
       },
     ],
@@ -133,7 +134,7 @@ function Artifact() {
   // Its id is in the overflow, to copy, not in the line under its title (portalr ADR-0085).
   const actions = (
     <ActionsMenu
-      label="Artifact actions"
+      label="File actions"
       items={[{ label: "Copy id", onSelect: () => void navigator.clipboard.writeText(id) }]}
       given={thumbs(
         (snapshot.state.artifacts[id]?.feedback ?? []).filter(
@@ -164,7 +165,7 @@ function Artifact() {
         mono={title === null}
         meta={
           <>
-            <span className="first-letter:uppercase inline-block">{latest.kind}</span>
+            <span className="first-letter:uppercase inline-block">{kindIn(latest.kind)}</span>
             {` · v${latest.version}`}
             {latest.at && (
               <>
@@ -280,16 +281,16 @@ function NotFound() {
   const { tenant, workspace } = Route.useParams();
   return (
     <NotFoundPage
-      title="Artifact not found"
+      title="File not found"
       action={
         <ButtonLink
           render={<Link to="/t/$tenant/w/$workspace/artifacts" params={{ tenant, workspace }} />}
         >
-          All artifacts
+          All files
         </ButtonLink>
       }
     >
-      There's no artifact here by that name, or it isn't one you can see.
+      There's no file here by that name, or it isn't one you can see.
     </NotFoundPage>
   );
 }

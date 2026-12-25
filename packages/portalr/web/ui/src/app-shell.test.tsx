@@ -12,14 +12,14 @@ async function shell(width: number) {
       switcher={<button type="button">Workspace: acme / notes</button>}
       nav={
         <nav aria-label="Workspace">
-          <a href="#threads">Threads</a>
+          <a href="#threads">Chats</a>
         </nav>
       }
       search={<button type="button">Search</button>}
       waiting={<a href="#needs">2 need you</a>}
       account={<button type="button">Account: Alex</button>}
     >
-      <h1>Threads</h1>
+      <h1>Chats</h1>
     </AppShell>,
   );
 }

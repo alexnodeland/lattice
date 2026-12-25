@@ -48,7 +48,7 @@ test("records are a list, each named for when, how bad, whose and how long, with
   expect(items.map((each) => each.getAttribute("aria-posinset"))).toEqual(["1", "2", "3"]);
   expect(items.every((each) => each.getAttribute("aria-setsize") === "3")).toBe(true);
   expect(items[0]?.getAttribute("aria-label")).toMatch(
-    /, error, docplan, thread thr_1, run run_9, 11 characters$/,
+    /, error, docplan, chat thr_1, run run_9, 11 characters$/,
   );
   expect(items[2]?.getAttribute("aria-label")).toMatch(/^[^,]+, 13 characters$/);
   expect(items[0]?.getAttribute("aria-selected")).toBe("true");
@@ -61,7 +61,7 @@ test("a list that isn't all of them says so, and an empty window says so", async
   await expect
     .element(screen.getByRole("status"))
     .toHaveTextContent(
-      "These are the newest: there may be more. A shorter window, or a thread or a run, finds the rest.",
+      "These are the newest: there may be more. A shorter window, or a chat or a run, finds the rest.",
     );
   const empty = await render(<LogList records={[]} complete reveal={revealing().reveal} />);
   await expect.element(empty.getByText("No log records in this window.")).toBeVisible();

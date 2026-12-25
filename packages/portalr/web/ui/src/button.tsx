@@ -76,7 +76,7 @@ export function Button({
 }
 
 /**
- * A link in a button's look (portalr ADR-0080): a way on that is an action, such as "All threads"
+ * A link in a button's look (portalr ADR-0080): a way on that is an action, such as "All chats"
  * under a not-found or "Start again" on a plain page. It stays a link, the router's through
  * `render` or an `<a>`, so it opens in a new tab, Enter follows it and Space doesn't, and a
  * screen reader hears a link; it has no disabled state, as a link hasn't. Where the router marks

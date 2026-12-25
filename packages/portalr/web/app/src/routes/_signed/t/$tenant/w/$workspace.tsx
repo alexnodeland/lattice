@@ -67,7 +67,7 @@ function Workspace() {
             <>
               {onThread && (
                 <IconButton
-                  label="All threads"
+                  label="All chats"
                   icon={glyphs.chevronLeft}
                   className="hidden phone:flex"
                   render={<Link to="/t/$tenant/w/$workspace" params={{ tenant, workspace }} />}
@@ -146,13 +146,13 @@ function Areas({
           />
         }
       >
-        Threads
+        Chats
       </TrackLink>
       <TrackLink
         icon={glyphs.fileText}
         render={<Link to="/t/$tenant/w/$workspace/artifacts" params={params} />}
       >
-        Artifacts
+        Files
       </TrackLink>
       <TrackLink
         icon={glyphs.workflow}
@@ -171,7 +171,7 @@ function Areas({
         icon={glyphs.zap}
         render={<Link to="/t/$tenant/w/$workspace/rules" params={params} />}
       >
-        Rules
+        Automations
       </TrackLink>
     </Tracks>
   );

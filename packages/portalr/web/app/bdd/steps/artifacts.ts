@@ -38,16 +38,14 @@ const artifactPage = (page: Page) =>
 When("they open the note", async ({ page, scenario }) => {
   const note = kept(scenario.note);
   // The list names a note by its title, and links to its page by its id; it doesn't show the id.
-  const link = page
-    .getByRole("list", { name: "Artifacts" })
-    .locator(`a[href$="/artifacts/${note}"]`);
+  const link = page.getByRole("list", { name: "Files" }).locator(`a[href$="/artifacts/${note}"]`);
   const title = (await link.innerText()).trim();
   expect(title).not.toBe(note);
   await link.click();
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   // Its page's line is its kind and version; its id is a press away, in its overflow (portalr ADR-0085).
   await expect(page).toHaveURL(new RegExp(`/artifacts/${note}$`));
-  await artifactPage(page).getByRole("button", { name: "Artifact actions" }).click();
+  await artifactPage(page).getByRole("button", { name: "File actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Copy id" })).toBeVisible();
   await page.keyboard.press("Escape");
 });
@@ -86,20 +84,20 @@ Then("the note's proposal is {string} there", async ({ page, scenario }, status:
   await expect(proposalOn(page, kept(scenario.note))).toContainText(status);
 });
 
-When("they open an artifact that isn't there", async ({ page }) => {
+When("they open a file that isn't there", async ({ page }) => {
   await page.goto("t/acme/w/notes/artifacts/art_0000000000000000");
 });
 
 Then("they are told it isn't found", async ({ page }) => {
   // The state stands in for the page, so the focus starts on its heading.
-  await expect(page.getByRole("heading", { name: "Artifact not found" })).toBeFocused({
+  await expect(page.getByRole("heading", { name: "File not found" })).toBeFocused({
     timeout: 2000,
   });
 });
 
 /** The artifact's thumbs are items of its actions menu, checked as given (portalr ADR-0080). */
 When("they find the note helpful", async ({ page }) => {
-  await artifactPage(page).getByRole("button", { name: "Artifact actions" }).click();
+  await artifactPage(page).getByRole("button", { name: "File actions" }).click();
   await page
     .getByRole("menu")
     .getByRole("menuitemcheckbox", { name: "Helpful", exact: true })
@@ -107,7 +105,7 @@ When("they find the note helpful", async ({ page }) => {
 });
 
 Then("the note shows them finding it helpful", async ({ page }) => {
-  await artifactPage(page).getByRole("button", { name: "Artifact actions" }).click();
+  await artifactPage(page).getByRole("button", { name: "File actions" }).click();
   await expect(
     page.getByRole("menuitemcheckbox", { name: "Helpful", exact: true }),
   ).toHaveAttribute("aria-checked", "true");

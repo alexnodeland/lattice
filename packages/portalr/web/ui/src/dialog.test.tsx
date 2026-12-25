@@ -12,11 +12,11 @@ function Opened({ aimed = false }: { aimed?: boolean }) {
   return (
     <>
       <Button onClick={() => setOpen(true)}>Share…</Button>
-      <Button ref={back}>Thread actions</Button>
+      <Button ref={back}>Chat actions</Button>
       <Dialog
         open={open}
         onOpenChange={setOpen}
-        title="Share the thread"
+        title="Share the chat"
         description="Who may see it, and what they may do."
         {...(aimed && { initialFocus: person, finalFocus: back })}
       >
@@ -30,7 +30,7 @@ function Opened({ aimed = false }: { aimed?: boolean }) {
 test("a dialog is named by its title, described, and closed by its button", async () => {
   const screen = await render(<Opened />);
   await screen.getByRole("button", { name: "Share…" }).click();
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" });
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" });
   await expect.element(dialog).toHaveAccessibleDescription("Who may see it, and what they may do.");
   await expect.element(dialog.getByRole("button", { name: "Revoke" })).toHaveFocus();
   await dialog.getByRole("button", { name: "Close" }).click();
@@ -41,10 +41,10 @@ test("a dialog is named by its title, described, and closed by its button", asyn
 test("focus starts where it's aimed, and returns where it's sent", async () => {
   const screen = await render(<Opened aimed />);
   await screen.getByRole("button", { name: "Share…" }).click();
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" });
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" });
   await expect.element(dialog.getByRole("textbox", { name: "Person" })).toHaveFocus();
   await dialog.getByRole("button", { name: "Close" }).click();
-  await expect.element(screen.getByRole("button", { name: "Thread actions" })).toHaveFocus();
+  await expect.element(screen.getByRole("button", { name: "Chat actions" })).toHaveFocus();
 });
 
 test("a dialog is modal: named so, and Tab goes round its own controls", async () => {
@@ -53,14 +53,14 @@ test("a dialog is modal: named so, and Tab goes round its own controls", async (
     return (
       <>
         <button type="button">Behind</button>
-        <Dialog open={open} onOpenChange={setOpen} title="Share the thread">
+        <Dialog open={open} onOpenChange={setOpen} title="Share the chat">
           <button type="button">One</button>
         </Dialog>
       </>
     );
   }
   const screen = await render(<Shown />);
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" });
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" });
   await expect.element(dialog).toHaveAttribute("aria-modal", "true");
   // Once its first focus has landed in it, as it opens.
   await expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);

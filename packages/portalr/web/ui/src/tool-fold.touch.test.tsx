@@ -38,13 +38,13 @@ test("the line opens a sheet of the calls, which goes on to a call and back, and
     </ul>,
   );
   const line = screen.getByRole("button", {
-    name: "Updated an app, read an artifact · 1 failed: 2 tool calls",
+    name: "Updated an app, read a file · 1 failed: 2 tool calls",
   });
   expect(line.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   expect(line.element().getAttribute("aria-haspopup")).toBe("dialog");
   await line.click();
   await expect
-    .element(screen.getByRole("dialog", { name: "Updated an app, read an artifact · 1 failed" }))
+    .element(screen.getByRole("dialog", { name: "Updated an app, read a file · 1 failed" }))
     .toBeVisible();
   const sheet = screen.getByRole("dialog");
   const list = sheet.getByRole("list", { name: "Tool calls" });
@@ -94,7 +94,7 @@ test("dragged down from a call's detail, the sheet opens again at its list", asy
   const line = screen.getByRole("button", { name: /: 2 tool calls$/ });
   await line.click();
   const dialog = screen.getByRole("dialog");
-  await dialog.getByRole("button", { name: /^Read an artifact/ }).click();
+  await dialog.getByRole("button", { name: /^Read a file/ }).click();
   await expect.element(screen.getByRole("button", { name: "Back to the calls" })).toBeVisible();
   await expect.poll(() => dialog.element().hasAttribute("data-sheet-drag")).toBe(true);
   const handle = dialog.element().querySelector("[data-sheet-handle]") as HTMLElement;
@@ -189,11 +189,11 @@ for (const width of [390, 360, 320]) {
     expect(doneLabels(rollup.map(([, each]) => each))).toContain(words.textContent);
     if (width === 390) {
       // The owner's reading of a run, every kind counted, fits where there is room for it.
-      expect(words.textContent).toBe("Made 2 artifacts, used 3 tools, made an app");
+      expect(words.textContent).toBe("Made 2 files, used 3 tools, made an app");
     }
     await line.click();
     const sheet = screen.getByRole("dialog", {
-      name: "Made 2 artifacts, used 3 tools, made an app",
+      name: "Made 2 files, used 3 tools, made an app",
     });
     await expect.element(sheet).toBeVisible();
     expect(sheet.getByRole("listitem").elements()).toHaveLength(6);

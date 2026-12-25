@@ -45,7 +45,7 @@ export const test = base.extend<{
 export const { Given, When, Then } = createBdd(test);
 
 /** What a scenario started, or why a step that needs it can't run. */
-export function started<T>(what: T | null, step = "start a thread of their own"): T {
+export function started<T>(what: T | null, step = "start a chat of their own"): T {
   if (what === null) {
     throw new Error(`nothing was started: ${step} first`);
   }

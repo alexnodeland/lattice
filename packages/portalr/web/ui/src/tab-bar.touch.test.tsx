@@ -17,7 +17,7 @@ const tabs = (
   <>
     <Tracks label="Workspace" className="flex-1">
       <TrackLink icon={glyphs.messageSquare} render={<a href="#threads" aria-current="page" />}>
-        Threads
+        Chats
       </TrackLink>
       <TrackLink icon={glyphs.workflow} count={3} render={<a href="#proposals" />}>
         Proposals
@@ -36,7 +36,7 @@ test("the tab bar sits at the window's foot, named, its proposals counted, and a
       account={<span>a</span>}
       tabs={tabs}
     >
-      <h1>Threads</h1>
+      <h1>Chats</h1>
     </AppShell>,
   );
   const bar = document.querySelector("[data-tab-bar]") as HTMLElement;

@@ -27,7 +27,7 @@ test("the calls are said in plain words, counted, in the order first called", ()
   expect(doneLabel([tool("create_app")])).toBe("Made an app");
   expect(doneLabel([tool("update_app")])).toBe("Updated an app");
   expect(doneLabel([tool("create_app"), tool("read_artifact"), tool("read_artifact")])).toBe(
-    "Made an app, read 2 artifacts",
+    "Made an app, read 2 files",
   );
   expect(doneLabel([tool("search_web"), tool("mcp_thing"), tool("view_page")])).toBe(
     "Used 2 tools, looked at a page",
@@ -36,7 +36,7 @@ test("the calls are said in plain words, counted, in the order first called", ()
 
 test("tools that say the same are counted together, and a name on Object's prototype is a tool", () => {
   expect(doneLabel([tool("draw"), tool("draw_mermaid")])).toBe("Drew 2 diagrams");
-  expect(doneLabel([tool("edit_text"), tool("edit_artifact")])).toBe("Edited 2 artifacts");
+  expect(doneLabel([tool("edit_text"), tool("edit_artifact")])).toBe("Edited 2 files");
   for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
     expect(doneLabel([tool(name)])).toBe("Used a tool");
   }
@@ -48,11 +48,11 @@ const run = (...each: readonly (readonly [string, number])[]) =>
 
 test("a run's calls are counted by kind, as the owner reads them, with the plurals right", () => {
   expect(doneLabel(run(["create_artifact", 2], ["mystery", 3], ["create_app", 1]))).toBe(
-    "Made 2 artifacts, used 3 tools, made an app",
+    "Made 2 files, used 3 tools, made an app",
   );
-  expect(doneLabel(run(["read_artifact", 1]))).toBe("Read an artifact");
+  expect(doneLabel(run(["read_artifact", 1]))).toBe("Read a file");
   expect(doneLabel(run(["find_commands", 1], ["list_artifacts", 1]))).toBe(
-    "Looked up commands, looked through the artifacts",
+    "Looked up commands, looked through the files",
   );
 });
 
@@ -64,18 +64,18 @@ test("a line short of room may say the first two kinds, then the first, each who
     ["mystery", 2],
   );
   expect(doneLabels(four)).toEqual([
-    "Looked up commands, edited a file, archived an artifact, used 2 tools",
+    "Looked up commands, edited a file, archived a file, used 2 tools",
     "Looked up commands, edited a file and 3 more",
     "Looked up commands and 4 more",
   ]);
   // Two kinds: both, or the first and the calls of the other.
   expect(doneLabels(run(["create_artifact", 2], ["mystery", 3]))).toEqual([
-    "Made 2 artifacts, used 3 tools",
-    "Made 2 artifacts and 3 more",
+    "Made 2 files, used 3 tools",
+    "Made 2 files and 3 more",
   ]);
   // One kind has nothing to count after it, and no shorter way to say it.
   expect(doneLabels(run(["draw", 30]))).toEqual(["Drew 30 diagrams"]);
-  expect(doneLabels(run(["read_artifact", 1]))).toEqual(["Read an artifact"]);
+  expect(doneLabels(run(["read_artifact", 1]))).toEqual(["Read a file"]);
   // Three kinds, the first long.
   expect(doneLabels(run(["comment_on_item", 1], ["mystery", 1], ["draw", 1]))).toEqual([
     "Commented on an item, used a tool, drew a diagram",
@@ -88,7 +88,7 @@ test("a line short of room may say the first two kinds, then the first, each who
 test("a line's shorter ways count the calls of the kinds left out, not the kinds", () => {
   const many = run(["find_commands", 2], ["edit_native", 1], ["archive_artifact", 3], ["x", 4]);
   expect(doneLabels(many)).toEqual([
-    "Looked up commands, edited a file, archived 3 artifacts, used 4 tools",
+    "Looked up commands, edited a file, archived 3 files, used 4 tools",
     "Looked up commands, edited a file and 7 more",
     "Looked up commands and 8 more",
   ]);
@@ -170,9 +170,9 @@ test("the line says its longest way again as its box grows", async () => {
   const words = screen.container.querySelector("button span.truncate") as HTMLElement;
   await expect.poll(() => words.textContent).toBe("Made an app and 1 more");
   (screen.container.querySelector("#box") as HTMLElement).style.width = "30rem";
-  await expect.poll(() => words.textContent).toBe("Made an app, read an artifact");
+  await expect.poll(() => words.textContent).toBe("Made an app, read a file");
   await expect
-    .element(screen.getByRole("button", { name: "Made an app, read an artifact: 2 tool calls" }))
+    .element(screen.getByRole("button", { name: "Made an app, read a file: 2 tool calls" }))
     .toBeVisible();
 });
 
@@ -187,7 +187,7 @@ test("the line is fitted again as a face loads, which may change its words' widt
   const words = screen.container.querySelector("button span.truncate") as HTMLElement;
   await expect.poll(() => words.textContent).toBe("Made an app and 1 more");
   // As a fit made before the face arrived would have left it.
-  words.textContent = "Made an app, read an artifact";
+  words.textContent = "Made an app, read a file";
   document.fonts.dispatchEvent(new Event("loadingdone"));
   expect(words.textContent).toBe("Made an app and 1 more");
 });
@@ -198,7 +198,7 @@ test("Enter and Space unfurl the calls beneath, the focus staying on the line", 
       <RunSteps tools={calls(tool("read_artifact", "ok", '{"title": "Q3"}'))} />
     </ul>,
   );
-  const line = screen.getByRole("button", { name: "Read an artifact: 1 tool call" });
+  const line = screen.getByRole("button", { name: "Read a file: 1 tool call" });
   line.element().focus();
   await userEvent.keyboard("{Enter}");
   await expect.element(line).toHaveAttribute("aria-expanded", "true");
@@ -293,7 +293,7 @@ test("running, it shimmers unless motion is reduced; new calls keep it as the re
   expect(words().style.color).toBe("");
   await expect
     .element(screen.getByRole("status"))
-    .toHaveTextContent("Read an artifact, made an app, drew a diagram");
+    .toHaveTextContent("Read a file, made an app, drew a diagram");
 });
 
 test("which groups were opened is kept as the thread is shown again", async () => {
@@ -341,14 +341,14 @@ test("unfurled on a desktop, its line controls the list, and a later failure say
     </ul>,
   );
   const status = screen.getByRole("status");
-  await expect.element(status).toHaveTextContent("Read an artifact");
+  await expect.element(status).toHaveTextContent("Read a file");
   const failedNow = group.map(([id, each]) => [id, { ...each, status: "error" }] as const);
   await screen.rerender(
     <ul>
       <RunSteps tools={failedNow} running={false} />
     </ul>,
   );
-  expect(status.element().textContent).toBe("Read an artifact");
+  expect(status.element().textContent).toBe("Read a file");
   const line = screen.getByRole("button", { name: /: 1 tool call$/ });
   await line.click();
   expect(line.element().getAttribute("aria-controls")).toBe(

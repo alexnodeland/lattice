@@ -197,7 +197,7 @@ Then(
   },
 );
 
-When("they open the thread {string}", async ({ page }, title: string) => {
+When("they open the chat {string}", async ({ page }, title: string) => {
   await page.getByRole("link", { name: title, exact: true }).first().click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
 });
@@ -217,7 +217,7 @@ Then("the canvas offers no edit", async ({ page }) => {
 const beside = new WeakMap<Page, Page>();
 
 When(
-  "{word} opens it in the thread {string}, in a window of their own",
+  "{word} opens it in the chat {string}, in a window of their own",
   async ({ page }, person: string, thread: string) => {
     const browser = page.context().browser();
     if (browser === null) throw new Error("no browser to open a second window in");

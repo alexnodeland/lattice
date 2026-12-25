@@ -18,13 +18,13 @@ async function shell(width: number, ui: Ui = "app", withNav = true) {
       nav={
         withNav && (
           <SideNav label="Workspace">
-            <NavLink href="#threads">Threads</NavLink>
+            <NavLink href="#threads">Chats</NavLink>
             <NavLink href="#runs">Runs</NavLink>
           </SideNav>
         )
       }
     >
-      <h1>Threads</h1>
+      <h1>Chats</h1>
     </RailShell>,
   );
 }
@@ -38,7 +38,7 @@ test("from 1024 pixels, a rail holds the mark, the switcher, the navigation and 
     .toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Account: Alex" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Menu" })).not.toBeInTheDocument();
-  await expect.element(screen.getByRole("main")).toHaveTextContent("Threads");
+  await expect.element(screen.getByRole("main")).toHaveTextContent("Chats");
 });
 
 test("the first stop is a link past the frame, to the content", async () => {

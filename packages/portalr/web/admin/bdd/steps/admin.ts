@@ -131,7 +131,7 @@ Given("bob has had a turn fail in acme", async ({ request }) => {
         const events = (await read.json()) as { event?: { type?: string; status?: string } }[];
         return events.filter((each) => each.event?.type === "run_ended").at(-1)?.event?.status;
       },
-      { timeout: 20_000, message: "bob's last turn in the thread never ended failed" },
+      { timeout: 20_000, message: "bob's last turn in the chat never ended failed" },
     )
     .toBe("failed");
 });

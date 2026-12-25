@@ -18,7 +18,7 @@ function Thread({ rows = 3, after = true }: { rows?: number; after?: boolean }) 
         <textarea aria-label="Message" rows={rows} className="w-full" />
       </ComposerDock>
       {/* What follows the composer in a thread, such as its files. */}
-      {after && <p className="h-24">Add files to this thread</p>}
+      {after && <p className="h-24">Add files to this chat</p>}
     </main>
   );
 }

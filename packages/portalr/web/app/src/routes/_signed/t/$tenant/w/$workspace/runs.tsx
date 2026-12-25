@@ -193,34 +193,37 @@ function Runs() {
         />
         <RunList
           caption="Turns"
-          title="Thread"
+          title="Chat"
           runs={turnParts}
           started
           attempts={false}
           feedback={turnFeedback}
           empty={
             turns.status === "live"
-              ? { title: "No turns yet", body: "The agent's turns in a thread are listed here." }
+              ? { title: "No turns yet", body: "The agent's turns in a chat are listed here." }
               : undefined
           }
         />
       </div>
       <div className="flex flex-col gap-3">
-        <SectionTitle>Rules' runs</SectionTitle>
+        <SectionTitle>Automations' runs</SectionTitle>
         <Connection
           snapshot={automation}
           onReconnect={reflexr.reconnect}
-          waiting="the workspace's rules"
+          waiting="the workspace's automations"
         />
         <RunList
-          caption="Rules' runs"
-          title="Rule"
+          caption="Automations' runs"
+          title="Automation"
           runs={ruleParts}
           attempts
           feedback={runFeedback}
           empty={
             automation.status === "live"
-              ? { title: "No rule runs yet", body: "A rule's runs are listed here as it fires." }
+              ? {
+                  title: "No automation runs yet",
+                  body: "An automation's runs are listed here as it fires.",
+                }
               : undefined
           }
         />

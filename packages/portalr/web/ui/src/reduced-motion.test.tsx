@@ -74,7 +74,7 @@ const SCENES: [string, ReactNode, (() => Promise<void>) | null][] = [
     () => page.getByRole("combobox", { name: "Role" }).click(),
   ],
   ["the kit", <Kit key="kit" />, null],
-  ["a thread", <Thread key="thread" />, null],
+  ["a chat", <Thread key="thread" />, null],
   ["the statuses", <Sheet key="sheet" />, null],
 ];
 

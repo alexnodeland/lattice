@@ -10,7 +10,7 @@ Feature: Diagrams
     And they open the workspace "notes"
 
   Scenario: An agent's diagram, accepted, opened on its canvas and left by the keyboard
-    When they start the thread "Architecture"
+    When they start the chat "Architecture"
     And they post "draw the stack"
     And they accept the diagram the assistant proposed
     Then the diagram "Stack" is shown with 10 elements
@@ -21,7 +21,7 @@ Feature: Diagrams
     Then the canvas is closed, and "Open canvas" has the focus
 
   Scenario: A person draws on a diagram's canvas and puts an image on it, saved as theirs
-    When they start the thread "Architecture"
+    When they start the chat "Architecture"
     And they post "draw the stack"
     And they accept the diagram the assistant proposed
     And they open its canvas
@@ -40,23 +40,23 @@ Feature: Diagrams
     Then its versions 2 and 3 are by "You"
 
   Scenario: A viewer looks at a diagram on its canvas, and is offered no edit
-    When they start the thread "Viewed"
+    When they start the chat "Viewed"
     And they post "draw the stack"
     And they accept the diagram the assistant proposed
     And they sign out
     And vera has signed in
     And they open the workspace "notes"
-    And they open the thread "Viewed"
+    And they open the chat "Viewed"
     And they open its canvas
     Then the canvas draws it, under the portal's policy, from the portal's origin alone
     And the canvas offers no edit
 
   Scenario: Two people on one diagram see each other there, and the one who leaves is gone
-    When they start the thread "Together"
+    When they start the chat "Together"
     And they post "draw the stack"
     And they accept the diagram the assistant proposed
     And they open its canvas
-    And alice opens it in the thread "Together", in a window of their own
+    And alice opens it in the chat "Together", in a window of their own
     Then the canvas says "alice" is here
     And their canvas says "bob" is here
     When the other window closes

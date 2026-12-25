@@ -29,7 +29,7 @@ function named(to: Grantee, names: Names): string {
     case "group":
       return `group ${to.id}`;
     case "rule":
-      return `rule ${to.rule}`;
+      return `automation ${to.rule}`;
     default:
       return to satisfies never;
   }
@@ -69,7 +69,7 @@ export function ShareDialog({
     async (_last: string | null, form: FormData) => {
       const role = form.get("role");
       if (!isRole(role)) {
-        return `Not shared: ${String(role)} isn't a role a thread is shared with.`;
+        return `Not shared: ${String(role)} isn't a role a chat is shared with.`;
       }
       const answer = await onGrant(String(form.get("person")), role);
       return answer.outcome === "done" ? null : refusal("Not shared", answer);
@@ -80,7 +80,7 @@ export function ShareDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Share the thread"
+      title="Share the chat"
       description="Who holds a role on it. While it's restricted, they, the workspace's admins and the tenant's owners and admins are the only ones who see it."
       {...(people.length > 0 && { initialFocus: person })}
       {...(finalFocus && { finalFocus })}
@@ -118,7 +118,7 @@ export function ShareDialog({
                       }
                     }}
                   >
-                    {named(each.to, names)} loses the {each.role} role on this thread. While it's
+                    {named(each.to, names)} loses the {each.role} role on this chat. While it's
                     restricted, they no longer see it.
                   </ConfirmDialog>
                 )

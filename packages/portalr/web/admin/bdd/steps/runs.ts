@@ -58,7 +58,7 @@ Given("bob has published a ticket that fails in acme", async ({ request, made })
 
 const runOf = (page: Page, made: Map<string, string>) =>
   page
-    .getByRole("table", { name: "Rules' runs" })
+    .getByRole("table", { name: "Automations' runs" })
     .getByRole("row", { name: `Run ${made.get("run")}` });
 
 When("they open Runs", async ({ page }) => {
@@ -150,5 +150,5 @@ Then("the run's history says {string}", async ({ page, made }, reason: string) =
 });
 
 Then("they are told that a dead-lettered run failed every attempt", async ({ page }) => {
-  await expect(page.getByText(/rule's run that failed every attempt/)).toBeVisible();
+  await expect(page.getByText(/automation's run that failed every attempt/)).toBeVisible();
 });

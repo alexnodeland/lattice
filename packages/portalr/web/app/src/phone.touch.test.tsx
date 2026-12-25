@@ -270,7 +270,7 @@ test("the account menu, the thread's menu and the Add sheet open as sheets, and 
   for (const [name, role] of [
     [/^Add$/, "dialog"],
     ["Account: Signed in", "menu"],
-    ["Thread actions", "menu"],
+    ["Chat actions", "menu"],
   ] as const) {
     const trigger = screen.getByRole("button", { name });
     await expect.element(trigger).toBeVisible();
@@ -353,9 +353,9 @@ test("a rule's proposal, to a finger at 393px: its JSON's fold, Copy, Accept and
     rules.WORLD,
   );
   await expect.element(screen.getByRole("region", { name: "throttle" })).toBeVisible();
-  const fold = screen.getByRole("button", { name: "The rule, as JSON" });
+  const fold = screen.getByRole("button", { name: "The automation, as JSON" });
   await fold.click();
-  for (const name of ["The rule, as JSON", /Copy/, "Accept", "Reject"]) {
+  for (const name of ["The automation, as JSON", /Copy/, "Accept", "Reject"]) {
     const target = screen.getByRole("button", { name }).first().element();
     expect(target.getBoundingClientRect().height, String(name)).toBeGreaterThanOrEqual(44);
   }

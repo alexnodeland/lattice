@@ -23,7 +23,7 @@ test("with grantr failing, the workspace opens at once, and its integrations are
   const { screen, fetched } = await open("/t/acme/w/notes", async (_request, path) =>
     path === FLAGS ? new Response("upstream gone", { status: 503 }) : undefined,
   );
-  await expect.element(screen.getByRole("heading", { name: "Threads" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "Chats" })).toBeVisible();
   expect(performance.now() - started).toBeLessThan(1500);
   // The app's query client tries a failed read again after a second: this one isn't.
   await new Promise((waited) => setTimeout(waited, 1500));
@@ -38,10 +38,10 @@ test("a command refused as not_enabled reads the workspace's integrations again"
   );
   await expect.poll(() => reads(fetched)).toBe(1);
   await screen.getByRole("button", { name: "Name it first…" }).click();
-  await screen.getByRole("textbox", { name: "New thread" }).fill("Sketch");
+  await screen.getByRole("textbox", { name: "New chat" }).fill("Sketch");
   await screen.getByRole("button", { name: "Start" }).click();
   await expect
-    .element(screen.getByText("The thread wasn't started: the server refused it."))
+    .element(screen.getByText("The chat wasn't started: the server refused it."))
     .toBeVisible();
   await expect.poll(() => reads(fetched)).toBe(2);
 });
@@ -182,7 +182,7 @@ test("the threads are filtered by state, the view kept in the URL, found from th
     () => null,
     { artifactrLog: log },
   );
-  const threads = screen.getByRole("list", { name: "Threads" });
+  const threads = screen.getByRole("list", { name: "Chats" });
   await expect.element(threads.getByRole("listitem")).toHaveLength(2);
   const invoices = threads.getByRole("listitem").filter({ hasText: "Invoices" });
   await expect
@@ -224,7 +224,7 @@ test("the threads are filtered by state, the view kept in the URL, found from th
     .toHaveAttribute("aria-selected", "true");
   // Its groups are named, each by exactly its heading, and a choice is followed by a click as by
   // Enter.
-  await expect.element(screen.getByRole("group", { name: "Threads" })).toBeVisible();
+  await expect.element(screen.getByRole("group", { name: "Chats" })).toBeVisible();
   await field.fill("");
   const groups = [...document.querySelectorAll('[role="listbox"] fieldset')];
   expect(groups.length).toBeGreaterThan(1);
@@ -238,8 +238,8 @@ test("the threads are filtered by state, the view kept in the URL, found from th
   await userEvent.keyboard("{Escape}");
   await expect.element(magnifier).toHaveFocus();
   await magnifier.click();
-  await screen.getByRole("combobox", { name: "Search or go to" }).fill("rules");
-  await screen.getByRole("option", { name: "Rules" }).click();
+  await screen.getByRole("combobox", { name: "Search or go to" }).fill("automations");
+  await screen.getByRole("option", { name: "Automations" }).click();
   await expect.poll(() => router.state.location.pathname).toBe("/t/acme/w/notes/rules");
   await router.navigate({
     to: "/t/$tenant/w/$workspace",
@@ -263,7 +263,7 @@ test("the threads are filtered by state, the view kept in the URL, found from th
   await expect.element(threads.getByRole("listitem").filter({ hasText: "Launch" })).toBeVisible();
   await expect.poll(() => router.state.location.search).toEqual({ show: "working" });
   await screen.getByRole("radio", { name: /^Needs you/ }).click();
-  await expect.element(screen.getByText("No thread here")).toBeVisible();
+  await expect.element(screen.getByText("No chat here")).toBeVisible();
   localStorage.removeItem("portalr:seen:acme/notes");
 });
 
@@ -347,7 +347,7 @@ test("from 1024 pixels the threads are a table whose links Tab reaches, and the 
       ],
     },
   );
-  const table = screen.getByRole("table", { name: "Threads" });
+  const table = screen.getByRole("table", { name: "Chats" });
   const invoices = table.getByRole("link", { name: "Invoices" });
   await expect.element(invoices).toBeVisible();
   expect(invoices.element().tabIndex).toBe(0);

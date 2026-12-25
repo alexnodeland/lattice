@@ -8,7 +8,7 @@ test("a menu's trigger opens its actions, each chosen once, and a disabled one n
   const restrict = vi.fn();
   const screen = await render(
     <Menu
-      label="Thread actions"
+      label="Chat actions"
       icon={glyphs.more}
       items={[
         { label: "Share…", onSelect: share },
@@ -16,7 +16,7 @@ test("a menu's trigger opens its actions, each chosen once, and a disabled one n
       ]}
     />,
   );
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   const menu = screen.getByRole("menu");
   await expect
     .element(menu.getByRole("menuitem", { name: "Restrict" }))
@@ -30,7 +30,7 @@ test("an icon menu is an overflow: its items hold a state, shown checked, and ch
   const thumb = vi.fn();
   const screen = await render(
     <Menu
-      label="Artifact actions"
+      label="File actions"
       icon={glyphs.more}
       items={[
         { label: "Helpful", checked: true, onSelect: thumb },
@@ -38,7 +38,7 @@ test("an icon menu is an overflow: its items hold a state, shown checked, and ch
       ]}
     />,
   );
-  const trigger = screen.getByRole("button", { name: "Artifact actions" });
+  const trigger = screen.getByRole("button", { name: "File actions" });
   expect(trigger.element().querySelector("svg[data-glyph]")).not.toBeNull();
   await trigger.click();
   const menu = screen.getByRole("menu");
@@ -57,14 +57,14 @@ test("a note above the actions is said, not an action: text the menu is describe
   const share = vi.fn();
   const screen = await render(
     <Menu
-      label="Thread actions"
+      label="Chat actions"
       icon={glyphs.more}
       items={[{ label: "Share…", onSelect: share }]}
       note={<p id="said">About 40% of the room</p>}
       describedBy="said"
     />,
   );
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   const menu = screen.getByRole("menu");
   await expect.element(menu).toHaveAttribute("aria-describedby", "said");
   await expect.element(menu.getByText("About 40% of the room")).toBeVisible();
@@ -77,11 +77,11 @@ test("a note above the actions is said, not an action: text the menu is describe
 test("a menu with no note has no separator", async () => {
   const screen = await render(
     <Menu
-      label="Thread actions"
+      label="Chat actions"
       icon={glyphs.more}
       items={[{ label: "Share…", onSelect: vi.fn() }]}
     />,
   );
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   expect(screen.getByRole("menu").element().querySelector("[role=separator]")).toBeNull();
 });

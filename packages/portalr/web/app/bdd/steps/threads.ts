@@ -8,9 +8,9 @@ export const posted = (page: Page, by: "You" | "Assistant") =>
     .getByRole("listitem", { name: by, exact: true })
     .last();
 
-When("they start the thread {string}", async ({ page }, title: string) => {
+When("they start the chat {string}", async ({ page }, title: string) => {
   await page.getByRole("button", { name: "Name it first…" }).click();
-  await page.getByRole("textbox", { name: "New thread" }).fill(title);
+  await page.getByRole("textbox", { name: "New chat" }).fill(title);
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
 });
@@ -68,7 +68,7 @@ Then("the agent's questions say {string} was chosen", async ({ page }, label: st
   await expect(asked.getByText(label, { exact: true })).toBeVisible();
 });
 
-Then("the thread says {int} turn(s) failed", async ({ page }, failed: number) => {
+Then("the chat says {int} turn(s) failed", async ({ page }, failed: number) => {
   await expect(
     page.getByRole("log", { name: "Messages" }).getByText("The assistant couldn't finish."),
   ).toHaveCount(failed);
@@ -149,7 +149,7 @@ When("they send more than the chat has room for", async ({ page }) => {
   await page.getByRole("button", { name: "Send" }).click();
 });
 
-Then("the thread says it wasn't sent, and they still have their words", async ({ page }) => {
+Then("the chat says it wasn't sent, and they still have their words", async ({ page }) => {
   const said = page.getByRole("alert").filter({ hasText: "This chat doesn't have room" });
   await expect(said).toContainText("of 32,000 tokens used");
   await expect(said).toContainText("It wasn't sent. A shorter message would fit.");
@@ -158,7 +158,7 @@ Then("the thread says it wasn't sent, and they still have their words", async ({
 
 When("they take their words to a new chat", async ({ page }) => {
   await page.getByRole("link", { name: "New chat" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Threads");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Chats");
 });
 
 Then("the new chat has their words", async ({ page }) => {

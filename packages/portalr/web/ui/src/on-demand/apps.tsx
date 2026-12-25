@@ -621,7 +621,7 @@ export function Running({
                   Send this from {app.title}?
                 </AlertDialog.Title>
                 <AlertDialog.Description className={description}>
-                  The app made by the agent asks to send this, as you, to this thread.
+                  The app made by the agent asks to send this, as you, to this chat.
                 </AlertDialog.Description>
                 <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md bg-wash p-3 font-mono text-fg text-xs">
                   {JSON.stringify(asking.values, null, 2)}

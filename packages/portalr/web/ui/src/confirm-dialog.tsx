@@ -67,7 +67,7 @@ export function ConfirmDialog({
   title: string;
   /** What will be lost. */
   children: ReactNode;
-  /** The action's words, such as "Archive the rule". */
+  /** The action's words, such as "Archive the automation". */
   confirm: string;
   /** A name to type before the action is allowed. */
   typed?: string;

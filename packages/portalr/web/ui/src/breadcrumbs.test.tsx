@@ -9,19 +9,19 @@ test("the way back is a navigation named Breadcrumb, outermost first", async () 
     <Breadcrumbs
       trail={[
         { label: "Workspace", href: "#notes" },
-        { label: "Threads", href: "#threads" },
+        { label: "Chats", href: "#threads" },
       ]}
     />,
   );
   const nav = screen.getByRole("navigation", { name: "Breadcrumb" });
   await expect.element(nav).toBeVisible();
   const links = nav.getByRole("link").elements();
-  expect(links.map((link) => link.textContent)).toEqual(["Workspace", "Threads"]);
+  expect(links.map((link) => link.textContent)).toEqual(["Workspace", "Chats"]);
 });
 
 test("a crumb is a target 24px tall or more, quiet, with no underline, the text's colour when hovered", async () => {
-  const screen = await render(<Breadcrumbs trail={[{ label: "Rules", href: "#rules" }]} />);
-  const link = screen.getByRole("link", { name: "Rules" });
+  const screen = await render(<Breadcrumbs trail={[{ label: "Automations", href: "#rules" }]} />);
+  const link = screen.getByRole("link", { name: "Automations" });
   expect(link.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
   expect(getComputedStyle(link.element()).color).toBe(token("muted"));
   expect(getComputedStyle(link.element()).textDecorationLine).toBe("none");
@@ -49,8 +49,8 @@ test("a router's link renders a crumb", async () => {
 });
 
 test("one crumb has no separator", async () => {
-  const screen = await render(<Breadcrumbs trail={[{ label: "Rules", href: "#rules" }]} />);
-  expect(screen.container.textContent).toBe("Rules");
+  const screen = await render(<Breadcrumbs trail={[{ label: "Automations", href: "#rules" }]} />);
+  expect(screen.container.textContent).toBe("Automations");
 });
 
 test("the separators between crumbs are hidden from assistive technology", async () => {
@@ -58,7 +58,7 @@ test("the separators between crumbs are hidden from assistive technology", async
     <Breadcrumbs
       trail={[
         { label: "Workspace", href: "#notes" },
-        { label: "Threads", href: "#threads" },
+        { label: "Chats", href: "#threads" },
       ]}
     />,
   );
@@ -76,8 +76,8 @@ test("an empty trail shows nothing", async () => {
 test("on a phone, a crumb is still a target 24px tall", async () => {
   await page.viewport(390, 800);
   onTestFinished(() => page.viewport(414, 896));
-  const screen = await render(<Breadcrumbs trail={[{ label: "Threads", href: "#threads" }]} />);
-  const link = screen.getByRole("link", { name: "Threads" }).element();
+  const screen = await render(<Breadcrumbs trail={[{ label: "Chats", href: "#threads" }]} />);
+  const link = screen.getByRole("link", { name: "Chats" }).element();
   expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
 });
 

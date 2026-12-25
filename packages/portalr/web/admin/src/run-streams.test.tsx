@@ -86,7 +86,7 @@ test("runs are read inside a stream, and nowhere else", async () => {
     </Catch>,
   );
   await expect
-    .element(screen.getByText("rule runs are read inside a workspace's stream"))
+    .element(screen.getByText("automation runs are read inside a workspace's stream"))
     .toBeVisible();
 });
 

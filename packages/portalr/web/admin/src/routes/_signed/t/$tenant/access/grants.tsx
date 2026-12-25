@@ -18,6 +18,7 @@ import {
   byKindThenName,
   fromKey,
   keyOf,
+  kindSaid,
   opening,
   peopleIn,
   refused,
@@ -207,7 +208,9 @@ function Granted({
             key: "on",
             label: "On",
             cell: (grant: Grant) =>
-              AN_ITEM.has(grant.on.kind) ? `${grant.on.kind} ${grant.on.id}` : "the workspace",
+              AN_ITEM.has(grant.on.kind)
+                ? `${kindSaid(grant.on.kind)} ${grant.on.id}`
+                : "the workspace",
             width: "25%",
           },
         ]
@@ -375,7 +378,7 @@ function Granting({
             onValueChange={set("kind")}
             options={[
               { value: "", label: "Choose where…" },
-              ...kinds.map((one) => ({ value: one, label: one })),
+              ...kinds.map((one) => ({ value: one, label: kindSaid(one) })),
             ]}
           />
         )}
@@ -399,7 +402,7 @@ function Granting({
         )}
         {kind !== undefined && AN_ITEM.has(kind) && (
           <TextField
-            label={`The ${kind}'s id`}
+            label={`The ${kindSaid(kind)}'s id`}
             name="id"
             autoComplete="off"
             required

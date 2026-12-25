@@ -9,7 +9,7 @@ Feature: Native files
   Background:
     Given bob has signed in
     And they open the workspace "notes"
-    When they start the thread "Documents"
+    When they start the chat "Documents"
     And they post "draft the brief"
     And they keep the document the assistant drafted
 

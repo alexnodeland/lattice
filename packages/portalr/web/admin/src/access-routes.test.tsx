@@ -272,7 +272,7 @@ test("Roles lists the catalog's roles and the custom ones, and refuses a name ta
   const builtIn = screen.getByRole("table", { name: "Built-in roles" });
   await expect.element(builtIn.getByRole("rowheader", { name: "viewer" })).toBeVisible();
   await expect
-    .element(builtIn.getByRole("cell", { name: "workspace, thread, artifact, rule" }))
+    .element(builtIn.getByRole("cell", { name: "workspace, chat, file, automation" }))
     .toBeVisible();
   const custom = screen.getByRole("table", { name: "Custom roles" });
   await expect.element(custom.getByRole("rowheader", { name: "triager" })).toBeVisible();
@@ -347,7 +347,7 @@ test("Grants groups the tenant's grants and each workspace's, each named by whom
   await expect.element(screen.getByRole("cell", { name: "member" })).not.toBeInTheDocument();
   // The tenant's table doesn't say "the tenant" again; a workspace's names only its items.
   await expect.element(tenant.getByRole("columnheader", { name: "On" })).not.toBeInTheDocument();
-  await expect.element(workspace.getByRole("cell", { name: "thread t_1" })).toBeVisible();
+  await expect.element(workspace.getByRole("cell", { name: "chat t_1" })).toBeVisible();
   await expect.element(workspace.getByRole("cell", { name: "the workspace" })).toBeVisible();
   // The tenant's one owner is kept: grantr refuses taking the last.
   await expect
@@ -397,16 +397,16 @@ test("the form starts on no role and no one, and a role chooses where again", as
     .element(screen.getByRole("combobox", { name: "To" }))
     .toHaveTextContent("Choose whom…");
   await choose(screen, "Role", "viewer");
-  await choose(screen, "On", "thread");
+  await choose(screen, "On", "chat");
   await expect.element(screen.getByRole("combobox", { name: "Workspace" })).toBeVisible();
-  await expect.element(screen.getByRole("textbox", { name: "The thread's id" })).toBeVisible();
+  await expect.element(screen.getByRole("textbox", { name: "The chat's id" })).toBeVisible();
   await choose(screen, "Role", "owner");
   await expect
     .element(screen.getByRole("combobox", { name: "On" }))
     .toHaveTextContent("Choose where…");
   await expect.element(screen.getByRole("combobox", { name: "Workspace" })).not.toBeInTheDocument();
   await expect
-    .element(screen.getByRole("textbox", { name: "The thread's id" }))
+    .element(screen.getByRole("textbox", { name: "The chat's id" }))
     .not.toBeInTheDocument();
 });
 
@@ -417,9 +417,9 @@ test("a custom role is granted where custom roles may be, and the ids are trimme
   expect(await optionsOf(screen, "On")).toEqual([
     "Choose where…",
     "workspace",
-    "thread",
-    "artifact",
-    "rule",
+    "chat",
+    "file",
+    "automation",
   ]);
   await choose(screen, "On", "workspace");
   await screen.getByRole("combobox", { name: "Workspace" }).fill(" ws_1 ");
@@ -534,12 +534,12 @@ test("revoking a grant is confirmed, and sends the grant", async () => {
   const { screen } = await open("/t/acme/access/grants", TENANT_ACTIONS);
   await screen.getByRole("button", { name: "Grant…" }).click();
   const revoke = screen.getByRole("button", {
-    name: "Revoke ops (group) as viewer on thread t_1 in ws_1",
+    name: "Revoke ops (group) as viewer on chat t_1 in ws_1",
   });
   // A row's action is named by what it revokes, and the dialog's own "Revoke" is another button.
   await expect
     .element(revoke)
-    .toHaveAccessibleName("Revoke ops (group) as viewer on thread t_1 in ws_1");
+    .toHaveAccessibleName("Revoke ops (group) as viewer on chat t_1 in ws_1");
   await revoke.click();
   await screen.getByRole("alertdialog").getByRole("button", { name: "Revoke" }).click();
   await expect.element(screen.getByRole("alertdialog")).not.toBeInTheDocument();

@@ -32,7 +32,7 @@ export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/rules/$rul
     meta: [
       {
         title: match.context.title(
-          `${match.status === "notFound" ? "Rule not found" : params.rule} · ${params.workspace}`,
+          `${match.status === "notFound" ? "Automation not found" : params.rule} · ${params.workspace}`,
         ),
       },
     ],
@@ -85,7 +85,7 @@ function RulePage() {
       return parsed.refused;
     }
     if (parsed.rule.name !== name) {
-      return `The rule's name is ${name}; install a new rule to rename it.`;
+      return `The automation's name is ${name}; install a new automation to rename it.`;
     }
     const answer = await commands.reflexr.send(tenant, workspace, {
       type: "update_rule",
@@ -94,7 +94,7 @@ function RulePage() {
       provenance: {},
     });
     if (answer.outcome === "refused") {
-      return refusal("The rule wasn't saved", answer);
+      return refusal("The automation wasn't saved", answer);
     }
     const outcome = answer.result.outcome;
     if (outcome?.type === "rule_version") {
@@ -111,7 +111,7 @@ function RulePage() {
       expected_version: base,
     });
     if (answer.outcome === "refused") {
-      setUnarchived(refusal("The rule wasn't archived", answer));
+      setUnarchived(refusal("The automation wasn't archived", answer));
       return;
     }
     await navigate({ to: "/t/$tenant/w/$workspace/rules", params: { tenant, workspace } });
@@ -135,7 +135,7 @@ function RulePage() {
               label="Archive"
               look="danger-soft"
               title={`Archive ${name}?`}
-              confirm="Archive the rule"
+              confirm="Archive the automation"
               onConfirm={archive}
             >
               Version {held.version} stops reacting to events in {workspace}. Its runs stay in the
@@ -153,7 +153,7 @@ function RulePage() {
       {stored && allowed.has("reflexr:update_rule") ? (
         <>
           <RulePipeline rule={held.rule as Record<string, unknown>} />
-          <form aria-label="Edit the rule" className="flex flex-col gap-2" action={save}>
+          <form aria-label="Edit the automation" className="flex flex-col gap-2" action={save}>
             {current > base && (
               <Alert tone="info">
                 <span className="flex flex-wrap items-center gap-2">
@@ -172,7 +172,7 @@ function RulePage() {
               </Alert>
             )}
             <TextField
-              label="Rule, as reflexr's JSON"
+              label="Automation, as reflexr's JSON"
               value={text}
               onValueChange={setText}
               error={refused}
@@ -195,16 +195,16 @@ function NotFound() {
   const { tenant, workspace } = Route.useParams();
   return (
     <NotFoundPage
-      title="Rule not found"
+      title="Automation not found"
       action={
         <ButtonLink
           render={<Link to="/t/$tenant/w/$workspace/rules" params={{ tenant, workspace }} />}
         >
-          All rules
+          All automations
         </ButtonLink>
       }
     >
-      There's no rule here by that name: it may have been archived.
+      There's no automation here by that name: it may have been archived.
     </NotFoundPage>
   );
 }

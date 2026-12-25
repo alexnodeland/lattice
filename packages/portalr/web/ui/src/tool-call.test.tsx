@@ -26,10 +26,10 @@ test("closed, a call says what it did in plain words, a line of what about, and 
   );
   const calls = screen.getByRole("list", { name: "Tools" });
   const [running, done] = calls.getByRole("button", { expanded: false }).elements();
-  expect(running?.textContent).toContain("Making an artifact");
+  expect(running?.textContent).toContain("Making a file");
   await expect.element(calls.getByText("Running")).toBeVisible();
   // Done needs no word; its line is its title, never its JSON nor its tool's id.
-  expect(done?.textContent).toBe("Read an artifactLaunch");
+  expect(done?.textContent).toBe("Read a fileLaunch");
   await expect.element(calls.getByText("What it was asked").first()).not.toBeVisible();
 });
 
@@ -41,7 +41,7 @@ test("open, it shows its arguments indented and what it returned, each to copy",
       <ToolCall tool={tool()} />
     </ToolCalls>,
   );
-  await screen.getByRole("button", { name: /^Made an artifact/ }).click();
+  await screen.getByRole("button", { name: /^Made a file/ }).click();
   // Formatted once the view has loaded: keys and values apart; Raw is the value as recorded.
   await expect.element(screen.getByText('"Ship Friday"')).toBeVisible();
   await screen.getByRole("button", { name: "Raw" }).click();
@@ -96,9 +96,9 @@ test("a failed or refused call says why where it is closed, and under its own na
   const [failed, refused] = screen.getByRole("button", { expanded: false }).elements();
   expect(failed?.textContent).toContain("the disk is full");
   expect(refused?.textContent).toContain("Field required");
-  await screen.getByRole("button", { name: /^Drafted a rule/ }).click();
+  await screen.getByRole("button", { name: /^Drafted an automation/ }).click();
   await expect.element(screen.getByText("Why it was refused")).toBeVisible();
-  await screen.getByRole("button", { name: /^Made an artifact/ }).click();
+  await screen.getByRole("button", { name: /^Made a file/ }).click();
   await expect.element(screen.getByText("Why it failed", { exact: true })).toBeVisible();
 });
 
@@ -109,7 +109,7 @@ test("a long value is capped, and scrolls; a value that isn't JSON is shown as i
       <ToolCall tool={tool({ args: "not JSON…", result: long })} />
     </ToolCalls>,
   );
-  await screen.getByRole("button", { name: /^Made an artifact/ }).click();
+  await screen.getByRole("button", { name: /^Made a file/ }).click();
   await expect.element(screen.getByText("not JSON…").last()).toBeVisible();
   const result = screen.getByRole("region", { name: "The result of create_artifact" }).element();
   expect(result.scrollHeight).toBeGreaterThan(result.clientHeight);
@@ -123,7 +123,7 @@ test("a value the run cut short says so, and one that only ends in an ellipsis d
       <ToolCall tool={tool({ result: "The first part…", resultCut: true })} />
     </ToolCalls>,
   );
-  await screen.getByRole("button", { name: /^Made an artifact/ }).click();
+  await screen.getByRole("button", { name: /^Made a file/ }).click();
   await expect
     .element(screen.getByText("Cut short: the run keeps the first part of each value."))
     .toBeVisible();
@@ -137,7 +137,7 @@ test("a status the run didn't name is said as it was", async () => {
     </ToolCalls>,
   );
   await expect.element(screen.getByText("skipped")).toBeVisible();
-  await screen.getByRole("button", { name: /^Made an artifact/ }).click();
+  await screen.getByRole("button", { name: /^Made a file/ }).click();
   await expect.element(screen.getByText("{}", { exact: true })).toBeVisible();
 });
 
@@ -219,7 +219,7 @@ test("a value cut short is formatted from what parses, and one that isn't JSON h
       />
     </ToolCalls>,
   );
-  await screen.getByRole("button", { name: /^Made an artifact/ }).click();
+  await screen.getByRole("button", { name: /^Made a file/ }).click();
   await expect.element(screen.getByText('"Ship Fri"')).toBeVisible();
   const note = screen.getByText("Cut short: values at the end may be incomplete.");
   await expect.element(note).toBeVisible();
@@ -246,7 +246,7 @@ test("each part has its own view, a scalar has none, and a string's direction ma
       />
     </ToolCalls>,
   );
-  await screen.getByRole("button", { name: /^Made an artifact/ }).click();
+  await screen.getByRole("button", { name: /^Made a file/ }).click();
   const args = screen.getByRole("group", { name: "View of the arguments of create_artifact" });
   const result = screen.getByRole("group", { name: "View of the result of create_artifact" });
   await args.getByRole("button", { name: "Raw" }).click();
@@ -267,7 +267,7 @@ test("each part has its own view, a scalar has none, and a string's direction ma
       <ToolCall key="scalar" tool={tool({ args: "42", result: '"done"' })} />
     </ToolCalls>,
   );
-  await screen.getByRole("button", { name: /^Made an artifact/ }).click();
+  await screen.getByRole("button", { name: /^Made a file/ }).click();
   const shown = screen.getByRole("region", { name: "The arguments of create_artifact" });
   await expect.element(shown.getByText("42")).toBeVisible();
   expect(screen.getByRole("group").elements()).toHaveLength(0);
@@ -280,7 +280,7 @@ test("a value too heavy to lay out is shown as recorded, with a note", async () 
       <ToolCall tool={tool({ args: wide, result: "ok" })} />
     </ToolCalls>,
   );
-  await screen.getByRole("button", { name: /^Made an artifact/ }).click();
+  await screen.getByRole("button", { name: /^Made a file/ }).click();
   await expect.element(screen.getByText("Too much to format: shown as recorded.")).toBeVisible();
   expect(screen.getByRole("group").elements()).toHaveLength(0);
 });
@@ -295,7 +295,7 @@ test("Raw shows, and copies, a long number exactly as recorded", async () => {
       <ToolCall tool={tool({ args })} />
     </ToolCalls>,
   );
-  await screen.getByRole("button", { name: /^Made an artifact/ }).click();
+  await screen.getByRole("button", { name: /^Made a file/ }).click();
   const view = screen.getByRole("group", { name: "View of the arguments of create_artifact" });
   await view.getByRole("button", { name: "Raw" }).click();
   const region = screen.getByRole("region", { name: "The arguments of create_artifact" });

@@ -37,7 +37,7 @@ test("a member is named with their kind, and people are listed first", () => {
 test("a grant reads as whom it is to, and where", () => {
   expect(whom({ kind: "group", id: "ops" })).toBe("ops (group)");
   expect(whom({ kind: "rule", rule: "tickets:triage", workspace: "ws_1" })).toBe(
-    "tickets:triage (rule in ws_1)",
+    "tickets:triage (automation in ws_1)",
   );
   expect(whom({ kind: "user", id: "bob" })).toBe("bob (person)");
   // In a sentence, a member is their id, and a group or a rule is named as one.
@@ -45,11 +45,11 @@ test("a grant reads as whom it is to, and where", () => {
   expect(whomIn({ kind: "service_principal", id: "ci" })).toBe("the service principal ci");
   expect(whomIn({ kind: "group", id: "ops" })).toBe("the group ops");
   expect(whomIn({ kind: "rule", rule: "tickets:triage", workspace: "ws_1" })).toBe(
-    "the rule tickets:triage in ws_1",
+    "the automation tickets:triage in ws_1",
   );
   expect(where({ kind: "tenant" })).toBe("the tenant");
   expect(where({ kind: "workspace", workspace: "ws_1" })).toBe("workspace ws_1");
-  expect(where({ kind: "thread", workspace: "ws_1", id: "t_1" })).toBe("thread t_1 in ws_1");
+  expect(where({ kind: "thread", workspace: "ws_1", id: "t_1" })).toBe("chat t_1 in ws_1");
 });
 
 test("a form's kind:id names a grantee of the kinds it takes, and nothing else", () => {

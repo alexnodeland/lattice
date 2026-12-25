@@ -14,13 +14,13 @@ afterEach(() => vi.unstubAllGlobals());
 
 const WIDTHS = [320, 360, 390, 430, 768];
 const ROUTES: [string, string, string[], boolean?][] = [
-  ["the threads list", "/t/acme/w/notes", ["Waiting for you"]],
+  ["the chats list", "/t/acme/w/notes", ["Waiting for you"]],
   [
-    "a thread with a question",
+    "a chat with a question",
     "/t/acme/w/notes/threads/thr_1",
     ["Which week should the note cover?"],
   ],
-  ["an artifact", "/t/acme/w/notes/artifacts/note_1", ["Ship on"]],
+  ["a file", "/t/acme/w/notes/artifacts/note_1", ["Ship on"]],
   ["the sign-in page", "/sign-in", ["Sign in"], true],
 ];
 for (const [what, path, seen, signedOut] of ROUTES) {
@@ -51,9 +51,13 @@ for (const [what, path, seen, signedOut] of ROUTES) {
 
 // A rule drafted in a thread, and its page: the pipeline, an edit's changes, and the JSON opened.
 const RULES: [string, string, string][] = [
-  ["a thread with a rule and an edit of it", "/t/acme/w/notes/threads/thr_r", "The rule, as JSON"],
-  ["a rule's page", "/t/acme/w/notes/artifacts/rule_1", "The rule, as JSON"],
-  ["the proposals, a rule's among them", "/t/acme/w/notes/proposals", ""],
+  [
+    "a chat with an automation and an edit of it",
+    "/t/acme/w/notes/threads/thr_r",
+    "The automation, as JSON",
+  ],
+  ["an automation's page", "/t/acme/w/notes/artifacts/rule_1", "The automation, as JSON"],
+  ["the proposals, an automation's among them", "/t/acme/w/notes/proposals", ""],
 ];
 for (const [what, path, fold] of RULES) {
   for (const width of WIDTHS) {

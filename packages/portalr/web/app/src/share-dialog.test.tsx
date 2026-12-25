@@ -28,7 +28,7 @@ function Opened({
   return (
     <>
       <button type="button" ref={back} onClick={() => setOpen(true)}>
-        Thread actions
+        Chat actions
       </button>
       <ShareDialog
         open={open}
@@ -47,8 +47,8 @@ function Opened({
 
 test("the dialog lists who holds a role, starts at the person, and returns to the menu", async () => {
   const screen = await render(<Opened />);
-  await screen.getByRole("button", { name: "Thread actions" }).click();
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" });
+  await screen.getByRole("button", { name: "Chat actions" }).click();
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" });
   const row = dialog.getByRole("listitem");
   await expect.element(row.getByText("erin", { exact: true })).toBeVisible();
   await expect.element(row.getByText("editor", { exact: true })).toBeVisible();
@@ -56,7 +56,7 @@ test("the dialog lists who holds a role, starts at the person, and returns to th
   await expect.element(dialog.getByRole("button", { name: "Revoke erin as editor" })).toBeVisible();
   await expect.element(dialog.getByRole("combobox", { name: "Person" })).toHaveFocus();
   await dialog.getByRole("button", { name: "Close" }).click();
-  await expect.element(screen.getByRole("button", { name: "Thread actions" })).toHaveFocus();
+  await expect.element(screen.getByRole("button", { name: "Chat actions" })).toHaveFocus();
 });
 
 test("sharing sends the person and the role, and a refusal is said for the form", async () => {
@@ -64,8 +64,8 @@ test("sharing sends the person and the role, and a refusal is said for the form"
     async () => ({ outcome: "refused", status: 403, reasons: ["no"] }) as never,
   );
   const screen = await render(<Opened onGrant={onGrant} />);
-  await screen.getByRole("button", { name: "Thread actions" }).click();
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" });
+  await screen.getByRole("button", { name: "Chat actions" }).click();
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" });
   await choose(dialog, "Person", "vera");
   await choose(dialog, "Role", "editor");
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
@@ -76,7 +76,7 @@ test("sharing sends the person and the role, and a refusal is said for the form"
 test("revoking sends the grant as it is", async () => {
   const onRevoke = vi.fn(async () => done);
   const screen = await render(<Opened onRevoke={onRevoke} />);
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await screen.getByRole("button", { name: "Revoke erin as editor" }).click();
   await screen.getByRole("alertdialog").getByRole("button", { name: "Revoke the role" }).click();
   expect(onRevoke).toHaveBeenCalledExactlyOnceWith(erin);
@@ -84,8 +84,8 @@ test("revoking sends the grant as it is", async () => {
 
 test("each empty state says why", async () => {
   const screen = await render(<Opened grants={null} people={[]} />);
-  await screen.getByRole("button", { name: "Thread actions" }).click();
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" });
+  await screen.getByRole("button", { name: "Chat actions" }).click();
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" });
   await expect
     .element(dialog.getByText("You may share it, but not see who holds a role on it."))
     .toBeVisible();
@@ -99,7 +99,7 @@ const named: Names = namesOf({ [VERA]: "vera@acme.test", erin: "erin@acme.test" 
 
 test("people are offered and listed by their email, a short id where the server names none", async () => {
   const screen = await render(<Opened people={[VERA, GONE]} names={named} grants={[erin]} />);
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   const people = await optionsOf(screen, "Person");
   expect(people).toContain("vera@acme.test");
   expect(people).toContain("c0ffee00…");
@@ -112,14 +112,14 @@ test("people are offered and listed by their email, a short id where the server 
 test("what is sent for a person is their id, not their email", async () => {
   const onGrant = vi.fn(async () => done);
   const screen = await render(<Opened people={[VERA]} names={named} onGrant={onGrant} />);
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await screen.getByRole("button", { name: "Share", exact: true }).click();
   await vi.waitFor(() => expect(onGrant).toHaveBeenCalledWith(VERA, "viewer"));
 });
 
 test("the revoke dialog names a person as the list does", async () => {
   const screen = await render(<Opened names={named} />);
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await screen.getByRole("button", { name: "Revoke erin@acme.test as editor" }).click();
   await expect
     .element(screen.getByRole("alertdialog", { name: "Revoke erin@acme.test's editor role?" }))
@@ -128,7 +128,7 @@ test("the revoke dialog names a person as the list does", async () => {
 
 test("a name arriving does not close an open revoke confirmation", async () => {
   const screen = await render(<Opened />);
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await screen.getByRole("button", { name: "Revoke erin as editor" }).click();
   const confirmation = screen.getByRole("alertdialog", { name: "Revoke erin's editor role?" });
   await expect.element(confirmation).toBeVisible();
@@ -146,7 +146,7 @@ test("people are offered in the order of what is shown", async () => {
       names={namesOf({ [VERA]: "zoe@acme.test", zed: "adam@acme.test" })}
     />,
   );
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   const options = await optionsOf(screen, "Person");
   expect(options.filter((option) => option?.includes("@") || option?.endsWith("…"))).toEqual([
     "adam@acme.test",
@@ -157,8 +157,8 @@ test("people are offered in the order of what is shown", async () => {
 
 test("Share is modal: Tab and Shift+Tab go round its own controls, Close among them", async () => {
   const screen = await render(<Opened />);
-  await screen.getByRole("button", { name: "Thread actions" }).click();
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" });
+  await screen.getByRole("button", { name: "Chat actions" }).click();
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" });
   await expect.element(dialog).toHaveAttribute("aria-modal", "true");
   // Once its first focus has landed in it, as it opens.
   await expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);

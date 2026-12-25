@@ -74,7 +74,7 @@ test("the page asks nothing of how full the chat is as it loads or as a message 
     .element(screen.getByRole("log", { name: "Messages" }).getByText("Hello?"))
     .toBeVisible();
   expect(reads).toHaveLength(0);
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await expect
     .element(screen.getByText("Nearly full: 9,200 of 10,000 tokens used (92%) with Default."))
     .toBeVisible();
@@ -89,7 +89,7 @@ test("it measures against the model this browser remembers for the thread before
     artifactrLog: LOG,
   });
   await expect.element(screen.getByText("Plan it")).toBeVisible();
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await expect.element(screen.getByText(/^Nearly full: .* with Deep\.$/)).toBeVisible();
   expect(reads.at(-1)?.searchParams.get("model")).toBe("deep");
   await userEvent.keyboard("{Escape}");
@@ -98,13 +98,13 @@ test("it measures against the model this browser remembers for the thread before
   await expect
     .element(screen.getByRole("combobox", { name: "Model" }))
     .toHaveTextContent("Deep · thinks first");
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await expect.poll(() => reads.length).toBe(2);
   expect(reads.at(-1)?.searchParams.get("model")).toBe("deep");
   await userEvent.keyboard("{Escape}");
   // The default, chosen, names no model.
   await choose(screen, "Model", "Default");
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await expect.poll(() => reads.length).toBe(3);
   expect(reads.at(-1)?.searchParams.has("model")).toBe(false);
 });

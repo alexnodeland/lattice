@@ -20,3 +20,12 @@ Feature: Settings
     Then "look (reads)" is unchecked in "Blender's tools"
     When they set "Blender's tools" back to the default
     Then "look (reads)" is checked in "Blender's tools"
+
+  Scenario: A tenant turns a chat's own compaction off, told in words, and back
+    Given alice has signed in to admin
+    When they open Settings for the tenant
+    Then "Compact a long chat by itself" is on, in words
+    When they choose "Off" for "Compact a long chat by itself" and save
+    Then "Compact a long chat by itself" is off, set here
+    When they set "Compact a long chat by itself" back to the default
+    Then "Compact a long chat by itself" is on, in words

@@ -70,3 +70,26 @@ Then("{string} is checked in {string}", async ({ page }, tool: string, setting: 
   const box = page.getByRole("group", { name: setting }).getByRole("checkbox", { name: tool });
   await expect(box).toBeChecked();
 });
+
+/** A switch's row: it is told in words, "On" and "Off", never by a colour alone. */
+const switchOf = (page: Page, name: string) => page.getByRole("radiogroup", { name });
+
+Then("{string} is on, in words", async ({ page }, name: string) => {
+  await expect(switchOf(page, name).getByRole("radio", { name: "On" })).toBeChecked();
+  await expect(page.getByText("Applies: on.")).toBeVisible();
+});
+
+When(
+  "they choose {string} for {string} and save",
+  async ({ page }, choice: string, name: string) => {
+    await switchOf(page, name).getByRole("radio", { name: choice }).click();
+    await page.getByRole("button", { name: `Save ${name}` }).click();
+    await expect(page.getByRole("status").filter({ hasText: `${name}: ` })).toBeVisible();
+  },
+);
+
+Then("{string} is off, set here", async ({ page }, name: string) => {
+  await expect(switchOf(page, name).getByRole("radio", { name: "Off" })).toBeChecked();
+  await expect(page.getByText("Applies: off.")).toBeVisible();
+  await expect(page.getByText(/^Set here to off by /)).toBeVisible();
+});

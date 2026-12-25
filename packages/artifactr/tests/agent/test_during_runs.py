@@ -222,7 +222,8 @@ async def test_in_suggest_mode_edits_become_proposals(
     [proposal] = await ws.proposals()
     assert proposal.artifact_id == "n1"
     assert f"Proposed as {proposal.id}" in _tool_return(script.requests[1])
-    assert f"Your proposals awaiting review: {proposal.id} (for n1)." in script.instructions(1)
+    awaiting = f"Your proposals awaiting review: {proposal.id} (for n1)."
+    assert awaiting in script.told(1)[-1]
 
 
 async def test_the_agent_can_propose_explicitly(ws: Workspace, thread: Thread, gate: Gate) -> None:

@@ -271,7 +271,7 @@ wheels = [
 
 [[package]]
 name = "artifactr-ai"
-version = "0.20.0"
+version = "0.21.0"
 source = { editable = "packages/artifactr" }
 dependencies = [
     { name = "jsonpatch" },
@@ -1530,7 +1530,7 @@ wheels = [
 
 [[package]]
 name = "grantr"
-version = "0.17.1"
+version = "0.17.2"
 source = { editable = "packages/grantr" }
 dependencies = [
     { name = "lattice-core-ai" },
@@ -3380,7 +3380,7 @@ wheels = [
 
 [[package]]
 name = "portalr"
-version = "0.23.0"
+version = "0.24.0"
 source = { editable = "packages/portalr" }
 dependencies = [
     { name = "fastapi" },

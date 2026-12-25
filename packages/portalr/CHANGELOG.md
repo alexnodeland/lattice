@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.23.0...portalr-v0.24.0) (2026-12-25)
+
+
+### Features
+
+* **portalr:** say on the approval card that a call is about something hidden, and offer only to deny it ([#1694](https://github.com/alexnodeland/lattice/issues/1694)) ([67d3799](https://github.com/alexnodeland/lattice/commit/67d3799c1c35784eeaec28690f71595d2fc11d87))
+
 ## [0.23.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.22.0...portalr-v0.23.0) (2026-12-25)
 
 

@@ -271,7 +271,7 @@ wheels = [
 
 [[package]]
 name = "artifactr-ai"
-version = "0.17.0"
+version = "0.18.0"
 source = { editable = "packages/artifactr" }
 dependencies = [
     { name = "jsonpatch" },
@@ -1530,7 +1530,7 @@ wheels = [
 
 [[package]]
 name = "grantr"
-version = "0.15.0"
+version = "0.16.0"
 source = { editable = "packages/grantr" }
 dependencies = [
     { name = "lattice-core-ai" },
@@ -2318,7 +2318,7 @@ workflows = [{ name = "actionlint-py", specifier = ">=1.7.12" }]
 
 [[package]]
 name = "lattice-core-ai"
-version = "0.19.0"
+version = "0.20.0"
 source = { editable = "packages/lattice-core" }
 dependencies = [
     { name = "pydantic" },
@@ -3380,7 +3380,7 @@ wheels = [
 
 [[package]]
 name = "portalr"
-version = "0.20.0"
+version = "0.21.0"
 source = { editable = "packages/portalr" }
 dependencies = [
     { name = "fastapi" },
@@ -4424,7 +4424,7 @@ wheels = [
 
 [[package]]
 name = "relayr-ai"
-version = "0.7.0"
+version = "0.8.0"
 source = { editable = "packages/relayr" }
 dependencies = [
     { name = "artifactr-ai" },
@@ -5026,7 +5026,7 @@ wheels = [
 
 [[package]]
 name = "stackr"
-version = "0.10.0"
+version = "0.11.0"
 source = { virtual = "packages/stackr" }
 
 [package.dev-dependencies]

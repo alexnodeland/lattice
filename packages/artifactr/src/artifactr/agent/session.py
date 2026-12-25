@@ -151,13 +151,21 @@ class Session[AppDepsT]:
         )
 
 
-async def load_history(workspace: Workspace, thread_id: ThreadId) -> list[ModelMessage]:
-    """Return a thread's model history, to pass as ``message_history``."""
+async def history_chunks(workspace: Workspace, thread_id: ThreadId) -> list[list[ModelMessage]]:
+    """Return a thread's model history as it was saved: the messages of each run segment."""
     return [
-        message
+        ModelMessagesTypeAdapter.validate_json(chunk.messages)
         for chunk in await workspace.history(thread_id)
-        for message in ModelMessagesTypeAdapter.validate_json(chunk.messages)
     ]
+
+
+async def load_history(workspace: Workspace, thread_id: ThreadId) -> list[ModelMessage]:
+    """Return a thread's model history, to pass as ``message_history``.
+
+    It is whole: a compaction leaves nothing out of it. What a request is sent is that history
+    after :func:`artifactr.agent.compaction.cleared` (ADR-0110).
+    """
+    return [message for chunk in await history_chunks(workspace, thread_id) for message in chunk]
 
 
 async def last_seen(workspace: Workspace, thread_id: ThreadId) -> int:

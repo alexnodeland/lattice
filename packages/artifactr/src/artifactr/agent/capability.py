@@ -60,6 +60,7 @@ from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.usage import RequestUsage
 from pydantic_ai.usage import RunUsage as PydanticUsage
 
+from artifactr.agent.compaction import cleared
 from artifactr.agent.live import StepUsed
 from artifactr.agent.session import Session, last_seen
 from artifactr.agent.shown import (
@@ -88,6 +89,7 @@ from artifactr.core import (
     RunStarted,
     RunUsage,
     StepUsage,
+    Thread,
     ToolCalled,
     ToolReturned,
     VersionConflict,
@@ -321,23 +323,29 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
 
         What is told is added to the request and saved with the run's messages, so the next
         request holds it too, in the same place. What the messages show of an artifact hidden
-        from whom the run acts for is left out of the request alone.
+        from whom the run acts for is left out of the request alone, and so are the old tool
+        results of the thread's compaction, and the artifact pieces told before it (ADR-0110):
+        the run's own messages, and what is saved, stay whole. The thread is read once, here, so
+        that what is left out and what is told afterwards go by the same compaction.
         """
+        thread = await ctx.deps.workspace.thread(ctx.deps.thread_id)
         hides = await ctx.deps.workspace.hidden()
-        messages = without(request_context.messages, hides.artifacts)
-        if news := await self._news(ctx, messages):
+        messages = without(cleared(request_context.messages, thread.compaction), hides.artifacts)
+        if news := await self._news(ctx, messages, thread):
             told = ModelRequest(parts=news)
             ctx.messages.append(told)
             messages = [*messages, told]
         request_context.messages = messages
         return request_context
 
-    async def _news(self, ctx: Context, messages: Sequence[ModelMessage]) -> list[UserPromptPart]:
+    async def _news(
+        self, ctx: Context, messages: Sequence[ModelMessage], thread: Thread
+    ) -> list[UserPromptPart]:
         """What the messages don't show yet of the workspace as it is now."""
         session = ctx.deps
         workspace = session.workspace
         known = shown(messages)
-        thread = await workspace.thread(session.thread_id)
+        compaction = None if thread.compaction is None else thread.compaction.compaction_id
         news: list[UserPromptPart] = []
         if thread.mode != known.mode:
             news.append(mode_told(thread.mode, SUGGEST if thread.mode == "suggest" else EDIT))
@@ -347,8 +355,14 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
             before = known.artifacts.pop(artifact_id, None)
             if before is None or before[0] != artifact.version:
                 just_read = _just_read(messages, artifact)
-                news.append(artifact_told(artifact, text, before=before, just_read=just_read))
-        news += [unfollowed_told(artifact_id) for artifact_id in known.artifacts]
+                news.append(
+                    artifact_told(
+                        artifact, text, before=before, just_read=just_read, compaction=compaction
+                    )
+                )
+        news += [
+            unfollowed_told(artifact_id, compaction=compaction) for artifact_id in known.artifacts
+        ]
         mine = [
             p
             for p in await workspace.proposals()

@@ -188,7 +188,15 @@ from artifactr.core.questions import (
     answer_for_model,
     check_answer,
 )
-from artifactr.core.rules import Fact, NotLoaded, commit, needs, record
+from artifactr.core.rules import (
+    NOTHING_NEW,
+    NOTHING_TO_CLEAR,
+    Fact,
+    NotLoaded,
+    commit,
+    needs,
+    record,
+)
 from artifactr.core.state import (
     Applied,
     CommitResult,
@@ -211,6 +219,8 @@ from artifactr.core.visibility import Hides, Visibility
 
 __all__ = [
     "ASK_USER",
+    "NOTHING_NEW",
+    "NOTHING_TO_CLEAR",
     "PAGE",
     "PROTOCOL",
     "TARGET_KINDS",

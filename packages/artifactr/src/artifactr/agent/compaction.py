@@ -19,6 +19,7 @@ from pydantic_ai import (
     ModelMessage,
     ModelRequest,
     ModelRequestPart,
+    ModelResponse,
     RetryPromptPart,
     SystemPromptPart,
     TextContent,
@@ -179,10 +180,26 @@ def is_summary(message: ModelMessage) -> bool:
 def boundary_index(messages: Sequence[ModelMessage], run_id: str) -> int | None:
     """Where the first message of a run is.
 
-    pydantic-ai stamps its ``run_id`` on each message a run makes, and a request merged into its
-    neighbour loses it.
+    pydantic-ai stamps its ``run_id`` on each message a run makes, and merges requests that follow
+    one another into one that has none: a turn's message and what it is told of the workspace. So
+    where the first that has the id follows a request that has none, the run begins with that.
     """
-    return next((i for i, message in enumerate(messages) if message.run_id == run_id), None)
+    at = next((i for i, message in enumerate(messages) if message.run_id == run_id), None)
+    if at and isinstance(before := messages[at - 1], ModelRequest) and before.run_id is None:
+        return at - 1
+    return at
+
+
+def _unanswering(message: ModelMessage) -> ModelMessage:
+    """The first message that stays, without what answered calls made before it.
+
+    There are some where the turn before ended with them, as one that was stopped does: they are
+    merged into the next turn's first request, and a provider refuses an answer to no call.
+    """
+    if isinstance(message, ModelResponse):
+        return message
+    parts = [p for p in message.parts if not isinstance(p, ToolReturnPart | RetryPromptPart)]
+    return message if len(parts) == len(message.parts) else replace(message, parts=parts)
 
 
 def _rendered(compaction: Compaction) -> str:
@@ -252,7 +269,8 @@ def view(
         # with those after it as without them.
         covered = len(without(everything[:at], hidden, run_id=run_id))
         text = TextContent(_rendered(compaction), metadata={SUMMARY_MARK: True})
-        seen = [ModelRequest(parts=[UserPromptPart([text])]), *seen[covered:]]
+        stays = [_unanswering(message) for message in seen[covered : covered + 1]]
+        seen = [ModelRequest(parts=[UserPromptPart([text])]), *stays, *seen[covered + 1 :]]
     return cleared(seen, compaction)
 
 

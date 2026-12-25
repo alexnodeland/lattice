@@ -27,6 +27,7 @@ from pydantic_ai import (
     ToolReturnPart,
     UserPromptPart,
 )
+from pydantic_ai.messages import repair_messages
 
 import artifactr.agent.runner as runner_module
 from artifactr.agent.compaction import (
@@ -269,6 +270,25 @@ async def test_a_call_in_the_summarys_answer_is_never_carried_out(chat: Chat) ->
     assert event.usage is not None, "it cost what it cost"
     assert event.clears_to > datetime(1970, 1, 2, tzinfo=UTC), "the clearing is still recorded"
     assert result.ok
+
+
+async def test_the_first_turn_that_stays_keeps_its_message_where_it_was_told_of_a_change(
+    chat: Chat,
+) -> None:
+    """What a turn is told of the workspace is merged into its first request, which loses its id."""
+    chat.script += [*BEFORE, SUMMARY, "Yes."]
+    for words in PROMPTS:
+        if words == "Look again.":
+            await chat.edit("Step 1:", "Step 1, urgent:")
+        await chat.say(words)
+    await chat.compact()
+    await chat.say("And now?")
+    await chat.client.aclose()
+    [event] = compacted(await chat.ws.read())
+    assert event.summarizes_to is not None
+    told = user_texts(chat.sent[-1])
+    assert "Look again." in told, "the first of the two turns that stay"
+    assert [words for words in told if words in PROMPTS] == PROMPTS[2:]
 
 
 # ─── when a summary can't be had (pin 8) ──────────────────────────────────────
@@ -815,6 +835,41 @@ async def test_open_items_are_carried_by_id_and_a_paused_turn_stays_whole(
     ]
     assert returns == ["q1"], "the answer still matches its call"
     await ws.commit(RespondToProposal(proposal_id=proposal.id, decision="accept"))
+
+
+def test_a_turn_merged_with_the_results_of_the_one_before_stays_without_them() -> None:
+    """The turn before was stopped as a tool had answered, so its results came to be the next
+    turn's first request: a provider refuses the answer to a call that it isn't sent."""
+    called = ToolCallPart("look_up", {}, tool_call_id="c1")
+    messages = repair_messages(
+        [
+            ModelRequest(parts=[UserPromptPart("Look it up")], run_id="r1"),
+            ModelResponse(parts=[called], run_id="r1"),
+            ModelRequest(parts=[ToolReturnPart("look_up", "7", tool_call_id="c1")], run_id="r1"),
+            ModelRequest(parts=[UserPromptPart("Never mind")], run_id="r2"),
+            ModelResponse(parts=[TextPart("ok")], run_id="r2"),
+        ]
+    )
+    assert [message.run_id for message in messages] == ["r1", "r1", None, "r2"]
+    assert boundary_index(messages, "r2") == 2
+    compaction = Compaction(
+        compaction_id="cmp_1", clears_to=datetime(1970, 1, 1, tzinfo=UTC), summarizes_to="r2"
+    )
+    _, first, reply = view(messages, compaction)
+    assert [part.part_kind for part in first.parts] == ["user-prompt"]
+    assert "Never mind" in str(first)
+    assert reply == messages[-1]
+    assert len(messages[2].parts) == 2, "the messages themselves are not changed"
+
+
+def test_a_part_that_begins_with_a_reply_stays_as_it_is() -> None:
+    """As where everything the turn was asked is hidden from who it is sent for."""
+    asked = ModelRequest(parts=[UserPromptPart("Look it up")], run_id="r1")
+    replies = [ModelResponse(parts=[TextPart(words)], run_id=words) for words in ("r1", "r2")]
+    compaction = Compaction(
+        compaction_id="cmp_1", clears_to=datetime(1970, 1, 1, tzinfo=UTC), summarizes_to="r2"
+    )
+    assert view([asked, *replies], compaction)[1:] == replies[1:]
 
 
 def test_a_summary_ends_between_turns_by_the_run_that_made_the_first_message_kept() -> None:

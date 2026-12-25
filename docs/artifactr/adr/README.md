@@ -59,7 +59,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0053](0053-one-site-for-the-family.md) | One site for lattice | Accepted |
 | [0054](0054-dashboards-from-the-checkout.md) | Dashboards from the checkout | Accepted |
 | [0055](0055-turns-from-the-log.md) | Turns from the log | Accepted; its batching amended by 0057, its claim by 0069, its hand-over by 0070, and amendments |
-| [0056](0056-access-asked-in-every-workspace-method.md) | Access asked in every workspace method | Accepted, amended by 0058 and 0062 |
+| [0056](0056-access-asked-in-every-workspace-method.md) | Access asked in every workspace method | Accepted, amended by 0058, 0062 and 0114 |
 | [0057](0057-a-turn-acts-for-one-author.md) | A turn acts for one author | Accepted, amended by 0107 |
 | [0058](0058-a-tenants-workspaces-listed-by-what-each-actor-may-open.md) | A tenant's workspaces, listed by what each actor may open | Accepted |
 | [0059](0059-a-turn-starts-from-an-empty-context.md) | A turn starts from an empty context | Accepted |
@@ -116,6 +116,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0110](0110-compaction-clears-old-tool-results-once-and-every-request-reads-the-cut.md) | Compaction clears old tool results once, and every request reads the cut | Accepted |
 | [0111](0111-a-paused-approvals-request-carries-what-the-thread-had-read.md) | A paused approval's request carries what the thread had read | Accepted |
 | [0112](0112-a-summary-is-lines-with-quotes-asked-for-as-the-threads-own-next-request-and-committed-with-the-clearing.md) | A summary is lines with quotes, asked for as the thread's own next request and committed with the clearing | Accepted, amended 2026-12-25 |
-| [0113](0113-a-chat-has-limits-of-its-own-else-its-starters-and-its-workspace-bounds-them.md) | A chat has limits of its own, else its starter's, and its workspace bounds them | Proposed |
+| [0113](0113-a-chat-has-limits-of-its-own-else-its-starters-and-its-workspace-bounds-them.md) | A chat has limits of its own, else its starter's, and its workspace bounds them | Accepted |
+| [0114](0114-a-chat-that-is-nearly-full-compacts-by-itself-before-a-turn-once-for-each-tenth-it-gains.md) | A chat that is nearly full compacts by itself before a turn, once for each tenth it gains | Proposed |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

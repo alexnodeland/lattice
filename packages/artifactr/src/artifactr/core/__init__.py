@@ -48,7 +48,15 @@ from artifactr.core.commands import (
     SetThreadSetting,
     ThreadMode,
 )
-from artifactr.core.context import PAGE, ThreadContext, ThreadUsage, thread_context, thread_usage
+from artifactr.core.context import (
+    PAGE,
+    CompactionDue,
+    ThreadContext,
+    ThreadUsage,
+    compaction_due,
+    thread_context,
+    thread_usage,
+)
 from artifactr.core.errors import (
     AboveCeiling,
     AlreadyExists,
@@ -70,6 +78,7 @@ from artifactr.core.events import (
     ArtifactArchived,
     ArtifactChanged,
     ArtifactCreated,
+    AutomaticCompaction,
     Carried,
     DeferredAnswered,
     DeferredRequest,
@@ -148,6 +157,7 @@ from artifactr.core.limits import (
 )
 from artifactr.core.live import (
     AppLive,
+    Compacting,
     Draft,
     LiveEvent,
     LiveFrame,
@@ -270,6 +280,7 @@ __all__ = [
     "ArtifactCreated",
     "ArtifactId",
     "ArtifactTarget",
+    "AutomaticCompaction",
     "Carried",
     "Ceiling",
     "ChangeNote",
@@ -280,7 +291,9 @@ __all__ = [
     "CommandResult",
     "CommitResult",
     "CompactThread",
+    "Compacting",
     "Compaction",
+    "CompactionDue",
     "CompactionId",
     "CreateArtifact",
     "CreateThread",
@@ -426,6 +439,7 @@ __all__ = [
     "change_notes",
     "check_answer",
     "commit",
+    "compaction_due",
     "create_artifact",
     "delivered_to",
     "describe_patch",

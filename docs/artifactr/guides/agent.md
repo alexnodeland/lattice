@@ -121,7 +121,7 @@ Keep it so in what you add. Instructions that change from one request to the nex
 
 ### How long a chat may get
 
-A chat has three limits: whether it is compacted by itself, at what percent of its maximum, and the most tokens it may use with each model ([ADR-0113](../adr/0113-a-chat-has-limits-of-its-own-else-its-starters-and-its-workspace-bounds-them.md)). **Nothing acts on them yet:** a chat is compacted only when someone asks, and no message is refused. They can be set and read, for what comes next.
+A chat has three limits: whether it is compacted by itself, at what percent of its maximum, and the most tokens it may use with each model ([ADR-0113](../adr/0113-a-chat-has-limits-of-its-own-else-its-starters-and-its-workspace-bounds-them.md)). The first two say when a chat is compacted with nobody asking ([below](#a-chat-that-compacts-by-itself)). No message is refused yet for a chat that is at its maximum.
 
 ```python
 from artifactr.core import SetThreadSetting
@@ -156,6 +156,18 @@ workspaces = Workspaces(
 ```
 
 Every part may be left out. Without `settings`, each chat has lattice's defaults: compacted by itself, at 80 percent. Without `context_max`, no maximum can be set for a chat. Declare the same `context_max` in the registry your settings are read by.
+
+### A chat that compacts by itself
+
+As a turn begins in a chat that has reached its start, the `Runner` compacts it before the turn's first request ([ADR-0114](../adr/0114-a-chat-that-is-nearly-full-compacts-by-itself-before-a-turn-once-for-each-tenth-it-gains.md)). You turn it on by giving `Limits` a `window_of`, or settings with a `context-max`: without a maximum there is nothing to be near, and nothing happens.
+
+- **Old tool results go first.** If that leaves the chat a tenth of its maximum below the start, no model is asked. Otherwise the turn's own model writes a summary, as when someone asks for one, of what the turn's author may see.
+- **The turn may start later for it,** by as long as the model takes to write a page. A `compacting` live event says so, and `thread_compacted` has `automatic`, with what the chat used, its start and its maximum.
+- **It never costs anyone their turn.** Where the summary fails, takes longer than `Liveness` waits for a first output, or keeps no line, old results are cleared if that frees a tenth of the maximum, and the turn goes on. Stopping the run stops both.
+- **It is not tried at every turn.** A model is asked again only once a tenth of the maximum has passed out of the newest two turns since it was last asked.
+- **It is recorded as a step of the turn.** Your `authorize` is asked for `artifactr:record` as the `Runner`, `SystemActor(name="runner")`, and not for `artifactr:compact_thread`, which is for someone who asks: whoever may post and not compact still has a chat that goes on. To turn it off, set `compact:auto` off.
+- **It needs a size that was measured:** the last request's count, from your provider. A chat whose provider reports no usage is never known to be near its maximum.
+- **A run that goes on after an answer isn't compacted,** and neither is a turn's own work while it runs: the next turn makes the room.
 
 ## Change notes and steering
 

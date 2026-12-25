@@ -33,6 +33,7 @@ const run = (change: Partial<Artifactr.Run>): Artifactr.Run => ({
     truncated: false,
     framed: false,
     usage: null,
+    compacting: false,
   },
   requests: [],
   answered: [],

@@ -705,6 +705,7 @@ def _compact_thread(command: CompactThread, state: State, cut: Cut | None) -> Co
         reason=cut.reason,
         model=cut.model,
         usage=cut.usage,
+        automatic=cut.automatic,
     )
     return CommitResult(
         outcome=Recorded(),

@@ -542,6 +542,34 @@
       "title": "ArtifactTarget",
       "type": "object"
     },
+    "AutomaticCompaction": {
+      "description": "What a compaction nobody asked for went by, as a turn was about to start (ADR-0114).\n\nA later change of the thread's limits doesn't change what this says.",
+      "properties": {
+        "maximum_tokens": {
+          "title": "Maximum Tokens",
+          "type": "integer"
+        },
+        "run_id": {
+          "$ref": "#/$defs/RunId"
+        },
+        "start_tokens": {
+          "title": "Start Tokens",
+          "type": "integer"
+        },
+        "used_tokens": {
+          "title": "Used Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "run_id",
+        "used_tokens",
+        "start_tokens",
+        "maximum_tokens"
+      ],
+      "title": "AutomaticCompaction",
+      "type": "object"
+    },
     "Carried": {
       "description": "One open item a summary carries by id, read from the log when it was written.",
       "properties": {
@@ -823,6 +851,27 @@
         "type"
       ],
       "title": "CompactThread",
+      "type": "object"
+    },
+    "Compacting": {
+      "description": "The run's thread is being compacted before the turn's first request (ADR-0114).\n\nIt says no more than that, to everyone alike: what is hidden from whom is in no frame. It is\nsent as a model is asked for a summary, which takes about as long as a page's writing, and\nagain with ``done`` as that is over, whatever came of it: a compaction that took effect is\non the log, as ``thread_compacted``.",
+      "properties": {
+        "done": {
+          "default": false,
+          "title": "Done",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "compacting",
+          "default": "compacting",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Compacting",
       "type": "object"
     },
     "CompactionId": {
@@ -1653,6 +1702,7 @@
           "discriminator": {
             "mapping": {
               "app_live": "#/$defs/AppLive",
+              "compacting": "#/$defs/Compacting",
               "draft": "#/$defs/Draft",
               "part_ended": "#/$defs/PartEnded",
               "part_started": "#/$defs/PartStarted",
@@ -1687,6 +1737,9 @@
             },
             {
               "$ref": "#/$defs/UsageUpdate"
+            },
+            {
+              "$ref": "#/$defs/Compacting"
             }
           ],
           "title": "Event"
@@ -3420,8 +3473,19 @@
       "type": "object"
     },
     "ThreadCompacted": {
-      "description": "A thread's old tool results are left out of what its agent is sent, from now on.\n\nNothing is deleted. Who asked is the envelope's actor (ADR-0110).",
+      "description": "A thread's old tool results are left out of what its agent is sent, from now on.\n\nNothing is deleted. Who asked is the envelope's actor (ADR-0110); where nobody did, that is\nthe Runner, and ``automatic`` says why (ADR-0114).",
       "properties": {
+        "automatic": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AutomaticCompaction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "carries": {
           "default": [],
           "items": {

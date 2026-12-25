@@ -1,5 +1,6 @@
 """The agent's dependencies for one run, and its thread history."""
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -80,6 +81,12 @@ class Session[AppDepsT]:
     """Whether this is the request for a thread's summary (ADR-0112), not a run: nothing is
     recorded for it, and no tool is carried out."""
 
+    make_room: "Callable[[Session[AppDepsT]], Awaitable[None]] | None" = field(
+        default=None, repr=False, compare=False
+    )
+    """What is awaited once the run is on the log and before its first request: the Runner
+    compacts the thread there, if it is due (ADR-0114). It never fails the run."""
+
     delivered: Delivered = field(default_factory=Delivered, init=False, repr=False, compare=False)
     """How far the run has taken the log: to ``watch_after`` once it has started, then as far as
     its watcher delivers. The capability records it with the run's start and its end."""
@@ -124,6 +131,7 @@ class Session[AppDepsT]:
         message_ids: tuple[MessageId, ...] = (),
         model: str | None = None,
         summary: bool = False,
+        make_room: "Callable[[Session[AppDepsT]], Awaitable[None]] | None" = None,
     ) -> "Session[AppDepsT]":
         """Return a session for a new (or resuming) run of the thread's agent.
 
@@ -140,6 +148,7 @@ class Session[AppDepsT]:
             message_ids: The messages its start carries out.
             model: The model it asks for, by the host's name for it; ``None`` for the agent's.
             summary: Whether it is the request for a summary (ADR-0112).
+            make_room: What to await before the run's first request (ADR-0114).
         """
         run_id = run_id or new_run_id()
         actor = AgentActor(
@@ -155,6 +164,7 @@ class Session[AppDepsT]:
             message_ids=message_ids,
             model=model,
             summary=summary,
+            make_room=make_room,
         )
 
 

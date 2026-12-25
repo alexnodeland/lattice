@@ -71,6 +71,7 @@ from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequen
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 from datetime import timedelta
+from functools import partial
 from typing import Any, Final, Literal, Protocol
 
 from opentelemetry import baggage, trace
@@ -91,6 +92,7 @@ from pydantic_ai import (
     DeferredToolRequests,
     DeferredToolResults,
     ModelMessage,
+    ModelMessagesTypeAdapter,
     ModelResponse,
     ToolDenied,
 )
@@ -99,12 +101,17 @@ from pydantic_ai.models import Model
 
 from artifactr.agent.capability import hidden_from, redacted
 from artifactr.agent.compaction import (
+    AS_LITTLE_AS_CAN_BE,
     Cover,
     Written,
     boundary_index,
+    cleared,
     cover_of,
     cut_of,
+    grown_old,
     is_summary,
+    message_tokens,
+    told_again,
     view,
 )
 from artifactr.agent.live import FanoutChannel, forward_live
@@ -121,9 +128,14 @@ from artifactr.core import (
     AgentActor,
     AnswerDeferred,
     ArtifactId,
+    AutomaticCompaction,
     Command,
     CommandResult,
+    Compacting,
+    CompactionDue,
+    CompactionId,
     CompactThread,
+    Cut,
     DeferredAnswered,
     DeferredRequest,
     Envelope,
@@ -152,6 +164,7 @@ from artifactr.core import (
     WorkspaceId,
     acting_for,
     answer_for_model,
+    compaction_due,
     new_id,
     new_message_id,
     new_run_id,
@@ -171,7 +184,7 @@ from artifactr.telemetry.attributes import (
     WORKSPACE_ID,
 )
 from artifactr.telemetry.metrics import TURN_DURATION, TURNS
-from artifactr.workspace import Access, ThreadBusy, Workspace
+from artifactr.workspace import Access, HistoryChunk, ThreadBusy, Workspace
 from lattice_core.agents import APPROVAL
 from lattice_core.approvals import (
     Answer,
@@ -800,10 +813,14 @@ class Runner[AppDepsT]:
         if covers is None and clears is None:
             raise InvalidState(nothing)
         ids = await known(workspace)
+        runs = await workspace.runs(thread_id=thread.id)
+        model = self._model_of(runs[-1].model if runs else None)
         written = (
             None
             if covers is None
-            else await self._written(workspace, thread, chunks, covers, command.note, ids)
+            else await self._written(
+                workspace, thread, chunks, covers, ids, model=model, note=command.note
+            )
         )
         cut = cut_of(
             chunks,
@@ -818,16 +835,117 @@ class Runner[AppDepsT]:
             raise InvalidState(f"{nothing}, and no summary was kept: {written.reason}")
         return await workspace.commit(command, cut=cut)
 
+    async def _make_room(self, turn: "_Turn", session: Session[AppDepsT]) -> None:
+        """Compact the thread before its turn's first request, if it is due (ADR-0114).
+
+        Whatever goes wrong, the turn goes on: only a stop, which stops both, gets out of here.
+        The thread's setting asks for it, not the turn's author, who may post and not compact: so
+        it is recorded as a step of the turn, by the Runner. That it may is asked before a model
+        is, whose answer would otherwise be paid for and refused.
+        """
+        workspace, thread_id = session.workspace, session.thread_id
+        try:
+            due = compaction_due(await workspace.thread_context(thread_id, model=turn.model))
+            if due is not None:
+                recording = Access(action="artifactr:record", thread_id=thread_id)
+                await _runner(workspace).check(recording)
+                await self._compact_itself(turn, session, due)
+        except Exception:
+            logger.exception(
+                "compacting thread %s by itself failed, and its turn goes on without", thread_id
+            )
+
+    async def _compact_itself(
+        self, turn: "_Turn", session: Session[AppDepsT], due: CompactionDue
+    ) -> None:
+        """Compact a thread that is due, if there is a cut that is worth it.
+
+        The Runner commits it, fenced by the turn's claim on the thread.
+        """
+        thread = await session.workspace.thread(session.thread_id)
+        saved = await session.workspace.history(thread.id)
+        command = CompactThread(thread_id=thread.id)
+        cut = await self._worth_it(turn, session, due, thread, saved, command.compaction_id)
+        if cut is None:
+            return
+        went_by = AutomaticCompaction(
+            run_id=session.run_id,
+            used_tokens=due.used,
+            start_tokens=due.start,
+            maximum_tokens=due.maximum,
+        )
+        await _runner(session.workspace).commit(
+            command,
+            cut=cut.model_copy(update={"automatic": went_by}),
+            claim=session.delivered.claim,
+        )
+
+    async def _worth_it(
+        self,
+        turn: "_Turn",
+        session: Session[AppDepsT],
+        due: CompactionDue,
+        thread: Thread,
+        saved: Sequence[HistoryChunk],
+        compaction_id: CompactionId,
+    ) -> Cut | None:
+        """The cut to make in a thread that is due, or ``None`` where none is worth it.
+
+        Clearing alone, where that is enough, asks no model. Otherwise one is asked only where a
+        summary could be enough, and only once a tenth of the maximum has grown old since one was
+        last asked: that it is about to be is saved first, so neither a model that fails nor a
+        process that dies has it asked again at every turn.
+
+        What the model reads is what the turn's author may see, and it is the turn's own model.
+        """
+        workspace, runner = session.workspace, _runner(session.workspace)
+        chunks = [ModelMessagesTypeAdapter.validate_json(chunk.messages) for chunk in saved]
+        again = told_again(chunks, thread.compaction, thread.focus)
+        cut_with = partial(cut_of, chunks, thread.compaction, compaction_id)
+
+        def frees(cut: Cut | None) -> int:
+            return 0 if cut is None else cut.tokens_before - cut.tokens_after - again
+
+        if due.leaves_room(frees(clearing := cut_with())):
+            return clearing
+        covers = cover_of(chunks, thread.compaction)
+        shortest = partial(cut_with, covers=covers, written=AS_LITTLE_AS_CAN_BE)
+        if covers is None or not due.leaves_room(frees(shortest())):
+            return None
+        old = grown_old(chunks, thread.compaction)
+        tried = await runner.cursor(_tried(thread.id))
+        since = [m for i in old if saved[i].seq > tried for m in chunks[i]]
+        if message_tokens(cleared(since, thread.compaction)) < due.tenth:
+            return None
+        ids = await known(workspace)
+        await runner.save_cursor(_tried(thread.id), saved[old[-1]].seq)
+        await self.live.send(LiveFrame(run_id=session.run_id, event=Compacting()))
+        try:
+            written = await self._written(
+                workspace, thread, chunks, covers, ids, model=turn.resolved
+            )
+        finally:
+            await self.live.send(LiveFrame(run_id=session.run_id, event=Compacting(done=True)))
+        cut = cut_with(
+            covers=covers, written=written, carries=await carried(workspace, thread, ids)
+        )
+        if written.lines and frees(cut) < due.tenth:
+            reason = "the summary was too long to make room"
+            cut = cut_with(written=replace(written, lines=(), left_out=(), reason=reason))
+        return cut if frees(cut) >= due.tenth else None
+
     async def _written(
         self,
         workspace: Workspace,
         thread: Thread,
         chunks: Sequence[Sequence[ModelMessage]],
         covers: Cover,
-        note: str,
         ids: Mapping[ArtifactId, Collection[str]],
+        *,
+        model: Model | None,
+        note: str = "",
     ) -> Written:
-        """Ask the thread's model for a summary of what is newly covered, and check what it says.
+        """Ask ``model`` for a summary of what is newly covered, and check what it says.
 
         The request is the thread's own next request, with the compaction in effect still applied
         and one instruction at its end, so a cache holds all but that message (ADR-0112). It is
@@ -858,8 +976,6 @@ class Runner[AppDepsT]:
             return Written(reason="the message the summary ends at is not one the model is sent")
         covered = sent[:at]
         asked = instruction(note, covers.upto, earlier=is_summary(sent[0]))
-        runs = await workspace.runs(thread_id=thread.id)
-        model = self._model_of(runs[-1].model if runs else None)
         name = model or self._agent.model
         label = getattr(name, "model_name", "") if name is not None else ""
         limit = self._liveness.limits(label)[0]
@@ -1052,6 +1168,8 @@ class Runner[AppDepsT]:
                 on_behalf_of=turn.on_behalf_of,
                 message_ids=turn.message_ids,
                 model=turn.model,
+                # A run that goes on is no new turn (ADR-0114).
+                make_room=partial(self._make_room, turn) if turn.deferred is None else None,
             )
             session.delivered.seq, session.delivered.cursor = turn.taken, _taken(thread_id)
             session.delivered.claim = claim
@@ -1733,6 +1851,14 @@ _LOOK_BACK = 100
 def _taken(thread_id: ThreadId) -> str:
     """The cursor up to which runs have taken a thread's messages: each is carried out."""
     return f"artifactr.runner/{thread_id}/taken"
+
+
+def _tried(thread_id: ThreadId) -> str:
+    """The cursor at the newest chunk that had grown old when a summary was last asked for.
+
+    Only one that nobody asked for moves it (ADR-0114).
+    """
+    return f"artifactr.runner/{thread_id}/tried"
 
 
 def _asked(thread_id: ThreadId) -> str:

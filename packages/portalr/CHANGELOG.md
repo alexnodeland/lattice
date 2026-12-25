@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.24.0...portalr-v0.25.0) (2026-12-25)
+
+
+### Features
+
+* **artifactr:** give a chat limits of its own, bounded by its workspace and its model ([#1702](https://github.com/alexnodeland/lattice/issues/1702)) ([ef5c6f5](https://github.com/alexnodeland/lattice/commit/ef5c6f5d7afa18c6acca6c29e65d56ae41a2723f))
+
 ## [0.24.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.23.0...portalr-v0.24.0) (2026-12-25)
 
 

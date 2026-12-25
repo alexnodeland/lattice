@@ -33,6 +33,7 @@ from artifactr.core.commands import (
     AnswerDeferred,
     ArchiveArtifact,
     Command,
+    CompactThread,
     CreateArtifact,
     CreateThread,
     EditArtifact,
@@ -81,6 +82,7 @@ from artifactr.core.events import (
     RunStarted,
     RunUsage,
     StepUsage,
+    ThreadCompacted,
     ThreadCreated,
     ThreadModeChanged,
     ToolCalled,
@@ -104,6 +106,7 @@ from artifactr.core.feedback import (
 )
 from artifactr.core.ids import (
     ArtifactId,
+    CompactionId,
     MessageId,
     ProposalId,
     RunId,
@@ -112,6 +115,7 @@ from artifactr.core.ids import (
     TraceId,
     WorkspaceId,
     new_artifact_id,
+    new_compaction_id,
     new_id,
     new_message_id,
     new_proposal_id,
@@ -184,10 +188,20 @@ from artifactr.core.questions import (
     answer_for_model,
     check_answer,
 )
-from artifactr.core.rules import Fact, NotLoaded, commit, needs, record
+from artifactr.core.rules import (
+    NOTHING_NEW,
+    NOTHING_TO_CLEAR,
+    Fact,
+    NotLoaded,
+    commit,
+    needs,
+    record,
+)
 from artifactr.core.state import (
     Applied,
     CommitResult,
+    Compaction,
+    Cut,
     DeferredAnswer,
     Needs,
     Outcome,
@@ -205,6 +219,8 @@ from artifactr.core.visibility import Hides, Visibility
 
 __all__ = [
     "ASK_USER",
+    "NOTHING_NEW",
+    "NOTHING_TO_CLEAR",
     "PAGE",
     "PROTOCOL",
     "TARGET_KINDS",
@@ -232,8 +248,12 @@ __all__ = [
     "CommandFrame",
     "CommandResult",
     "CommitResult",
+    "CompactThread",
+    "Compaction",
+    "CompactionId",
     "CreateArtifact",
     "CreateThread",
+    "Cut",
     "DeferredAnswer",
     "DeferredAnswered",
     "DeferredRequest",
@@ -323,6 +343,7 @@ __all__ = [
     "TextEdits",
     "ThinkingDelta",
     "Thread",
+    "ThreadCompacted",
     "ThreadContext",
     "ThreadCreated",
     "ThreadId",
@@ -371,6 +392,7 @@ __all__ = [
     "load_versioned",
     "needs",
     "new_artifact_id",
+    "new_compaction_id",
     "new_id",
     "new_message_id",
     "new_proposal_id",

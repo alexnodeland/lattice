@@ -585,6 +585,9 @@ const handlers: Handlers = {
   },
   // The application's own events change nothing the store shows.
   app_event: ignore,
+  // A compaction leaves old tool results out of what the agent is sent; the chat shows every
+  // message as before, and nothing of it yet (RFC-0018 comes to the portal later).
+  thread_compacted: ignore,
 };
 
 /** Whether this version knows the event's type. */

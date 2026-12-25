@@ -417,7 +417,7 @@ export interface components {
          */
         CommandFrame: {
             /** Command */
-            command: components["schemas"]["CreateArtifact"] | components["schemas"]["EditArtifact"] | components["schemas"]["ArchiveArtifact"] | components["schemas"]["ProposeChange"] | components["schemas"]["RespondToProposal"] | components["schemas"]["CreateThread"] | components["schemas"]["PostMessage"] | components["schemas"]["SetFocus"] | components["schemas"]["SetThreadMode"] | components["schemas"]["AnswerDeferred"] | components["schemas"]["GiveFeedback"] | components["schemas"]["StopRun"] | components["schemas"]["WatchRun"] | components["schemas"]["WatchArtifact"] | components["schemas"]["UnwatchArtifact"];
+            command: components["schemas"]["CreateArtifact"] | components["schemas"]["EditArtifact"] | components["schemas"]["ArchiveArtifact"] | components["schemas"]["ProposeChange"] | components["schemas"]["RespondToProposal"] | components["schemas"]["CreateThread"] | components["schemas"]["PostMessage"] | components["schemas"]["SetFocus"] | components["schemas"]["SetThreadMode"] | components["schemas"]["CompactThread"] | components["schemas"]["AnswerDeferred"] | components["schemas"]["GiveFeedback"] | components["schemas"]["StopRun"] | components["schemas"]["WatchRun"] | components["schemas"]["WatchArtifact"] | components["schemas"]["UnwatchArtifact"];
             /** Command Id */
             command_id: string;
             /**
@@ -449,6 +449,64 @@ export interface components {
              */
             type: "command_result";
         };
+        /**
+         * CompactThread
+         * @description Leave a thread's old tool results out of what its agent is sent (ADR-0110).
+         *
+         *     Nothing is deleted: the thread's history stays whole, and only each request's messages are
+         *     shorter. What the cut is, and so how much is left out, is worked out from the thread's
+         *     history by whoever carries the command out, which core doesn't read.
+         */
+        CompactThread: {
+            compaction_id?: components["schemas"]["CompactionId"];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            thread_id: components["schemas"]["ThreadId"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "compact_thread";
+        };
+        /**
+         * Compaction
+         * @description A compaction of a thread: where its old tool results end, as the log recorded it.
+         *
+         *     It is the cut, worked out once and then read by every request (ADR-0110); what a request
+         *     does with it is :func:`artifactr.agent.cleared`'s.
+         */
+        Compaction: {
+            /**
+             * Clears To
+             * Format: date-time
+             */
+            clears_to: string;
+            compaction_id: components["schemas"]["CompactionId"];
+            /**
+             * Form
+             * @default 1
+             */
+            form: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Tokens After
+             * @default 0
+             */
+            tokens_after: number;
+            /**
+             * Tokens Before
+             * @default 0
+             */
+            tokens_before: number;
+        };
+        CompactionId: string;
         /**
          * ContextFill
          * @description How full a chat is of what its model can read: a measured part and an estimated part.
@@ -614,7 +672,7 @@ export interface components {
             /** Actor */
             actor: components["schemas"]["UserActor"] | components["schemas"]["AgentActor"] | components["schemas"]["ExternalAgentActor"] | components["schemas"]["SystemActor"] | components["schemas"]["EvaluatorActor"];
             /** Event */
-            event: components["schemas"]["ThreadCreated"] | components["schemas"]["ThreadModeChanged"] | components["schemas"]["FocusChanged"] | components["schemas"]["MessagePosted"] | components["schemas"]["ArtifactCreated"] | components["schemas"]["ArtifactChanged"] | components["schemas"]["ArtifactArchived"] | components["schemas"]["ProposalCreated"] | components["schemas"]["ProposalResolved"] | components["schemas"]["RunStarted"] | components["schemas"]["ToolCalled"] | components["schemas"]["ToolReturned"] | components["schemas"]["RunPaused"] | components["schemas"]["DeferredAnswered"] | components["schemas"]["RunEnded"] | components["schemas"]["FeedbackGiven"] | components["schemas"]["AppEvent"] | components["schemas"]["UnknownEvent"];
+            event: components["schemas"]["ThreadCreated"] | components["schemas"]["ThreadModeChanged"] | components["schemas"]["ThreadCompacted"] | components["schemas"]["FocusChanged"] | components["schemas"]["MessagePosted"] | components["schemas"]["ArtifactCreated"] | components["schemas"]["ArtifactChanged"] | components["schemas"]["ArtifactArchived"] | components["schemas"]["ProposalCreated"] | components["schemas"]["ProposalResolved"] | components["schemas"]["RunStarted"] | components["schemas"]["ToolCalled"] | components["schemas"]["ToolReturned"] | components["schemas"]["RunPaused"] | components["schemas"]["DeferredAnswered"] | components["schemas"]["RunEnded"] | components["schemas"]["FeedbackGiven"] | components["schemas"]["AppEvent"] | components["schemas"]["UnknownEvent"];
             /** Id */
             id: string;
             run_id?: components["schemas"]["RunId"] | null;
@@ -1316,6 +1374,7 @@ export interface components {
          * @description A chat, with its mode and the artifacts it is focused on.
          */
         Thread: {
+            compaction?: components["schemas"]["Compaction"] | null;
             /**
              * Focus
              * @default []
@@ -1333,6 +1392,41 @@ export interface components {
              * @default
              */
             title: string;
+        };
+        /**
+         * ThreadCompacted
+         * @description A thread's old tool results are left out of what its agent is sent, from now on.
+         *
+         *     Nothing is deleted. Who asked is the envelope's actor (ADR-0110).
+         */
+        ThreadCompacted: {
+            /**
+             * Clears To
+             * Format: date-time
+             */
+            clears_to: string;
+            compaction_id: components["schemas"]["CompactionId"];
+            /**
+             * Form
+             * @default 1
+             */
+            form: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            thread_id: components["schemas"]["ThreadId"];
+            /** Tokens After */
+            tokens_after: number;
+            /** Tokens Before */
+            tokens_before: number;
+            /**
+             * Type
+             * @default thread_compacted
+             * @constant
+             */
+            type: "thread_compacted";
         };
         /**
          * ThreadContext

@@ -1,6 +1,6 @@
 # ADR-0108: What a model holds, and how full a chat is
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-24 (see Amendment)
 **Date:** 2026-12-24
 **Deciders:** Alex Nodeland
 
@@ -95,3 +95,7 @@ Rejected: the instructions and tools are most of a small request, and nothing in
 2. [x] `artifactr.core.thread_usage` and `thread_context`, `Workspace.thread_usage`, and `GET .../threads/{thread_id}/context`
 3. [x] stackr's template: `context` in `LITELLM_MODELS`, and the route's `window_of`
 4. [ ] portalr shows it in the chat's menu
+
+## Amendment (2026-12-24): the estimate may be below 0
+
+A compaction ([ADR-0110](0110-compaction-clears-old-tool-results-once-and-every-request-reads-the-cut.md)) makes the next request shorter than the last one counted. The count stays the basis, since it holds the instructions and the tools, and `estimated_tokens` takes off what was left out until a request is counted again. So it is below 0 where more was left out than has been said since. `used_tokens` is then part estimate, as it is above 0: whoever shows it says "about" wherever `estimated_tokens` isn't 0.

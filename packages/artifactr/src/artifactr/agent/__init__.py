@@ -13,6 +13,7 @@ it in threads with a :class:`Runner`::
 """
 
 from artifactr.agent.capability import ArtifactWorkspace, RunFailure
+from artifactr.agent.compaction import cleared
 from artifactr.agent.enforced import own_capability, thread_caller, thread_taint
 from artifactr.agent.live import (
     ArtifactDraft,
@@ -80,6 +81,7 @@ __all__ = [
     "TurnOutcome",
     "artifact_text",
     "artifact_tools",
+    "cleared",
     "describe_outcome",
     "follow",
     "forward_live",

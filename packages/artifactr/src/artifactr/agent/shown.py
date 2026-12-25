@@ -9,6 +9,11 @@ Each such message carries a mark beside its text, which is saved and never sent:
 which version, and the text the agent has of it then. What the agent has been shown is read back
 from the marks of the messages a request holds, and from nothing else, so what a message no longer
 there had shown is shown again.
+
+A compaction (ADR-0110) leaves each old tool result out, and a piece that tells an artifact as
+lines that changed, or as what ``read_artifact`` returned, needs the whole it was told against. So
+a mark also names the compaction in effect when its piece was told, and a request leaves out every
+artifact piece told under another: its artifacts are then unshown, and each is shown whole again.
 """
 
 import difflib
@@ -25,7 +30,15 @@ from pydantic_ai import (
     UserPromptPart,
 )
 
-from artifactr.core import Artifact, ArtifactId, Proposal, ProposalId, ThreadMode, Versioned
+from artifactr.core import (
+    Artifact,
+    ArtifactId,
+    CompactionId,
+    Proposal,
+    ProposalId,
+    ThreadMode,
+    Versioned,
+)
 
 
 class _Mark(BaseModel):
@@ -39,6 +52,10 @@ class _Mark(BaseModel):
 
     text: str = ""
     """The artifact's text as the agent then has it, which the next change is told against."""
+
+    compaction: CompactionId | None = None
+    """The compaction in effect when an artifact's piece was told; ``None`` before the first, and
+    in every chat from before compaction existed."""
 
     mode: ThreadMode | None = None
     proposals: tuple[ProposalId, ...] | None = None
@@ -110,12 +127,14 @@ def proposals_told(proposals: Sequence[Proposal]) -> UserPromptPart:
     )
 
 
-def unfollowed_told(artifact_id: ArtifactId) -> UserPromptPart:
+def unfollowed_told(
+    artifact_id: ArtifactId, *, compaction: CompactionId | None = None
+) -> UserPromptPart:
     """Tell that the thread no longer follows an artifact."""
     return _told(
         f"This thread no longer follows {artifact_id}: what you were shown of it may be out of "
         "date.",
-        _Mark(artifact_id=artifact_id),
+        _Mark(artifact_id=artifact_id, compaction=compaction),
     )
 
 
@@ -125,6 +144,7 @@ def artifact_told(
     *,
     before: tuple[int, str] | None = None,
     just_read: bool = False,
+    compaction: CompactionId | None = None,
 ) -> UserPromptPart:
     """Show an artifact the thread follows.
 
@@ -134,6 +154,7 @@ def artifact_told(
         before: The version the agent was last shown, if it was, and its text then: the lines that
             changed are shown, where they are shorter than the whole.
         just_read: Whether the request already holds the text, as ``read_artifact`` returned it.
+        compaction: The compaction in effect, which the piece is marked with.
     """
     body = text
     if just_read:
@@ -151,8 +172,14 @@ def artifact_told(
     return _told(
         f'<artifact id="{artifact.id}" kind="{artifact.kind}" version="{artifact.version}"'
         f"{archived}>\n{body}\n</artifact>",
-        _Mark(artifact_id=artifact.id, version=artifact.version, text=text),
+        _Mark(artifact_id=artifact.id, version=artifact.version, text=text, compaction=compaction),
     )
+
+
+def told_before(part: ModelRequestPart, compaction: CompactionId | None) -> bool:
+    """Whether a part tells of an artifact as of another compaction than the one in effect."""
+    mark = _mark(part)
+    return mark is not None and mark.artifact_id is not None and mark.compaction != compaction
 
 
 def returned(messages: Iterable[ModelMessage], tool: str, text: str) -> bool:

@@ -9,6 +9,7 @@
 export const COMMANDS = [
   "artifactr.answer_deferred",
   "artifactr.archive_artifact",
+  "artifactr.compact_thread",
   "artifactr.create_artifact",
   "artifactr.create_thread",
   "artifactr.edit_artifact",

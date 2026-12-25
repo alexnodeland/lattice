@@ -616,7 +616,7 @@ test("feedback on a message is kept with it, oldest first", () => {
   expect(second?.feedback).toEqual([]);
 });
 
-test("feedback on anything but a message, the application's events and unknown events change nothing", () => {
+test("feedback on anything but a message, a compaction, the application's events and unknown events change nothing", () => {
   const state = artifactr.initial();
   for (const event of [
     {
@@ -626,6 +626,15 @@ test("feedback on anything but a message, the application's events and unknown e
       value: {},
     },
     { type: "app_event", name: "deployed" },
+    {
+      type: "thread_compacted",
+      thread_id: "thr_1",
+      compaction_id: "cmp_1",
+      clears_to: "2026-12-24T09:30:00Z",
+      form: 1,
+      tokens_before: 9000,
+      tokens_after: 1200,
+    },
     { type: "something_new", detail: 1 },
   ]) {
     expect(apply(state, envelope(event, 1))).toBe(state);

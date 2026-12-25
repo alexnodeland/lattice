@@ -13,13 +13,22 @@ from collections.abc import Collection
 from datetime import datetime
 from typing import Annotated, Final, Literal, cast, get_args
 
-from pydantic import BaseModel, ConfigDict, Discriminator, Field, JsonValue, Tag
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Discriminator,
+    Field,
+    JsonValue,
+    Tag,
+)
 
 from artifactr.core.actors import Actor
 from artifactr.core.commands import MessageKind, ProposedChange, ThreadMode
 from artifactr.core.feedback import FeedbackTarget
 from artifactr.core.ids import (
     ArtifactId,
+    CompactionId,
     MessageId,
     ProposalId,
     RunId,
@@ -60,6 +69,31 @@ class FocusChanged(_Event):
     type: Literal["focus_changed"] = "focus_changed"
     thread_id: ThreadId
     artifact_ids: tuple[ArtifactId, ...]
+
+
+class ThreadCompacted(_Event):
+    """A thread's old tool results are left out of what its agent is sent, from now on.
+
+    Nothing is deleted. Who asked is the envelope's actor (ADR-0110).
+    """
+
+    type: Literal["thread_compacted"] = "thread_compacted"
+    thread_id: ThreadId
+    compaction_id: CompactionId
+    clears_to: AwareDatetime
+    """The timestamp of the last tool result cleared: each result is saved with its own, and
+    every one at or before this is left out."""
+
+    form: int = 1
+    """Which wording replaces a result. It is part of the cut, so that a later wording never
+    rewrites an old chat's start."""
+
+    tokens_before: int = Field(ge=0)
+    tokens_after: int = Field(ge=0)
+    """Estimates of the thread's messages, as sent before and after (lattice-core's
+    ``estimate_tokens``); never a provider's count."""
+
+    note: str = ""
 
 
 class MessagePosted(_Event):
@@ -364,6 +398,7 @@ class UnknownEvent(BaseModel):
 KnownEvent = (
     ThreadCreated
     | ThreadModeChanged
+    | ThreadCompacted
     | FocusChanged
     | MessagePosted
     | ArtifactCreated
@@ -406,6 +441,7 @@ def scope_of(event: KnownEvent) -> tuple[ThreadId | None, RunId | None]:
 Event = Annotated[
     Annotated[ThreadCreated, Tag("thread_created")]
     | Annotated[ThreadModeChanged, Tag("thread_mode_changed")]
+    | Annotated[ThreadCompacted, Tag("thread_compacted")]
     | Annotated[FocusChanged, Tag("focus_changed")]
     | Annotated[MessagePosted, Tag("message_posted")]
     | Annotated[ArtifactCreated, Tag("artifact_created")]

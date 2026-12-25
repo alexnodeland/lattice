@@ -270,3 +270,43 @@ async def test_each_call_opens_its_workspace_as_its_actor(gate: Gate) -> None:
     assert ("acme", None, "artifactr:read_workspaces") in seen
     await runner.aclose()
     await asyncio.sleep(0)
+
+
+async def test_a_thread_is_compacted_by_a_call_and_one_with_nothing_to_clear_is_refused(
+    workspaces: Workspaces, gate: Gate
+) -> None:
+    page = "\n".join(
+        f"Step {n}: the crew of {n} signs the survey, then moves the crane." for n in range(8)
+    )
+    script = Script(
+        call("read_artifact", "c1", artifact_id="n1"),
+        say("Read."),
+        say("Two."),
+        say("Three."),
+        say("Four."),
+    )
+    runner = Runner(make_agent(script), app=gate)
+    provider = ArtifactrCatalogProvider(workspaces, runner, types=[Note, Checklist])
+    try:
+        ws = await opened(workspaces)
+        thread = await ws.create_thread("Launch")
+        await ws.create(Note(text=page), artifact_id="n1")
+        with pytest.raises(CommandRejected) as nothing:
+            await run(provider, "artifactr.compact_thread", thread_id=thread.id)
+        assert nothing.value.payload()["type"] == "invalid_state"
+        for words in ("Read it.", "Again.", "And?", "So?"):
+            sent = await runner.send(ws, thread.id, words)
+            assert sent.run is not None
+            await sent.run.wait()
+            await runner.drain()
+        told = await run(provider, "artifactr.compact_thread", thread_id=thread.id, note="x")
+        compaction = (await ws.thread(thread.id)).compaction
+        assert compaction is not None
+        assert told == (
+            f"Thread {thread.id}'s old tool results are left out of what its agent is sent: "
+            f"about {compaction.tokens_before} tokens of messages, now about "
+            f"{compaction.tokens_after}."
+        )
+        assert compaction.note == "x"
+    finally:
+        await runner.aclose()

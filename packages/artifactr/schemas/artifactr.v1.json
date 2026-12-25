@@ -579,6 +579,7 @@
             "mapping": {
               "answer_deferred": "#/$defs/AnswerDeferred",
               "archive_artifact": "#/$defs/ArchiveArtifact",
+              "compact_thread": "#/$defs/CompactThread",
               "create_artifact": "#/$defs/CreateArtifact",
               "create_thread": "#/$defs/CreateThread",
               "edit_artifact": "#/$defs/EditArtifact",
@@ -622,6 +623,9 @@
             },
             {
               "$ref": "#/$defs/SetThreadMode"
+            },
+            {
+              "$ref": "#/$defs/CompactThread"
             },
             {
               "$ref": "#/$defs/AnswerDeferred"
@@ -742,6 +746,38 @@
       ],
       "title": "CommandResult",
       "type": "object"
+    },
+    "CompactThread": {
+      "additionalProperties": false,
+      "description": "Leave a thread's old tool results out of what its agent is sent (ADR-0110).\n\nNothing is deleted: the thread's history stays whole, and only each request's messages are\nshorter. What the cut is, and so how much is left out, is worked out from the thread's\nhistory by whoever carries the command out, which core doesn't read.",
+      "properties": {
+        "compaction_id": {
+          "$ref": "#/$defs/CompactionId"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "thread_id": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "type": {
+          "const": "compact_thread",
+          "default": "compact_thread",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thread_id",
+        "type"
+      ],
+      "title": "CompactThread",
+      "type": "object"
+    },
+    "CompactionId": {
+      "type": "string"
     },
     "CreateArtifact": {
       "additionalProperties": false,
@@ -1127,6 +1163,9 @@
             },
             {
               "$ref": "#/$defs/ThreadModeChanged"
+            },
+            {
+              "$ref": "#/$defs/ThreadCompacted"
             },
             {
               "$ref": "#/$defs/FocusChanged"
@@ -3131,6 +3170,58 @@
       "title": "ThinkingDelta",
       "type": "object"
     },
+    "ThreadCompacted": {
+      "description": "A thread's old tool results are left out of what its agent is sent, from now on.\n\nNothing is deleted. Who asked is the envelope's actor (ADR-0110).",
+      "properties": {
+        "clears_to": {
+          "format": "date-time",
+          "title": "Clears To",
+          "type": "string"
+        },
+        "compaction_id": {
+          "$ref": "#/$defs/CompactionId"
+        },
+        "form": {
+          "default": 1,
+          "title": "Form",
+          "type": "integer"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "thread_id": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "tokens_after": {
+          "minimum": 0,
+          "title": "Tokens After",
+          "type": "integer"
+        },
+        "tokens_before": {
+          "minimum": 0,
+          "title": "Tokens Before",
+          "type": "integer"
+        },
+        "type": {
+          "const": "thread_compacted",
+          "default": "thread_compacted",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thread_id",
+        "compaction_id",
+        "clears_to",
+        "tokens_before",
+        "tokens_after",
+        "type"
+      ],
+      "title": "ThreadCompacted",
+      "type": "object"
+    },
     "ThreadCreated": {
       "description": "A thread was created.",
       "properties": {
@@ -3400,6 +3491,7 @@
               "run_ended",
               "run_paused",
               "run_started",
+              "thread_compacted",
               "thread_created",
               "thread_mode_changed",
               "tool_called",

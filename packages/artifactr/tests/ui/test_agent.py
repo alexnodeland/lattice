@@ -505,3 +505,10 @@ async def test_a_feature_switched_off_offers_no_tools_and_takes_no_answer(
 def test_the_runner_leaves_open_the_tool_the_forms_ask_with() -> None:
     """The runner names the tool by its own constant, since artifactr.ui is above it."""
     assert runner_module._FORM == ASK_FORM
+
+
+def test_a_forms_answers_are_people_s_words_a_compaction_never_leaves_out() -> None:
+    from artifactr.agent.compaction import PEOPLES_WORDS
+    from artifactr.ui import ASK_FORM
+
+    assert ASK_FORM in PEOPLES_WORDS

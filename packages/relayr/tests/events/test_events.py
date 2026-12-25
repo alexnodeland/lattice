@@ -219,6 +219,13 @@ def test_a_bridged_event_round_trips_as_reflexr_stores_it(given: a.Envelope, exp
     [
         a.ThreadCreated(thread_id="thr_1", title="t"),
         a.FocusChanged(thread_id="thr_1", artifact_ids=()),
+        a.ThreadCompacted(
+            thread_id="thr_1",
+            compaction_id="cmp_1",
+            clears_to=datetime(2026, 12, 24, tzinfo=UTC),
+            tokens_before=9000,
+            tokens_after=1200,
+        ),
         a.RunStarted(run_id="run_1", thread_id="thr_1"),
         a.ToolCalled(run_id="run_1", thread_id="thr_1", tool_call_id="c", tool_name="t"),
         a.RunPaused(

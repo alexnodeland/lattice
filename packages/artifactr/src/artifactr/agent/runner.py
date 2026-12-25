@@ -89,17 +89,21 @@ from pydantic_ai import Agent, AgentRunResult, DeferredToolRequests, DeferredToo
 from pydantic_ai.messages import repair_messages
 from pydantic_ai.models import Model
 
+from artifactr.agent.compaction import cut_of
 from artifactr.agent.live import FanoutChannel, forward_live
 from artifactr.agent.liveness import Liveness, watched
 from artifactr.agent.results import CommandKey, CommandResults, InMemoryCommandResults
-from artifactr.agent.session import Session, Trigger, last_seen, load_history
+from artifactr.agent.session import Session, Trigger, history_chunks, last_seen, load_history
 from artifactr.core import (
     ASK_USER,
+    NOTHING_NEW,
+    NOTHING_TO_CLEAR,
     Actor,
     AgentActor,
     AnswerDeferred,
     Command,
     CommandResult,
+    CompactThread,
     DeferredAnswered,
     DeferredRequest,
     Envelope,
@@ -745,6 +749,28 @@ class Runner[AppDepsT]:
         """
         return next((h for h in self._runs.values() if h.thread_id == thread_id), None)
 
+    async def compact(self, workspace: Workspace, command: CompactThread) -> Recorded:
+        """Leave a thread's old tool results out of what its agent is sent, from its next request.
+
+        Where to cut needs the thread's history, which core doesn't read, so it is worked out
+        here, once, and committed with the command (ADR-0110). The newest two turns keep their
+        results. Nothing is deleted, and nothing about a run changes: an active run reads the
+        thread at each request, so it takes the compaction from its next, and a paused run's
+        answer still matches its call.
+
+        Raises:
+            NotFound: If the thread is missing, or hidden from the caller.
+            Forbidden: If the caller may not compact it.
+            InvalidState: If there is nothing to clear, or nothing new since the last compaction.
+        """
+        thread = await workspace.thread(command.thread_id)
+        await workspace.check(Access(action="artifactr:compact_thread", thread_id=thread.id))
+        chunks = await history_chunks(workspace, thread.id)
+        cut = cut_of(chunks, thread.compaction, command.compaction_id)
+        if cut is None:
+            raise InvalidState(NOTHING_TO_CLEAR if thread.compaction is None else NOTHING_NEW)
+        return await workspace.commit(command, cut=cut)
+
     async def _carry_out(self, workspace: Workspace, command: Command | StopRun) -> Outcome:
         match command:
             case PostMessage(kind="message"):
@@ -758,6 +784,8 @@ class Runner[AppDepsT]:
                 return sent.outcome
             case AnswerDeferred():
                 return (await self.answer(workspace, command)).outcome
+            case CompactThread():
+                return await self.compact(workspace, command)
             case StopRun():
                 run = await workspace.run(command.run_id)  # it must belong to this workspace
                 await workspace.check(Access(action="artifactr:stop_run", thread_id=run.thread_id))

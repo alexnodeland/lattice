@@ -44,6 +44,7 @@ from artifactr.core import (
     CommitResult,
     CreateArtifact,
     CreateThread,
+    Cut,
     EditArtifact,
     Envelope,
     Fact,
@@ -92,7 +93,7 @@ from artifactr.core import (
     record,
     thread_usage,
 )
-from artifactr.core.commands import AnswerDeferred, SetFocus, SetThreadMode
+from artifactr.core.commands import AnswerDeferred, CompactThread, SetFocus, SetThreadMode
 from artifactr.core.visibility import (
     Hides,
     Visibility,
@@ -141,6 +142,7 @@ ACTIONS: Final = frozenset(
         "artifactr:post_message",
         "artifactr:set_focus",
         "artifactr:set_thread_mode",
+        "artifactr:compact_thread",
         "artifactr:answer_deferred",
         "artifactr:give_feedback",
         "artifactr:stop_run",
@@ -559,11 +561,13 @@ class Workspace:
         | PostMessage
         | SetFocus
         | SetThreadMode
+        | CompactThread
         | AnswerDeferred
         | GiveFeedback,
         *,
         cursor: tuple[str, int] | None = None,
         claim: tuple[ThreadId, str] | None = None,
+        cut: Cut | None = None,
     ) -> Recorded: ...
 
     async def commit(
@@ -572,6 +576,7 @@ class Workspace:
         *,
         cursor: tuple[str, int] | None = None,
         claim: tuple[ThreadId, str] | None = None,
+        cut: Cut | None = None,
     ) -> Outcome:
         """Submit a command.
 
@@ -581,6 +586,8 @@ class Workspace:
                 :meth:`save_cursor`: it moves only if the command is applied.
             claim: A thread's claim, ``(thread_id, holder)``, that fences the command: it is
                 applied only while ``holder`` has the thread (:meth:`claim_thread`).
+            cut: For a ``CompactThread``, where to cut the thread's history, which only whoever
+                reads it can say: the Runner does (ADR-0110). Without one it is refused.
 
         Returns:
             What the command did, with the ``seq`` of the last event it appended.
@@ -615,7 +622,7 @@ class Workspace:
                 direct = await self._direct(command)
                 outcome = await self._transact(
                     command,
-                    lambda state: commit(command, state, actor=self._actor, direct=direct),
+                    lambda state: commit(command, state, actor=self._actor, direct=direct, cut=cut),
                     cursor=cursor,
                     claim=claim,
                 )
@@ -1390,7 +1397,7 @@ def _access(command: Command) -> Access:
             return Access(
                 action=action, thread_id=command.thread_id, artifact_id=command.artifact_id
             )
-        case PostMessage() | SetFocus() | SetThreadMode():
+        case PostMessage() | SetFocus() | SetThreadMode() | CompactThread():
             return Access(action=action, thread_id=command.thread_id)
         case GiveFeedback(target=ArtifactTarget(artifact_id=artifact_id)):
             return Access(action=action, artifact_id=artifact_id)

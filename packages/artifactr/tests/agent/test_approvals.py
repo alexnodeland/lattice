@@ -19,8 +19,10 @@ from pydantic_ai import (
     ApprovalRequired,
     DeferredToolRequests,
     FunctionToolset,
+    ModelRequest,
     ModelResponse,
     RunContext,
+    ToolReturnPart,
 )
 from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.toolsets import AbstractToolset
@@ -29,6 +31,7 @@ from artifactr.agent import ArtifactWorkspace, Session, thread_caller
 from artifactr.core import (
     Actor,
     AnswerDeferred,
+    CompactThread,
     DeferredAnswered,
     ExternalAgentActor,
     Forbidden,
@@ -71,7 +74,7 @@ from lattice_core.enforcement import Enforcer, FakeAudit, FakeCounter, FixedCeil
 from lattice_core.integrations import Defaults
 from lattice_core.settings import SettingsDefaults
 from lattice_core.taint import Clean, Taint
-from tests.agent.conftest import ALICE, Gate, MakeRunner, Script, ask, call, in_words, say
+from tests.agent.conftest import ALICE, Gate, MakeRunner, Script, ask, call, in_words, say, started
 from tests.artifact_types import Checklist, Note
 
 TOOL = "notes__publish"
@@ -282,6 +285,54 @@ async def test_a_deferred_call_pauses_naming_its_approval_and_goes_ahead_on_it(
     assert script.tool_returns(1) == ["published"]
     assert [(_who(actor), event.approved) for actor, event in await _answers(ws)] == [
         ("user:alice", True)
+    ]
+
+
+async def test_an_approval_pending_across_a_compaction_goes_ahead_on_it(
+    ws: Workspace, thread: Thread, runners: MakeRunner
+) -> None:
+    """The call stays paired with its approval: a compaction leaves out results, not calls."""
+    store = Store()
+    world = World(store)
+    tools = FunctionToolset[Session[Gate]]()
+
+    @tools.tool_plain
+    def page() -> str:
+        """Read a long page."""
+        return "A long page about the weekly update, and what to say in it. " * 5
+
+    script = Script(
+        call("page", call_id="p1"),
+        say("Read."),
+        call("page", call_id="p2"),
+        say("Read."),
+        say("Two."),
+        say("Three."),
+        call(TOOL, call_id="a1", **ARGS),
+        say("Published."),
+    )
+    runner = runners(world.agent(script, tools=tools), approvals=store)
+    for words in ("Read it.", "Read it again.", "Is it right?", "Sure?"):
+        await started(await runner.send(ws, thread.id, words)).wait()
+    run_id = await _paused(runner, ws, thread)
+    done = await runner.execute(ws, CompactThread(thread_id=thread.id), command_id="c")
+    assert done.ok, done.rejection
+    await runner.answer(ws, AnswerDeferred(run_id=run_id, tool_call_id="a1", approved=True))
+    await _completed(ws, run_id)
+    [approval] = store.all()
+    assert approval.state == "approved"
+    assert approval.taken_at is not None, "the call went ahead on the approval it paused for"
+    sent = [
+        part
+        for message in script.requests[-1]
+        if isinstance(message, ModelRequest)
+        for part in message.parts
+        if isinstance(part, ToolReturnPart)
+    ]
+    assert [(part.tool_call_id, part.content) for part in sent] == [
+        ("p1", "[The result of page was left out to make room.]"),
+        ("p2", "[The result of page was left out to make room.]"),
+        ("a1", "published"),
     ]
 
 

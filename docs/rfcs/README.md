@@ -23,5 +23,6 @@ Outside this series, an RFC is named as "lattice RFC-0001".
 | [0017](0017-lattice-at-home.md) | lattice at home | Accepted, amended by 0019 |
 | [0018](0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md) | Long chats: compaction, summaries people can edit, and search over everything said | Accepted, amended on 2026-12-24 and 2026-12-25 |
 | [0019](0019-installing-lattice-one-compose-file-every-part-optional-and-your-own-services.md) | Installing lattice: one Compose file, every part optional, and your own services | Accepted |
+| [0020](0020-home-one-main-chat-a-feed-and-projects.md) | Home: one main chat, a feed, and projects | Draft |
 
 To propose one, copy [`template.md`](template.md) to the next number. Each package's series uses the same template.

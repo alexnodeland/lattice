@@ -14,12 +14,25 @@ from lattice_core.settings import (
     CONTEXT_MAX,
     KNOWN_SETTINGS,
     AmountMap,
+    Choice,
+    IntRange,
+    Setting,
     context_max,
 )
 
 AUTO = KNOWN_SETTINGS[COMPACT_AUTO]
 AT = KNOWN_SETTINGS[COMPACT_AT]
 MAX = context_max(["a/m", "b/m"], high=100)
+DRINK = Setting(
+    "drink",
+    Choice(("tea", "coffee", "water")),
+    default="tea",
+    lowest="person",
+    description="What to drink.",
+    labels={"tea": "With milk"},
+    fails_to="base",
+    rule="nearest",
+)
 NOW = datetime(2026, 12, 24, tzinfo=UTC)
 
 
@@ -28,8 +41,19 @@ def _row(value: Any, version: int = 1) -> SettingRow:
 
 
 def test_each_kind_is_described_as_json_carries_it() -> None:
-    assert kind(AUTO).model_dump(exclude_none=True) == {"type": "switch"}
-    assert kind(AT).model_dump(exclude_none=True) == {"type": "int_range", "low": 20, "high": 95}
+    assert kind(AUTO).model_dump(exclude_none=True) == {"type": "switch", "rule": "narrows"}
+    assert kind(AT).model_dump(exclude_none=True) == {
+        "type": "int_range",
+        "low": 20,
+        "high": 95,
+        "rule": "narrows",
+    }
+    assert kind(DRINK).model_dump(exclude_none=True) == {
+        "type": "choice",
+        "universe": ["tea", "coffee", "water"],
+        "labels": {"tea": "With milk"},
+        "rule": "nearest",
+    }
     named = MAX.__class__(
         MAX.key, MAX.kind, MAX.default, "person", MAX.description, labels={"a/m": "Fast"}
     )
@@ -39,12 +63,14 @@ def test_each_kind_is_described_as_json_carries_it() -> None:
         "high": 100,
         "universe": ["a/m", "b/m"],
         "labels": {"a/m": "Fast"},
+        "rule": "narrows",
     }
 
 
 def test_a_value_is_carried_as_json_does() -> None:
     assert wire(True) is True
     assert wire(5) == 5
+    assert wire("tea") == "tea"
     assert wire(("a", "b")) == ["a", "b"]
     assert wire(AmountMap({"a/m": 3})) == {"a/m": 3}
 
@@ -55,6 +81,7 @@ def test_a_row_keeps_a_bool_a_number_and_an_object_each_as_it_is() -> None:
     assert _row(1).value is not True
     assert _row({"a/m": 3}).value == {"a/m": 3}
     assert _row(["a"]).value == ["a"]
+    assert _row("tea").value == "tea"
     with pytest.raises(ValidationError):
         _row({"a/m": "3"})
 
@@ -132,3 +159,35 @@ def test_a_persons_own_state_is_the_ceiling_their_tenant_sets_and_their_own_row(
     assert (low.person.clamped, low.effective) == (True, 60)
     assert "tenant" not in mine.model_dump(), "nothing of the admin's layers but the ceiling"
     assert CONTEXT_MAX == "context-max"
+
+
+def test_a_preference_is_the_nearest_layers_and_no_layer_bounds_it() -> None:
+    """Which way a chat is compacted lets nobody do more, so a person has theirs (ADR-0052)."""
+    cups = Setting(
+        "cups", IntRange(1, 9), 3, "person", "How many.", fails_to="base", rule="nearest"
+    )
+    for setting, tenant, workspace, person in ((DRINK, "tea", "water", "coffee"), (cups, 2, 1, 9)):
+        rows = {"tenant": _row(tenant), "workspace": _row(workspace), "person": _row(person)}
+        assert resolved(setting, operator=None, **rows) == person
+        assert resolved(setting, operator=None, **(rows | {"person": None})) == workspace
+        assert resolved(setting, operator=None, **(rows | {"person": _row(None)})) == workspace
+        at = state(
+            setting,
+            operator=None,
+            tenant=rows["tenant"],
+            workspace=rows["workspace"],
+            in_workspace=True,
+        )
+        assert (at.effective, at.ceiling) == (workspace, tenant)
+        assert at.workspace is not None
+        assert not at.workspace.clamped
+        own = person_state(setting, operator=None, tenant=rows["tenant"], person=rows["person"])
+        assert (own.effective, own.ceiling) == (person, tenant)
+        assert own.person is not None
+        assert not own.person.clamped
+
+
+def test_a_stored_choice_that_is_no_longer_one_is_shown_as_clamped() -> None:
+    gone = state(DRINK, operator=None, tenant=_row("juice"), workspace=None, in_workspace=False)
+    assert gone.tenant is not None
+    assert (gone.tenant.value, gone.tenant.clamped, gone.effective) == ("juice", True, "tea")

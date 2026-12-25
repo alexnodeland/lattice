@@ -72,8 +72,13 @@ export function peopleOf(entry: AuditEntry): string[] {
 /** A list of names, or "no one" for none. */
 const listed = (names: readonly string[]) => (names.length > 0 ? names.join(", ") : "no one");
 
-/** A setting's value in a sentence: on or off, a number, names, or each name's number. */
-type SettingValue = boolean | number | readonly string[] | Readonly<Record<string, number>>;
+/** A setting's value in a sentence: on or off, a number, a name, names, or each name's number. */
+type SettingValue =
+  | boolean
+  | number
+  | string
+  | readonly string[]
+  | Readonly<Record<string, number>>;
 
 const isList = (value: SettingValue): value is readonly string[] => Array.isArray(value);
 
@@ -81,7 +86,7 @@ function settingSaid(value: SettingValue): string {
   if (typeof value === "boolean") {
     return value ? "on" : "off";
   }
-  if (typeof value === "number") {
+  if (typeof value === "number" || typeof value === "string") {
     return `${value}`;
   }
   if (isList(value)) {

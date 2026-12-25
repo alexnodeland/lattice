@@ -57,5 +57,6 @@ Outside its own series, a record is named with its package, as in "reflexr ADR-0
 | [0049](0049-a-tainted-callers-calls-decided-by-three-union-resolved-settings-that-name-tiers-and-effects.md) | A tainted caller's calls decided by three union-resolved settings that name tiers and effects | Accepted |
 | [0050](0050-an-agents-own-tools-go-through-the-enforcer-where-they-run-each-named-as-the-capability-it-is.md) | An agent's own tools go through the enforcer where they run, each named as the capability it is | Accepted, amended 2026-12-24 |
 | [0051](0051-a-persons-own-layer-a-switch-a-number-for-each-name-and-what-a-failed-read-answers.md) | A person's own layer, a switch, a number for each name, and what a failed read answers | Accepted, amended 2026-12-25 |
+| [0052](0052-a-preference-a-setting-the-nearest-layer-decides-since-none-of-its-values-permits-more.md) | A preference: a setting the nearest layer decides, since none of its values permits more | Proposed |
 
 To add a record, copy [`template.md`](template.md) to the next number and add a row above. Each package's series uses the same template.

@@ -26,7 +26,7 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from grantr.core import (
     TENANT,
@@ -44,6 +44,7 @@ from grantr.core import (
     UserId,
 )
 from grantr.core.roles import READ_PERSON_SETTINGS, SET_PERSON_SETTING
+from grantr.core.settings import Wire
 from grantr.grants import Grants
 from grantr.grants.calls import subject_of_call
 from lattice_core.approvals import Subject as Answerer
@@ -169,9 +170,9 @@ class _Integration(_Arguments):
 class _Setting(_Arguments):
     key: str
     """The setting's key."""
-    value: StrictBool | StrictInt | list[StrictStr] | dict[StrictStr, StrictInt] | None
-    """On or off, a whole number, names, or a whole number for each of some names, within the
-    layer above's; null to unset it."""
+    value: Wire | None
+    """On or off, a whole number, a choice's name, names, or a whole number for each of some names,
+    within the layer above's; null to unset it."""
     workspace: str | None = None
     """In this workspace; on the tenant if omitted."""
     version: int | None = None
@@ -181,9 +182,9 @@ class _Setting(_Arguments):
 class _MySetting(_Arguments):
     key: str
     """The setting's key."""
-    value: StrictBool | StrictInt | list[StrictStr] | dict[StrictStr, StrictInt] | None
-    """On or off, a whole number, or a whole number for each of some names, within what your
-    tenant allows; null to unset it. It is always your own: no one's else can be named."""
+    value: Wire | None
+    """On or off, a whole number, a choice's name, or a whole number for each of some names, within
+    what your tenant allows; null to unset it. It is always your own: no one's else can be named."""
     version: int | None = None
     """The version read, so a change made since is refused; the last write wins if omitted."""
 

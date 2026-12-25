@@ -16,9 +16,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    StrictBool,
-    StrictInt,
-    StrictStr,
     TypeAdapter,
     ValidationError,
 )
@@ -58,6 +55,7 @@ from grantr.core import (
     WorkspaceId,
 )
 from grantr.core.roles import MANAGE_SETTINGS, SET_PERSON_SETTING
+from grantr.core.settings import Wire
 from grantr.grants import Grants
 from lattice_core.approvals import (
     Answer,
@@ -182,9 +180,9 @@ class IntegrationSwitch(BaseModel):
 class SettingChange(BaseModel):
     """A setting's new value on the tenant or in a workspace, as its path names."""
 
-    value: StrictBool | StrictInt | list[StrictStr] | dict[StrictStr, StrictInt] | None
-    """On or off, a whole number, names, or a whole number for each of some names, no wider than
-    the layer above's; ``null`` to unset it."""
+    value: Wire | None
+    """On or off, a whole number, a choice's name, names, or a whole number for each of some names,
+    no wider than the layer above's; ``null`` to unset it."""
 
 
 class ApprovalAnswerer(Answerer):

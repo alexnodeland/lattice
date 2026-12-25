@@ -109,6 +109,32 @@ test("each type of change reads as a sentence", () => {
     ],
     [
       {
+        type: "setting_set",
+        workspace: null,
+        key: "compact:auto",
+        old: null,
+        new: false,
+        version: 1,
+      },
+      "set compact:auto to off in the tenant",
+    ],
+    [
+      {
+        type: "setting_set",
+        workspace: "notes",
+        key: "context-max",
+        old: { "b/m": 5, "a/m": 3 },
+        new: {},
+        version: 2,
+      },
+      "set context-max from a/m: 3, b/m: 5 to none in workspace notes",
+    ],
+    [
+      { type: "person_setting_set", key: "compact:at", version: 3 },
+      "changed their own setting compact:at, to version 3",
+    ],
+    [
+      {
         type: "approval_asked",
         approval: "apr~acme~1",
         workspace: "notes",
@@ -322,7 +348,7 @@ test("each type of change reads as a sentence", () => {
 });
 
 test("the filter offers every type, and reads one back from the address", () => {
-  expect(TYPES).toHaveLength(26);
+  expect(TYPES).toHaveLength(27);
   expect(TYPES.find((type) => type.value === "tenant_created")?.label).toBe("Tenant created");
   expect(filterOf({ type: "granted" })).toEqual({ type: "granted" });
   expect(filterOf({ type: "nonsense" })).toEqual({});

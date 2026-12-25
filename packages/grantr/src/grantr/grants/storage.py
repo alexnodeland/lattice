@@ -1,7 +1,7 @@
 """The storage port: where access, integrations' and settings' values, and the audit log live.
 
-It holds tenants, grants, groups, custom roles, keys and connections, and which integrations each
-tenant and workspace turned on or off.
+It holds tenants, grants, groups, custom roles, keys and connections, which integrations each
+tenant and workspace turned on or off, and the settings of each tenant, workspace and person.
 
 grantr ships an in-memory implementation, :class:`~grantr.grants.InMemoryStorage`; the SQL one
 comes with grantr's ``sql`` extra. The contract test in the test tree shows what an
@@ -31,6 +31,7 @@ from grantr.core import (
     Member,
     Resource,
     Role,
+    SettingLayers,
     SettingRow,
     Subject,
     TenantId,
@@ -122,6 +123,16 @@ class Reads(Protocol):
         """The settings stored on a tenant, with None, or in one of its workspaces, by key."""
         ...
 
+    async def person_settings(self, tenant: TenantId, person: UserId) -> dict[str, SettingRow]:
+        """A person's own settings in a tenant, by key: per tenant, not per workspace."""
+        ...
+
+    async def setting_layers(
+        self, tenant: TenantId, workspace: WorkspaceId | None, person: UserId | None
+    ) -> SettingLayers:
+        """The tenant's settings, the workspace's and the person's, read together, in one read."""
+        ...
+
     async def approval(self, tenant: TenantId, id: ApprovalId) -> Approval | None:
         """One of the tenant's approvals, as it stands; None if it has no such approval."""
         ...
@@ -194,7 +205,7 @@ class Transaction(Reads, Protocol):
         ...
 
     async def remove_member(self, tenant: TenantId, member: Member) -> None:
-        """Remove a member's grants, its places in groups, its keys and its connections."""
+        """Remove a member's grants, groups, keys, connections and, for a person, settings."""
         ...
 
     async def put_group(self, tenant: TenantId, group: Group, members: frozenset[Member]) -> None:
@@ -231,6 +242,12 @@ class Transaction(Reads, Protocol):
         self, tenant: TenantId, workspace: WorkspaceId | None, key: str, row: SettingRow
     ) -> None:
         """Store a setting's row on a tenant, with None, or in a workspace, replacing its last."""
+        ...
+
+    async def set_person_setting(
+        self, tenant: TenantId, person: UserId, key: str, row: SettingRow
+    ) -> None:
+        """Store a person's own setting in a tenant, replacing its last."""
         ...
 
     async def put_approval(self, approval: Approval) -> None:

@@ -1,8 +1,9 @@
-import { keys } from "@portalr/client";
+import { keys, type SettingValue } from "@portalr/client";
 import {
   Alert,
   Button,
   CheckboxGroup,
+  ChoiceList,
   EmptyState,
   PageHeader,
   Row,
@@ -23,7 +24,9 @@ import type { Context } from "../../../../context";
 import { type Level, levelOf } from "../../../../integrations";
 import { ReadFailed } from "../../../../read-failed";
 import {
+  amountsOf,
   anywhere,
+  labelOf,
   MOST_ASKED,
   numberOf,
   type Places,
@@ -189,35 +192,66 @@ function focusWithin(form: HTMLFormElement | null, target: Element | null) {
   }
 }
 
-/** A field's first control: the number's box, or the first box that may be checked. */
-function controlOf(form: HTMLFormElement | null, field: string, names: boolean) {
-  return names
-    ? (form?.querySelector('[role="checkbox"]:not([data-disabled])') ?? null)
-    : document.getElementById(field);
+/** A field's first control: the number's box, a radio, or the first box that may be checked. */
+function controlOf(form: HTMLFormElement | null, field: string, draft: Draft) {
+  switch (draft.kind) {
+    case "names":
+      return form?.querySelector('[role="checkbox"]:not([data-disabled])') ?? null;
+    case "switch":
+      return form?.querySelector('[role="radio"]:not([data-disabled])') ?? null;
+    case "amounts":
+      // The box a refusal is about, else the first.
+      return (
+        form?.querySelector('input[aria-invalid="true"]') ?? form?.querySelector("input") ?? null
+      );
+    case "number":
+      return document.getElementById(field);
+  }
 }
 
-/** A setting's value as a change sends it: a number, names, or null to unset it. */
-type Sent = number | readonly string[] | null;
+/** A setting's value as a change sends it: on or off, a number, names, amounts, or null. */
+type Sent = SettingValue;
 
-/** What a field holds before it is sent: a number's text, or the names checked. */
-type Draft = string | readonly string[];
+/** What a field holds before it is sent: a number's text, on or off, names, or amounts' texts. */
+type Draft =
+  | { readonly kind: "number"; readonly text: string }
+  | { readonly kind: "switch"; readonly on: boolean }
+  | { readonly kind: "names"; readonly names: readonly string[] }
+  | { readonly kind: "amounts"; readonly texts: Readonly<Record<string, string>> };
 
 /**
  * What a row's field starts from: what is set here, or, unset, what applies. A subset starts from
  * those the layer above still offers, so none is checked that can't be unchecked; a superset
- * starts with those the layer above asks for, which stay checked (lattice ADR-0038).
+ * starts with those the layer above asks for, which stay checked (lattice ADR-0038). A switch
+ * starts from what applies, and amounts from what is set here alone: a blank box says nothing.
  */
 function draftOf(row: SettingRow): Draft {
   const value = row.here?.value ?? row.effectiveValue;
-  if (Array.isArray(value)) {
-    const above = Array.isArray(row.ceilingValue) ? row.ceilingValue : [];
-    if (row.kind.type === "superset") {
-      return [...new Set([...value, ...above])].sort();
+  switch (row.kind.type) {
+    case "switch":
+      return { kind: "switch", on: value === true };
+    case "amounts": {
+      const set = row.here !== null && typeof row.here.value === "object" ? row.here.value : {};
+      const texts: Record<string, string> = {};
+      for (const name of row.kind.universe ?? []) {
+        const amount = (set as Readonly<Record<string, number>>)[name];
+        texts[name] = amount === undefined ? "" : `${amount}`;
+      }
+      return { kind: "amounts", texts };
     }
-    const offered = new Set(above);
-    return value.filter((name) => offered.has(name));
+    case "subset":
+    case "superset": {
+      const names = Array.isArray(value) ? (value as readonly string[]) : [];
+      const above = Array.isArray(row.ceilingValue) ? (row.ceilingValue as readonly string[]) : [];
+      if (row.kind.type === "superset") {
+        return { kind: "names", names: [...new Set([...names, ...above])].sort() };
+      }
+      const offered = new Set(above);
+      return { kind: "names", names: names.filter((name) => offered.has(name)) };
+    }
+    default:
+      return { kind: "number", text: row.here === null ? "" : said(row.here.value) };
   }
-  return row.here === null ? "" : said(row.here.value);
 }
 
 /** A draft that holds for one version of a setting: what the reader typed, or kept after a 409. */
@@ -246,11 +280,14 @@ function Setting({
         : draftOf(row);
   const setDraft = (next: Draft) => setEdited({ version: row.version, draft: next });
   const [error, setErrorText] = useState<string | null>(null);
+  // The name whose box a refusal is about, for a number for each name; the first otherwise.
+  const [errorAt, setErrorAt] = useState<string | null>(null);
   // Each refusal is counted, so the same words again still take the field's focus, and are
   // read out again.
   const [refusals, setRefusals] = useState(0);
-  const setError = (said: string | null) => {
+  const setError = (said: string | null, at: string | null = null) => {
     setErrorText(said);
+    setErrorAt(at);
     if (said !== null) {
       setRefusals((count) => count + 1);
     }
@@ -262,7 +299,6 @@ function Setting({
   const field = useId();
   const warning = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const names = row.kind.type !== "int_range";
   useEffect(() => {
     if (stale) {
       focusWithin(form.current, warning.current);
@@ -270,9 +306,9 @@ function Setting({
   }, [stale]);
   useEffect(() => {
     if (refusals > 0) {
-      focusWithin(form.current, controlOf(form.current, field, names));
+      focusWithin(form.current, controlOf(form.current, field, draftOf(row)));
     }
-  }, [refusals, field, names]);
+  }, [refusals, field, row]);
 
   /** Send a value, or unset with null, at the version read, once, and say what came of it. */
   async function send(value: Sent) {
@@ -299,7 +335,7 @@ function Setting({
       setDone(`${row.name}: ${said(answer.result.effective)} applies.`);
       if (value === null) {
         // Its unset button goes once nothing is set here: the field keeps the focus instead.
-        focusWithin(form.current, controlOf(form.current, field, names));
+        focusWithin(form.current, controlOf(form.current, field, draft));
       }
     } else if (answer.status === 409) {
       const tried = draft;
@@ -318,7 +354,7 @@ function Setting({
         }, and ${now ? said(now.effective) : "what it was"} applies. You tried to ${what}, which wasn't saved: save again if you still want it.`,
       );
     } else {
-      setError(refusedWhy(row, answer.status, typeof value === "number" ? value : null));
+      setError(refusedWhy(row, answer.status, value));
     }
     if (answer.outcome === "done") {
       await queryClient.invalidateQueries({ queryKey: keys.grantr.settings(tenant) });
@@ -328,20 +364,38 @@ function Setting({
   const ceiling = typeof row.ceilingValue === "number" ? row.ceilingValue : 0;
   const low = row.low ?? 0;
   const save = () => {
-    if (typeof draft !== "string") {
-      void send(draft);
-      return;
+    switch (draft.kind) {
+      case "switch":
+        void send(draft.on);
+        return;
+      case "names":
+        void send(draft.names);
+        return;
+      case "amounts": {
+        const read = amountsOf(draft.texts, low, row.high ?? low, (name) => labelOf(row, name));
+        if ("error" in read) {
+          setError(read.error, read.at);
+          return;
+        }
+        void send(read.value);
+        return;
+      }
+      case "number": {
+        const read = numberOf(draft.text, low, row.high ?? ceiling);
+        if ("error" in read) {
+          setError(read.error);
+          return;
+        }
+        void send(read.value);
+        return;
+      }
     }
-    const read = numberOf(draft, low, row.high ?? ceiling);
-    if ("error" in read) {
-      setError(read.error);
-      return;
-    }
-    void send(read.value);
   };
 
-  const above = new Set(Array.isArray(row.ceilingValue) ? row.ceilingValue : []);
+  const above = new Set(Array.isArray(row.ceilingValue) ? (row.ceilingValue as string[]) : []);
   const superset = row.kind.type === "superset";
+  // Off above, a switch can only stay off: nothing on this level turns it on again.
+  const locked = row.kind.type === "switch" && row.ceilingValue === false;
   return (
     <Row
       name={row.name}
@@ -369,17 +423,34 @@ function Setting({
               <Alert tone="warn">{stale}</Alert>
             </div>
           )}
-          {typeof draft === "string" ? (
+          {draft.kind === "number" && (
             <TextField
               id={field}
               label={row.name}
               hint={`A whole number from ${low} to ${Math.max(low, ceiling)}.`}
               inputMode="numeric"
-              value={draft}
-              onChange={(event) => setDraft(event.currentTarget.value)}
+              value={draft.text}
+              onChange={(event) => setDraft({ kind: "number", text: event.currentTarget.value })}
               error={error}
             />
-          ) : (
+          )}
+          {draft.kind === "switch" && (
+            <ChoiceList
+              label={row.name}
+              value={draft.on ? "on" : "off"}
+              disabled={locked}
+              onChange={(chosen) => setDraft({ kind: "switch", on: chosen === "on" })}
+              options={[
+                {
+                  value: "on",
+                  label: "On",
+                  line: locked ? `Not allowed: ${row.ceilingBy} turned it off.` : "Turned on here.",
+                },
+                { value: "off", label: "Off", line: "Turned off here." },
+              ]}
+            />
+          )}
+          {draft.kind === "names" && (
             <CheckboxGroup
               legend={row.name}
               hint={
@@ -387,8 +458,8 @@ function Setting({
                   ? `Checked ones are asked for here. One ${row.ceilingBy} asks for can't be unchecked.`
                   : `Checked tools are offered here. A tool ${row.ceilingBy} doesn't offer can't be checked.`
               }
-              value={draft}
-              onValueChange={setDraft}
+              value={draft.names}
+              onValueChange={(names) => setDraft({ kind: "names", names })}
               error={error}
               choices={(row.kind.universe ?? []).map((name) => {
                 const label = row.kind.labels?.[name];
@@ -406,12 +477,46 @@ function Setting({
               })}
             />
           )}
+          {draft.kind === "amounts" && (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="font-medium text-sm">{row.name}</legend>
+              {Object.keys(draft.texts).map((name, at) => (
+                <TextField
+                  key={name}
+                  id={at === 0 ? field : `${field}-${at}`}
+                  label={labelOf(row, name)}
+                  hint={`A whole number from ${low} to ${row.high ?? low}, or blank to say nothing of it.${
+                    row.ceilingValue !== null &&
+                    typeof row.ceilingValue === "object" &&
+                    !Array.isArray(row.ceilingValue) &&
+                    name in row.ceilingValue
+                      ? ` At most ${(row.ceilingValue as Readonly<Record<string, number>>)[name]} here.`
+                      : ""
+                  }`}
+                  inputMode="numeric"
+                  value={draft.texts[name] ?? ""}
+                  onChange={(event) =>
+                    setDraft({
+                      kind: "amounts",
+                      texts: { ...draft.texts, [name]: event.currentTarget.value },
+                    })
+                  }
+                  error={
+                    error !== null && (errorAt === null ? at === 0 : errorAt === name)
+                      ? error
+                      : null
+                  }
+                />
+              ))}
+            </fieldset>
+          )}
+          {draft.kind === "switch" && error !== null && <Alert tone="warn">{error}</Alert>}
           {/* There before anything is said, so what is said is announced as it changes. */}
           <p role="status" className="text-muted text-sm">
             {done}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" pending={saving}>
+            <Button type="submit" pending={saving} disabled={locked}>
               Save<span className="sr-only"> {row.name}</span>
             </Button>
             {row.here && (

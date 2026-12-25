@@ -580,6 +580,7 @@
             "key_revoked": "#/components/schemas/KeyRevoked",
             "member_added": "#/components/schemas/MemberAdded",
             "member_removed": "#/components/schemas/MemberRemoved",
+            "person_setting_set": "#/components/schemas/PersonSettingSet",
             "restricted": "#/components/schemas/Restricted",
             "revoked": "#/components/schemas/Revoked",
             "role_defined": "#/components/schemas/RoleDefined",
@@ -653,6 +654,9 @@
             "$ref": "#/components/schemas/SettingSet"
           },
           {
+            "$ref": "#/components/schemas/PersonSettingSet"
+          },
+          {
             "$ref": "#/components/schemas/BindingAdded"
           },
           {
@@ -694,6 +698,7 @@
           "unrestricted",
           "integration_set",
           "setting_set",
+          "person_setting_set",
           "binding_added",
           "binding_removed",
           "approval_asked",
@@ -2198,6 +2203,109 @@
         "title": "PersonCaller",
         "type": "object"
       },
+      "PersonSettingSet": {
+        "description": "A person changed one of their own settings, or unset it.\n\nFrom lattice ADR-0051 and grantr ADR-0044. It names the key and the version, and not the\nvalue: the log is read by admins, and a person's own settings are theirs. Who changed it is\nthe entry's ``by``.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "type": {
+            "const": "person_setting_set",
+            "default": "person_setting_set",
+            "title": "Type",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "version"
+        ],
+        "title": "PersonSettingSet",
+        "type": "object"
+      },
+      "PersonSettingState": {
+        "description": "A setting as a person reads their own: the ceiling their tenant sets, and their own row.\n\nIt names no workspace's value and no other person's, and an admin reads none of it (grantr\nADR-0044).",
+        "properties": {
+          "ceiling": {
+            "$ref": "#/components/schemas/Wire"
+          },
+          "ceiling_set_by": {
+            "enum": [
+              "default",
+              "operator",
+              "tenant"
+            ],
+            "title": "Ceiling Set By",
+            "type": "string"
+          },
+          "default": {
+            "$ref": "#/components/schemas/Wire"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/Wire"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SettingKind"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingLayer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "description",
+          "kind",
+          "default",
+          "person",
+          "version",
+          "ceiling",
+          "ceiling_set_by",
+          "effective"
+        ],
+        "title": "PersonSettingState",
+        "type": "object"
+      },
+      "PersonSettingsView": {
+        "description": "Every setting a person may set, as they read their own.",
+        "properties": {
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/PersonSettingState"
+            },
+            "title": "Settings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "title": "PersonSettingsView",
+        "type": "object"
+      },
       "PrincipalId": {
         "pattern": "^[^:~\\s]+$",
         "type": "string"
@@ -2600,6 +2708,9 @@
           "value": {
             "anyOf": [
               {
+                "type": "boolean"
+              },
+              {
                 "type": "integer"
               },
               {
@@ -2607,6 +2718,12 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
               },
               {
                 "type": "null"
@@ -2622,7 +2739,7 @@
         "type": "object"
       },
       "SettingKind": {
-        "description": "What a setting's value is: a whole number within bounds, or some of a set of names.\n\nA ``subset``'s names are what a layer allows, so a lower layer may only take names out; a\n``superset``'s are what a layer asks for, so a lower layer may only add names (lattice\nADR-0038).",
+        "description": "What a setting's value is: a number, a switch, a number for each name, or some names.\n\nA number is whole and within bounds. A ``subset``'s names are what a layer allows, so a\nlower layer may only take names out; a ``superset``'s are what a layer asks for, so a lower\nlayer may only add names (lattice ADR-0038). A ``switch`` is on or off, and a lower layer may\nonly turn it off; ``amounts`` is a number from ``low`` to ``high`` for each of some names,\nsuch as a model's, which a lower layer may only lower (lattice ADR-0051).",
         "properties": {
           "high": {
             "anyOf": [
@@ -2663,6 +2780,8 @@
           "type": {
             "enum": [
               "int_range",
+              "switch",
+              "amounts",
               "subset",
               "superset"
             ],
@@ -2733,36 +2852,22 @@
           "new": {
             "anyOf": [
               {
-                "type": "integer"
-              },
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
+                "$ref": "#/components/schemas/Wire"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "New"
+            ]
           },
           "old": {
             "anyOf": [
               {
-                "type": "integer"
-              },
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
+                "$ref": "#/components/schemas/Wire"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Old"
+            ]
           },
           "type": {
             "const": "setting_set",
@@ -2831,7 +2936,8 @@
             "enum": [
               "operator",
               "tenant",
-              "workspace"
+              "workspace",
+              "person"
             ],
             "title": "Lowest",
             "type": "string"
@@ -3089,6 +3195,9 @@
       "Wire": {
         "anyOf": [
           {
+            "type": "boolean"
+          },
+          {
             "type": "integer"
           },
           {
@@ -3096,6 +3205,12 @@
               "type": "string"
             },
             "type": "array"
+          },
+          {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
           }
         ]
       },
@@ -4804,6 +4919,125 @@
         },
         "summary": "Revoke Key",
         "x-lattice-command": "grantr.revoke_key"
+      }
+    },
+    "/grantr/v1/tenants/{tenant}/me/settings": {
+      "get": {
+        "description": "The settings the caller may set for themselves, as they read their own.\n\nTheir own values, and the most the tenant allows of each: no one else's can be named,\nand an admin's reads of the tenant's settings never show them (grantr ADR-0044).",
+        "operationId": "my_settings_grantr_v1_tenants__tenant__me_settings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "pattern": "^[^~]+$",
+              "title": "Tenant",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonSettingsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "My Settings",
+        "x-lattice-command": "grantr.list_my_settings"
+      }
+    },
+    "/grantr/v1/tenants/{tenant}/me/settings/{key}": {
+      "put": {
+        "description": "Set one of the caller's own settings, or unset it with null.\n\nIt is always the caller's own: the path names no person. The value may be no wider than\nthe tenant's layers allow, and holds in every workspace; a workspace that narrows further\nclamps it. `If-Match` names the version the caller read, `\"0\"` for one never set; another\nis refused with 409. A caller who isn't a person, or may not, is refused with 403 before\nits body or `If-Match` is read.",
+        "operationId": "set_my_setting_grantr_v1_tenants__tenant__me_settings__key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "pattern": "^[^~]+$",
+              "title": "Tenant",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonSettingState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set My Setting",
+        "x-lattice-command": "grantr.set_my_setting"
       }
     },
     "/grantr/v1/tenants/{tenant}/members": {

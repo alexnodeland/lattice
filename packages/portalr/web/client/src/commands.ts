@@ -25,6 +25,14 @@ type Invited = Portalr["schemas"]["Invited"];
 type CreatedTenant = Portalr["schemas"]["CreatedTenant"];
 type IntegrationState = Grantr["schemas"]["IntegrationState"];
 type SettingState = Grantr["schemas"]["SettingState"];
+
+/** A setting's value as it is sent: on or off, a number, names, a number for each name, or null. */
+export type SettingValue =
+  | boolean
+  | number
+  | readonly string[]
+  | Readonly<Record<string, number>>
+  | null;
 type Checkout = Files["schemas"]["Checkout"];
 type Approval = Grantr["schemas"]["ApprovalView"];
 type ApprovalSurface = Grantr["schemas"]["ApprovalAnswer"]["surface"];
@@ -243,13 +251,11 @@ export function createCommands(api: Api, unsigned: () => void = () => {}) {
       setSetting: (
         tenant: string,
         key: string,
-        value: number | readonly string[] | null,
+        value: SettingValue,
         version: number,
         workspace?: string,
       ): Promise<Answer<SettingState>> => {
-        const body = {
-          value: value === null ? null : typeof value === "number" ? value : [...value],
-        };
+        const body = { value: sentValue(value) };
         const header = { "If-Match": `"${version}"` };
         return answer(
           workspace === undefined
@@ -344,3 +350,18 @@ export function createCommands(api: Api, unsigned: () => void = () => {}) {
     },
   };
 }
+
+/** A setting's value as JSON carries it: names and amounts are copied, never shared. */
+function sentValue(
+  value: SettingValue,
+): boolean | number | string[] | Record<string, number> | null {
+  if (value === null || typeof value === "boolean" || typeof value === "number") {
+    return value;
+  }
+  return isNames(value) ? [...value] : { ...value };
+}
+
+/** Whether a value is names: `Array.isArray` doesn't tell a readonly array from an object. */
+const isNames = (
+  value: readonly string[] | Readonly<Record<string, number>>,
+): value is readonly string[] => Array.isArray(value);

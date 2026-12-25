@@ -1,5 +1,14 @@
 import { expect, test } from "vitest";
-import { nameOf, numberOf, refusedWhy, said, settersOf, settingRowsOf } from "./settings";
+import {
+  amountsOf,
+  labelOf,
+  nameOf,
+  numberOf,
+  refusedWhy,
+  said,
+  settersOf,
+  settingRowsOf,
+} from "./settings";
 
 const RANGE = { type: "int_range", low: 0, high: 1000, universe: null } as const;
 
@@ -148,5 +157,140 @@ test("a refused change is said from what the page shows, never in grantr's words
   );
   expect(refusedWhy(row, 503, 25)).toBe(
     `${row.name} wasn't changed: the server couldn't do it just now. Try again in a moment.`,
+  );
+});
+
+const SWITCH = {
+  type: "switch",
+  low: null,
+  high: null,
+  universe: null,
+} as const;
+
+const AMOUNTS = {
+  type: "amounts" as const,
+  low: 1,
+  high: 200000,
+  universe: ["a/m", "b/m"],
+  labels: { "a/m": "Fast" },
+};
+
+const rowOf = (over: Partial<Parameters<typeof nameOf>[0]>, workspace = true) => {
+  const [row] = settingRowsOf([state(over)], workspace, (id) => id);
+  if (row === undefined) {
+    throw new Error("no row");
+  }
+  return row;
+};
+
+test("a switch is said on or off in words, and amounts by name in order, or none", () => {
+  expect([said(true), said(false)]).toEqual(["on", "off"]);
+  expect([said({ "b/m": 5, "a/m": 3 }), said({})]).toEqual(["a/m: 3, b/m: 5", "none"]);
+});
+
+test("a number for each name takes the boxes with something typed, and names the first bad one", () => {
+  const label = (name: string) => `Model ${name}`;
+  expect(amountsOf({ "a/m": " 40 ", "b/m": "" }, 1, 100, label)).toEqual({
+    value: { "a/m": 40 },
+  });
+  expect(amountsOf({ "a/m": "", "b/m": "  " }, 1, 100, label)).toEqual({ value: {} });
+  expect(amountsOf({ "a/m": "5", "b/m": "x" }, 1, 100, label)).toEqual({
+    error: "Model b/m: Enter a whole number from 1 to 100.",
+    at: "b/m",
+  });
+  expect(amountsOf({ "a/m": "101" }, 1, 100, label)).toHaveProperty("at", "a/m");
+});
+
+test("a name of amounts is labelled in words with its name, or by its name alone", () => {
+  const row = rowOf({ key: "context-max", kind: AMOUNTS, default: {}, ceiling: {}, effective: {} });
+  expect([labelOf(row, "a/m"), labelOf(row, "b/m")]).toEqual(["Fast (a/m)", "b/m"]);
+  expect(row.name).toBe("Most tokens a chat may use, for each model");
+});
+
+test("a switch's ceiling and a clamped value are said in words", () => {
+  const off = rowOf({
+    key: "compact:auto",
+    kind: SWITCH,
+    default: true,
+    ceiling: false,
+    ceiling_set_by: "tenant",
+    effective: false,
+    workspace: {
+      value: true,
+      version: 1,
+      by: { kind: "user", id: "a" },
+      at: "2026-12-24T09:00:00Z",
+      clamped: true,
+    },
+  });
+  expect(off.ceiling).toBe("Off only: the tenant's value turned it off.");
+  expect(off.clamped).toBe(
+    "What is set here doesn't apply: it is off, as a layer above turned it off.",
+  );
+  expect(off.name).toBe("Compact a long chat by itself");
+  const on = rowOf({
+    key: "compact:auto",
+    kind: SWITCH,
+    default: true,
+    ceiling: true,
+    effective: true,
+  });
+  expect(on.ceiling).toBe("On or off: the operator's value leaves it on.");
+});
+
+test("amounts say what is held above, or that nothing is", () => {
+  const none = rowOf({
+    key: "context-max",
+    kind: AMOUNTS,
+    default: {},
+    ceiling: {},
+    effective: {},
+  });
+  expect(none.ceiling).toMatch(/^No maximum is set above, so any amount in range/);
+  const held = rowOf({
+    key: "context-max",
+    kind: AMOUNTS,
+    default: {},
+    ceiling: { "a/m": 9 },
+    effective: { "a/m": 9 },
+  });
+  expect(held.ceiling).toBe("At most a/m: 9: the operator's value.");
+});
+
+test("a refused switch or amount is said from what the page shows", () => {
+  const off = rowOf({
+    key: "compact:auto",
+    kind: SWITCH,
+    default: true,
+    ceiling: false,
+    ceiling_set_by: "tenant",
+    effective: false,
+  });
+  expect(refusedWhy(off, 422, true)).toBe(
+    `${off.name} wasn't changed: it is off, as the tenant turned it off, and can't be turned on here.`,
+  );
+  expect(refusedWhy(off, 422, false)).toBe(
+    `${off.name} wasn't changed: that value isn't allowed here.`,
+  );
+  const held = rowOf({
+    key: "context-max",
+    kind: AMOUNTS,
+    default: {},
+    ceiling: { "a/m": 9 },
+    ceiling_set_by: "tenant",
+    effective: { "a/m": 9 },
+  });
+  expect(refusedWhy(held, 422, { "a/m": 10 })).toBe(
+    `${held.name} wasn't changed: an amount may be at most what the tenant set for its model: a/m: 9.`,
+  );
+  const open = rowOf({
+    key: "context-max",
+    kind: AMOUNTS,
+    default: {},
+    ceiling: {},
+    effective: {},
+  });
+  expect(refusedWhy(open, 422, { "a/m": 10 })).toBe(
+    `${open.name} wasn't changed: that value isn't allowed here.`,
   );
 });

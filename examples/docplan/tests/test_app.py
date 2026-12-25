@@ -15,6 +15,7 @@ from pydantic_ai.models.instrumented import InstrumentationSettings
 import docplan.app
 from artifactr import new_id
 from docplan.app import create_app, open_database
+from docplan.controls import LOG_CONFIG
 
 BASE = "/v1/workspaces/main"
 
@@ -138,7 +139,7 @@ def test_main_serves_on_the_configured_address(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(uvicorn, "run", lambda app, **kwargs: served.update(kwargs))
     monkeypatch.setenv("DOCPLAN_PORT", "9000")
     docplan.app.main()
-    assert served == {"host": "127.0.0.1", "port": 9000}
+    assert served == {"host": "127.0.0.1", "port": 9000, "log_config": LOG_CONFIG}
 
 
 def test_main_sets_up_telemetry_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:

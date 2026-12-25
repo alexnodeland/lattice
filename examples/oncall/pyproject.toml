@@ -7,6 +7,7 @@ license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "reflexr[fastapi,mcp,sqlite,postgres,litellm,otel,langfuse,evals]",
+    "lattice-core-ai",
     "pydantic-ai-slim[anthropic,openai]>=2.51",
     "uvicorn[standard]>=0.54",
     "websockets>=17.1",
@@ -20,6 +21,7 @@ oncall = "oncall.cli:main"
 
 [tool.uv.sources]
 reflexr = { workspace = true }
+lattice-core-ai = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.12,<0.13"]

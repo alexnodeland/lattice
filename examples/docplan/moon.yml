@@ -4,6 +4,7 @@ layer: 'application'
 dependsOn:
   - 'artifactr'
   - 'evalr'
+  - 'lattice-core'
 
 tasks:
   image:

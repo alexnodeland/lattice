@@ -14,6 +14,7 @@ from mcp.types import TextContent
 
 import oncall.app
 from oncall.app import Oncall, create_app, open_database
+from oncall.controls import LOG_CONFIG
 from oncall.services import Page, Rollback
 
 CHECKOUT_DEPLOYS: dict[str, Any] = {
@@ -305,4 +306,4 @@ def test_main_serves_on_the_configured_address(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(uvicorn, "run", lambda app, **kwargs: served.update(kwargs))
     monkeypatch.setenv("ONCALL_PORT", "9000")
     oncall.app.main()
-    assert served == {"host": "127.0.0.1", "port": 9000}
+    assert served == {"host": "127.0.0.1", "port": 9000, "log_config": LOG_CONFIG}

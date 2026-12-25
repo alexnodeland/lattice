@@ -152,12 +152,12 @@ Decided by the owner on 2026-12-24:
 
 ## Tracking
 
-- [ ] What each model holds, from the gateway or the operator, and how full a chat is, shown in portalr.
+- [x] What each model holds, from the gateway or the operator, and how full a chat is, shown in portalr: [#1637](https://github.com/alexnodeland/lattice/pull/1637), [#1650](https://github.com/alexnodeland/lattice/pull/1650).
 - [ ] `thread_compacted`, clearing old tool results, and compaction on its own and on demand.
 - [ ] lattice ADR, amending ADR-0030: a setting with a number for each name, a person's layer, and a failed read that answers the default ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423).
 - [ ] grantr ADR: a person's own settings, narrowed by their workspace's ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423).
 - [ ] artifactr ADR: a chat's own values, its starter's otherwise, and automatic compaction by them; the context read answers the maximum and the start in effect ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423).
-- [ ] portalr: the exact tokens, the maximum and the model in the chat's menu ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423).
+- [x] portalr: the exact tokens, the maximum and the model in the chat's menu ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423): [#1663](https://github.com/alexnodeland/lattice/pull/1663).
 - [ ] portalr: the sizes in the choice of model, the settings in the chat's menu and the account's, the notice before a compaction, what a full chat says and offers, and the three commands ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423).
 - [ ] Summaries: written, checked, carried data, and untrusted causes.
 - [ ] portalr: the line, the summary, edit, redo, undo, and `/compact`.

@@ -220,7 +220,7 @@ Decided by the owner on 2026-12-24:
 
 ## Tracking
 
-- [ ] The published Compose file with every part, made from stackr's own service definitions, and `setup`'s `add`, `remove` and `check`, with an ADR ([#1623](https://github.com/alexnodeland/lattice/issues/1623)).
+- [ ] The published Compose file with every part, made from stackr's own service definitions, and `setup`'s `add`, `remove` and `check`, with an ADR ([#1623](https://github.com/alexnodeland/lattice/issues/1623)). The core and five parts landed in [#1640](https://github.com/alexnodeland/lattice/pull/1640) ([stackr ADR-0055](../stackr/adr/0055-the-published-compose-file-and-setup.md)); the application itself and the crafting apps remain.
 - [ ] The same, tried on Linux: files' owners and modes, a part added, taken out and added back with its data (#1623).
 - [ ] Each part's memory and disk, measured in CI and written into the docs and `setup` (#1623).
 - [ ] The crafting apps' workers and editors as published images, with their licences and source offers, with an ADR ([#1624](https://github.com/alexnodeland/lattice/issues/1624)).

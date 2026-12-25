@@ -6,7 +6,7 @@ are lattice-core's :func:`~lattice_core.context.context_fill`, which the compact
 too.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -18,7 +18,9 @@ from artifactr.core.events import (
     RunEnded,
     RunPaused,
     RunStarted,
+    Section,
     StepUsage,
+    SummaryLine,
     ThreadCompacted,
 )
 from artifactr.core.ids import RunId
@@ -31,6 +33,7 @@ __all__ = [
     "ThreadContext",
     "ThreadUsage",
     "compaction_due",
+    "faded",
     "full_for",
     "thread_context",
     "thread_usage",
@@ -273,4 +276,36 @@ def thread_context(
         fill=fill,
         limits=limits,
         fraction_of_maximum=None if used is None or most is None else used / most,
+    )
+
+
+_FADES: Final[tuple[Section, ...]] = ("replies", "facts", "open", "decided", "goal", "limits")
+"""The order in which a summary's sections fade. How a reply began says least, an exact value can be
+looked up again, and what must not be done is what a chat can least afford to lose (ADR-0116)."""
+
+
+def faded(lines: Sequence[SummaryLine], most: int | None) -> tuple[SummaryLine, ...]:
+    """A summary's lines, with those that no longer fit marked as ``faded``.
+
+    The oldest of a section goes first, and a section is gone before the next one fades. A line is
+    never dropped or rewritten, and one that has faded stays so: it was gone from the chat's start
+    already, and to bring it back would change that start again.
+
+    Args:
+        lines: Every line in effect, oldest first.
+        most: The most tokens those that are sent may take, or ``None`` for no such limit.
+    """
+    if most is None:
+        return tuple(lines)
+    sizes = [estimate_tokens(line.text, line.quote) for line in lines]
+    left = sum(size for size, line in zip(sizes, lines, strict=True) if not line.faded)
+    gone: set[int] = set()
+    for section in _FADES:
+        for number, line in enumerate(lines):
+            if left > most and line.section == section and not line.faded:
+                gone.add(number)
+                left -= sizes[number]
+    return tuple(
+        line.model_copy(update={"faded": True}) if number in gone else line
+        for number, line in enumerate(lines)
     )

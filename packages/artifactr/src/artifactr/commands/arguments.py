@@ -254,14 +254,15 @@ class ModeArguments(ThreadArguments):
 class SettingArguments(ThreadArguments):
     """One of a thread's own limits."""
 
-    key: Literal["compact:auto", "compact:at", "context-max"]
+    key: Literal["compact:auto", "compact:at", "compact:how", "compact:keep", "context-max"]
     """``compact:auto``: whether it is compacted by itself, ``true`` or ``false``.
-    ``compact:at``: how much of its maximum it may use before that, in percent. ``context-max``:
-    the most tokens it may use with ``model``."""
+    ``compact:at``: how much of its maximum it may use before that, in percent. ``compact:how``:
+    by which strategy, ``newest``, ``fade`` or ``words``. ``compact:keep``: how much of its
+    messages stays, in percent. ``context-max``: the most tokens it may use with ``model``."""
     model: str | None = Field(default=None, min_length=1, max_length=128)
     """The model ``context-max`` is for, by the name the application offers it under; given for
     ``context-max`` and for nothing else."""
-    value: StrictBool | StrictInt | None
+    value: StrictBool | StrictInt | Literal["newest", "fade", "words"] | None
     """What to set it to, or ``null`` to follow the settings of whoever started the thread
     again."""
 

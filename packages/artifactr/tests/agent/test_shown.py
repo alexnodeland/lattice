@@ -455,8 +455,8 @@ async def test_a_compaction_between_turns_changes_one_request_and_no_other(chat:
     chat.script += [
         read_plan(),  # 1
         "Read.",
-        "Nothing wrong.",  # 3
-        "Looks fine.",
+        "No.",  # 3
+        "Fine.",
         "Ok.",  # 5
         "None.",  # 6: the request for a summary, which keeps no line
         "Yes.",  # 7: the first request after the compaction

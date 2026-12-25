@@ -62,6 +62,15 @@ class Compaction(BaseModel):
     """The ``run_id`` pydantic-ai stamped on the first message that is not summarized (ADR-0112)."""
 
     lines: tuple[SummaryLine, ...] = ()
+    """Every line, of which those that have ``faded`` aren't sent."""
+
+    words_from: str | None = None
+    """The ``run_id`` from which people's own words, of what is summarized, are sent as they wrote
+    them; ``None`` where none are (ADR-0116)."""
+
+    how: str | None = None
+    """The strategy it was compacted by, or ``None`` for the newest two turns whole."""
+
     carries: tuple[Carried, ...] = ()
     left_out: tuple[ArtifactId, ...] = ()
     """The artifacts the summarized turns show that were hidden from whom they were summarized
@@ -98,6 +107,14 @@ class Cut(BaseModel):
 
     lines: tuple[SummaryLine, ...] = ()
     """The lines it adds to those in effect."""
+
+    lines_most: int | None = Field(default=None, ge=0)
+    """The most tokens the lines may take once these are added, or ``None`` for no such limit. Those
+    that don't fit fade. Which do is for core to say: whoever worked the cut out may not see every
+    line."""
+
+    words_from: str | None = None
+    how: str | None = None
 
     carries: tuple[Carried, ...] = ()
     left_out: tuple[ArtifactId, ...] = ()

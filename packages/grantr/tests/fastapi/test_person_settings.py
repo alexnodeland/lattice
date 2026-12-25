@@ -53,6 +53,8 @@ async def test_a_member_reads_and_sets_their_own_by_version(client: httpx.AsyncC
     assert [s["key"] for s in listed.json()["settings"]] == [
         "compact:auto",
         "compact:at",
+        "compact:how",
+        "compact:keep",
         "context-max",
     ]
     set_ = await client.put(

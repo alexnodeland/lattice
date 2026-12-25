@@ -11,16 +11,20 @@ from dataclasses import dataclass
 from pydantic_ai import ModelMessage, ModelMessagesTypeAdapter, ModelResponse, ThinkingPart
 
 from artifactr.agent.compaction import (
+    AROUND,
     AS_LITTLE_AS_CAN_BE,
+    Keeps,
     Written,
     cleared,
     cover_of,
     cut_of,
     grown_old,
     message_tokens,
+    newest_turn,
     told_again,
+    view,
 )
-from artifactr.agent.summary import instruction
+from artifactr.agent.summary import instruction, listed
 from artifactr.core import (
     Carried,
     CompactionId,
@@ -46,14 +50,22 @@ class Compactable:
     Args:
         thread: The thread, as whoever it is compacted for sees it.
         saved: Its history.
+        context: How full it is, with the limits in effect: how it is compacted, and how much of
+            it stays.
         compaction_id: The compaction's id, which the estimate is made under.
+        message: The tokens of the message that is to be sent next, which has to fit too.
+        least: Whether to keep as little as can be, to know what the thread can be brought to.
     """
 
     def __init__(
         self,
         thread: Thread,
         saved: Sequence[HistoryChunk],
+        context: ThreadContext,
         compaction_id: CompactionId | None = None,
+        *,
+        message: int = 0,
+        least: bool = False,
     ) -> None:
         self.chunks: list[list[ModelMessage]] = [
             ModelMessagesTypeAdapter.validate_json(chunk.messages) for chunk in saved
@@ -62,8 +74,9 @@ class Compactable:
         self._in_effect = thread.compaction
         self._id = compaction_id or new_compaction_id()
         self._again = told_again(self.chunks, thread.compaction, thread.focus)
-        self._old = grown_old(self.chunks, thread.compaction)
-        self.covers = cover_of(self.chunks, thread.compaction)
+        self.keeps = self._keeps(context, message, least=least)
+        self._old = grown_old(self.chunks, thread.compaction, self.keeps)
+        self.covers = cover_of(self.chunks, thread.compaction, self.keeps)
         """Where a new summary would end, or ``None`` where there is nothing for one to cover."""
 
         self.clearing = self.cut()
@@ -72,8 +85,8 @@ class Compactable:
         self.cleared = self.frees(self.clearing)
         """What that frees."""
 
-        least = None if self.covers is None else self.cut(AS_LITTLE_AS_CAN_BE)
-        self.at_best = self.frees(least)
+        shortest = None if self.covers is None else self.cut(AS_LITTLE_AS_CAN_BE)
+        self.at_best = self.frees(shortest)
         """What it frees with a summary as short as one gets; 0 with nothing to cover."""
 
     def cut(self, written: Written | None = None, carries: Sequence[Carried] = ()) -> Cut | None:
@@ -82,10 +95,35 @@ class Compactable:
             self.chunks,
             self._in_effect,
             self._id,
+            keeps=self.keeps,
             covers=self.covers,
             written=written,
             carries=carries,
         )
+
+    def _keeps(self, context: ThreadContext, message: int, *, least: bool) -> Keeps | None:
+        """How much of the thread each part of it may take once it is compacted (ADR-0116).
+
+        It goes by the messages as a request sends them now, and by no more of them than there
+        would be where the thread is compacted by itself: one that outgrew that keeps no more. And
+        it leaves what a compaction by itself must, a tenth of the maximum below the start, beside
+        the message, the instructions, the tools, the artifacts that are shown again and a
+        summary's own wording.
+        """
+        if context.limits is None:
+            return None
+        limits, room = context.limits, None
+        flat = [message for chunk in self.chunks for message in chunk]
+        size = message_tokens(view(flat, self._in_effect))
+        start, most = limits.compact_at.tokens, limits.context_max.value
+        if start is not None and most is not None:
+            beside = max((context.fill.measured_tokens or 0) - size, 0) + self._again + AROUND
+            room = max(start - -(-most // TENTH) - beside - message, 0)
+            size = min(size, start)
+        if least:
+            room = 0
+        newest = newest_turn(self.chunks)
+        return Keeps.of(limits.compact_how.value, limits.compact_keep.value, size, room, newest)
 
     def frees(self, cut: Cut | None) -> int:
         """What a cut frees, less the artifacts the thread shows again after it."""
@@ -118,7 +156,8 @@ class Compactable:
         if self.covers is None:
             return False
         window, used = context.fill.window.tokens, context.fill.measured_tokens or 0
-        asked = instruction("", self.covers.upto, earlier=self._in_effect is not None)
+        older = listed([message for i in self._old for message in self.chunks[i]])
+        asked = instruction("", older, earlier=self._in_effect is not None)
         return window is None or used + estimate_tokens(asked) < window
 
     def carried(self, usage: ThreadUsage) -> int:

@@ -326,6 +326,8 @@ def test_a_threads_limits_say_who_set_each_and_how_full_it_is_of_the_maximum_in_
                 "workspace": 80,
                 "tokens": 80_000,
             },
+            "compact_how": {"value": "newest", "source": "workspace", "workspace": "newest"},
+            "compact_keep": {"value": 40, "source": "workspace", "workspace": 40},
             "context_max": {
                 "value": 100_000,
                 "source": "model",

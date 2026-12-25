@@ -3133,12 +3133,14 @@
     },
     "SetThreadSetting": {
       "additionalProperties": false,
-      "description": "Set one of a thread's own limits, or let it follow the settings again (ADR-0113).\n\nOne at a time, so that two people who change different ones don't undo each other's. It is\nbounded by what the workspace allows, and a maximum by what its model can read too; a value\npast either is refused with the most that may be set.",
+      "description": "Set one of a thread's own limits, or let it follow the settings again (ADR-0113).\n\nOne at a time, so that two people who change different ones don't undo each other's. It is\nbounded by what the workspace allows, and a maximum by what its model can read too; a value\npast either is refused with the most that may be set. How it is compacted is a preference,\nwhich the workspace doesn't bound (ADR-0116).",
       "properties": {
         "key": {
           "enum": [
             "compact:auto",
             "compact:at",
+            "compact:how",
+            "compact:keep",
             "context-max"
           ],
           "title": "Key",
@@ -3175,6 +3177,14 @@
             },
             {
               "type": "integer"
+            },
+            {
+              "enum": [
+                "newest",
+                "fade",
+                "words"
+              ],
+              "type": "string"
             },
             {
               "type": "null"
@@ -3280,6 +3290,11 @@
           "title": "Artifacts",
           "type": "array"
         },
+        "faded": {
+          "default": false,
+          "title": "Faded",
+          "type": "boolean"
+        },
         "origin": {
           "enum": [
             "person",
@@ -3307,7 +3322,8 @@
             "decided",
             "limits",
             "open",
-            "facts"
+            "facts",
+            "replies"
           ],
           "title": "Section",
           "type": "string"
@@ -3515,6 +3531,18 @@
           "title": "Form",
           "type": "integer"
         },
+        "how": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "How"
+        },
         "left_out": {
           "default": [],
           "items": {
@@ -3594,6 +3622,18 @@
             }
           ],
           "default": null
+        },
+        "words_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Words From"
         }
       },
       "required": [
@@ -3699,6 +3739,9 @@
             },
             {
               "type": "integer"
+            },
+            {
+              "type": "string"
             },
             {
               "type": "null"

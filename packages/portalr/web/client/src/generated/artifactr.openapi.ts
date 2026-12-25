@@ -538,6 +538,8 @@ export interface components {
              * @default 1
              */
             form: number;
+            /** How */
+            how?: string | null;
             /**
              * Left Out
              * @default []
@@ -573,6 +575,8 @@ export interface components {
              */
             tokens_before: number;
             usage?: components["schemas"]["StepUsage"] | null;
+            /** Words From */
+            words_from?: string | null;
         };
         CompactionId: string;
         /**
@@ -1424,14 +1428,15 @@ export interface components {
          *
          *     One at a time, so that two people who change different ones don't undo each other's. It is
          *     bounded by what the workspace allows, and a maximum by what its model can read too; a value
-         *     past either is refused with the most that may be set.
+         *     past either is refused with the most that may be set. How it is compacted is a preference,
+         *     which the workspace doesn't bound (ADR-0116).
          */
         SetThreadSetting: {
             /**
              * Key
              * @enum {string}
              */
-            key: "compact:auto" | "compact:at" | "context-max";
+            key: "compact:auto" | "compact:at" | "compact:how" | "compact:keep" | "context-max";
             /** Model */
             model?: string | null;
             thread_id: components["schemas"]["ThreadId"];
@@ -1441,7 +1446,22 @@ export interface components {
              */
             type: "set_thread_setting";
             /** Value */
-            value: boolean | number | null;
+            value: boolean | number | ("newest" | "fade" | "words") | null;
+        };
+        /**
+         * ShareInEffect
+         * @description How much of a chat stays when it is compacted, and who says so.
+         */
+        ShareInEffect: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "model" | "workspace" | "starter" | "chat";
+            /** Value */
+            value: number;
+            /** Workspace */
+            workspace: number;
         };
         /**
          * StepUsage
@@ -1491,6 +1511,27 @@ export interface components {
             type: "stop_run";
         };
         /**
+         * StrategyInEffect
+         * @description How a chat is compacted, and who says so.
+         */
+        StrategyInEffect: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "model" | "workspace" | "starter" | "chat";
+            /**
+             * Value
+             * @enum {string}
+             */
+            value: "newest" | "fade" | "words";
+            /**
+             * Workspace
+             * @enum {string}
+             */
+            workspace: "newest" | "fade" | "words";
+        };
+        /**
          * SummaryLine
          * @description One line of a summary: a statement, and the quote from the conversation it rests on.
          *
@@ -1504,6 +1545,11 @@ export interface components {
              * @default []
              */
             artifacts: components["schemas"]["ArtifactId"][];
+            /**
+             * Faded
+             * @default false
+             */
+            faded: boolean;
             /**
              * Origin
              * @enum {string}
@@ -1520,7 +1566,7 @@ export interface components {
              * Section
              * @enum {string}
              */
-            section: "goal" | "decided" | "limits" | "open" | "facts";
+            section: "goal" | "decided" | "limits" | "open" | "facts" | "replies";
             /** Text */
             text: string;
         };
@@ -1647,6 +1693,8 @@ export interface components {
              * @default 1
              */
             form: number;
+            /** How */
+            how?: string | null;
             /**
              * Left Out
              * @default []
@@ -1683,6 +1731,8 @@ export interface components {
              */
             type: "thread_compacted";
             usage?: components["schemas"]["StepUsage"] | null;
+            /** Words From */
+            words_from?: string | null;
         };
         /**
          * ThreadContext
@@ -1721,6 +1771,22 @@ export interface components {
         ThreadLimits: {
             compact_at: components["schemas"]["PercentInEffect"];
             compact_auto: components["schemas"]["SwitchInEffect"];
+            /**
+             * @default {
+             *       "source": "workspace",
+             *       "value": "newest",
+             *       "workspace": "newest"
+             *     }
+             */
+            compact_how: components["schemas"]["StrategyInEffect"];
+            /**
+             * @default {
+             *       "source": "workspace",
+             *       "value": 40,
+             *       "workspace": 40
+             *     }
+             */
+            compact_keep: components["schemas"]["ShareInEffect"];
             context_max: components["schemas"]["MaximumInEffect"];
             /** Model */
             model: string | null;
@@ -1767,7 +1833,7 @@ export interface components {
              */
             type: "thread_setting_changed";
             /** Value */
-            value: boolean | number | null;
+            value: boolean | number | string | null;
         };
         /**
          * ThreadSettings
@@ -1778,6 +1844,10 @@ export interface components {
             compact_at?: number | null;
             /** Compact Auto */
             compact_auto?: boolean | null;
+            /** Compact How */
+            compact_how?: ("newest" | "fade" | "words") | null;
+            /** Compact Keep */
+            compact_keep?: number | null;
             /** Context Max */
             context_max?: {
                 [key: string]: number;

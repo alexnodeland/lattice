@@ -23,6 +23,7 @@ nav:
       - rfcs/0017-lattice-at-home.md
       - rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md
       - rfcs/0019-installing-lattice-one-compose-file-every-part-optional-and-your-own-services.md
+      - rfcs/0020-home-one-main-chat-a-feed-and-projects.md
       - Template: rfcs/template.md
   - Decisions:
       - adr/README.md

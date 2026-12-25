@@ -313,7 +313,10 @@ async def test_what_a_paused_run_waits_on_is_as_hidden_as_what_it_names(bob: Wor
         ),
     )
     await agent.record(RunPaused(run_id="run_ask", thread_id=OPEN, requests=waits))
-    bare = [waits[0].model_copy(update={"args": {}}), waits[1].model_copy(update={"review": {}})]
+    bare = [
+        waits[0].model_copy(update={"args": {}, "withheld": True}),
+        waits[1].model_copy(update={"review": {}, "withheld": True}),
+    ]
     seen = (*bare, *waits[2:])  # a question is said to everyone in the thread
     assert seen[0].read == read, "what may have steered the agent is a name and a time, and stays"
     [paused] = [e.event for e in await bob.read() if isinstance(e.event, RunPaused)]

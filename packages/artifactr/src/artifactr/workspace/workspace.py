@@ -1087,8 +1087,8 @@ class Workspace:
     ) -> ThreadContext:
         """Return how full a thread is for ``model``, and the limits in effect with it (ADR-0113).
 
-        What it answers is the same for everyone who may read the thread: its limits follow
-        whoever started it, never the reader.
+        Its limits are the same for everyone who may read the thread: they follow whoever
+        started it, never the reader.
 
         Args:
             thread_id: The thread.

@@ -18,11 +18,19 @@ from artifactr.core import (
     ThreadLimits,
     ThreadSettingChanged,
     ThreadSettingKey,
+    ThreadSettings,
     UserActor,
     ValidationFailed,
     Visibility,
 )
-from artifactr.workspace import Access, InMemoryStorage, Limits, Workspace, Workspaces
+from artifactr.workspace import (
+    Access,
+    InMemoryStorage,
+    Limits,
+    Storage,
+    Workspace,
+    Workspaces,
+)
 from lattice_core.context import UNKNOWN_WINDOW, ContextWindow
 from lattice_core.settings import (
     COMPACT_AT,
@@ -86,9 +94,11 @@ def _limits(port: Port | None = None, **given: Any) -> Limits:
     return Limits(port, **options)
 
 
-async def _open(limits: Limits | None, *, starter: Any = ALICE) -> Workspace:
+async def _open(
+    limits: Limits | None, *, starter: Any = ALICE, storage: Storage | None = None
+) -> Workspace:
     """A chat ``t1`` that ``starter`` started, as Bob has it open."""
-    workspaces = Workspaces(InMemoryStorage(), limits=limits)
+    workspaces = Workspaces(storage or InMemoryStorage(), limits=limits)
     started = await workspaces.open("t", "w", actor=starter)
     await started.commit(CreateThread(thread_id="t1", title="Plan"))
     return started.as_actor(BOB)
@@ -172,6 +182,21 @@ async def test_anyone_who_may_write_can_go_past_its_starter_up_to_the_workspace(
     assert [e for e in events if isinstance(e, ThreadSettingChanged)][-1] == ThreadSettingChanged(
         thread_id="t1", key="context-max", model="fast", value=32_000
     )
+
+
+async def test_a_chats_own_limits_and_its_starter_are_kept_in_every_storage(
+    storage: Storage,
+) -> None:
+    ws = await _open(_limits(Port()), storage=storage)
+    await _set(ws, "compact:auto", value=False)
+    await _set(ws, "context-max", 9000, "fast")
+    await _set(ws, "context-max", 8000, "default")
+    [thread] = await ws.threads()
+    assert thread.started_by == ALICE
+    assert thread.settings == ThreadSettings(
+        compact_auto=False, context_max={"default": 8000, "fast": 9000}
+    )
+    assert (await _said(ws, "t1", model="fast")).context_max.value == 9000
 
 
 async def test_past_the_workspace_is_refused_as_it_is_set_and_clamped_as_it_is_read() -> None:

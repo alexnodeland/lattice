@@ -439,6 +439,7 @@ async def test_upgrading_past_the_policies_sees_every_tenants_chats(owned: Async
         assert found is not None
         assert found.started_by is not None
         assert found.started_by.id == starter
+        assert found.title == f"{tenant}'s", "the rest of the chat is as it was"
 
 
 @pytest.mark.postgres

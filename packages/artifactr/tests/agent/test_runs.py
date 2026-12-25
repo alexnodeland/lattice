@@ -202,13 +202,30 @@ async def test_a_call_whose_arguments_are_refused_is_recorded_and_retried(
     assert event_as(log[-1], RunEnded).status == "completed", "the model was told, and retried"
 
 
+async def test_a_model_that_misses_an_edits_text_three_times_still_finishes_its_turn(
+    ws: Workspace, thread: Thread, gate: Gate
+) -> None:
+    await ws.create(Note(text="visit, check"), artifact_id="n1")
+    new = "visit, check, report"
+    miss = call("edit_text", artifact_id="n1", old="\nvisit, check", new=new)
+    hit = call("edit_text", artifact_id="n1", old="visit, check", new=new)
+    runner = make_runner(make_agent(Script(miss, miss, miss, hit, say("Added."))), gate)
+    await started(await runner.send(ws, thread.id, "Add a step")).wait()
+    log = await ws.read()
+    returned = [event_as(e, ToolReturned) for e in log if isinstance(e.event, ToolReturned)]
+    assert [each.status for each in returned] == ["retry", "retry", "retry", "ok"]
+    assert (await ws.get(Note, "n1")).data.text == new
+    assert event_as(log[-1], RunEnded).status == "completed"
+
+
 async def test_a_model_out_of_retries_fails_its_run_for_that_reason(
     ws: Workspace, thread: Thread, gate: Gate
 ) -> None:
-    script = Script(*[call("create_artifact", kind="note")] * 2)
+    script = Script(*[call("create_artifact", kind="note")] * 4)
     runner = make_runner(make_agent(script), gate)
     with pytest.raises(UnexpectedModelBehavior):
         await started(await runner.send(ws, thread.id, "Draft a plan")).wait()
+    assert not script.steps, "it was told what to fix three times, and then the run failed"
     ended = event_as((await ws.read())[-1], RunEnded)
     assert (ended.status, ended.reason) == ("failed", "tool_retries_exhausted")
     assert "exceeded max retries" in str(ended.error)

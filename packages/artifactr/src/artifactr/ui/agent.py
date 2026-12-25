@@ -197,7 +197,8 @@ def ui_tools(
             model request: one that is off has its tools left out of the request, descriptions
             and all. Each integration's default, lattice-core's ``Defaults``, if omitted.
     """
-    toolset = FunctionToolset[Session[Any]](metadata={ARTIFACT_ARGUMENT: "id"})
+    # As the artifact tools: a refusal says what to fix, and a schema may need a few tries.
+    toolset = FunctionToolset[Session[Any]](max_retries=3, metadata={ARTIFACT_ARGUMENT: "id"})
     panels = json.dumps(TypeAdapter(list[Panel]).json_schema(), separators=(",", ":"))
 
     asked = integrations or Defaults()

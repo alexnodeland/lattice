@@ -419,7 +419,9 @@ async def test_a_compaction_is_kept_in_sql_and_read_by_the_next_request(
     [envelope] = [e for e in await ws.read() if isinstance(e.event, ThreadCompacted)]
     assert isinstance(envelope.event, ThreadCompacted)
     assert envelope.event.clears_to == held.compaction.clears_to
-    assert (await ws.thread_usage(thread.id)).estimated_tokens >= held.compaction.tokens_after
+    size = await ws.thread_usage(thread.id)
+    assert size.measured_tokens is not None, "the last count is kept"
+    assert size.measured_tokens + size.estimated_tokens >= held.compaction.tokens_after
     await started(await runner.send(ws, thread.id, "And now?")).wait()
     saved = results(await load_history(ws, thread.id))
     assert sum(LINES[0] in str(part.content) for part in saved) == 2, "stored whole in SQL"

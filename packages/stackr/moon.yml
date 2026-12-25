@@ -17,6 +17,7 @@ tasks:
     description: 'Validate every configuration without starting containers'
     command: 'make validate'
     inputs:
+      - '/scripts/docker-platform'
       - '**/*'
       # Not the instructions for coding agents, which no task reads.
       - '!**/AGENTS.md'
@@ -147,6 +148,7 @@ tasks:
     command: 'scripts/check-files'
     inputs:
       - 'scripts/check-files'
+      - '/scripts/docker-platform'
       - 'scripts/_files_probe.py'
       - 'scripts/_diagrams_probe.py'
       - 'copier.yml'
@@ -167,6 +169,7 @@ tasks:
     command: 'uv run scripts/check-published'
     inputs:
       - 'scripts/check-published'
+      - '/scripts/docker-platform'
       - 'scripts/setup'
       - 'scripts/_published.py'
       - 'scripts/_setup.py'
@@ -190,6 +193,7 @@ tasks:
     description: "Check deploy/umami/retention against the pinned Umami: old replays deleted, nothing else"
     command: 'scripts/check-umami-retention'
     inputs:
+      - '/scripts/docker-platform'
       - 'scripts/check-umami-retention'
       - 'deploy/umami/*'
       - 'deploy/postgres/umami.sql'
@@ -228,6 +232,7 @@ tasks:
     script: 'make up && make smoke'
     # It also runs portalr's readers for Langfuse and LiteLLM, which nothing else runs up.
     inputs:
+      - '/scripts/docker-platform'
       - '**/*'
       # Not the instructions for coding agents, which no task reads.
       - '!**/AGENTS.md'

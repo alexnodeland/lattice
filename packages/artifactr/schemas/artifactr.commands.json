@@ -129,7 +129,7 @@
         "name": "artifactr.compact_thread",
         "output_schema": null,
         "provider": "command",
-        "reversibility": "compensable",
+        "reversibility": "irreversible",
         "risk_class": null,
         "tier": "write",
         "version": "1.0.0"

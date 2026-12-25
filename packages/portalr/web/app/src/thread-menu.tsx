@@ -3,17 +3,33 @@
  * that, each where grantr allows (portalr ADR-0022).
  */
 
-import { type Answer, type GrantrApi, refusal } from "@portalr/client";
-import { Alert, glyphs, Menu, type MenuItem } from "@portalr/ui";
-import { type Ref, startTransition, useActionState } from "react";
+import { type Answer, type Api, type GrantrApi, refusal } from "@portalr/client";
+import { Alert, glyphs, Menu, type MenuItem, useLoaded } from "@portalr/ui";
+import { type Ref, startTransition, useActionState, useId, useState } from "react";
 
 type AuditEntry = GrantrApi.components["schemas"]["AuditEntry"];
+
+/** How full the chat is, loaded the first time the menu opens (portalr ADR-0098). */
+const loadMeter = () => import("./on-demand/chat-meter");
+
+/** What the menu needs to say how full the chat is: where it is read, and for which model. */
+export interface Fill {
+  readonly api: Api;
+  readonly tenant: string;
+  readonly workspace: string;
+  readonly thread: string;
+  /** The model the next message will ask for; null is the agent's own. */
+  readonly model: string | null;
+  /** A turn is running: when it ends, the figure is read again. */
+  readonly running: boolean;
+}
 
 export function ThreadMenu({
   restricted,
   onRestrict,
   onShare,
   triggerRef,
+  fill,
 }: {
   /** Whether it's restricted, or null for no Restrict item: whoever may not read that. */
   restricted: boolean | null;
@@ -23,7 +39,12 @@ export function ThreadMenu({
   onShare: (() => void) | null;
   /** The menu's button, which focus returns to from its sharing. */
   triggerRef?: Ref<HTMLButtonElement>;
+  /** How full the chat is, said in the menu. */
+  fill: Fill;
 }) {
+  const [opened, setOpened] = useState(false);
+  const meter = useLoaded(loadMeter, opened);
+  const said = useId();
   const [refused, restrict, restricting] = useActionState(async () => {
     const answer = await onRestrict();
     return answer.outcome === "done" ? null : refusal("That wasn't done", answer);
@@ -49,7 +70,26 @@ export function ThreadMenu({
         label="Thread actions"
         icon={glyphs.more}
         items={items}
+        onOpenChange={setOpened}
         {...(triggerRef && { triggerRef })}
+        describedBy={said}
+        note={
+          meter.module ? (
+            <meter.module.ChatMeter
+              place={fill}
+              thread={fill.thread}
+              model={fill.model}
+              running={fill.running}
+              id={said}
+            />
+          ) : (
+            <p id={said} className="text-fg text-xs">
+              {meter.failed
+                ? "How full this chat is couldn't be read."
+                : "Checking how full this chat is…"}
+            </p>
+          )
+        }
       />
       {refused && <Alert tone="error">{refused}</Alert>}
     </div>

@@ -109,6 +109,7 @@ nav:
   - adr/0095-a-threads-approval-card-links-its-approvals-page-which-says-who-may-answer-it.md
   - adr/0096-every-request-portalrs-client-sends-names-its-command.md
   - adr/0097-portalrs-provider-a-tenants-commands-checked-as-its-routes-check-them.md
+  - adr/0098-a-chats-menu-says-how-full-the-chat-is-in-words-with-a-bar-for-a-picture.md
 - RFCs:
   - rfcs/README.md
   - rfcs/0001-v0.1-implementation-plan.md

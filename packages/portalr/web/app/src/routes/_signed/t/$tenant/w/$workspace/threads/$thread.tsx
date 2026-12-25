@@ -61,6 +61,7 @@ import {
 import { author, unnamedPeople } from "../../../../../../../author";
 import { ComposerFooter } from "../../../../../../../composer-footer";
 import { NativeProposal } from "../../../../../../../files";
+import { remembered } from "../../../../../../../model-memory";
 import { NATIVE } from "../../../../../../../native";
 import { usePosting } from "../../../../../../../posting";
 import { RENDERERS } from "../../../../../../../renderers";
@@ -206,6 +207,9 @@ function Chat() {
   });
   const [model, setModel] = useState<string | null>(null);
   const picker = useLoaded(loadPicker, focused).module;
+  // What the chat's menu measures against: the choice, once the picker has made it, else the one
+  // this browser remembers, which the picker will start on.
+  const asking = useMemo(() => (picker ? model : remembered(id)), [picker, model, id]);
   const place = { api: context.api, tenant, workspace };
   // The people who posted without a name of their own, named when drawn: the stream's state
   // holds the actors as the server sent them, never an email.
@@ -548,7 +552,14 @@ function Chat() {
               )}
             >
               <Suspense fallback={null}>
-                <Access tenant={tenant} workspace={workspace} thread={id} allowed={allowed} />
+                <Access
+                  tenant={tenant}
+                  workspace={workspace}
+                  thread={id}
+                  allowed={allowed}
+                  model={asking}
+                  running={active.length > 0}
+                />
               </Suspense>
             </CatchBoundary>
           )
@@ -827,11 +838,17 @@ function Access({
   workspace,
   thread,
   allowed,
+  model,
+  running,
 }: {
   tenant: string;
   workspace: string;
   thread: string;
   allowed: ReadonlySet<string>;
+  /** The model the next message asks for, or null for the agent's own. */
+  model: string | null;
+  /** A turn is running. */
+  running: boolean;
 }) {
   const { queries } = Route.useRouteContext();
   const [inWorkspace, inTenant] = useSuspenseQueries({
@@ -862,6 +879,8 @@ function Access({
                   granted={granted}
                   restricted={restricted}
                   members={listed}
+                  model={model}
+                  running={running}
                 />
               )}
             </Read>
@@ -885,6 +904,8 @@ function Sharing({
   granted,
   restricted,
   members,
+  model,
+  running,
 }: {
   tenant: string;
   workspace: string;
@@ -893,8 +914,10 @@ function Sharing({
   granted: readonly Grant[] | null;
   restricted: readonly Resource[] | null;
   members: readonly Member[] | null;
+  model: string | null;
+  running: boolean;
 }) {
-  const { commands, queryClient, queries, config } = Route.useRouteContext();
+  const { commands, queryClient, queries, config, api } = Route.useRouteContext();
   const [sharing, setSharing] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const on = threadOf(workspace, thread);
@@ -936,6 +959,7 @@ function Sharing({
       <ThreadMenu
         restricted={isRestricted}
         triggerRef={trigger}
+        fill={{ api, tenant, workspace, thread, model, running }}
         onRestrict={() =>
           changed(commands.grantr.restrict(tenant, { on, restricted: !isRestricted }))
         }

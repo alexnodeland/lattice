@@ -206,11 +206,7 @@ test("a number for each model is set for some, and the blank ones say nothing", 
   await expect.element(fast).toHaveValue("");
   await expect.element(standard).toHaveValue("");
   await expect
-    .element(
-      screen.getByText(
-        "Applies: none. No maximum is set above, so any amount in range: the default.",
-      ),
-    )
+    .element(screen.getByText("Applies: none. Nothing above sets a maximum: the default."))
     .toBeVisible();
   await fast.fill("64000");
   await screen
@@ -218,7 +214,7 @@ test("a number for each model is set for some, and the blank ones say nothing", 
     .click();
   await expect
     .element(
-      screen.getByText(`Most tokens a chat may use, for each model: ${FAST}: 64000 applies.`),
+      screen.getByText(`Most tokens a chat may use, for each model: ${FAST}: 64,000 applies.`),
     )
     .toBeVisible();
   await expect.element(fast).toHaveValue("64000");
@@ -236,10 +232,10 @@ test("a workspace is held to the tenant's number for the names it has, and to no
   const { screen } = await open("/t/acme/settings?workspace=notes");
   await expect
     .element(
-      screen.getByText(`Applies: ${FAST}: 100000. At most ${FAST}: 100000: the tenant's value.`),
+      screen.getByText(`Applies: ${FAST}: 100,000. At most ${FAST}: 100,000: the tenant's value.`),
     )
     .toBeVisible();
-  await expect.element(screen.getByText(/At most 100000 here\./)).toBeVisible();
+  await expect.element(screen.getByText(/At most 100,000 here\./)).toBeVisible();
   await screen.getByRole("textbox", { name: `Fast (${FAST})` }).fill("40000");
   await screen.getByRole("textbox", { name: `Standard (${STANDARD})` }).fill("9000");
   await screen
@@ -248,7 +244,7 @@ test("a workspace is held to the tenant's number for the names it has, and to no
   await expect
     .element(
       screen.getByText(
-        `Most tokens a chat may use, for each model: ${FAST}: 40000, ${STANDARD}: 9000 applies.`,
+        `Most tokens a chat may use, for each model: ${FAST}: 40,000, ${STANDARD}: 9,000 applies.`,
       ),
     )
     .toBeVisible();
@@ -265,7 +261,7 @@ test("a number that isn't a whole one in range is refused at its model's box, be
   await expect
     .element(standard)
     .toHaveAccessibleDescription(
-      /Standard \(openai\/gpt-5\.2\): Enter a whole number from 1 to 200000\./,
+      /Standard \(openai\/gpt-5\.2\): Enter a whole number from 1 to 200,000\./,
     );
   await expect.element(standard).toHaveFocus();
   expect(sent).toEqual([]);
@@ -283,7 +279,7 @@ test("a number grantr refuses is said in the page's words on the first box", asy
     .element(screen.getByRole("textbox", { name: `Fast (${FAST})` }))
     .toHaveAccessibleDescription(
       new RegExp(
-        `wasn't changed: an amount may be at most what the tenant set for its model: ${FAST}: 100000\\.`,
+        `wasn't changed: an amount may be at most what the tenant set for its model: ${FAST}: 100,000\\.`,
       ),
     );
   expect(screen.getByText(/grantr's own words/).elements()).toHaveLength(0);

@@ -373,7 +373,7 @@ test("a raise is refused on the field, in the page's words, naming the ceiling a
   expect(screen.getByText(/connect-per-hour:freecad/).elements()).toHaveLength(0);
   await field.fill("lots");
   await screen.getByRole("button", { name: "Save FreeCAD's tries an hour" }).click();
-  await expect.element(field).toHaveAccessibleDescription(/Enter a whole number from 0 to 1000\./);
+  await expect.element(field).toHaveAccessibleDescription(/Enter a whole number from 0 to 1,000\./);
   expect(sent).toHaveLength(1);
 });
 

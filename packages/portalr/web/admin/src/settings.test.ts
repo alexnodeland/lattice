@@ -130,6 +130,11 @@ test("a number field takes a whole number within the level's range, and says why
     expect(numberOf(text, 10, 30)).toEqual({ error: "Enter a whole number from 10 to 30." });
   }
   expect(numberOf("31", 10, 30)).toEqual({ error: "Enter a whole number from 10 to 30." });
+  // A long one may be grouped as the page writes it, and nothing else that has a comma is one.
+  expect(numberOf(" 64,000 ", 1, 200000)).toEqual({ value: 64000 });
+  for (const text of ["64,00", ",640", "6400,000", "64.000", "1,000,000,000"]) {
+    expect(numberOf(text, 1, 200000)).toEqual({ error: "Enter a whole number from 1 to 200,000." });
+  }
   expect(numberOf("5", 10, 30)).toHaveProperty("error");
 });
 
@@ -185,7 +190,7 @@ const rowOf = (over: Partial<Parameters<typeof nameOf>[0]>, workspace = true) =>
 
 test("a switch is said on or off in words, and amounts by name in order, or none", () => {
   expect([said(true), said(false)]).toEqual(["on", "off"]);
-  expect([said({ "b/m": 5, "a/m": 3 }), said({})]).toEqual(["a/m: 3, b/m: 5", "none"]);
+  expect([said({ "b/m": 5, "a/m": 3000 }), said({})]).toEqual(["a/m: 3,000, b/m: 5", "none"]);
 });
 
 test("a number for each name takes the boxes with something typed, and names the first bad one", () => {
@@ -246,7 +251,7 @@ test("amounts say what is held above, or that nothing is", () => {
     ceiling: {},
     effective: {},
   });
-  expect(none.ceiling).toMatch(/^No maximum is set above, so any amount in range/);
+  expect(none.ceiling).toBe("Nothing above sets a maximum: the operator's value.");
   const held = rowOf({
     key: "context-max",
     kind: AMOUNTS,

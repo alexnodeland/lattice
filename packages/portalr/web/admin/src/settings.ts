@@ -7,6 +7,7 @@
 
 import { type createQueries, type GrantrApi, type Names, workspaceOf } from "@portalr/client";
 import { actor } from "./audit";
+import { numbers } from "./format";
 
 type SettingState = GrantrApi.components["schemas"]["SettingState"];
 type Value = SettingState["effective"];
@@ -54,13 +55,15 @@ export function said(value: Said): string {
     return value ? "on" : "off";
   }
   if (typeof value === "number") {
-    return `${value}`;
+    return numbers.format(value);
   }
   if (isNames(value)) {
     return value.length > 0 ? value.join(", ") : "none";
   }
   const amounts = Object.entries(value).sort(([a], [b]) => a.localeCompare(b));
-  return amounts.length > 0 ? amounts.map(([name, n]) => `${name}: ${n}`).join(", ") : "none";
+  return amounts.length > 0
+    ? amounts.map(([name, n]) => `${name}: ${numbers.format(n)}`).join(", ")
+    : "none";
 }
 
 const SETTERS = {
@@ -124,7 +127,7 @@ function boundOf(state: SettingState): string {
       : `Off only: ${by} turned it off.`;
   }
   if (state.kind.type === "amounts" && Object.keys(state.ceiling).length === 0) {
-    return `No maximum is set above, so any amount in range: ${by}.`;
+    return `Nothing above sets a maximum: ${by}.`;
   }
   return `${state.kind.type === "superset" ? "At least" : "At most"} ${said(state.ceiling)}: ${by}.`;
 }
@@ -172,8 +175,8 @@ export const settersOf = (states: readonly SettingState[], workspace: boolean) =
 
 /**
  * A number field's text as a value: a whole number within its kind's bounds, or a sentence saying
- * why not, before grantr is asked. How far this level may go is grantr's to say, with the layer
- * that sets it.
+ * why not, before grantr is asked. It may be grouped as the page writes one, 64,000. How far this
+ * level may go is grantr's to say, with the layer that sets it.
  */
 export function numberOf(
   text: string,
@@ -181,15 +184,14 @@ export function numberOf(
   high: number,
 ): { value: number } | { error: string } {
   const trimmed = text.trim();
-  if (!/^\d{1,9}$/u.test(trimmed)) {
-    return { error: `Enter a whole number from ${low} to ${high}.` };
-  }
-  const value = Number(trimmed);
-  if (value < low || value > high) {
-    return { error: `Enter a whole number from ${low} to ${high}.` };
-  }
-  return { value };
+  const digits = /^\d{1,3}(,\d{3})+$/u.test(trimmed) ? trimmed.replaceAll(",", "") : trimmed;
+  const value = /^\d{1,9}$/u.test(digits) ? Number(digits) : Number.NaN;
+  return value >= low && value <= high ? { value } : { error: `Enter ${rangeOf(low, high)}.` };
 }
+
+/** The whole numbers a field takes, as its hint and its refusal say them. */
+export const rangeOf = (low: number, high: number) =>
+  `a whole number from ${numbers.format(low)} to ${numbers.format(high)}`;
 
 /** A name of an amounts setting as its field is labelled: its label in words, with its name. */
 export function labelOf(row: SettingRow, name: string): string {

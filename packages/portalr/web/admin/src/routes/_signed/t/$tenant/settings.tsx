@@ -30,6 +30,7 @@ import {
   MOST_ASKED,
   numberOf,
   type Places,
+  rangeOf,
   refusedWhy,
   type SettingRow,
   said,
@@ -427,7 +428,7 @@ function Setting({
             <TextField
               id={field}
               label={row.name}
-              hint={`A whole number from ${low} to ${Math.max(low, ceiling)}.`}
+              hint={`Enter ${rangeOf(low, Math.max(low, ceiling))}.`}
               inputMode="numeric"
               value={draft.text}
               onChange={(event) => setDraft({ kind: "number", text: event.currentTarget.value })}
@@ -444,9 +445,11 @@ function Setting({
                 {
                   value: "on",
                   label: "On",
-                  line: locked ? `Not allowed: ${row.ceilingBy} turned it off.` : "Turned on here.",
+                  line: locked
+                    ? `Not allowed: ${row.ceilingBy} turned it off.`
+                    : "It can still be turned off below this.",
                 },
-                { value: "off", label: "Off", line: "Turned off here." },
+                { value: "off", label: "Off", line: "It can't be turned on below this." },
               ]}
             />
           )}
@@ -485,12 +488,12 @@ function Setting({
                   key={name}
                   id={at === 0 ? field : `${field}-${at}`}
                   label={labelOf(row, name)}
-                  hint={`A whole number from ${low} to ${row.high ?? low}, or blank to say nothing of it.${
+                  hint={`Enter ${rangeOf(low, row.high ?? low)}, or leave it blank for no maximum here.${
                     row.ceilingValue !== null &&
                     typeof row.ceilingValue === "object" &&
                     !Array.isArray(row.ceilingValue) &&
                     name in row.ceilingValue
-                      ? ` At most ${(row.ceilingValue as Readonly<Record<string, number>>)[name]} here.`
+                      ? ` At most ${said((row.ceilingValue as Readonly<Record<string, number>>)[name] ?? 0)} here.`
                       : ""
                   }`}
                   inputMode="numeric"

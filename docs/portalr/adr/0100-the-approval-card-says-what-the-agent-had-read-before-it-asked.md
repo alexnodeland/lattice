@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-12-24
 **Deciders:** Alex Nodeland
-**Amends:** [ADR-0095](0095-a-threads-approval-card-links-its-approvals-page-which-says-who-may-answer-it.md) (what the card shows), [ADR-0082](0082-sheets-the-thumb-bar-and-a-phones-tables.md) (which approval is plain)
+**Amends:** [ADR-0095](0095-a-threads-approval-card-links-its-approvals-page-which-says-who-may-answer-it.md) (what the card shows), [ADR-0082](0082-sheets-the-thumb-bar-and-a-phone-s-tables.md) (which approval is plain)
 **Implements:** artifactr [ADR-0111](../../artifactr/adr/0111-a-paused-approvals-request-carries-what-the-thread-had-read.md)
 
 ## Context

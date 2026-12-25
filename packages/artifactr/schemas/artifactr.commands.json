@@ -110,7 +110,7 @@
           "properties": {
             "note": {
               "default": "",
-              "description": "What to keep, in a few words. It is recorded with the compaction; nothing reads it yet.",
+              "description": "What to keep, in a few words. It is recorded with the compaction, and the model that\nsummarizes the older turns is asked to keep it.",
               "title": "Note",
               "type": "string"
             },

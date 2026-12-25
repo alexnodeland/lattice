@@ -16,7 +16,14 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 from artifactr.core.actors import Actor
 from artifactr.core.artifacts import Artifact, Versioned
 from artifactr.core.commands import ProposedChange, ThreadMode
-from artifactr.core.events import DeferredRequest, KnownEvent
+from artifactr.core.events import (
+    Carried,
+    DeferredRequest,
+    DroppedLine,
+    KnownEvent,
+    StepUsage,
+    SummaryLine,
+)
 from artifactr.core.ids import (
     ArtifactId,
     CompactionId,
@@ -49,6 +56,15 @@ class Compaction(BaseModel):
     tokens_before: int = Field(default=0, ge=0)
     tokens_after: int = Field(default=0, ge=0)
     note: str = ""
+    summarizes_to: str | None = None
+    """The ``run_id`` pydantic-ai stamped on the first message that is not summarized (ADR-0112)."""
+
+    lines: tuple[SummaryLine, ...] = ()
+    carries: tuple[Carried, ...] = ()
+    dropped: tuple[DroppedLine, ...] = ()
+    reason: str = ""
+    model: str | None = None
+    usage: StepUsage | None = None
 
 
 class Cut(BaseModel):
@@ -60,9 +76,26 @@ class Cut(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    clears_to: AwareDatetime
+    in_effect: CompactionId | None = None
+    """The compaction in effect when the cut was worked out; the thread's must still be it when
+    the cut is committed, since a summary is asked of a model outside any transaction."""
+
+    clears_to: AwareDatetime | None = None
+    """The timestamp of the last result to clear, or ``None`` where none is left to clear."""
+
     tokens_before: int = Field(ge=0)
     tokens_after: int = Field(ge=0)
+    summarizes_to: str | None = None
+    """Where the new summary ends, when one was asked for and kept lines."""
+
+    lines: tuple[SummaryLine, ...] = ()
+    """The lines it adds to those in effect."""
+
+    carries: tuple[Carried, ...] = ()
+    dropped: tuple[DroppedLine, ...] = ()
+    reason: str = ""
+    model: str | None = None
+    usage: StepUsage | None = None
 
 
 class Thread(BaseModel):

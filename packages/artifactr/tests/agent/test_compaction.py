@@ -63,6 +63,9 @@ from tests.databases import SQL_BACKENDS, empty_database
 BOB = UserActor(id="bob", name="Bob")
 LINES = [f"Step {n}: the crew of {n} signs the survey, then moves the crane." for n in range(1, 9)]
 LEFT_OUT = "was left out to make room."
+NO_LINES = say("None.")
+"""What a model answers a request for a summary with when it writes no line: a compaction then
+leaves what clearing gave (ADR-0112)."""
 
 
 def read(call_id: str, artifact_id: str = "n1") -> Step:
@@ -211,11 +214,11 @@ async def test_a_command_committed_without_a_runner_is_refused(
 async def test_old_results_are_left_out_of_the_next_request_and_kept_whole_in_storage(
     ws: Workspace, thread: Thread, gate: Gate, aged: Script
 ) -> None:
-    script = Script(say("Four."), say("Five."))
+    script = Script(NO_LINES, say("Five."))
     runner = make_runner(make_agent(script, ask=True), gate)
     assert (await compact(runner, ws, thread)).ok
     await started(await runner.send(ws, thread.id, "And now?")).wait()
-    sent = results(script.requests[0])
+    sent = results(script.requests[1])
     assert [part.tool_name for part in sent] == ["read_artifact", "read_artifact"]
     assert [part.tool_call_id for part in sent] == ["c1", "c2"], "each call keeps its result"
     assert [part.content for part in sent] == [
@@ -238,14 +241,14 @@ async def test_a_run_s_own_messages_stay_whole_beside_what_its_request_is_sent(
         seen.extend(str(part.content) for part in results(ctx.messages))
         return "looked"
 
-    script = Script(call("inspect", "i1"), say("Looked."))
+    script = Script(NO_LINES, call("inspect", "i1"), say("Looked."))
     runner = make_runner(make_agent(script, tools=[tools], ask=True), gate)
     assert (await compact(runner, ws, thread)).ok
     await started(await runner.send(ws, thread.id, "Look at what you hold")).wait()
     assert seen, "the tool saw the run's results"
     assert sum(LINES[0] in text for text in seen) == 2, "ctx.messages holds the two reads whole"
     assert all(LEFT_OUT not in text for text in seen)
-    assert LEFT_OUT in str(script.requests[1]), "while the request sent them as a line"
+    assert LEFT_OUT in str(script.requests[2]), "while the request sent them as a line"
     saved = results(await load_history(ws, thread.id))
     assert sum(LINES[0] in str(part.content) for part in saved) == 2
 
@@ -255,7 +258,7 @@ async def test_a_chat_from_before_compaction_has_no_compaction_in_its_marks(
 ) -> None:
     await ws.create(Note(text="\n".join(LINES)), artifact_id="n1")
     await ws.commit(SetFocus(thread_id=thread.id, artifact_ids=("n1",)))
-    runner = make_runner(make_agent(Script(*AGED, say("Four.")), ask=True), gate)
+    runner = make_runner(make_agent(Script(*AGED, NO_LINES, say("Four.")), ask=True), gate)
     await age(runner, ws, thread)
     saved = await load_history(ws, thread.id)
     assert shown(saved).artifacts["n1"][0] == 1
@@ -284,7 +287,7 @@ async def test_a_compaction_during_a_run_holds_from_its_next_request(
     app_tools: FunctionToolset[Session[Gate]],
     aged: Script,
 ) -> None:
-    script = Script(call("hold", "h1"), say("Done."))
+    script = Script(call("hold", "h1"), NO_LINES, say("Done."))
     runner = make_runner(make_agent(script, tools=[app_tools], ask=True), gate)
     handle = started(await runner.send(ws, thread.id, "Hold on"))
     await gate.entered.wait()
@@ -292,7 +295,7 @@ async def test_a_compaction_during_a_run_holds_from_its_next_request(
     await settle()
     gate.release.set()
     await handle.wait()
-    first, second = script.requests
+    first, _summary, second = script.requests
     assert not any(LEFT_OUT in str(part.content) for part in results(first))
     assert [part.content for part in results(second)][:2] == [
         "[The result of read_artifact was left out to make room.]"
@@ -304,7 +307,7 @@ async def test_a_compaction_during_a_run_holds_from_its_next_request(
 async def test_a_compaction_while_a_run_waits_for_an_answer_leaves_its_answer_matching(
     ws: Workspace, thread: Thread, gate: Gate, aged: Script
 ) -> None:
-    script = Script(ask("q1", "Which day?"), say("Kept."))
+    script = Script(ask("q1", "Which day?"), NO_LINES, say("Kept."))
     runner = make_runner(
         make_agent(script, ask=True, output_type=[str, DeferredToolRequests]), gate
     )
@@ -339,6 +342,7 @@ async def test_an_open_proposal_is_still_open_and_not_told_again(
         say("Proposed."),
         say("Two."),
         say("Three."),
+        NO_LINES,
         say("Four."),
     )
     runner = make_runner(make_agent(script, ask=True), gate)
@@ -383,7 +387,7 @@ async def test_what_is_hidden_from_a_turns_person_is_not_sent_and_comes_back_who
     await alice.create(Note(text="Salaries: 100"), artifact_id="n2")
     await alice.commit(SetFocus(thread_id=thread.id, artifact_ids=("n1", "n2")))
     script = Script(read("c1"), say("Read."), read("c2"), say("Read."), say("Two."), say("Three."))
-    script.steps += [say("Hello, Bob."), say("Back to Alice.")]
+    script.steps += [NO_LINES, say("Hello, Bob."), say("Back to Alice.")]
     runner = make_runner(make_agent(script, ask=True), gate)
     for words in ("Read it.", "Again.", "Right?", "Sure?"):
         await started(await runner.send(alice, thread.id, words)).wait()
@@ -410,7 +414,7 @@ async def test_a_compaction_is_kept_in_sql_and_read_by_the_next_request(
     ws = sql_workspace
     thread = await ws.create_thread("Launch")
     await ws.create(Note(text="\n".join(LINES)), artifact_id="n1")
-    runner = make_runner(make_agent(Script(*AGED, say("Four.")), ask=True), gate)
+    runner = make_runner(make_agent(Script(*AGED, NO_LINES, say("Four.")), ask=True), gate)
     await age(runner, ws, thread)
     assert (await compact(runner, ws, thread)).ok
     held = await ws.thread(thread.id)

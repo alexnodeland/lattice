@@ -29,4 +29,3 @@ Feature: Feedback
     And they open the note
     And they find the note helpful
     Then the note shows them finding it helpful
-

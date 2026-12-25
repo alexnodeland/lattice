@@ -310,6 +310,7 @@ async def test_an_approval_pending_across_a_compaction_goes_ahead_on_it(
         say("Two."),
         say("Three."),
         call(TOOL, call_id="a1", **ARGS),
+        say("None."),  # the request for a summary, which keeps no line
         say("Published."),
     )
     runner = runners(world.agent(script, tools=tools), approvals=store)

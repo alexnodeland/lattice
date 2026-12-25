@@ -223,27 +223,53 @@ export type Title1 = string;
 export type Type20 = "thread_created";
 export type Mode1 = "edit" | "suggest";
 export type Type21 = "thread_mode_changed";
+export type Artifacts = ArtifactId[];
+export type Id1 = string;
+export type Kind13 = "proposal" | "approval" | "question" | "artifact";
+export type Tool1 = string | null;
+export type Carries = Carried[];
 export type ClearsTo = string;
+export type Read = ArtifactId[];
+export type Reason1 = string;
+export type Text = string;
+export type Dropped = DroppedLine[];
 export type Form = number;
+export type Artifacts1 = ArtifactId[];
+export type Origin = "person" | "agent" | "tool";
+export type Quote = string;
+export type Read1 = ArtifactId[];
+export type Section = "goal" | "decided" | "limits" | "open" | "facts";
+export type Text1 = string;
+export type Lines = SummaryLine[];
+export type Model1 = string | null;
 export type Note1 = string;
+export type Reason2 = string;
+export type SummarizesTo = string | null;
 export type TokensAfter = number;
 export type TokensBefore = number;
 export type Type22 = "thread_compacted";
+export type CacheReadTokens = number;
+export type CacheWriteTokens = number;
+export type DurationMs = number | null;
+export type InputTokens = number;
+export type Model2 = string | null;
+export type OutputTokens = number;
+export type ReasoningTokens = number;
 export type ArtifactIds1 = ArtifactId[];
 export type Type23 = "focus_changed";
 export type Content1 = string;
-export type Kind13 = "message" | "notice";
-export type Model1 = string | null;
+export type Kind14 = "message" | "notice";
+export type Model3 = string | null;
 export type Type24 = "message_posted";
-export type Kind14 = string;
+export type Kind15 = string;
 export type Type25 = "artifact_created";
 export type Version2 = number;
-export type Kind15 = string;
+export type Kind16 = string;
 export type Patch1 = JsonPatch | TextEdits;
 export type Summary1 = string;
 export type Type26 = "artifact_changed";
 export type Version3 = number;
-export type Kind16 = string;
+export type Kind17 = string;
 export type Type27 = "artifact_archived";
 export type Version4 = number;
 export type Change1 = CreateArtifact | EditArtifact | ArchiveArtifact;
@@ -252,11 +278,11 @@ export type Type28 = "proposal_created";
 export type Changes1 = (JsonPatch | TextEdits) | null;
 export type Decision1 = "accept" | "reject";
 export type ProposedBy = UserActor | AgentActor | ExternalAgentActor | SystemActor | EvaluatorActor;
-export type Reason1 = string | null;
+export type Reason3 = string | null;
 export type Type29 = "proposal_resolved";
 export type Version5 = number | null;
 export type MessageIds = MessageId[];
-export type Model2 = string | null;
+export type Model4 = string | null;
 /**
  * This interface was referenced by `ArtifactrV1`'s JSON-Schema
  * via the `definition` "TraceId".
@@ -280,35 +306,28 @@ export type Type32 = "tool_returned";
  */
 export type Requests = [DeferredRequest, ...DeferredRequest[]];
 export type Approval = string | null;
-export type Kind17 = "question" | "approval";
+export type Kind18 = "question" | "approval";
 export type At = string;
 export type Capability = string | null;
 export type Event1 = string | null;
-export type Read = ReadCause[];
+export type Read2 = ReadCause[];
 export type ToolCallId3 = string;
 export type ToolName2 = string;
 export type Type33 = "run_paused";
-export type CacheReadTokens = number;
-export type CacheWriteTokens = number;
-export type InputTokens = number;
-export type Model3 = string | null;
-export type OutputTokens = number;
-export type ReasoningTokens = number;
-export type Requests1 = number;
 export type CacheReadTokens1 = number;
 export type CacheWriteTokens1 = number;
-export type DurationMs = number | null;
 export type InputTokens1 = number;
-export type Model4 = string | null;
+export type Model5 = string | null;
 export type OutputTokens1 = number;
 export type ReasoningTokens1 = number;
+export type Requests1 = number;
 export type Steps = StepUsage[];
 export type Approved1 = boolean | null;
 export type ToolCallId4 = string;
 export type ToolName3 = string | null;
 export type Type34 = "deferred_answered";
 export type Error = string | null;
-export type Reason2 = string | null;
+export type Reason4 = string | null;
 export type Status1 = "completed" | "stopped" | "failed";
 export type Type35 = "run_ended";
 export type FeedbackType1 = string;
@@ -316,7 +335,7 @@ export type Type36 = "feedback_given";
 export type Name5 = string;
 export type Type37 = "app_event";
 export type Type38 = string;
-export type Id1 = string;
+export type Id2 = string;
 export type Seq1 = number;
 export type Traceparent = string | null;
 export type Ts = string;
@@ -349,7 +368,7 @@ export type Part3 = number;
 export type Type44 = "tool_args_delta";
 export type Part4 = number;
 export type Type45 = "part_ended";
-export type Kind18 = string;
+export type Kind19 = string;
 export type Type46 = "draft";
 export type Name6 = string;
 export type Type47 = "app_live";
@@ -650,11 +669,12 @@ export interface SetThreadMode {
   type: Type9;
 }
 /**
- * Leave a thread's old tool results out of what its agent is sent (ADR-0110).
+ * Compact a thread: leave old tool results out and summarize older turns (ADR-0110, 0112).
  *
  * Nothing is deleted: the thread's history stays whole, and only each request's messages are
  * shorter. What the cut is, and so how much is left out, is worked out from the thread's
- * history by whoever carries the command out, which core doesn't read.
+ * history by whoever carries the command out, which core doesn't read. The summary is asked of
+ * a model there, too, and checked.
  *
  * This interface was referenced by `ArtifactrV1`'s JSON-Schema
  * via the `definition` "CompactThread".
@@ -848,7 +868,7 @@ export interface ActiveRun {
 export interface EventFrame {
   actor: Actor;
   event: Event;
-  id: Id1;
+  id: Id2;
   run_id?: RunId | null;
   seq: Seq1;
   thread_id?: ThreadId | null;
@@ -954,14 +974,77 @@ export interface ThreadModeChanged {
  * via the `definition` "ThreadCompacted".
  */
 export interface ThreadCompacted {
+  carries?: Carries;
   clears_to: ClearsTo;
   compaction_id: CompactionId;
+  dropped?: Dropped;
   form?: Form;
+  lines?: Lines;
+  model?: Model1;
   note?: Note1;
+  reason?: Reason2;
+  summarizes_to?: SummarizesTo;
   thread_id: ThreadId;
   tokens_after: TokensAfter;
   tokens_before: TokensBefore;
   type: Type22;
+  usage?: StepUsage | null;
+}
+/**
+ * One open item a summary carries by id, read from the log when it was written.
+ *
+ * This interface was referenced by `ArtifactrV1`'s JSON-Schema
+ * via the `definition` "Carried".
+ */
+export interface Carried {
+  artifacts?: Artifacts;
+  id: Id1;
+  kind: Kind13;
+  tool?: Tool1;
+}
+/**
+ * A line of a summary that was not kept, and why.
+ *
+ * This interface was referenced by `ArtifactrV1`'s JSON-Schema
+ * via the `definition` "DroppedLine".
+ */
+export interface DroppedLine {
+  read?: Read;
+  reason: Reason1;
+  text: Text;
+}
+/**
+ * One line of a summary: a statement, and the quote from the conversation it rests on.
+ *
+ * A line is data and is never rewritten (ADR-0112). Someone from whom one of ``artifacts`` is
+ * hidden doesn't read the line, and someone from whom one of ``read`` is hidden reads its quote
+ * alone: the model that wrote the statement had read it.
+ *
+ * This interface was referenced by `ArtifactrV1`'s JSON-Schema
+ * via the `definition` "SummaryLine".
+ */
+export interface SummaryLine {
+  artifacts?: Artifacts1;
+  origin: Origin;
+  quote: Quote;
+  read?: Read1;
+  section: Section;
+  text: Text1;
+}
+/**
+ * Token counts of one model request, a step of a run, as the provider reported them.
+ *
+ * This interface was referenced by `ArtifactrV1`'s JSON-Schema
+ * via the `definition` "StepUsage".
+ */
+export interface StepUsage {
+  cache_read_tokens?: CacheReadTokens;
+  cache_write_tokens?: CacheWriteTokens;
+  duration_ms?: DurationMs;
+  input_tokens?: InputTokens;
+  model?: Model2;
+  output_tokens?: OutputTokens;
+  reasoning_tokens?: ReasoningTokens;
 }
 /**
  * The set of artifacts a thread is focused on changed.
@@ -982,9 +1065,9 @@ export interface FocusChanged {
  */
 export interface MessagePosted {
   content: Content1;
-  kind?: Kind13;
+  kind?: Kind14;
   message_id: MessageId;
-  model?: Model1;
+  model?: Model3;
   run_id?: RunId | null;
   thread_id: ThreadId;
   type: Type24;
@@ -998,7 +1081,7 @@ export interface MessagePosted {
 export interface ArtifactCreated {
   artifact_id: ArtifactId;
   data: Data1;
-  kind: Kind14;
+  kind: Kind15;
   proposal_id?: ProposalId | null;
   run_id?: RunId | null;
   thread_id?: ThreadId | null;
@@ -1016,7 +1099,7 @@ export interface Data1 {
  */
 export interface ArtifactChanged {
   artifact_id: ArtifactId;
-  kind: Kind15;
+  kind: Kind16;
   patch: Patch1;
   proposal_id?: ProposalId | null;
   run_id?: RunId | null;
@@ -1033,7 +1116,7 @@ export interface ArtifactChanged {
  */
 export interface ArtifactArchived {
   artifact_id: ArtifactId;
-  kind: Kind16;
+  kind: Kind17;
   proposal_id?: ProposalId | null;
   run_id?: RunId | null;
   thread_id?: ThreadId | null;
@@ -1066,7 +1149,7 @@ export interface ProposalResolved {
   decision: Decision1;
   proposal_id: ProposalId;
   proposed_by: ProposedBy;
-  reason?: Reason1;
+  reason?: Reason3;
   run_id?: RunId | null;
   thread_id?: ThreadId | null;
   type: Type29;
@@ -1080,7 +1163,7 @@ export interface ProposalResolved {
  */
 export interface RunStarted {
   message_ids?: MessageIds;
-  model?: Model2;
+  model?: Model4;
   run_id: RunId;
   thread_id: ThreadId;
   trace_id?: TraceId | null;
@@ -1142,8 +1225,8 @@ export interface RunPaused {
 export interface DeferredRequest {
   approval?: Approval;
   args?: Args;
-  kind: Kind17;
-  read?: Read;
+  kind: Kind18;
+  read?: Read2;
   review?: Review;
   tool_call_id: ToolCallId3;
   tool_name: ToolName2;
@@ -1179,29 +1262,14 @@ export interface Review {
  * via the `definition` "RunUsage".
  */
 export interface RunUsage {
-  cache_read_tokens?: CacheReadTokens;
-  cache_write_tokens?: CacheWriteTokens;
-  input_tokens?: InputTokens;
-  model?: Model3;
-  output_tokens?: OutputTokens;
-  reasoning_tokens?: ReasoningTokens;
-  requests?: Requests1;
-  steps?: Steps;
-}
-/**
- * Token counts of one model request, a step of a run, as the provider reported them.
- *
- * This interface was referenced by `ArtifactrV1`'s JSON-Schema
- * via the `definition` "StepUsage".
- */
-export interface StepUsage {
   cache_read_tokens?: CacheReadTokens1;
   cache_write_tokens?: CacheWriteTokens1;
-  duration_ms?: DurationMs;
   input_tokens?: InputTokens1;
-  model?: Model4;
+  model?: Model5;
   output_tokens?: OutputTokens1;
   reasoning_tokens?: ReasoningTokens1;
+  requests?: Requests1;
+  steps?: Steps;
 }
 /**
  * A paused run's request was answered.
@@ -1226,7 +1294,7 @@ export interface DeferredAnswered {
  */
 export interface RunEnded {
   error?: Error;
-  reason?: Reason2;
+  reason?: Reason4;
   run_id: RunId;
   status: Status1;
   thread_id: ThreadId;
@@ -1363,7 +1431,7 @@ export interface PartEnded {
 export interface Draft {
   artifact_id?: ArtifactId | null;
   data: Data2;
-  kind: Kind18;
+  kind: Kind19;
   type: Type46;
 }
 export interface Data2 {

@@ -18,7 +18,7 @@ artifact piece told under another: its artifacts are then unshown, and each is s
 
 import difflib
 import re
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Final
 
@@ -191,6 +191,28 @@ def _withheld(
             elif isinstance(part, UserPromptPart) and _tells(part, hidden, own=own):
                 dropped.add((i, j))
     return dropped, emptied
+
+
+def ties(
+    messages: Sequence[ModelMessage], known: Mapping[ArtifactId, Collection[str]]
+) -> dict[tuple[int, int], set[ArtifactId]]:
+    """The artifacts each part shows: those it is left out for when they are hidden.
+
+    It is :func:`without`'s own rule, asked of one artifact at a time, so the two can't differ.
+
+    Args:
+        messages: The messages.
+        known: The artifacts to look for, each with the ids that name it: its own, and those of
+            the proposals about it.
+
+    Returns:
+        For each part that shows any, by its message's index and its own in it, which.
+    """
+    found: dict[_Place, set[ArtifactId]] = {}
+    for artifact, ids in known.items():
+        for place in _withheld(messages, ids, None)[0]:
+            found.setdefault(place, set()).add(artifact)
+    return found
 
 
 def _own(message: ModelMessage, run_id: str | None) -> bool:

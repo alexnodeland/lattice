@@ -76,6 +76,10 @@ class Session[AppDepsT]:
     """The model the run segment asked for, by the host's name for it, which its
     ``run_started`` names; ``None`` for the agent's own (ADR-0097)."""
 
+    summary: bool = False
+    """Whether this is the request for a thread's summary (ADR-0112), not a run: nothing is
+    recorded for it, and no tool is carried out."""
+
     delivered: Delivered = field(default_factory=Delivered, init=False, repr=False, compare=False)
     """How far the run has taken the log: to ``watch_after`` once it has started, then as far as
     its watcher delivers. The capability records it with the run's start and its end."""
@@ -119,6 +123,7 @@ class Session[AppDepsT]:
         on_behalf_of: UserActor | ExternalAgentActor | None = None,
         message_ids: tuple[MessageId, ...] = (),
         model: str | None = None,
+        summary: bool = False,
     ) -> "Session[AppDepsT]":
         """Return a session for a new (or resuming) run of the thread's agent.
 
@@ -134,6 +139,7 @@ class Session[AppDepsT]:
                 whose message or answer started it.
             message_ids: The messages its start carries out.
             model: The model it asks for, by the host's name for it; ``None`` for the agent's.
+            summary: Whether it is the request for a summary (ADR-0112).
         """
         run_id = run_id or new_run_id()
         actor = AgentActor(
@@ -148,6 +154,7 @@ class Session[AppDepsT]:
             watch_after=watch_after,
             message_ids=message_ids,
             model=model,
+            summary=summary,
         )
 
 

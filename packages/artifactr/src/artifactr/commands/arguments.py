@@ -254,7 +254,8 @@ class CompactArguments(ThreadArguments):
     """A thread to compact."""
 
     note: str = ""
-    """What to keep, in a few words. It is recorded with the compaction; nothing reads it yet."""
+    """What to keep, in a few words. It is recorded with the compaction, and the model that
+    summarizes the older turns is asked to keep it."""
 
 
 class FileArguments(ArtifactArguments):

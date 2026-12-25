@@ -410,6 +410,26 @@ export interface components {
             version: number;
         };
         /**
+         * Carried
+         * @description One open item a summary carries by id, read from the log when it was written.
+         */
+        Carried: {
+            /**
+             * Artifacts
+             * @default []
+             */
+            artifacts: components["schemas"]["ArtifactId"][];
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "proposal" | "approval" | "question" | "artifact";
+            /** Tool */
+            tool?: string | null;
+        };
+        /**
          * CommandFrame
          * @description A client's command, with an id that correlates it with its result.
          *
@@ -451,11 +471,12 @@ export interface components {
         };
         /**
          * CompactThread
-         * @description Leave a thread's old tool results out of what its agent is sent (ADR-0110).
+         * @description Compact a thread: leave old tool results out and summarize older turns (ADR-0110, 0112).
          *
          *     Nothing is deleted: the thread's history stays whole, and only each request's messages are
          *     shorter. What the cut is, and so how much is left out, is worked out from the thread's
-         *     history by whoever carries the command out, which core doesn't read.
+         *     history by whoever carries the command out, which core doesn't read. The summary is asked of
+         *     a model there, too, and checked.
          */
         CompactThread: {
             compaction_id?: components["schemas"]["CompactionId"];
@@ -480,21 +501,45 @@ export interface components {
          */
         Compaction: {
             /**
+             * Carries
+             * @default []
+             */
+            carries: components["schemas"]["Carried"][];
+            /**
              * Clears To
              * Format: date-time
              */
             clears_to: string;
             compaction_id: components["schemas"]["CompactionId"];
             /**
+             * Dropped
+             * @default []
+             */
+            dropped: components["schemas"]["DroppedLine"][];
+            /**
              * Form
              * @default 1
              */
             form: number;
             /**
+             * Lines
+             * @default []
+             */
+            lines: components["schemas"]["SummaryLine"][];
+            /** Model */
+            model?: string | null;
+            /**
              * Note
              * @default
              */
             note: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Summarizes To */
+            summarizes_to?: string | null;
             /**
              * Tokens After
              * @default 0
@@ -505,6 +550,7 @@ export interface components {
              * @default 0
              */
             tokens_before: number;
+            usage?: components["schemas"]["StepUsage"] | null;
         };
         CompactionId: string;
         /**
@@ -645,6 +691,21 @@ export interface components {
             tool_call_id: string;
             /** Tool Name */
             tool_name: string;
+        };
+        /**
+         * DroppedLine
+         * @description A line of a summary that was not kept, and why.
+         */
+        DroppedLine: {
+            /**
+             * Read
+             * @default []
+             */
+            read: components["schemas"]["ArtifactId"][];
+            /** Reason */
+            reason: string;
+            /** Text */
+            text: string;
         };
         /**
          * EditArtifact
@@ -1347,6 +1408,40 @@ export interface components {
             type: "stop_run";
         };
         /**
+         * SummaryLine
+         * @description One line of a summary: a statement, and the quote from the conversation it rests on.
+         *
+         *     A line is data and is never rewritten (ADR-0112). Someone from whom one of ``artifacts`` is
+         *     hidden doesn't read the line, and someone from whom one of ``read`` is hidden reads its quote
+         *     alone: the model that wrote the statement had read it.
+         */
+        SummaryLine: {
+            /**
+             * Artifacts
+             * @default []
+             */
+            artifacts: components["schemas"]["ArtifactId"][];
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "person" | "agent" | "tool";
+            /** Quote */
+            quote: string;
+            /**
+             * Read
+             * @default []
+             */
+            read: components["schemas"]["ArtifactId"][];
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "goal" | "decided" | "limits" | "open" | "facts";
+            /** Text */
+            text: string;
+        };
+        /**
          * SystemActor
          * @description The application itself, for automated changes.
          */
@@ -1425,21 +1520,45 @@ export interface components {
          */
         ThreadCompacted: {
             /**
+             * Carries
+             * @default []
+             */
+            carries: components["schemas"]["Carried"][];
+            /**
              * Clears To
              * Format: date-time
              */
             clears_to: string;
             compaction_id: components["schemas"]["CompactionId"];
             /**
+             * Dropped
+             * @default []
+             */
+            dropped: components["schemas"]["DroppedLine"][];
+            /**
              * Form
              * @default 1
              */
             form: number;
             /**
+             * Lines
+             * @default []
+             */
+            lines: components["schemas"]["SummaryLine"][];
+            /** Model */
+            model?: string | null;
+            /**
              * Note
              * @default
              */
             note: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Summarizes To */
+            summarizes_to?: string | null;
             thread_id: components["schemas"]["ThreadId"];
             /** Tokens After */
             tokens_after: number;
@@ -1451,6 +1570,7 @@ export interface components {
              * @constant
              */
             type: "thread_compacted";
+            usage?: components["schemas"]["StepUsage"] | null;
         };
         /**
          * ThreadContext

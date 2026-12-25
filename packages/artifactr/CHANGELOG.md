@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.1](https://github.com/alexnodeland/lattice/compare/artifactr-v0.22.0...artifactr-v0.22.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **artifactr:** say which artifacts a chat's summary leaves out, to whoever may see them ([#1706](https://github.com/alexnodeland/lattice/issues/1706)) ([e55e03d](https://github.com/alexnodeland/lattice/commit/e55e03dcdda466a41217995328b7758093301139))
+
 ## [0.22.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.21.0...artifactr-v0.22.0) (2026-12-25)
 
 

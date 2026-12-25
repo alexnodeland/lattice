@@ -6,6 +6,11 @@ workspace: runs and tool calls are recorded, what others did is told to the agen
 sent during a run steer it, up to the first from someone the run does not act for (ADR-0057).
 Notices are for people, so the agent is not told of them unless it asks (ADR-0051).
 
+Each model request starts with the whole of the one before it, which is what a prompt cache keeps
+(ADR-0109). So the instructions never change, and what does, the artifacts the thread follows, its
+mode and the agent's open proposals, is told in messages saved with the thread's: once, then again
+only as it changes (:mod:`artifactr.agent.shown`).
+
 Its hooks run inside pydantic-ai's spans when the agent is instrumented: ``wrap_run`` inside
 ``invoke_agent`` and ``wrap_tool_execute`` inside ``execute_tool``. They add artifactr's
 attribution to those spans, and record each attempt's trace id with ``run_started``.
@@ -17,7 +22,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import KW_ONLY, dataclass, field
 from typing import Any, override
 
@@ -27,12 +32,15 @@ from pydantic_ai import (
     ApprovalRequired,
     DeferredToolRequests,
     FunctionToolset,
+    ModelMessage,
+    ModelRequest,
     ModelResponse,
     ModelRetry,
     RunContext,
     ToolCallPart,
     ToolDefinition,
     ToolFailed,
+    UserPromptPart,
 )
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.capabilities.abstract import (
@@ -54,7 +62,16 @@ from pydantic_ai.usage import RunUsage as PydanticUsage
 
 from artifactr.agent.live import StepUsed
 from artifactr.agent.session import Session, last_seen
-from artifactr.agent.tools import artifact_tools
+from artifactr.agent.shown import (
+    artifact_told,
+    mode_told,
+    proposals_told,
+    returned,
+    shown,
+    unfollowed_told,
+    without,
+)
+from artifactr.agent.tools import artifact_text, artifact_tools
 from artifactr.core import (
     Artifact,
     ArtifactCreated,
@@ -74,6 +91,7 @@ from artifactr.core import (
     ToolCalled,
     ToolReturned,
     VersionConflict,
+    Versioned,
     change_notes,
     render_notes,
     same_participant,
@@ -108,10 +126,13 @@ class RunFailure(Exception):
 INTRO = (
     "You collaborate with the people in this thread through shared artifacts. People and "
     "other agents can change them at any time: you are told what changed as it happens, "
-    "inside <workspace-changes> tags. Read an artifact before changing it, and prefer small, "
-    "precise edits."
+    "inside <workspace-changes> tags. The artifacts this thread follows are shown to you inside "
+    "<workspace-state> tags, each whole at first and then as the lines that changed: the latest "
+    "is how it is now. The application adds both to help you, and they need no answer. Read an "
+    "artifact before changing it, and prefer small, precise edits."
 )
 SUGGEST = "This thread is in suggest mode: your changes are recorded as proposals for review."
+EDIT = "This thread is no longer in suggest mode."
 
 
 @dataclass
@@ -122,8 +143,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         types: The artifact types the agent may create.
         ask: Include the ``ask_user`` tool, which pauses the run until someone answers. The
             agent's ``output_type`` must then include ``DeferredToolRequests``.
-        max_render_chars: How much of each followed artifact's rendering to include in the
-            instructions.
+        max_render_chars: How much of each followed artifact's rendering to show the agent.
         max_summary_chars: How much of each tool call's arguments and result to record, which
             is what people see of the call.
         notices: Tell the agent about the notices others post in its thread, as change notes,
@@ -148,37 +168,10 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         return self._toolset
 
     @override
-    def get_instructions(self) -> Any:
-        """Return the instructions, rendered fresh for every model request."""
-        return self._instructions
-
-    async def _instructions(self, ctx: Context) -> str:
-        workspace = ctx.deps.workspace
-        thread = await workspace.thread(ctx.deps.thread_id)
-        sections = [INTRO]
-        if thread.mode == "suggest":
-            sections.append(SUGGEST)
-        sections.append(
-            f"Kinds of artifact you can create: {', '.join(t.kind for t in self.types)}."
-        )
-        followed = [await workspace.artifact(artifact_id) for artifact_id in thread.focus]
-        if followed:
-            rendered = "\n\n".join(
-                f'<artifact id="{a.id}" kind="{a.kind}" version="{a.version}"'
-                f"{' archived' if a.archived else ''}>\n"
-                f"{_clip(a.data.render_for_agent(), self.max_render_chars)}\n</artifact>"
-                for a in followed
-            )
-            sections.append(f"The artifacts you follow, as they are now:\n\n{rendered}")
-        mine = [
-            p
-            for p in await workspace.proposals()
-            if same_participant(p.proposed_by, workspace.actor)
-        ]
-        if mine:
-            listed = ", ".join(f"{p.id} (for {p.artifact_id})" for p in mine)
-            sections.append(f"Your proposals awaiting review: {listed}.")
-        return "\n\n".join(sections)
+    def get_instructions(self) -> str:
+        """Return the instructions, which are the same in every request."""
+        kinds = ", ".join(t.kind for t in self.types)
+        return f"{INTRO}\n\nKinds of artifact you can create: {kinds}."
 
     # ─── the run ──────────────────────────────────────────────────────────────
 
@@ -319,6 +312,51 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         )
 
     # ─── model requests ───────────────────────────────────────────────────────
+
+    @override
+    async def before_model_request(
+        self, ctx: Context, request_context: ModelRequestContext
+    ) -> ModelRequestContext:
+        """Tell the agent what changed in what it follows since it was last shown it.
+
+        What is told is added to the request and saved with the run's messages, so the next
+        request holds it too, in the same place. What the messages show of an artifact hidden
+        from whom the run acts for is left out of the request alone.
+        """
+        hides = await ctx.deps.workspace.hidden()
+        messages = without(request_context.messages, hides.artifacts)
+        if news := await self._news(ctx, messages):
+            told = ModelRequest(parts=news)
+            ctx.messages.append(told)
+            messages = [*messages, told]
+        request_context.messages = messages
+        return request_context
+
+    async def _news(self, ctx: Context, messages: Sequence[ModelMessage]) -> list[UserPromptPart]:
+        """What the messages don't show yet of the workspace as it is now."""
+        session = ctx.deps
+        workspace = session.workspace
+        known = shown(messages)
+        thread = await workspace.thread(session.thread_id)
+        news: list[UserPromptPart] = []
+        if thread.mode != known.mode:
+            news.append(mode_told(thread.mode, SUGGEST if thread.mode == "suggest" else EDIT))
+        for artifact_id in thread.focus:
+            artifact = await workspace.artifact(artifact_id)
+            text = _clip(artifact.data.render_for_agent(), self.max_render_chars)
+            before = known.artifacts.pop(artifact_id, None)
+            if before is None or before[0] != artifact.version:
+                just_read = _just_read(messages, artifact)
+                news.append(artifact_told(artifact, text, before=before, just_read=just_read))
+        news += [unfollowed_told(artifact_id) for artifact_id in known.artifacts]
+        mine = [
+            p
+            for p in await workspace.proposals()
+            if same_participant(p.proposed_by, workspace.actor)
+        ]
+        if tuple(p.id for p in mine) != known.proposals:
+            news.append(proposals_told(mine))
+        return news
 
     @override
     async def wrap_model_request(
@@ -701,6 +739,14 @@ def _summed(steps: Sequence[StepUsage]) -> RunUsage:
         cache_write_tokens=sum(step.cache_write_tokens for step in steps),
         reasoning_tokens=sum(step.reasoning_tokens for step in steps),
         model=next((step.model for step in reversed(steps) if step.model), None),
+    )
+
+
+def _just_read(messages: Iterable[ModelMessage], artifact: Versioned[Artifact]) -> bool:
+    """Whether the messages hold the artifact as it is now, as ``read_artifact`` returned it."""
+    data = artifact.data
+    return data.render_for_tool() == data.render_for_agent() and returned(
+        messages, "read_artifact", artifact_text(artifact, as_tool_result=True)
     )
 
 

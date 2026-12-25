@@ -18,14 +18,18 @@ from artifactr.agent import (
     ASK_USER,
     ArtifactWorkspace,
     Session,
+    load_history,
     thread_caller,
     thread_taint,
 )
+from artifactr.agent.compaction import cleared
 from artifactr.capabilities import ArtifactrProvider
 from artifactr.core import (
     AgentActor,
     AnswerDeferred,
     ArtifactChanged,
+    Compaction,
+    CompactThread,
     ExternalAgentActor,
     ProposalCreated,
     Thread,
@@ -107,6 +111,7 @@ class World:
         self.store = FakeApprovals(holds=lambda subject, _action: True, clock=lambda: NOW)
         self.audit = FakeAudit()
         self.done: list[str] = []
+        self.page = "a page"
         self.provider = ArtifactrProvider(workspaces, types=TYPES)
 
         async def authorize(_context: CallContext, _action: str) -> bool:
@@ -149,7 +154,7 @@ class World:
         async def fetch(url: str) -> str:
             """Fetch a page."""
             self.done.append(f"fetch {url}")
-            return "a page"
+            return self.page
 
         @tools.tool_plain
         async def send(to: str) -> str:
@@ -218,6 +223,55 @@ async def test_the_same_after_a_pause_and_a_resume_in_a_new_runner(
     assert world.done == ["fetch x"], "the mail was not sent"
     assert [asked.capability for asked in world.store.all()] == ["mail.send"]
     assert [e.outcome for e in world.audit.entries] == ["called", "pending", "pending"]
+
+
+async def test_a_page_whose_result_a_compaction_left_out_still_asks_before_an_outbound_call(
+    ws: Workspace, thread: Thread, world: World, runners: MakeRunner
+) -> None:
+    """A result taints by its tool's name, and so one left out to make room still does."""
+    world.page = "A long page about the crew's survey, and what to do with it. " * 5
+    script = Script(
+        call("fetch", "f1", url="https://example.com"),
+        say("Read it."),
+        say("Two."),
+        say("Three."),
+        say("Four."),
+        call("send", "s1", to="a@example.com"),
+        say("Sent."),
+    )
+    runner = runners(world.agent(script), approvals=world.store)
+    for words in ("Look", "Two", "Three", "Four"):
+        await started(await runner.send(ws, thread.id, words)).wait()
+    assert (await runner.execute(ws, CompactThread(thread_id=thread.id), command_id="c")).ok, (
+        "the page is older than the newest two turns"
+    )
+    paused = await started(await runner.send(ws, thread.id, "Now mail them")).wait()
+    assert "left out to make room" in str(script.requests[-1]), "the request holds a line"
+    assert isinstance(paused.output, DeferredToolRequests)
+    assert world.done == ["fetch https://example.com"], "the mail was not sent"
+    [asked] = world.store.all()
+    assert asked.capability == "mail.send"
+
+
+async def test_what_is_left_out_of_a_request_still_counts_by_its_tool_for_the_taint(
+    ws: Workspace, thread: Thread, world: World, runners: MakeRunner
+) -> None:
+    """``cleared`` keeps the part's tool name, which ``Enforced`` reads the taint by."""
+    world.page = "A long page about the crew's survey, and what to do with it. " * 5
+    script = Script(call("fetch", "f1", url="x"), say("Read."), say("Two."), say("Three."))
+    runner = runners(world.agent(script), approvals=world.store)
+    for words in ("Look", "Two", "Three"):
+        await started(await runner.send(ws, thread.id, words)).wait()
+    history = await load_history(ws, thread.id)
+    clear = Compaction(compaction_id="cmp_1", clears_to=NOW.replace(year=2100))
+    left = cleared(history, clear)
+    assert "left out to make room" in str(left)
+    mail = Script(call("send", "s1", to="a@example.com"), say("Sent."))
+    session = Session.start(ws, thread.id, app=Hold())
+    result = await world.agent(mail).run("Now mail them", deps=session, message_history=left)
+    assert result.output == "Sent.", "the model is told its call was refused, and goes on"
+    assert world.done == ["fetch x"], "the mail was not sent"
+    assert [e.outcome for e in world.audit.entries] == ["called", "refused"], "a tainted call"
 
 
 async def test_without_a_page_read_the_outbound_call_goes_ahead(

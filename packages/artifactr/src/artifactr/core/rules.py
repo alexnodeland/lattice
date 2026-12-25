@@ -11,6 +11,7 @@ Every function here is pure. A host uses them in three steps:
 """
 
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import assert_never
 
 from artifactr.core.actors import (
@@ -633,6 +634,10 @@ def _set_thread_mode(command: SetThreadMode, state: State) -> CommitResult:
 
 NOTHING_TO_CLEAR = "this thread has no tool results older than its newest two turns to leave out"
 NOTHING_NEW = "nothing is left to clear since the last compaction"
+RACED = "another compaction took effect while this one was being written: ask again"
+
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+"""``clears_to`` of a compaction that cleared nothing: no result is as old."""
 
 
 def _compact_thread(command: CompactThread, state: State, cut: Cut | None) -> CommitResult:
@@ -643,14 +648,26 @@ def _compact_thread(command: CompactThread, state: State, cut: Cut | None) -> Co
             "out through a Runner"
         )
     in_effect = thread.compaction
-    if in_effect is not None and cut.clears_to <= in_effect.clears_to:
+    if cut.in_effect != (None if in_effect is None else in_effect.compaction_id):
+        raise InvalidState(RACED)
+    if cut.clears_to is None and not cut.lines:
+        raise InvalidState(NOTHING_TO_CLEAR if in_effect is None else NOTHING_NEW)
+    if in_effect is not None and cut.clears_to is not None and cut.clears_to <= in_effect.clears_to:
         raise InvalidState(NOTHING_NEW)
+    before = () if in_effect is None else in_effect.lines
     compaction = Compaction(
         compaction_id=command.compaction_id,
-        clears_to=cut.clears_to,
+        clears_to=cut.clears_to or (EPOCH if in_effect is None else in_effect.clears_to),
         tokens_before=cut.tokens_before,
         tokens_after=cut.tokens_after,
         note=command.note,
+        summarizes_to=cut.summarizes_to or (in_effect.summarizes_to if in_effect else None),
+        lines=(*before, *cut.lines),
+        carries=cut.carries,
+        dropped=cut.dropped,
+        reason=cut.reason,
+        model=cut.model,
+        usage=cut.usage,
     )
     return CommitResult(
         outcome=Recorded(),

@@ -79,3 +79,11 @@ The RFC remains the plan; the first slice differs in these ways, and the RFC is 
 - The line names the tool and nothing else. The sketch says it should say how to read the result again; no tool is named for that until one exists.
 - `load_history` isn't shortened. The sketch had it build what the model is sent, which would give a run's saved history the cleared text.
 - The cut is worked out by the runner, once, and recorded, which the sketch left open.
+
+## Amendment (2026-12-24): a summary beside the clearing
+
+[ADR-0112](0112-a-summary-is-lines-with-quotes-asked-for-as-the-threads-own-next-request-and-committed-with-the-clearing.md) adds a summary of the older turns to this command and event. What this record decided about clearing holds. These three points change:
+
+- **A cut may clear nothing.** `Cut.clears_to` is `None` where no result is left to clear but a summary kept lines; the compaction's `clears_to` is then the one in effect, or the epoch, which no result is as old as. The command is refused (`invalid_state`) only when it would neither clear nor summarize anything.
+- **Core checks more than "later".** The cut carries the id of the compaction in effect when it was worked out, and core refuses it, "another compaction took effect while this one was being written", if the thread's is another: the runner asks a model for the summary outside any transaction. A cut that clears but doesn't reach later than the one in effect is still refused as before.
+- **The tokens** `tokens_before` and `tokens_after` count the messages as a request sends them, the summary message included.

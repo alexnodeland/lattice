@@ -60,7 +60,7 @@ from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.usage import RequestUsage
 from pydantic_ai.usage import RunUsage as PydanticUsage
 
-from artifactr.agent.compaction import cleared
+from artifactr.agent.compaction import view
 from artifactr.agent.live import StepUsed
 from artifactr.agent.session import Session, last_seen
 from artifactr.agent.shown import (
@@ -72,7 +72,6 @@ from artifactr.agent.shown import (
     returned,
     shown,
     unfollowed_told,
-    without,
 )
 from artifactr.agent.tools import ARTIFACT_ARGUMENT, artifact_text, artifact_tools
 from artifactr.core import (
@@ -184,6 +183,8 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
     async def wrap_run(self, ctx: Context, *, handler: WrapRunHandler) -> AgentRunResult[Any]:
         """Record the run, brief the agent, and watch the workspace while it runs."""
         session = ctx.deps
+        if session.summary:  # the request for a summary is no run (ADR-0112)
+            return await handler()
         workspace = session.workspace
         delivered = session.delivered
         annotate(_attribution(session))
@@ -333,10 +334,8 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         """
         workspace = ctx.deps.workspace
         thread = await workspace.thread(ctx.deps.thread_id)
-        hidden = await _hidden(workspace, request_context.messages)
-        # What names something hidden is found while the old results that may name it are there.
-        seen = without(request_context.messages, hidden, run_id=ctx.run_id)
-        messages = cleared(seen, thread.compaction)
+        hidden = await hidden_from(workspace, request_context.messages)
+        messages = view(request_context.messages, thread.compaction, hidden, run_id=ctx.run_id)
         if news := await self._news(ctx, messages, thread):
             told = ModelRequest(parts=news)
             ctx.messages.append(told)
@@ -773,7 +772,7 @@ def _summed(steps: Sequence[StepUsage]) -> RunUsage:
     )
 
 
-async def _hidden(workspace: Workspace, messages: Sequence[ModelMessage]) -> set[str]:
+async def hidden_from(workspace: Workspace, messages: Sequence[ModelMessage]) -> set[str]:
     """The ids of what is hidden from whom a run acts for: artifacts, and proposals about them."""
     hidden: set[str] = set((await workspace.hidden()).artifacts)
     if hidden and (told := proposals_in(messages)):

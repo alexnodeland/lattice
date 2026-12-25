@@ -192,11 +192,17 @@ class ArtifactrCatalogProvider(ArtifactrCommands):
                 )
                 compaction = (await workspace.thread(given.thread_id)).compaction
                 assert compaction is not None, "a compaction that was recorded is in effect"
-                return (
+                told = (
                     f"Thread {given.thread_id}'s old tool results are left out of what its agent "
                     f"is sent: about {compaction.tokens_before} tokens of messages, now about "
                     f"{compaction.tokens_after}."
                 )
+                if compaction.lines:
+                    told += (
+                        f" The turns before its newest two are summarized in "
+                        f"{len(compaction.lines)} checked lines."
+                    )
+                return told
             case NewThreadArguments():
                 thread_id = await self._new_thread(workspace, given.title)
                 return f"Started thread {thread_id}."

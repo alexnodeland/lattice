@@ -180,7 +180,9 @@ async def test_a_call_whose_result_a_compaction_cleared_is_still_known_by_it(
     def write_up(text: str) -> str:
         return f"Written to n1, {len(text)} characters. " + "All is well. " * 50
 
-    script = Script(call("write_up", "c1", text="Bonus: 7"), *(say(f"Turn {n}.") for n in range(5)))
+    turns = [say(f"Turn {n}.") for n in range(4)]
+    no_summary = say("I would rather not.")  # so the turns are cleared, and no line replaces them
+    script = Script(call("write_up", "c1", text="Bonus: 7"), *turns, no_summary, say("Hello."))
     runner = make_runner(make_agent(script, tools=[tools]), gate)
     for text in ("Write it up", "Thanks", "And?", "Go on"):
         await started(await runner.send(shared.alice, shared.thread.id, text)).wait()

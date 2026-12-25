@@ -395,6 +395,106 @@ test("a call lattice's enforcer deferred links to its approval's page, which say
   await expect.element(card.getByRole("link")).not.toBeInTheDocument();
 });
 
+const FETCHED = (n: number) =>
+  Array.from({ length: n }, (_, at) => ({
+    capability: `web.fetch_${at + 1}`,
+    at: `2026-11-01T08:${String(at).padStart(2, "0")}:00Z`,
+  }));
+
+test("what the agent had read is said above the arguments, and describes Approve and Deny", async () => {
+  const request: ArtifactrV1.DeferredRequest = {
+    kind: "approval",
+    tool_call_id: "t1",
+    tool_name: "mail__send",
+    args: { to: "a@example.com" },
+    approval: "apr_1",
+    read: [{ capability: "web.fetch\u202e", at: "2026-11-01T08:00:00Z" }],
+  };
+  const screen = await render(
+    <Request request={request} onAnswer={sent()} approval={<a href="/approvals/apr_1" />} />,
+  );
+  const card = screen.getByRole("region", { name: "Approve mail__send?" });
+  const read = card.getByRole("region", { name: "What it had read" });
+  await expect.element(read).toBeVisible();
+  expect(read.element().textContent).toContain(
+    "Before it asked, the agent had read content from outside",
+  );
+  expect(read.element().textContent).toContain("the result of web.fetch\u27e6U+202E\u27e7, read");
+  const before = (a: Element, b: Element) =>
+    (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  const call = card.getByText(/"to"/).element();
+  const buttons = card.getByRole("button", { name: "Approve" }).element();
+  expect(before(read.element(), call)).toBe(true);
+  expect(before(call, buttons)).toBe(true);
+  // Focus lands on Approve; it and Deny are described by what was read, so it is said first.
+  const approve = card.getByRole("button", { name: "Approve" });
+  await expect.element(approve).toHaveFocus();
+  await expect.element(approve).toHaveAccessibleDescription(/had read content from outside/);
+  await expect
+    .element(card.getByRole("button", { name: "Deny" }))
+    .toHaveAccessibleDescription(/the result of web\.fetch/);
+});
+
+test("a long list of what was read is cut on the card, says how many more, and is whole without the page", async () => {
+  const request: ArtifactrV1.DeferredRequest = {
+    kind: "approval",
+    tool_call_id: "t1",
+    tool_name: "mail__send",
+    args: {},
+    approval: "apr_1",
+    read: FETCHED(8),
+  };
+  const screen = await render(
+    <Request request={request} onAnswer={sent()} approval={<a href="/approvals/apr_1" />} />,
+  );
+  const read = screen.getByRole("region", { name: "What it had read" });
+  expect(read.getByRole("listitem").elements()).toHaveLength(4);
+  await expect.element(read.getByText("web.fetch_3")).toBeVisible();
+  await expect.element(read.getByText("web.fetch_4")).not.toBeInTheDocument();
+  await expect.element(read.getByText("and 5 more, which the approval's page lists")).toBeVisible();
+  screen.rerender(<Request request={request} onAnswer={sent()} />);
+  await expect.poll(() => read.getByRole("listitem").elements()).toHaveLength(8);
+  await expect.element(read.getByText(/more, which/)).not.toBeInTheDocument();
+});
+
+test("an approval that read nothing says nothing of it, and its buttons describe nothing", async () => {
+  const request: ArtifactrV1.DeferredRequest = {
+    kind: "approval",
+    tool_call_id: "t1",
+    tool_name: "mail__send",
+    args: {},
+    read: [],
+  };
+  const screen = await render(<Request request={request} onAnswer={sent()} />);
+  const card = screen.getByRole("region", { name: "Approve mail__send?" });
+  await expect
+    .element(card.getByRole("region", { name: "What it had read" }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(card.getByRole("button", { name: "Approve" }))
+    .toHaveAccessibleDescription("");
+});
+
+test("only an approval with nothing to read first is marked for a phone's thumb bar", async () => {
+  const request: ArtifactrV1.DeferredRequest = {
+    kind: "approval",
+    tool_call_id: "t1",
+    tool_name: "mail__send",
+    args: {},
+    review: {},
+    read: [],
+  };
+  const screen = await render(<Request request={request} onAnswer={sent()} />);
+  const approve = screen.getByRole("button", { name: "Approve" });
+  await expect.element(approve).toHaveAttribute("data-thumb-action");
+  screen.rerender(<Request request={{ ...request, read: FETCHED(1) }} onAnswer={sent()} />);
+  await expect.element(approve).not.toHaveAttribute("data-thumb-action");
+  screen.rerender(
+    <Request request={{ ...request, review: { app: "X", runs: "Y" } }} onAnswer={sent()} />,
+  );
+  await expect.element(approve).not.toHaveAttribute("data-thumb-action");
+});
+
 test("a connected app's code is shown whole, with what it runs as and what a scan found", async () => {
   const onAnswer = sent();
   const code = "import os\nos.listdir('.')\n";

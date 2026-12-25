@@ -281,6 +281,10 @@ export type Type32 = "tool_returned";
 export type Requests = [DeferredRequest, ...DeferredRequest[]];
 export type Approval = string | null;
 export type Kind17 = "question" | "approval";
+export type At = string;
+export type Capability = string | null;
+export type Event1 = string | null;
+export type Read = ReadCause[];
 export type ToolCallId3 = string;
 export type ToolName2 = string;
 export type Type33 = "run_paused";
@@ -319,7 +323,7 @@ export type Ts = string;
 export type Type39 = "event";
 export type Type40 = "replay_complete";
 export type UpToSeq = number;
-export type Event1 =
+export type Event2 =
   | PartStarted
   | TextDelta
   | ThinkingDelta
@@ -1139,12 +1143,28 @@ export interface DeferredRequest {
   approval?: Approval;
   args?: Args;
   kind: Kind17;
+  read?: Read;
   review?: Review;
   tool_call_id: ToolCallId3;
   tool_name: ToolName2;
 }
 export interface Args {
   [k: string]: JsonValue;
+}
+/**
+ * What an agent had read that may have steered it, as an approval's card says it.
+ *
+ * A capability whose result it read, or an event whose untrusted content it read, and when.
+ * Never the content, nor the hosts it reached (ADR-0111). Exactly one of ``capability`` and
+ * ``event`` is set, as lattice-core's ``Cause`` has it.
+ *
+ * This interface was referenced by `ArtifactrV1`'s JSON-Schema
+ * via the `definition` "ReadCause".
+ */
+export interface ReadCause {
+  at: At;
+  capability?: Capability;
+  event?: Event1;
 }
 export interface Review {
   [k: string]: JsonValue;
@@ -1273,7 +1293,7 @@ export interface ReplayComplete {
  * via the `definition` "LiveFrame".
  */
 export interface LiveFrame {
-  event: Event1;
+  event: Event2;
   run_id: RunId;
   type: Type49;
 }

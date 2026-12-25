@@ -324,7 +324,7 @@ agent = Agent(
 )
 ```
 
-When the model asks a question or calls `publish`, the run ends with a `run_paused` event listing each request (`tool_call_id`, `tool_name`, `kind` of `question` or `approval`, and `args`). Nothing waits in memory, so a pause survives restarts. Answers arrive as `AnswerDeferred` commands, from any surface:
+When the model asks a question or calls `publish`, the run ends with a `run_paused` event listing each request (`tool_call_id`, `tool_name`, `kind` of `question` or `approval`, and `args`; an approval lattice's enforcer asked also names its `approval` and, if the thread had read untrusted content, says what in `read`: each cause's capability or event, and when, never the content ([ADR-0111](../adr/0111-a-paused-approvals-request-carries-what-the-thread-had-read.md))). Nothing waits in memory, so a pause survives restarts. Answers arrive as `AnswerDeferred` commands, from any surface:
 
 ```python
 from artifactr.core import AnswerDeferred

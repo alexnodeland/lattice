@@ -153,6 +153,7 @@ nav:
     - adr/0106-a-connected-apps-edit-that-deletes-waits-for-a-person.md
     - adr/0108-what-a-model-holds-and-how-full-a-chat-is.md
     - adr/0110-compaction-clears-old-tool-results-once-and-every-request-reads-the-cut.md
+    - adr/0111-a-paused-approvals-request-carries-what-the-thread-had-read.md
   - RFCs:
     - rfcs/README.md
     - rfcs/0001-v0.1-implementation-plan.md

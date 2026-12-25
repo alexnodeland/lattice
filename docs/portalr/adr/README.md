@@ -87,7 +87,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0079](0079-interaction-states-feedback-pending-and-a-refusals-mark.md) | Interaction states: feedback, pending, and a refusal's mark | Accepted |
 | [0080](0080-ink-on-paper-the-products-visual-language.md) | Ink on paper, the product's visual language | Accepted, amended by 0081 and 0082 |
 | [0081](0081-plain-a-bright-page-one-colour-and-a-mark-for-what-waits.md) | Plain: a bright page, one colour, and a mark for what waits | Accepted |
-| [0082](0082-sheets-the-thumb-bar-and-a-phone-s-tables.md) | Sheets, the thumb bar, and a phone's tables | Accepted |
+| [0082](0082-sheets-the-thumb-bar-and-a-phone-s-tables.md) | Sheets, the thumb bar, and a phone's tables | Accepted, amended by 0100 |
 | [0083](0083-a-turn-shows-its-progress-phase-thinking-and-an-estimated-count.md) | A turn shows its progress: phase, thinking, and an estimated count | Accepted |
 | [0084](0084-several-portal-origins-an-allow-list-aliases-and-a-union-policy.md) | Several portal origins: an allow-list, aliases, and a union policy | Accepted |
 | [0085](0085-polish-one-shape-per-part-and-what-is-folded.md) | Polish: one shape per part, and what is folded | Accepted |
@@ -100,10 +100,11 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0092](0092-a-thread-uses-its-height-one-tray-for-what-waits-one-strip-for-a-turn.md) | A thread uses its height: one tray for what waits, one strip for a turn | Accepted |
 | [0093](0093-approvals-on-their-own-page-and-a-confirmation-on-admins-confirm-page-alone.md) | Approvals on their own page, and a confirmation on admin's confirm page alone | Accepted |
 | [0094](0094-portalrs-commands-its-admins-reads-and-the-tenant-and-member-it-makes.md) | portalr's commands: its admin's reads, and the tenant and member it makes | Accepted, amended 2026-12-23 |
-| [0095](0095-a-threads-approval-card-links-its-approvals-page-which-says-who-may-answer-it.md) | A thread's approval card links its approval's page, which says who may answer it | Accepted |
+| [0095](0095-a-threads-approval-card-links-its-approvals-page-which-says-who-may-answer-it.md) | A thread's approval card links its approval's page, which says who may answer it | Accepted, amended by 0100 |
 | [0096](0096-every-request-portalrs-client-sends-names-its-command.md) | Every request portalr's client sends names its command | Accepted |
 | [0097](0097-portalrs-provider-a-tenants-commands-checked-as-its-routes-check-them.md) | portalr's provider: a tenant's commands, checked as its routes check them | Accepted |
 | [0098](0098-a-chats-menu-says-how-full-the-chat-is-in-words-with-a-bar-for-a-picture.md) | A chat's menu says how full the chat is, in words, with a bar for a picture | Accepted, amended by 0099 |
 | [0099](0099-good-is-a-blue-and-bad-an-orange-in-the-brand-kit.md) | Good is a blue and bad an orange, in the brand kit | Accepted |
+| [0100](0100-the-approval-card-says-what-the-agent-had-read-before-it-asked.md) | The approval card says what the agent had read before it asked | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

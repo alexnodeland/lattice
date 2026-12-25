@@ -1,6 +1,6 @@
 # ADR-0095: A thread's approval card links its approval's page, which says who may answer it
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0100](0100-the-approval-card-says-what-the-agent-had-read-before-it-asked.md) (the card says what the agent had read)
 **Date:** 2026-11-01
 **Deciders:** Alex Nodeland
 **Implements:** the follow-up artifactr [ADR-0101](../../artifactr/adr/0101-a-run-paused-on-an-enforcers-approval-names-it-and-is-answered-in-its-store.md) leaves, on [ADR-0093](0093-approvals-on-their-own-page-and-a-confirmation-on-admins-confirm-page-alone.md)'s approval page

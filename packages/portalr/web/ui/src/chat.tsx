@@ -20,6 +20,7 @@ import {
   useState,
 } from "react";
 import { Alert } from "./alert";
+import { WhatItHadRead } from "./approval";
 import type { Values } from "./artifactr-ui";
 import { Button, ButtonLink } from "./button";
 import { cn } from "./cn";
@@ -956,6 +957,12 @@ export function Request({
   }
 }
 
+/**
+ * How many of what the agent had read the approval card lists: the approval's page has them all, and
+ * Approve and Deny stay in the window (portalr ADR-0087, ADR-0100).
+ */
+const READ_ON_CARD = 3;
+
 /** A call to approve or deny, or another tool's question to answer in a line. */
 function Question({
   request,
@@ -980,17 +987,28 @@ function Question({
     setAnswered(await send(() => onAnswer(given)));
   }
   const closed = answered || pending;
+  const readId = useId();
   if (request.kind === "approval") {
     const args = Object.keys(request.args ?? {}).length > 0;
     // A phone's thumb bar mirrors Approve (portalr ADR-0082) only where there is nothing to
-    // review: a reviewed approval is read before it is given, never a press away on the bar.
-    const plain = !request.review;
+    // review: an approval with a review, or with something the agent had read, is read before it
+    // is given, never a press away on the bar.
+    const read = request.read ?? [];
+    const described = read.length > 0 ? readId : undefined;
+    const plain = Object.keys(request.review ?? {}).length === 0 && read.length === 0;
     return (
       <section className={cn(card, "gap-3", ASKING)} aria-label={`Approve ${request.tool_name}?`}>
         {/* A head line, as a question's (portalr ADR-0085): what is asked, then what it does. */}
         <p className={TYPE.subsection}>
           Approve <code className="font-mono">{request.tool_name}</code>?
         </p>
+        {/* What the agent had read comes first, and is the buttons' description: whoever lands on
+            Approve is told it (portalr ADR-0100). */}
+        <WhatItHadRead
+          id={readId}
+          read={read}
+          limit={approval === undefined ? undefined : READ_ON_CARD}
+        />
         <Review review={request.review ?? {}} />
         {args && (
           <pre className="overflow-x-auto rounded-(--code-block-radius) border border-line bg-paper p-(--code-panel-pad) font-mono text-xs">
@@ -1008,6 +1026,7 @@ function Question({
             disabled={answered}
             pending={pending}
             onClick={() => void answer({ approved: true })}
+            aria-describedby={described}
             {...(plain && { "data-thumb-action": "" })}
           >
             Approve
@@ -1017,6 +1036,7 @@ function Question({
             disabled={answered}
             pending={pending}
             onClick={() => void answer({ approved: false })}
+            aria-describedby={described}
           >
             Deny
           </Button>

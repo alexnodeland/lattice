@@ -630,6 +630,11 @@ export interface components {
              */
             kind: "question" | "approval";
             /**
+             * Read
+             * @default []
+             */
+            read: components["schemas"]["ReadCause"][];
+            /**
              * Review
              * @default {}
              */
@@ -984,6 +989,25 @@ export interface components {
              * @enum {string}
              */
             type: "proposed";
+        };
+        /**
+         * ReadCause
+         * @description What an agent had read that may have steered it, as an approval's card says it.
+         *
+         *     A capability whose result it read, or an event whose untrusted content it read, and when.
+         *     Never the content, nor the hosts it reached (ADR-0111). Exactly one of ``capability`` and
+         *     ``event`` is set, as lattice-core's ``Cause`` has it.
+         */
+        ReadCause: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Capability */
+            capability?: string | null;
+            /** Event */
+            event?: string | null;
         };
         /**
          * Recorded

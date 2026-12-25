@@ -1,6 +1,6 @@
 # ADR-0101: A run paused on an enforcer's approval names it, and is answered in its store
 
-**Status:** Accepted, amended by [ADR-0107](0107-a-run-resumed-on-an-enforcers-approval-goes-on-for-whom-it-asked.md) (the run goes on for whom it asked, not for who answered)
+**Status:** Accepted, amended by [ADR-0107](0107-a-run-resumed-on-an-enforcers-approval-goes-on-for-whom-it-asked.md) (the run goes on for whom it asked, not for who answered) and by [ADR-0111](0111-a-paused-approvals-request-carries-what-the-thread-had-read.md) (the request carries what the thread had read)
 **Date:** 2026-11-01
 **Deciders:** Alex Nodeland
 **Implements:** lattice [RFC-0011](../../rfcs/0011-the-v0-3-platform-capabilities-approvals-secrets-egress-and-adapters.md)'s "deferred approvals backed by `Approval`", the follow-up [ADR-0099](0099-artifactrs-tools-as-capabilities-called-through-the-enforcer-whose-policy-asks-approval.md) leaves; on lattice [ADR-0037](../../adr/0037-the-enforcement-path-in-lattice-core-refusals-by-step-approvals-resumed-by-id.md)

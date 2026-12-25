@@ -38,7 +38,7 @@ from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.native_tools import AbstractNativeTool, WebSearchTool
 
-from lattice_core.agents import APPROVAL, REVIEW, Enforced
+from lattice_core.agents import APPROVAL, READ, REVIEW, Enforced
 from lattice_core.approvals import Answer, Answerers, FakeApprovals, NoCoverage, Subject
 from lattice_core.approvals import arguments_digest as digest
 from lattice_core.capabilities import (
@@ -565,6 +565,58 @@ async def test_a_resumed_call_is_not_reviewed_again() -> None:
     assert resumed.output == "Sent."
     assert len(review.asked) == 1
     assert world.tools.done == [("send", {"to": "a@example.com"})]
+
+
+async def test_what_the_agent_had_read_goes_in_the_metadata_each_cause_once_without_hosts() -> None:
+    later = EARLIER + timedelta(minutes=5)
+    start = Tainted(
+        causes=(Cause(event="evt_1", at=EARLIER - timedelta(hours=1)),),
+        seen_hosts=frozenset({"example.com"}),
+    )
+    world = World(needing=("mail.send",), start=start, review=Reviews({"app": "Mail"}))
+    agent = world.agent(call("send", to="a@b.c"), say("Sent."))
+    paused = await agent.run(
+        "Mail", message_history=history(("fetch", EARLIER), ("fetch", later), ("fetch", later))
+    )
+    assert isinstance(paused.output, DeferredToolRequests)
+    metadata = paused.output.metadata["c1"]
+    assert metadata[READ] == [
+        {"event": "evt_1", "at": "2026-10-31T10:00:00Z"},
+        {"capability": "web.fetch", "at": "2026-10-31T11:00:00Z"},
+        {"capability": "web.fetch", "at": "2026-10-31T11:05:00Z"},
+    ]
+    assert metadata[REVIEW] == {"app": "Mail"}, "beside the review"
+    assert "example.com" not in str(metadata), "no host, and no content"
+    [asked] = world.store.all()
+    assert [cause.model_dump(mode="json", exclude_none=True) for cause in asked.read] == (
+        metadata[READ]
+    ), "the approval's own page tells the same"
+
+
+async def test_a_clean_thread_asked_for_another_reason_says_nothing_was_read() -> None:
+    world = World(needing=("mail.send",))
+    _, paused, approval = await _pause(world)
+    assert isinstance(paused.output, DeferredToolRequests)
+    assert paused.output.metadata["c1"] == {APPROVAL: approval}
+    assert [a.read for a in world.store.all()] == [()]
+
+
+async def test_a_tainted_thread_asked_for_another_reason_still_says_what_was_read() -> None:
+    world = World(needing=("notes.add",), start=Tainted(causes=(Cause(event="evt_1", at=EARLIER),)))
+    paused = await world.agent(call("note", text="hi"), say("Noted.")).run("Note it")
+    assert isinstance(paused.output, DeferredToolRequests)
+    assert paused.output.metadata["c1"][READ] == [{"event": "evt_1", "at": "2026-10-31T11:00:00Z"}]
+
+
+async def test_a_taint_that_asks_names_what_was_read_where_the_policy_alone_asked() -> None:
+    world = World()
+    agent = world.agent(call("fetch", "c1", url="x"), call("send", "c2", to="a@b.c"), say("."))
+    paused = await agent.run("Go")
+    assert isinstance(paused.output, DeferredToolRequests)
+    [read] = paused.output.metadata["c2"][READ]
+    assert read["capability"] == "web.fetch"
+    assert datetime.fromisoformat(read["at"]).tzinfo is not None, "when, with its zone"
+    assert set(read) == {"capability", "at"}
 
 
 # ─── Taint, read from the messages ────────────────────────────────────────────

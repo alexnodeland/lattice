@@ -4,9 +4,26 @@ Every rejection has a stable ``code``, which is what the thread protocol sends t
 ``command_result`` frame, and a :meth:`Rejection.payload` with its typed details.
 """
 
-from typing import ClassVar, Literal, override
+from collections.abc import Collection, Mapping
+from types import MappingProxyType
+from typing import ClassVar, Final, Literal, override
 
 from pydantic import JsonValue
+
+from artifactr.core.ids import ThreadId
+from artifactr.core.limits import ThreadLimits, TooFull
+
+WayOut = Literal["compact", "raise_maximum", "turn_on_automatic"]
+"""What someone may do in a full thread so that it takes a message (ADR-0115)."""
+
+WAYS_OUT: Final[Mapping[WayOut, str]] = MappingProxyType(
+    {
+        "compact": "compact it",
+        "raise_maximum": "raise its maximum",
+        "turn_on_automatic": "turn on automatic compaction for it",
+    }
+)
+"""Each of them in words, in the order they are offered."""
 
 
 class Rejection(Exception):
@@ -168,6 +185,99 @@ class AboveCeiling(InvalidState):
             "model": self.model,
             "ceiling": self.ceiling,
             "source": self.source,
+        }
+
+
+class ThreadFull(InvalidState):
+    """A thread is too full for a message: with it and a reply, it would pass its maximum.
+
+    Its type is ``invalid_state`` with ``reason: thread_full``, and its fields say what a page
+    needs to offer only what works (ADR-0115). They are the figures the refusal went by, which
+    may be below what the thread's context read says. The message says as much in words, for a
+    surface that shows only those.
+
+    Args:
+        thread_id: The thread.
+        full: The figures it went by.
+        limits: The thread's limits in effect, with the model that would answer.
+        compacting: Whether compacting the thread now would make the message fit.
+        ways: What its sender may do in the thread that would.
+    """
+
+    def __init__(
+        self,
+        thread_id: ThreadId,
+        full: TooFull,
+        limits: ThreadLimits,
+        *,
+        compacting: bool,
+        ways: Collection[WayOut],
+    ) -> None:
+        self.thread_id = thread_id
+        self.full = full
+        self.limits = limits
+        self.compacting = compacting
+        self.ways: tuple[WayOut, ...] = tuple(way for way in WAYS_OUT if way in ways)
+        ceiling = limits.context_max.ceiling
+        out = [WAYS_OUT[way] for way in self.ways]
+        if not out and (compacting or ceiling is None or ceiling >= full.needed):
+            out.append("ask someone who may change this thread to make room")
+        if full.takes_one(0):
+            out.append("send a shorter message")
+        named = "" if limits.model is None else f" with {limits.model}"
+        super().__init__(
+            f"thread {thread_id} is full: it used {full.used} of the {full.maximum} tokens it may"
+            f"{named}, this message takes about {full.message}, and {full.reply} are kept for a "
+            f"reply. The message was not posted. You can {', '.join(out)}{', ' if out else ''}"
+            "choose a model that holds more, or start a new thread"
+        )
+
+    @override
+    def details(self) -> dict[str, JsonValue]:
+        """Return the figures it went by, and what would make the message fit."""
+        automatic, most = self.limits.compact_auto, self.limits.context_max
+        return {
+            "reason": "thread_full",
+            "thread_id": self.thread_id,
+            "model": self.limits.model,
+            "used_tokens": self.full.used,
+            "message_tokens": self.full.message,
+            "reply_tokens": self.full.reply,
+            "maximum_tokens": self.full.maximum,
+            "maximum_source": most.source,
+            "needed_tokens": self.full.needed,
+            "ceiling_tokens": most.ceiling,
+            "compacting": self.compacting,
+            "automatic": automatic.value,
+            "automatic_source": automatic.source,
+            "ways": list(self.ways),
+        }
+
+
+class BelowLeast(InvalidState):
+    """A thread's own maximum was set lower than it could be brought to by compacting it.
+
+    Its type is ``invalid_state`` with ``reason: below_least`` and the least that would do
+    (ADR-0115).
+    """
+
+    def __init__(self, key: str, *, model: str | None, least: int) -> None:
+        super().__init__(
+            f"{key} must be at least {least} in this thread: below that, it would be full even "
+            "once it was compacted"
+        )
+        self.key = key
+        self.model = model
+        self.least = least
+
+    @override
+    def details(self) -> dict[str, JsonValue]:
+        """Return why, the setting, and the least it may be."""
+        return {
+            "reason": "below_least",
+            "key": self.key,
+            "model": self.model,
+            "least": self.least,
         }
 
 

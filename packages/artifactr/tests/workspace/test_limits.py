@@ -1,17 +1,20 @@
 """Where a chat's limits come from: the settings' port, asked for the workspace and its starter."""
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, override
 
 import pytest
 
 from artifactr.core import (
     AboveCeiling,
     Actor,
+    AlreadyExists,
     CreateThread,
     ExternalAgentActor,
     Forbidden,
+    InvalidState,
     NotFound,
+    PostMessage,
     Recorded,
     SetThreadSetting,
     SystemActor,
@@ -38,6 +41,7 @@ from lattice_core.settings import (
     CONTEXT_MAX,
     KNOWN_SETTINGS,
     AmountMap,
+    FailedRead,
     SettingsDefaults,
     Value,
     context_max,
@@ -46,6 +50,7 @@ from lattice_core.settings import (
 
 ALICE = UserActor(id="alice", name="Alice")
 BOB = UserActor(id="bob", name="Bob")
+CLIENT = ExternalAgentActor(client_id="ide", on_behalf_of=ALICE)
 MAXIMUM = context_max(("default", "fast"), high=1_000_000)
 KNOWN = registry(*KNOWN_SETTINGS.values(), MAXIMUM)
 
@@ -125,6 +130,7 @@ async def test_an_application_that_gives_no_settings_has_the_defaults_and_no_max
         "compact_auto": {"value": True, "source": "workspace", "workspace": True},
         "compact_at": {"value": 80, "source": "workspace", "workspace": 80, "tokens": None},
         "context_max": {"value": None, "source": None, "workspace": None, "ceiling": None},
+        "unread": False,
     }
     await _set(ws, "compact:at", 50)
     assert (await _said(ws, "t1")).compact_at.source == "chat"
@@ -341,6 +347,84 @@ async def test_setting_one_is_its_own_action() -> None:
         await _set(alices.as_actor(BOB), "compact:auto", value=False)
     assert asked == ["artifactr:set_thread_setting"]
     assert port.asked == [], "who may not set one learns nothing of the ceiling"
+
+
+class Failing(Port):
+    """A port whose store can't be read for some, as grantr's says it."""
+
+    def __init__(self, *people: str | None, unknown: Sequence[str] = ()) -> None:
+        super().__init__(unknown=unknown)
+        self._failing = people
+
+    @override
+    async def values(
+        self, tenant_id: str, workspace_id: str | None, person: str | None, keys: Sequence[str], /
+    ) -> Mapping[str, Value]:
+        found = await super().values(tenant_id, workspace_id, person, keys)
+        return FailedRead({**found, COMPACT_AUTO: False}) if person in self._failing else found
+
+
+@pytest.mark.parametrize("unknown", [(), (CONTEXT_MAX,)], ids=["in-one-call", "key-by-key"])
+@pytest.mark.parametrize("fails", [None, "alice"], ids=["the-workspaces", "the-starters"])
+async def test_an_off_nobody_chose_is_told_from_one_somebody_did(
+    fails: str | None, unknown: Sequence[str]
+) -> None:
+    """A store that can't be read answers off, and so does a person's own setting."""
+    failing = await _said(await _open(_limits(Failing(fails, unknown=unknown))), "t1")
+    assert (failing.compact_auto.value, failing.unread) == (False, True)
+    chosen = Port(people={"alice": {COMPACT_AUTO: False}}, unknown=unknown)
+    said = await _said(await _open(_limits(chosen)), "t1")
+    assert (said.compact_auto.value, said.unread) == (False, False)
+
+
+async def test_whether_a_limit_may_be_set_is_asked_and_nothing_is_set() -> None:
+    async def authorize(_tenant: str, _workspace: str | None, actor: Actor, to: Access) -> bool:
+        return actor != CLIENT or to.action != "artifactr:set_thread_setting"
+
+    port = Port({COMPACT_AUTO: False, CONTEXT_MAX: AmountMap({"fast": 9000})})
+    workspaces = Workspaces(InMemoryStorage(), authorize=authorize, limits=_limits(port))
+    ws = await workspaces.open("t", "w", actor=ALICE)
+    await ws.commit(CreateThread(thread_id="t1", title="Plan"))
+
+    def most(value: int | None, model: str = "fast") -> SetThreadSetting:
+        return SetThreadSetting(thread_id="t1", key="context-max", model=model, value=value)
+
+    assert await ws.may_set(most(9000))
+    assert await ws.may_set(most(None))
+    assert not await ws.may_set(most(9001)), "past the workspace's"
+    assert not await ws.may_set(most(500, "unheard-of")), "no such model is offered"
+    assert not await ws.may_set(SetThreadSetting(thread_id="t1", key="compact:auto", value=True))
+    assert not await ws.as_actor(CLIENT).may_set(most(9000)), "it may not set any"
+    port.workspace.clear()
+    assert await ws.may_set(most(9001))
+    assert await ws.may_set(SetThreadSetting(thread_id="t1", key="compact:auto", value=True))
+    assert (await ws.thread("t1")).settings == ThreadSettings()
+
+
+async def test_a_reason_to_refuse_comes_after_every_other() -> None:
+    """Whoever may not send a command, or sends it again, is told that and nothing else."""
+
+    async def hidden(_tenant: str, _workspace: str, actor: Actor) -> Visibility:
+        return Visibility(threads=frozenset({"t1"})) if actor == BOB else Visibility()
+
+    async def authorize(_tenant: str, _workspace: str | None, actor: Actor, to: Access) -> bool:
+        return actor != CLIENT or to.action != "artifactr:post_message"
+
+    workspaces = Workspaces(InMemoryStorage(), hidden=hidden, authorize=authorize)
+    ws = await workspaces.open("t", "w", actor=ALICE)
+    await ws.commit(CreateThread(thread_id="t1", title="Plan"))
+    first, second = (PostMessage(thread_id="t1", content="Hi", message_id=f"m{n}") for n in (1, 2))
+    await ws.commit(first)
+    refusal = InvalidState("it is full")
+    with pytest.raises(AlreadyExists):
+        await ws.commit(first, refusal=refusal)
+    with pytest.raises(NotFound):
+        await ws.as_actor(BOB).commit(second, refusal=refusal)
+    with pytest.raises(Forbidden):
+        await ws.as_actor(CLIENT).commit(second, refusal=refusal)
+    with pytest.raises(InvalidState, match="it is full"):
+        await ws.commit(second, refusal=refusal)
+    await ws.commit(second)
 
 
 async def test_without_settings_the_defaults_port_is_asked() -> None:

@@ -115,7 +115,6 @@ Each record captures one decision: the context that forced it, the options consi
 | [0108](0108-what-a-model-holds-and-how-full-a-chat-is.md) | What a model holds, and how full a chat is | Accepted, amended 2026-12-24 |
 | [0110](0110-compaction-clears-old-tool-results-once-and-every-request-reads-the-cut.md) | Compaction clears old tool results once, and every request reads the cut | Accepted |
 | [0111](0111-a-paused-approvals-request-carries-what-the-thread-had-read.md) | A paused approval's request carries what the thread had read | Accepted |
-||||||| parent of 9b40e2a7 (docs(artifactr): ADR-0112, and the summary in the agent guide, protocol and architecture)
 | [0112](0112-a-summary-is-lines-with-quotes-asked-for-as-the-threads-own-next-request-and-committed-with-the-clearing.md) | A summary is lines with quotes, asked for as the thread's own next request and committed with the clearing | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

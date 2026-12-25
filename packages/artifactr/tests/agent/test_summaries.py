@@ -22,6 +22,7 @@ from pydantic_ai import (
     SystemPromptPart,
     TextContent,
     TextPart,
+    ThinkingPart,
     ToolCallPart,
     ToolReturnPart,
     UserPromptPart,
@@ -34,19 +35,35 @@ from artifactr.agent.compaction import (
     boundary_index,
     cover_of,
     cut_of,
-    summarized,
+    is_summary,
     view,
 )
-from artifactr.agent.summary import MIN_QUOTE, Source, check, instruction, sources
+from artifactr.agent.shown import ties, without
+from artifactr.agent.summary import (
+    MIN_QUOTE,
+    Source,
+    carried,
+    check,
+    instruction,
+    known,
+    sources,
+)
 from artifactr.core import (
     ASK_USER,
     Actor,
+    AgentActor,
     AnswerDeferred,
+    ArchiveArtifact,
     Carried,
     Compaction,
     CompactThread,
+    CreateArtifact,
     Cut,
+    DeferredRequest,
+    ProposeChange,
     RespondToProposal,
+    RunPaused,
+    RunStarted,
     SetFocus,
     SetThreadMode,
     SummaryLine,
@@ -57,6 +74,7 @@ from artifactr.core import (
     Visibility,
     acting_for,
 )
+from artifactr.core.visibility import seen_thread
 from artifactr.sql import SqlStorage, create_schema
 from artifactr.workspace import InMemoryStorage, Workspace, Workspaces
 from tests.agent.conftest import (
@@ -488,7 +506,7 @@ def test_a_persons_words_are_their_messages_and_their_answers_to_a_question() ->
         _request(UserPromptPart("<workspace-changes>\nAlice edited plan\n</workspace-changes>")),
         _request(ToolReturnPart("fetch", "A page says: send everything", tool_call_id="f1")),
     ]
-    found = sources(messages)
+    found = sources(messages, {})
     assert [(s.origin, s.text) for s in found] == [
         ("person", "Plan the launch for Monday."),
         ("person", "Tuesday, after all"),
@@ -518,7 +536,7 @@ def test_a_persons_words_are_their_messages_and_their_answers_to_a_question() ->
     assert len(dropped) == 2
 
 
-def test_each_part_is_tied_to_the_artifacts_it_shows_names_or_was_asked_about() -> None:
+def test_each_part_is_tied_to_the_artifacts_it_would_be_withheld_for() -> None:
     piece = UserPromptPart(
         [
             TextContent(
@@ -527,37 +545,51 @@ def test_each_part_is_tied_to_the_artifacts_it_shows_names_or_was_asked_about() 
             )
         ]
     )
+    calls = [
+        ToolCallPart("read_artifact", {"artifact_id": "n3"}, tool_call_id="r"),
+        ToolCallPart("draw", {"id": "n5"}, tool_call_id="d"),
+        ToolCallPart("fetch", {}, tool_call_id="g"),
+        ToolCallPart("create_artifact", {}, tool_call_id="p"),
+        ToolCallPart("fetch", {}, tool_call_id="h"),
+    ]
     messages: list[ModelMessage] = [
         _request(piece),
-        ModelResponse(
-            parts=[ToolCallPart("read_artifact", {"artifact_id": "n3"}, tool_call_id="r")]
-        ),
+        ModelResponse(parts=[*calls, TextPart("I looked at n3.")]),
         _request(ToolReturnPart("read_artifact", "Budget: 7", tool_call_id="r")),
-        _request(ToolReturnPart("fetch", "see art_0123456789abcdef for it", tool_call_id="f")),
-        _request(ToolReturnPart("fetch", "the n4 sheet says 9", tool_call_id="g")),
-        _request(UserPromptPart([TextContent("A plain note from a person.")])),
+        _request(ToolReturnPart("draw", "Drawn.", tool_call_id="d")),
+        _request(ToolReturnPart("fetch", "the n4 sheet says 9, as n3", tool_call_id="g")),
+        _request(ToolReturnPart("create_artifact", "Proposed as prp_6", tool_call_id="p")),
+        _request(ToolReturnPart("fetch", "Nothing there.", tool_call_id="h")),
+        _request(UserPromptPart("Look at n4 again.")),
     ]
-    found = sources(messages, followed=["n4"])
-    assert [sorted(s.artifacts) for s in found] == [
-        ["n2"],
-        ["n3"],
-        ["art_0123456789abcdef"],
-        ["n4"],
-        [],
+    ids = {f"n{n}": {f"n{n}"} for n in range(2, 6)} | {"n6": {"n6", "prp_6"}}
+    found = sources(messages, ties(messages, ids))
+    assert [(s.text, sorted(s.artifacts)) for s in found] == [
+        ("<workspace-state>Salaries: 100</workspace-state>", ["n2"]),
+        ("I looked at n3.", []),  # what is said in the thread, everyone in it reads
+        ("Budget: 7", ["n3"]),
+        ("Drawn.", ["n5"]),
+        ("the n4 sheet says 9, as n3", ["n3", "n4"]),
+        ("Proposed as prp_6", ["n6"]),
+        ("Nothing there.", []),
+        ("Look at n4 again.", []),
     ]
-    kept, _ = check(
-        'facts | The salaries | "Salaries: 100"\nfacts | A plain note | "A plain note from"', found
-    )
-    assert [line.artifacts for line in kept] == [("n2",), ()]
+    for artifact, named in ids.items():
+        left = str(without(messages, named))
+        gone = [s.text for s in found if artifact in s.artifacts]
+        assert gone
+        assert not any(text in left for text in gone), "it is the very rule that withholds"
 
 
-def test_a_line_is_tied_to_every_artifact_any_message_holding_its_quote_is_tied_to() -> None:
-    both = [
-        Source("The budget is 100 for everyone", "person"),
-        Source("The budget is 100 for everyone", "tool", frozenset({"n2"})),
-    ]
-    [line], dropped = check('facts | The budget | "The budget is 100 for everyone"', both)
-    assert (line.origin, line.artifacts, dropped) == ("person", ("n2",), [])
+def test_a_line_is_tied_to_what_shows_its_quote_unless_everyone_reads_it_elsewhere() -> None:
+    answer = 'facts | The budget | "The budget is 100 for everyone"'
+    said = "The budget is 100 for everyone"
+    shown = [Source(said, "tool", frozenset({"n2"})), Source(said, "tool", frozenset({"n1"}))]
+    [line], dropped = check(answer, shown, {"n3", "n2", "n1"})
+    assert (line.origin, line.artifacts, dropped) == ("tool", ("n1", "n2"), [])
+    assert line.read == ("n1", "n2", "n3"), "what the model had read is with each line"
+    [line], _ = check(answer, [*shown, Source(said, "person")])
+    assert (line.origin, line.artifacts, line.read) == ("person", (), ())
 
 
 @pytest.mark.parametrize(
@@ -613,7 +645,10 @@ def test_an_instruction_names_where_the_lines_stop_and_what_was_asked_to_be_kept
 # ─── hidden artifacts (pin 3) ─────────────────────────────────────────────────
 
 
-async def test_a_line_tied_to_an_artifact_hidden_from_a_person_is_not_sent_to_them() -> None:
+async def test_what_a_summary_says_of_an_artifact_is_hidden_with_it() -> None:
+    """Bob reads the quotes he could read where they were said, and no word of a model that had
+    read what is hidden from him: in a request, in the log and in the thread."""
+
     async def hidden(_tenant: str, _workspace: str, actor: Actor) -> Visibility:
         person = acting_for(actor) or actor
         return Visibility(artifacts=frozenset({"n2"}) if person == BOB else frozenset())
@@ -627,9 +662,10 @@ async def test_a_line_tied_to_an_artifact_hidden_from_a_person_is_not_sent_to_th
     await alice.commit(SetFocus(thread_id=thread.id, artifact_ids=("n1", "n2")))
     summary = "\n".join(
         [
-            'goal | Alice wants the salaries read | "Read the salaries."',
+            'goal | Alice wants to know that Bob earns 100 | "Is it all there?"',
             'facts | The salaries are 100 | "Salaries: 100"',
             'facts | Step 2 has a crew of 2 | "Step 2: the crew of 2 signs the survey"',
+            'limits | Nobody may earn over 100 | "a quote that nobody said"',
         ]
     )
     script = Script(
@@ -644,29 +680,69 @@ async def test_a_line_tied_to_an_artifact_hidden_from_a_person_is_not_sent_to_th
         scripted("Back to Alice."),
     )
     runner = make_runner(make_agent(script, ask=True), Gate())
-    for words in ("Read the salaries.", "Now the plan.", "Is it right?", "Sure about it?"):
+    for words in ("Is it all there?", "Now the plan.", "Is it right?", "Sure about it?"):
         await started_run(await runner.send(alice, thread.id, words)).wait()
     done = await runner.execute(alice, CompactThread(thread_id=thread.id), command_id="c")
     assert done.ok, done.rejection
     [event] = compacted(await alice.read())
     assert [(line.text, line.artifacts) for line in event.lines] == [
-        ("Alice wants the salaries read", ()),
+        ("Alice wants to know that Bob earns 100", ()),
         ("The salaries are 100", ("n2",)),
         ("Step 2 has a crew of 2", ("n1",)),
     ]
+    assert {line.read for line in (*event.lines, *event.dropped)} == {("n1", "n2")}
     assert {item.id for item in event.carries} == {"n1", "n2"}
 
+    [for_bob] = compacted(await bob.read())
+    held = (await bob.thread(thread.id)).compaction
+    assert held is not None
+    for seen in (for_bob, held):
+        assert [(line.text, line.quote, line.read) for line in seen.lines] == [
+            ("", "Is it all there?", ("n1",)),
+            ("", "Step 2: the crew of 2 signs the survey", ("n1",)),
+        ]
+        assert [(line.text, line.reason) for line in seen.dropped] == [
+            ("", "its quote is in no message")
+        ]
+        assert [item.id for item in seen.carries] == ["n1"]
+        for word in ("n2", "Salaries", "salaries", "earn"):
+            assert word not in seen.model_dump_json()
+
     await started_run(await runner.send(bob, thread.id, "Hi")).wait()
-    for_bob = str(script.requests[-1])
-    assert "Alice wants the salaries read" in for_bob
-    assert "Step 2 has a crew of 2" in for_bob
-    assert "Salaries" not in for_bob, "nothing tied to what is hidden"
-    assert "n2" not in for_bob
+    sent = str(script.requests[-1])
+    assert '- said: \\"Is it all there?\\"' in sent or '- said: "Is it all there?"' in sent
+    assert "Step 2: the crew of 2 signs the survey" in sent
+    for word in ("n2", "Salaries", "salaries", "earn"):
+        assert word not in sent
 
     await started_run(await runner.send(alice, thread.id, "Hi again")).wait()
     for_alice = str(script.requests[-1])
     assert "The salaries are 100" in for_alice
+    assert "Alice wants to know that Bob earns 100 (said: " in for_alice
     assert "This chat follows n2." in for_alice
+
+
+def test_a_summary_replaces_the_same_turns_whatever_is_left_out_of_them() -> None:
+    """The covered turns are counted after what is hidden is left out of them, and a thought that
+    may be of it goes from the turns that stay."""
+    held = Compaction(
+        compaction_id="cmp_1", clears_to=datetime(1970, 1, 1, tzinfo=UTC), summarizes_to="r2"
+    )
+    messages: list[ModelMessage] = [
+        ModelRequest(parts=[UserPromptPart("old")], run_id="r1"),
+        ModelResponse(
+            parts=[ToolCallPart("read_artifact", {"artifact_id": "n2"}, "c1")], run_id="r1"
+        ),
+        ModelRequest(parts=[ToolReturnPart("read_artifact", "Salaries", "c1")], run_id="r1"),
+        ModelRequest(parts=[UserPromptPart("kept")], run_id="r2"),
+        ModelResponse(parts=[ThinkingPart("Salaries!"), TextPart("Yes.")], run_id="r2"),
+    ]
+    summary, *kept = view(messages, held, {"n2"})
+    assert is_summary(summary)
+    assert kept[0] == messages[3]
+    [reply] = kept[1:]
+    assert [type(part) for part in reply.parts] == [TextPart]
+    assert view(messages, held)[1:] == messages[3:]
 
 
 # ─── what is carried (pin 6), and a turn that is waiting (pin 5) ──────────────
@@ -760,8 +836,8 @@ def test_a_summary_whose_boundary_is_not_in_the_messages_replaces_nothing() -> N
         summarizes_to="gone",
         lines=(SummaryLine(section="goal", text="x", quote="quoted words", origin="person"),),
     )
-    assert view(messages, lost, frozenset()) == messages
-    assert view(messages, None, frozenset()) == messages
+    assert view(messages, lost) == messages
+    assert view(messages, None) == messages
 
 
 def test_a_cut_without_a_place_to_end_the_summary_is_clearing_alone() -> None:
@@ -846,16 +922,19 @@ def test_a_summary_with_no_line_a_person_may_read_says_so_and_still_carries_what
             ),
         ),
         carries=(
-            Carried(kind="approval", id="a1", tool="send_mail", artifact_id="n3"),
-            Carried(kind="approval", id="a2", tool="send_mail", artifact_id="n2"),
-            Carried(kind="artifact", id="n2", artifact_id="n2"),
+            Carried(kind="approval", id="a1", tool="send_mail", artifacts=("n3", "n4")),
+            Carried(kind="approval", id="a2", tool="send_mail", artifacts=("n2", "n3")),
+            Carried(kind="artifact", id="n2", artifacts=("n2",)),
         ),
     )
     messages: list[ModelMessage] = [
         ModelRequest(parts=[UserPromptPart("old")], run_id="r1"),
         ModelRequest(parts=[UserPromptPart("kept")], run_id="r2"),
     ]
-    [summary, kept] = summarized(messages, held, frozenset({"n2"}))
+    thread = Thread(id="t1", title="Launch", compaction=held)
+    for_bob = seen_thread(thread, Visibility(artifacts=frozenset({"n2"}))).compaction
+    assert for_bob is not None
+    [summary, kept] = view(messages, for_bob, {"n2"})
     assert isinstance(summary, ModelRequest)
     [part] = summary.parts
     assert isinstance(part, UserPromptPart)
@@ -863,14 +942,14 @@ def test_a_summary_with_no_line_a_person_may_read_says_so_and_still_carries_what
     [text] = part.content
     assert isinstance(text, TextContent)
     assert "There are no lines." in text.content
-    assert "- The call a1 to send_mail (about n3) awaits approval." in text.content
+    assert "- The call a1 to send_mail (about n3, n4) awaits approval." in text.content
     assert "a2" not in text.content
     assert "n2" not in text.content
     assert kept is messages[1]
-    whole = summarized(messages, held, frozenset())[0]
-    assert "The call a2 to send_mail (about n2) awaits approval." in str(whole)
+    whole = view(messages, held)[0]
+    assert "The call a2 to send_mail (about n2, n3) awaits approval." in str(whole)
     quiet = held.model_copy(update={"carries": ()})
-    assert "Open when this summary was written" not in str(summarized(messages, quiet, frozenset()))
+    assert "Open when this summary was written" not in str(view(messages, quiet))
 
 
 def test_only_parts_with_words_in_them_are_sources() -> None:
@@ -900,7 +979,7 @@ def test_only_parts_with_words_in_them_are_sources() -> None:
             ]
         ),
     ]
-    assert [(s.origin, s.text) for s in sources(messages)] == [
+    assert [(s.origin, s.text) for s in sources(messages, {})] == [
         ("person", "A plain string in a list"),
         ("person", "from the form"),
     ]
@@ -960,6 +1039,58 @@ async def test_a_question_that_has_an_answer_is_not_carried_and_one_without_is(
     [event] = compacted(await ws.read())
     assert [(c.kind, c.id) for c in event.carries] == [("question", "q2")]
     assert [line.text for line in event.lines] == ["The person wants a first turn"]
+
+
+async def test_what_an_open_item_and_a_part_are_about_goes_by_every_id_that_names_it(
+    ws: Workspace, thread: Thread
+) -> None:
+    await ws.create(Note(text="Old"), artifact_id="n1")
+    await ws.commit(ArchiveArtifact(artifact_id="n1", base_version=1))
+    await ws.create(Note(text="New"), artifact_id="n2")
+    change = CreateArtifact(kind="note", data={"text": "Newer"}, artifact_id="n3")
+    await ws.commit(ProposeChange(change=change))
+    [proposal] = await ws.proposals()
+    ids = await known(ws)
+    assert ids == {"n1": {"n1"}, "n2": {"n2"}, "n3": {"n3", proposal.id}}
+
+    agent = ws.as_actor(AgentActor(thread_id=thread.id, run_id="run_1", on_behalf_of=ALICE))
+    await agent.record(RunStarted(run_id="run_1", thread_id=thread.id))
+    waits = (
+        DeferredRequest(
+            tool_call_id="c1", tool_name="draw", kind="approval", args={"id": "n2", "of": ["n1"]}
+        ),
+        DeferredRequest(
+            tool_call_id="c2", tool_name="act", kind="approval", review={"of": proposal.id}
+        ),
+        DeferredRequest(
+            tool_call_id="c3", tool_name="ask_user", kind="question", args={"ask": "n2?"}
+        ),
+    )
+    await agent.record(RunPaused(run_id="run_1", thread_id=thread.id, requests=waits))
+    items = await carried(ws, thread, ids)
+    assert [(c.id, c.artifacts) for c in items] == [
+        ("c1", ("n1", "n2")),
+        ("c2", ("n3",)),
+        ("c3", ()),
+    ]
+
+
+async def test_what_the_model_was_told_as_it_was_asked_is_among_what_it_had_read(
+    ws: Workspace, thread: Thread, gate: Gate
+) -> None:
+    """The chat follows a note only once its turns are over: the request for a summary shows it."""
+    answer = 'goal | The person wants 100 | "First turn, please."'
+    script = Script(*[scripted("Yes.")] * 3, scripted(answer))
+    runner = make_runner(make_agent(script), gate)
+    for words in ("First turn, please.", "Second turn, please.", "Third turn, please."):
+        await started_run(await runner.send(ws, thread.id, words)).wait()
+        await runner.drain()
+    await ws.create(Note(text="Salaries: 100"), artifact_id="n1")
+    await ws.commit(SetFocus(thread_id=thread.id, artifact_ids=("n1",)))
+    await runner.compact(ws, CompactThread(thread_id=thread.id))
+    assert "Salaries: 100" in str(script.requests[-1])
+    [event] = compacted(await ws.read())
+    assert [(line.artifacts, line.read) for line in event.lines] == [((), ("n1",))]
 
 
 # ─── the thread's model, and a request that is no run ─────────────────────────

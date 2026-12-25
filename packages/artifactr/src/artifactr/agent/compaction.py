@@ -11,8 +11,7 @@ requests is in what replaces a result: the tool's name, and a fixed wording.
 - :func:`cut_of` is what carrying a compaction out does, once, with the thread's whole history.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
-from collections.abc import Set as AbstractSet
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Final
 
@@ -34,7 +33,6 @@ from artifactr.agent.shown import told_before, without
 from artifactr.core import (
     ASK_USER,
     SECTIONS,
-    ArtifactId,
     Carried,
     Compaction,
     CompactionId,
@@ -60,7 +58,6 @@ __all__ = [
     "is_summary",
     "left_out",
     "message_tokens",
-    "summarized",
     "view",
 ]
 
@@ -176,31 +173,30 @@ def boundary_index(messages: Sequence[ModelMessage], run_id: str) -> int | None:
     return next((i for i, message in enumerate(messages) if message.run_id == run_id), None)
 
 
-def _rendered(compaction: Compaction, hidden: AbstractSet[ArtifactId]) -> str:
-    lines = [line for line in compaction.lines if hidden.isdisjoint(line.artifacts)]
+def _rendered(compaction: Compaction) -> str:
     out = [HEADER]
-    if not lines:
+    if not compaction.lines:
         out.append("\nThere are no lines.")
     for section in SECTIONS:
-        mine = [line for line in lines if line.section == section]
+        mine = [line for line in compaction.lines if line.section == section]
         if mine:
             out.append(f"\n{_TITLES[section]}:")
-            out += [f'- {line.text} (said: "{line.quote}")' for line in mine]
-    open_items = [
-        item
-        for item in compaction.carries
-        if item.artifact_id is None or item.artifact_id not in hidden
-    ]
-    if open_items:
+            out += [_line(line) for line in mine]
+    if compaction.carries:
         out.append("\nOpen when this summary was written, by id:")
-        for item in open_items:
-            out.append(_carried_line(item))
+        out += [_carried_line(item) for item in compaction.carries]
     out.append("</conversation-summary>")
     return "\n".join(out)
 
 
+def _line(line: SummaryLine) -> str:
+    """A line as the model reads it: its quote alone, where that is all its reader may read."""
+    said = f'said: "{line.quote}"'
+    return f"- {line.text} ({said})" if line.text else f"- {said}"
+
+
 def _carried_line(item: Carried) -> str:
-    about = "" if item.artifact_id is None else f" (about {item.artifact_id})"
+    about = f" (about {', '.join(item.artifacts)})" if item.artifacts else ""
     if item.kind == "proposal":
         return f"- Proposal {item.id}{about} awaits review."
     if item.kind == "approval":
@@ -210,35 +206,40 @@ def _carried_line(item: Carried) -> str:
     return f"- This chat follows {item.id}."
 
 
-def summarized(
-    messages: Sequence[ModelMessage], compaction: Compaction | None, hidden: AbstractSet[ArtifactId]
-) -> list[ModelMessage]:
-    """The messages with those the summary covers replaced by it, in one message at the start.
-
-    Every message before the first one of the run ``summarizes_to`` names is covered. Where that
-    message isn't there, nothing is replaced: a request is never refused for want of it.
-    """
-    if compaction is None or compaction.summarizes_to is None:
-        return list(messages)
-    at = boundary_index(messages, compaction.summarizes_to)
-    if at is None:
-        return list(messages)
-    part = UserPromptPart(
-        [TextContent(_rendered(compaction, hidden), metadata={SUMMARY_MARK: True})]
-    )
-    return [ModelRequest(parts=[part]), *messages[at:]]
-
-
 def view(
     messages: Iterable[ModelMessage],
     compaction: Compaction | None,
-    hidden: AbstractSet[ArtifactId],
+    hidden: Collection[str] = (),
+    *,
+    run_id: str | None = None,
 ) -> list[ModelMessage]:
-    """The messages a request sends: the thread's, summarized, cleared, and without what is hidden.
+    """The messages a request sends: the thread's, without what is hidden, and compacted.
 
-    The messages are not changed: what differs is a copy.
+    What names something hidden is found first, while the old results that may name it are still
+    there (ADR-0062). Then one message at the start replaces those the summary covers, which are
+    all before the first one of the run ``summarizes_to`` names. Where that message isn't there,
+    nothing is replaced: a request is never refused for want of it. Last, old results are cleared
+    (:func:`cleared`). The messages are not changed: what differs is a copy.
+
+    Args:
+        messages: The thread's messages.
+        compaction: The compaction in effect, as whom the request acts for reads it: their
+            handle's thread has it without the lines that are hidden from them (ADR-0112).
+        hidden: The ids of what is hidden from them, as :func:`~artifactr.agent.shown.without`
+            takes them.
+        run_id: The run the request is of, by pydantic-ai's id.
     """
-    return without(cleared(summarized(list(messages), compaction, hidden), compaction), hidden)
+    everything = list(messages)
+    seen = without(everything, hidden, run_id=run_id)
+    ends = None if compaction is None else compaction.summarizes_to
+    at = None if ends is None else boundary_index(everything, ends)
+    if compaction is not None and at is not None:
+        # A summary ends between turns, so what is left of the messages before it is the same
+        # with those after it as without them.
+        covered = len(without(everything[:at], hidden, run_id=run_id))
+        text = TextContent(_rendered(compaction), metadata={SUMMARY_MARK: True})
+        seen = [ModelRequest(parts=[UserPromptPart([text])]), *seen[covered:]]
+    return cleared(seen, compaction)
 
 
 def turns(chunks: Sequence[Sequence[ModelMessage]]) -> list[list[ModelMessage]]:
@@ -389,8 +390,8 @@ def cut_of(
     return Cut(
         in_effect=None if in_effect is None else in_effect.compaction_id,
         clears_to=clears_to,
-        tokens_before=message_tokens(view(everything, in_effect, frozenset())),
-        tokens_after=message_tokens(view(everything, prospective, frozenset())),
+        tokens_before=message_tokens(view(everything, in_effect)),
+        tokens_after=message_tokens(view(everything, prospective)),
         summarizes_to=ends,
         lines=lines,
         carries=tuple(carries),

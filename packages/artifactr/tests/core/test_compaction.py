@@ -134,7 +134,7 @@ def _summary_cut(*lines: SummaryLine, after: str | None = None, to: str | None =
         tokens_after=100,
         summarizes_to=to,
         lines=lines,
-        carries=(Carried(kind="proposal", id="prp_1", artifact_id="a1"),),
+        carries=(Carried(kind="proposal", id="prp_1", artifacts=("a1",)),),
         dropped=(DroppedLine(text="a made-up one", reason="its quote is in no message"),),
         model="local",
         usage=StepUsage(model="local", input_tokens=500, output_tokens=40),

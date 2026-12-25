@@ -67,7 +67,7 @@ import contextvars
 import itertools
 import logging
 import time
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -97,7 +97,7 @@ from pydantic_ai import (
 from pydantic_ai.messages import repair_messages
 from pydantic_ai.models import Model
 
-from artifactr.agent.capability import redacted
+from artifactr.agent.capability import hidden_from, redacted
 from artifactr.agent.compaction import (
     Cover,
     Written,
@@ -111,7 +111,8 @@ from artifactr.agent.live import FanoutChannel, forward_live
 from artifactr.agent.liveness import Liveness, watched
 from artifactr.agent.results import CommandKey, CommandResults, InMemoryCommandResults
 from artifactr.agent.session import Session, Trigger, history_chunks, last_seen, load_history
-from artifactr.agent.summary import carried, check, instruction, sources
+from artifactr.agent.shown import ties
+from artifactr.agent.summary import carried, check, instruction, known, sources
 from artifactr.core import (
     ASK_USER,
     NOTHING_NEW,
@@ -119,6 +120,7 @@ from artifactr.core import (
     Actor,
     AgentActor,
     AnswerDeferred,
+    ArtifactId,
     Command,
     CommandResult,
     CompactThread,
@@ -797,10 +799,11 @@ class Runner[AppDepsT]:
         nothing = NOTHING_TO_CLEAR if thread.compaction is None else NOTHING_NEW
         if covers is None and clears is None:
             raise InvalidState(nothing)
+        ids = await known(workspace)
         written = (
             None
             if covers is None
-            else await self._written(workspace, thread, chunks, covers, command.note)
+            else await self._written(workspace, thread, chunks, covers, command.note, ids)
         )
         cut = cut_of(
             chunks,
@@ -808,7 +811,7 @@ class Runner[AppDepsT]:
             command.compaction_id,
             covers=covers,
             written=written,
-            carries=await carried(workspace, thread),
+            carries=await carried(workspace, thread, ids),
         )
         if cut is None:
             assert written is not None, "with no summary asked for, clearing was found above"
@@ -822,6 +825,7 @@ class Runner[AppDepsT]:
         chunks: Sequence[Sequence[ModelMessage]],
         covers: Cover,
         note: str,
+        ids: Mapping[ArtifactId, Collection[str]],
     ) -> Written:
         """Ask the thread's model for a summary of what is newly covered, and check what it says.
 
@@ -829,6 +833,9 @@ class Runner[AppDepsT]:
         and one instruction at its end, so a cache holds all but that message (ADR-0112). It is
         asked outside any transaction, no tool of its answer is run, and nothing is recorded as a
         run. Whatever goes wrong is a reason, not a failure: clearing alone is what is left.
+
+        Each line is recorded with the artifacts its quote is of, and with all that the model had
+        read, by ``ids``: every artifact the person who compacts may read, and what names it.
         """
         if covers.run_id is None:
             return Written(reason=covers.reason)
@@ -841,14 +848,13 @@ class Runner[AppDepsT]:
             summary=True,
         )
         history = repair_messages([message for chunk in chunks for message in chunk])
-        hidden = (await session.workspace.hidden()).artifacts
+        hidden = await hidden_from(session.workspace, history)
         sent = view(history, thread.compaction, hidden)
         at = boundary_index(sent, covers.run_id)
         if at is None:
             return Written(reason="the message the summary ends at is not one the model is sent")
-        start = 1 if sent and is_summary(sent[0]) else 0
-        found = sources(sent[start:at], thread.focus)
-        asked = instruction(note, covers.upto, earlier=start == 1)
+        covered = sent[:at]
+        asked = instruction(note, covers.upto, earlier=is_summary(sent[0]))
         runs = await workspace.runs(thread_id=thread.id)
         model = self._model_of(runs[-1].model if runs else None)
         name = model or self._agent.model
@@ -856,7 +862,7 @@ class Runner[AppDepsT]:
         limit = self._liveness.limits(label)[0]
         try:
             async with asyncio.timeout(limit):
-                response = await self._answer(asked, session, history, thread.id, model)
+                response, read = await self._answer(asked, session, history, thread.id, model)
         except Exception as error:
             logger.exception("thread %s: asking for a summary failed", thread.id)
             return Written(reason=f"the model failed: {redacted(str(error))}")
@@ -868,7 +874,11 @@ class Runner[AppDepsT]:
                 model=used,
                 usage=usage,
             )
-        lines, dropped = check(response.text or "", found)
+        # Looked for off the event loop: every artifact is, in every message.
+        shows = await asyncio.to_thread(ties, read, ids)
+        found = sources(covered, await asyncio.to_thread(ties, covered, ids))
+        had = {artifact for artifacts in shows.values() for artifact in artifacts}
+        lines, dropped = check(response.text or "", found, had)
         reason = "" if lines else "no line the model wrote was kept"
         return Written(
             lines=tuple(lines), dropped=tuple(dropped), reason=reason, model=used, usage=usage
@@ -881,10 +891,11 @@ class Runner[AppDepsT]:
         history: list[ModelMessage],
         thread_id: ThreadId,
         model: Model | None,
-    ) -> ModelResponse:
+    ) -> tuple[ModelResponse, list[ModelMessage]]:
         """The model's response to the thread's history and one more message, and no more.
 
-        It stops at the response: the tool calls in it are not carried out.
+        It stops at the response: the tool calls in it are not carried out. With it come the
+        messages it was asked with, and what it was told of the workspace among them.
         """
         async with self._agent.iter(
             asked,
@@ -897,7 +908,7 @@ class Runner[AppDepsT]:
             node = await anext(nodes)
             while not Agent.is_call_tools_node(node):
                 node = await anext(nodes)  # a run that ends first raises: it is a failure
-            return node.model_response
+            return node.model_response, run.all_messages()
 
     def _model_of(self, name: str | None) -> Model | None:
         """The model a thread's latest run asked for, if the host knows it; else the agent's own."""

@@ -18,7 +18,7 @@ artifact piece told under another: its artifacts are then unshown, and each is s
 
 import difflib
 import re
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Final
 
@@ -193,6 +193,28 @@ def _withheld(
     return dropped, emptied
 
 
+def ties(
+    messages: Sequence[ModelMessage], known: Mapping[ArtifactId, Collection[str]]
+) -> dict[tuple[int, int], set[ArtifactId]]:
+    """The artifacts each part shows: those it is left out for when they are hidden.
+
+    It is :func:`without`'s own rule, asked of one artifact at a time, so the two can't differ.
+
+    Args:
+        messages: The messages.
+        known: The artifacts to look for, each with the ids that name it: its own, and those of
+            the proposals about it.
+
+    Returns:
+        For each part that shows any, by its message's index and its own in it, which.
+    """
+    found: dict[_Place, set[ArtifactId]] = {}
+    for artifact, ids in known.items():
+        for place in _withheld(messages, ids, None)[0]:
+            found.setdefault(place, set()).add(artifact)
+    return found
+
+
 def _own(message: ModelMessage, run_id: str | None) -> bool:
     return run_id is not None and message.run_id == run_id
 
@@ -307,12 +329,6 @@ def told_before(part: ModelRequestPart, compaction: CompactionId | None) -> bool
     """Whether a part tells of an artifact as of another compaction than the one in effect."""
     mark = _mark(part)
     return mark is not None and mark.artifact_id is not None and mark.compaction != compaction
-
-
-def shown_artifact(part: ModelRequestPart) -> ArtifactId | None:
-    """The artifact a part tells of, if it is a piece that tells of one."""
-    mark = _mark(part)
-    return None if mark is None else mark.artifact_id
 
 
 def returned(messages: Iterable[ModelMessage], tool: str, text: str) -> bool:

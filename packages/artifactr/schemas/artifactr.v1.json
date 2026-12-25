@@ -545,16 +545,13 @@
     "Carried": {
       "description": "One open item a summary carries by id, read from the log when it was written.",
       "properties": {
-        "artifact_id": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ArtifactId"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+        "artifacts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ArtifactId"
+          },
+          "title": "Artifacts",
+          "type": "array"
         },
         "id": {
           "title": "Id",
@@ -1063,6 +1060,14 @@
     "DroppedLine": {
       "description": "A line of a summary that was not kept, and why.",
       "properties": {
+        "read": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ArtifactId"
+          },
+          "title": "Read",
+          "type": "array"
+        },
         "reason": {
           "title": "Reason",
           "type": "string"
@@ -3139,7 +3144,7 @@
       "type": "object"
     },
     "SummaryLine": {
-      "description": "One line of a summary: a statement, and the quote from the conversation it rests on.\n\nA line is data and is never rewritten (ADR-0112). ``artifacts`` are those its source is tied to:\na request leaves the line out where one is hidden from whom the run acts for.",
+      "description": "One line of a summary: a statement, and the quote from the conversation it rests on.\n\nA line is data and is never rewritten (ADR-0112). Someone from whom one of ``artifacts`` is\nhidden doesn't read the line, and someone from whom one of ``read`` is hidden reads its quote\nalone: the model that wrote the statement had read it.",
       "properties": {
         "artifacts": {
           "default": [],
@@ -3161,6 +3166,14 @@
         "quote": {
           "title": "Quote",
           "type": "string"
+        },
+        "read": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ArtifactId"
+          },
+          "title": "Read",
+          "type": "array"
         },
         "section": {
           "enum": [

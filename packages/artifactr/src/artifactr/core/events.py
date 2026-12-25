@@ -111,19 +111,26 @@ application told the agent of the workspace)."""
 class SummaryLine(BaseModel):
     """One line of a summary: a statement, and the quote from the conversation it rests on.
 
-    A line is data and is never rewritten (ADR-0112). ``artifacts`` are those its source is tied to:
-    a request leaves the line out where one is hidden from whom the run acts for.
+    A line is data and is never rewritten (ADR-0112). Someone from whom one of ``artifacts`` is
+    hidden doesn't read the line, and someone from whom one of ``read`` is hidden reads its quote
+    alone: the model that wrote the statement had read it.
     """
 
     model_config = ConfigDict(frozen=True)
 
     section: Section
     text: str
+    """What the model says of the quote; ``""`` for a reader who may read the quote alone."""
+
     quote: str
     """Copied from a message, letter for letter once white space is normalized."""
 
     origin: Origin
     artifacts: tuple[ArtifactId, ...] = ()
+    """The artifacts the quote is of: none where a message that shows none holds it too."""
+
+    read: tuple[ArtifactId, ...] = ()
+    """The artifacts that what the model had read shows, any of which its statement may be of."""
 
 
 class DroppedLine(BaseModel):
@@ -132,7 +139,11 @@ class DroppedLine(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     text: str
+    """As the model wrote it; ``""`` for a reader from whom one of ``read`` is hidden."""
+
     reason: str
+    read: tuple[ArtifactId, ...] = ()
+    """The artifacts that what the model had read shows, any of which the line may be of."""
 
 
 class Carried(BaseModel):
@@ -144,8 +155,8 @@ class Carried(BaseModel):
     id: str
     """The proposal's id, the deferred call's id, or the artifact's."""
 
-    artifact_id: ArtifactId | None = None
-    """The artifact it is about, if any: it is left out of a request where that one is hidden."""
+    artifacts: tuple[ArtifactId, ...] = ()
+    """The artifacts it is about: someone from whom one is hidden doesn't read the item."""
 
     tool: str | None = None
 

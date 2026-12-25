@@ -334,7 +334,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         """
         workspace = ctx.deps.workspace
         thread = await workspace.thread(ctx.deps.thread_id)
-        hidden = await hidden_from(workspace, request_context.messages, thread.compaction)
+        hidden = await hidden_from(workspace, request_context.messages)
         messages = view(request_context.messages, thread.compaction, hidden, run_id=ctx.run_id)
         if news := await self._news(ctx, messages, thread):
             told = ModelRequest(parts=news)
@@ -772,7 +772,7 @@ def _summed(steps: Sequence[StepUsage]) -> RunUsage:
     )
 
 
-async def _hidden(workspace: Workspace, messages: Sequence[ModelMessage]) -> set[str]:
+async def hidden_from(workspace: Workspace, messages: Sequence[ModelMessage]) -> set[str]:
     """The ids of what is hidden from whom a run acts for: artifacts, and proposals about them."""
     hidden: set[str] = set((await workspace.hidden()).artifacts)
     if hidden and (told := proposals_in(messages)):

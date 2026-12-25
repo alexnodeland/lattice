@@ -414,7 +414,11 @@ export interface components {
          * @description One open item a summary carries by id, read from the log when it was written.
          */
         Carried: {
-            artifact_id?: components["schemas"]["ArtifactId"] | null;
+            /**
+             * Artifacts
+             * @default []
+             */
+            artifacts: components["schemas"]["ArtifactId"][];
             /** Id */
             id: string;
             /**
@@ -693,6 +697,11 @@ export interface components {
          * @description A line of a summary that was not kept, and why.
          */
         DroppedLine: {
+            /**
+             * Read
+             * @default []
+             */
+            read: components["schemas"]["ArtifactId"][];
             /** Reason */
             reason: string;
             /** Text */
@@ -1402,8 +1411,9 @@ export interface components {
          * SummaryLine
          * @description One line of a summary: a statement, and the quote from the conversation it rests on.
          *
-         *     A line is data and is never rewritten (ADR-0112). ``artifacts`` are those its source is tied to:
-         *     a request leaves the line out where one is hidden from whom the run acts for.
+         *     A line is data and is never rewritten (ADR-0112). Someone from whom one of ``artifacts`` is
+         *     hidden doesn't read the line, and someone from whom one of ``read`` is hidden reads its quote
+         *     alone: the model that wrote the statement had read it.
          */
         SummaryLine: {
             /**
@@ -1418,6 +1428,11 @@ export interface components {
             origin: "person" | "agent" | "tool";
             /** Quote */
             quote: string;
+            /**
+             * Read
+             * @default []
+             */
+            read: components["schemas"]["ArtifactId"][];
             /**
              * Section
              * @enum {string}

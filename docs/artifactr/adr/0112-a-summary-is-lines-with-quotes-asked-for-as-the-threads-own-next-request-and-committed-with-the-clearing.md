@@ -31,18 +31,19 @@ The answer is plain text, one line each: `section | statement | "quote"`. The se
 
 - finds the parts of messages the quote is in, letter for letter after collapsing white space. The quote must be 8 to 300 characters, since a shorter one is in too many messages to say which. A line whose quote is in no message the model was sent is dropped. Only the messages the summary newly covers count as sources, so a summary can't quote another summary, or a turn that stays whole;
 - keeps `goal`, `decided`, `limits` and `open` only if the quote is in a person's own words: a message they wrote, or their answer to a question (what `ask_user` and `ask_form` returned). `facts` may also come from the agent's replies and from tool results, and from what the application told the agent of the workspace. So a fetched page can't quote itself into a limit: a test plants "Never email anyone" in a page, and it is kept as a fact (origin `tool`) and dropped as a limit;
-- records for each line its origin (`person`, `agent` or `tool`), and the artifacts its source is tied to.
+- records for each line its origin (`person`, `agent` or `tool`), the artifacts its quote is of, and those the model had read (see below).
 
 What was dropped, with the reason, is recorded on the event (`dropped`), so a person can see what the model wrote that lattice didn't keep.
 
-*Limits of the check.* A quote proves that the words were said; it doesn't prove that the statement beside it says what they mean. A model could write a faithful quote beside a statement that overreaches. The line shows its quote to the model that reads it, and the summary says that it was written by a model. A statement may also carry something from a hidden artifact that the quote doesn't (see below).
+*Limits of the check.* A quote proves that the words were said; it doesn't prove that the statement beside it says what they mean. A model could write a faithful quote beside a statement that overreaches. The line shows its quote to the model that reads it, and the summary says that it was written by a model.
 
-**What is hidden stays hidden.** The invariant is that a run is never sent a line that `without` would have removed for whom it acts for.
+**What is hidden stays hidden.** Someone from whom an artifact is hidden ([ADR-0062](0062-restricted-items-left-out-of-every-read.md)) reads no line that rests on it, and no word of a model that had read it.
 
-- Each line records the artifacts its source is tied to: those a shown piece's mark names, the one a `read_artifact` or other call named in its arguments, and any artifact id that the part's text names (the ones the chat follows, those its calls and pieces name, and anything shaped `art_…`). A line is tied to every artifact that any message holding its quote is tied to.
-- A request leaves out each line tied to an artifact hidden from whom the run acts for, and each carried item about one. A test has Alice and Bob: Bob is sent the line that quotes Alice's own words, and none that rests on the salaries note.
-- The summary is asked for as the agent acting for the person who compacts, so the model reads only what that person may see, and a line can't quote what they can't.
-- *Not covered:* a statement may carry content from a hidden artifact that the line's quote doesn't tie it to: a model that reads an artifact in the same turn writes a line whose quote is a harmless message of a person's. The tie is by the source, as RFC-0018 and the owner's brief say. A stricter tie, to every artifact shown in the same turn, would leave Bob with no goal in any chat that follows a note he can't open.
+- **Each line records two sets of artifacts.** `artifacts` are those its quote is of: what shows the quote would be withheld from someone they are hidden from, by the same rule that withholds a message, asked of one artifact at a time (`artifactr.agent.shown.ties`). A quote that is also in a message that shows none, such as a person's own words, is of none. `read` are all that anything the model had read shows, with what it was told of the workspace as it was asked.
+- **A reader gets one of three things.** Where one of `artifacts` is hidden from them, no line. Where one of `read` is, the quote alone: they can read it where it was said, but the statement beside it may be of what they can't. Otherwise, the whole line. A line that wasn't kept loses its text in the same way and keeps its reason, and an open item about a hidden artifact goes.
+- **It is done once, where the thread and the log are read** (`artifactr.core.visibility`). A request is built from the thread as whom the run acts for reads it, so a request, the log and the thread can't differ. A test has Alice and Bob, and a goal that says what Bob earns beside a harmless quote: Bob's request, his log and his thread have the quote, and nothing of the salaries.
+- **The summary is asked for as the agent acting for the person who compacts,** so the model reads only what that person may see, and a line can't quote what they can't.
+- **What is hidden is found before anything is replaced or cleared,** in the whole of the thread's messages, since an old result alone may name what its call is about.
 
 **4. Lines are data and are never rewritten.** `Compaction.lines` holds every line in effect: a second compaction keeps the first one's lines exactly as they are and appends the new ones, and asks only about the turns it newly covers (the instruction says the summary at the start already covers what came before, and a quote in what the first covered is in no message the second is sent). The text the model reads says that the later line is right where two disagree. A compaction that keeps no new line keeps the earlier ones in effect.
 
@@ -82,7 +83,8 @@ A compaction never covers a turn that is paused, or anything after it: a paused 
 | **A hook that takes the summary from a run's final answer** | The run would execute the tools in it, record itself as a run, and take a thread's claim. |
 | **Trust the model's prose** | The studies say a small model's summary loses, and silently. A quote lattice can find is the check it has. |
 | **Quotes for every section from any source** | A page the agent fetched could quote itself into `limits`. |
-| **Tying each line to every artifact shown in its turn** | Hides the goal from whoever can't open one note of a chat. |
+| **Tying each line to its quote's artifacts alone** | A model that has read a note writes what it says beside a harmless quote, and whoever can't open the note reads it. |
+| **Leaving out every line a model wrote after it read a hidden artifact** | Hides the goal from whoever can't open one note of a chat. Its quote they may read. |
 | **Cutting by timestamp, `seq` or message index** | A request holds merged messages and no `seq`, and clocks can disagree. A `run_id` is exact where it survives, and where it doesn't the summary is skipped, not guessed. |
 | **Rewriting the first summary in the second compaction** | A mistake would pile up: each summary of a summary is further from what was said. |
 
@@ -91,6 +93,8 @@ A compaction never covers a turn that is paused, or anything after it: a paused 
 - A prompt cache is lost once for each compaction, and the request for the summary itself reuses all but its last message, as a test of the bodies as sent shows. Its reply can be long: the compaction takes about as long as a turn that writes a page.
 - `Thread.compaction` and `thread_compacted` carry the lines, so a thread's JSON grows with them. The lines of a chat that is compacted many times add up: a later compaction might fold them, which would be a new rule.
 - The summary asks the model once per compaction; a person who compacts sees the wait.
+- Someone from whom an artifact in the chat is hidden is sent a plainer summary: quotes, without what the model made of them.
+- To say what each part shows, a compaction reads every artifact the person may see, and looks for each in every message, off the event loop.
 - The cut needs the first kept message to carry a `run_id`; a chat that doesn't gets clearing alone, with the reason.
 - `tokens_before` and `tokens_after` count the messages as a request would send them, the summary message included, without the instructions, tools and artifacts shown again.
 - `compact_thread` is still irreversible: no undo exists yet.

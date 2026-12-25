@@ -5,7 +5,7 @@ statement with the quote from the conversation it rests on. A request reads it f
 compaction and renders it as one message at the start, the same bytes every time (no times, no
 counts), so a provider's prompt cache keeps it as it keeps everything else (ADR-0109).
 
-- :func:`view` is what each request does, to the messages it sends alone.
+- :func:`~artifactr.agent.compaction.view` is what each request does, to what it sends alone.
 - :func:`instruction` is the one message the request for a summary ends with.
 - :func:`sources` and :func:`check` find the message each quote is in, and keep the lines whose
   quote is in one that may be the source of that line's section.
@@ -14,21 +14,20 @@ counts), so a provider's prompt cache keeps it as it keeps everything else (ADR-
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Final, cast
+from typing import Final, cast
 
 from pydantic_ai import (
     ModelMessage,
-    ModelRequest,
-    ModelResponse,
+    ModelRequestPart,
+    ModelResponsePart,
     TextContent,
     TextPart,
-    ToolCallPart,
     ToolReturnPart,
     UserPromptPart,
 )
 
-from artifactr.agent.compaction import PEOPLES_WORDS, SUMMARY_MARK
-from artifactr.agent.shown import shown_artifact
+from artifactr.agent.compaction import PEOPLES_WORDS, is_summary
+from artifactr.agent.shown import CHANGES
 from artifactr.core import (
     PEOPLES_SECTIONS,
     SECTIONS,
@@ -40,6 +39,7 @@ from artifactr.core import (
     SummaryLine,
     Thread,
 )
+from artifactr.core.visibility import names
 from artifactr.workspace import Workspace
 
 __all__ = [
@@ -49,6 +49,7 @@ __all__ = [
     "carried",
     "check",
     "instruction",
+    "known",
     "sources",
 ]
 
@@ -58,7 +59,6 @@ MIN_QUOTE: Final = 8
 MAX_QUOTE: Final = 300
 MAX_STATEMENT: Final = 600
 
-_ARTIFACT_ID: Final = re.compile(r"art_[0-9a-f]{16}")
 _QUOTE_MARKS: Final = "\"'\u201c\u201d\u2018\u2019\u00ab\u00bb`"
 
 
@@ -111,7 +111,7 @@ def instruction(note: str, upto: str | None, *, earlier: bool) -> str:
 
 @dataclass(frozen=True)
 class Source:
-    """The text of one part of a message: whose words it is, and the artifacts it is tied to."""
+    """The text of one part of a message: whose words it is, and the artifacts it shows."""
 
     text: str
     """Normalized: white space collapsed to single spaces."""
@@ -120,84 +120,64 @@ class Source:
     artifacts: frozenset[ArtifactId] = field(default_factory=frozenset[ArtifactId])
 
 
+async def known(workspace: Workspace) -> dict[ArtifactId, set[str]]:
+    """Every artifact the workspace's actor may read, with the ids that name it.
+
+    They are its own and those of the proposals about it, as a call that proposed one returned
+    the proposal's alone.
+    """
+    ids = {a.id: {a.id} for a in await workspace.artifacts(include_archived=True)}
+    for proposal in await workspace.proposals(status=None):
+        ids.setdefault(proposal.artifact_id, {proposal.artifact_id}).add(proposal.id)
+    return ids
+
+
 def sources(
-    messages: Iterable[ModelMessage], followed: Collection[ArtifactId] = ()
+    messages: Sequence[ModelMessage], tied: Mapping[tuple[int, int], Collection[ArtifactId]]
 ) -> list[Source]:
     """Each part of the messages that a quote may be in, in order.
 
     A person's words are a prompt they wrote and what they answered to a question. What the
     application told the agent of the workspace, what changed in it, and every tool's result are
-    not. An artifact's content reaches the model as a shown piece and as a ``read_artifact``
-    result, and other results may name one, so each part is tied to the artifacts it shows, the
-    ones its call named, and any it names in its text.
+    not.
+
+    Args:
+        messages: The messages the model was sent. A summary among them is no source of another.
+        tied: The artifacts each part shows, as :func:`~artifactr.agent.shown.ties` says.
     """
-    found = list(messages)
-    arguments: dict[str, Mapping[str, Any]] = {
-        part.tool_call_id: part.args_as_dict()
-        for message in found
-        if isinstance(message, ModelResponse)
-        for part in message.parts
-        if isinstance(part, ToolCallPart)
-    }
-    known = set(followed) | {
-        value
-        for args in arguments.values()
-        for value in [args.get("artifact_id")]
-        if isinstance(value, str)
-    }
-
-    known |= {
-        artifact
-        for message in found
-        for part in (message.parts if isinstance(message, ModelRequest) else ())
-        if (artifact := shown_artifact(part)) is not None
-    }
     made: list[Source] = []
-
-    def add(text: str, origin: Origin, tied: Iterable[str] = ()) -> None:
-        normal = _normal(text)
-        if not normal:
-            return
-        named = set(_ARTIFACT_ID.findall(text)) | {k for k in known if k in text}
-        made.append(Source(normal, origin, frozenset({*tied, *named})))
-
-    for message in found:
-        if isinstance(message, ModelResponse):
-            for part in message.parts:
-                if isinstance(part, TextPart):
-                    add(part.content, "agent")
-        else:
-            for part in message.parts:
-                _request_part(part, arguments, add)
+    for i, message in enumerate(messages):
+        if is_summary(message):
+            continue
+        for j, part in enumerate(message.parts):
+            of = frozenset(tied.get((i, j), ()))
+            made += [
+                Source(normal, origin, of)
+                for text, origin in _said(part)
+                if (normal := _normal(text))
+            ]
     return made
 
 
-def _request_part(part: Any, arguments: Mapping[str, Mapping[str, Any]], add: Any) -> None:
-    if isinstance(part, ToolReturnPart):
-        if part.tool_name in PEOPLES_WORDS:
-            add("\n".join(_strings(part.content)), "person")
-            return
-        args = arguments.get(part.tool_call_id, {})
-        tied = [value] if isinstance(value := args.get("artifact_id"), str) else []
-        add(part.model_response_str(), "tool", tied)
-    elif isinstance(part, UserPromptPart):
-        if isinstance(part.content, str):
-            wrapper = part.content.startswith("<workspace-changes>")
-            add(part.content, "tool" if wrapper else "person")
-            return
-
-        for item in part.content:
-            if isinstance(item, str):
-                add(item, "person")
-            elif isinstance(item, TextContent):
-                artifact = shown_artifact(part)
-                if item.metadata and SUMMARY_MARK in item.metadata:
-                    continue  # a summary is no source of another
-                add(
-                    item.content,
-                    "person" if not item.metadata else "tool",
-                    [artifact] if artifact else [],
-                )
+def _said(part: ModelRequestPart | ModelResponsePart) -> Iterable[tuple[str, Origin]]:
+    """The texts of a part, and whose words each is."""
+    match part:
+        case TextPart(content=text):
+            yield text, "agent"
+        case ToolReturnPart(tool_name=tool) if tool in PEOPLES_WORDS:
+            yield "\n".join(_strings(part.content)), "person"
+        case ToolReturnPart():
+            yield part.model_response_str(), "tool"
+        case UserPromptPart(content=str(text)):
+            yield text, "tool" if text.startswith(CHANGES) else "person"
+        case UserPromptPart(content=content):
+            for item in content:
+                if isinstance(item, str):
+                    yield item, "person"
+                elif isinstance(item, TextContent):
+                    yield item.content, "tool" if item.metadata else "person"
+        case _:
+            pass
 
 
 def _strings(value: object) -> Iterable[str]:
@@ -214,13 +194,23 @@ def _strings(value: object) -> Iterable[str]:
 _LINE = re.compile(r"^\s*(?:[-*•]\s*)?([A-Za-z]+)\s*\|(.*)$")
 
 
-def check(answer: str, found: Sequence[Source]) -> tuple[list[SummaryLine], list[DroppedLine]]:
+def check(
+    answer: str, found: Sequence[Source], read: Iterable[ArtifactId] = ()
+) -> tuple[list[SummaryLine], list[DroppedLine]]:
     """The lines of a model's answer whose quotes are in the sources, and those that are not.
 
     A line is kept when its quote, letter for letter once white space is normalized, is in a
     source, and, for a line of a section that needs a person's words, in a person's. A line
-    is tied to every artifact any message holding its quote is tied to.
+    is tied to every artifact the messages holding its quote show, and to none if one of them
+    shows none, since everyone in the thread reads the quote there.
+
+    Args:
+        answer: What the model answered.
+        found: The parts a quote may be in.
+        read: The artifacts that what the model had read shows. Each line has them, since its
+            statement may be of any, whatever it quotes.
     """
+    had = tuple(sorted(read))
     kept: list[SummaryLine] = []
     dropped: list[DroppedLine] = []
     seen: set[tuple[str, str, str]] = set()
@@ -229,7 +219,9 @@ def check(answer: str, found: Sequence[Source]) -> tuple[list[SummaryLine], list
             continue
         match = _LINE.match(raw)
         if match is None or "|" not in match.group(2) or match.group(1).lower() not in SECTIONS:
-            dropped.append(DroppedLine(text=_normal(raw)[:MAX_STATEMENT], reason="not in the form"))
+            dropped.append(
+                DroppedLine(text=_normal(raw)[:MAX_STATEMENT], reason="not in the form", read=had)
+            )
             continue
         section: Section = next(s for s in SECTIONS if s == match.group(1).lower())
         statement, _, quote_text = match.group(2).rpartition("|")
@@ -237,21 +229,28 @@ def check(answer: str, found: Sequence[Source]) -> tuple[list[SummaryLine], list
         quote = quote.strip()
         reason = _refusal(section, text, quote, found)
         if reason is not None:
-            dropped.append(DroppedLine(text=_normal(raw)[:MAX_STATEMENT], reason=reason))
+            dropped.append(DroppedLine(text=_normal(raw)[:MAX_STATEMENT], reason=reason, read=had))
             continue
         holding = [source for source in found if quote in source.text]
         key = (section, text, quote)
         if key in seen:
-            dropped.append(DroppedLine(text=text, reason="said twice"))
+            dropped.append(DroppedLine(text=text, reason="said twice", read=had))
             continue
         seen.add(key)
         origin: Origin = (
             "person" if any(s.origin == "person" for s in holding) else holding[0].origin
         )
-        tied = sorted({artifact for source in holding for artifact in source.artifacts})
+        tied = {artifact for source in holding for artifact in source.artifacts}
+        if not all(source.artifacts for source in holding):
+            tied = set[ArtifactId]()
         kept.append(
             SummaryLine(
-                section=section, text=text, quote=quote, origin=origin, artifacts=tuple(tied)
+                section=section,
+                text=text,
+                quote=quote,
+                origin=origin,
+                artifacts=tuple(sorted(tied)),
+                read=had,
             )
         )
     return kept, dropped
@@ -273,14 +272,16 @@ def _refusal(section: str, text: str, quote: str, found: Sequence[Source]) -> st
 # ─── what is open ─────────────────────────────────────────────────────────────
 
 
-async def carried(workspace: Workspace, thread: Thread) -> tuple[Carried, ...]:
+async def carried(
+    workspace: Workspace, thread: Thread, ids: Mapping[ArtifactId, Collection[str]]
+) -> tuple[Carried, ...]:
     """The thread's open items, by id, as the log has them now.
 
     They are proposals awaiting review, calls awaiting approval, questions awaiting an answer,
-    and the artifacts the thread follows.
+    and the artifacts the thread follows. A call is about each artifact it names, by ``ids``.
     """
     items: list[Carried] = [
-        Carried(kind="proposal", id=proposal.id, artifact_id=proposal.artifact_id)
+        Carried(kind="proposal", id=proposal.id, artifacts=(proposal.artifact_id,))
         for proposal in await workspace.proposals()
         if proposal.thread_id == thread.id
     ]
@@ -288,14 +289,15 @@ async def carried(workspace: Workspace, thread: Thread) -> tuple[Carried, ...]:
         for request in run.pending:
             if request.tool_call_id in run.answers:
                 continue
-            about = request.args.get("artifact_id")
+            said = [request.args, request.review] if request.kind == "approval" else []
+            about = [a for a, named in ids.items() if any(names(of, named) for of in said)]
             items.append(
                 Carried(
                     kind=request.kind,
                     id=request.tool_call_id,
                     tool=request.tool_name,
-                    artifact_id=about if isinstance(about, str) else None,
+                    artifacts=tuple(sorted(about)),
                 )
             )
-    items += [Carried(kind="artifact", id=a, artifact_id=a) for a in thread.focus]
+    items += [Carried(kind="artifact", id=a, artifacts=(a,)) for a in thread.focus]
     return tuple(items)

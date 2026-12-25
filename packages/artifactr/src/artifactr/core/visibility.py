@@ -20,6 +20,7 @@ from artifactr.core.events import (
     ArtifactChanged,
     ArtifactCreated,
     DeferredRequest,
+    DroppedLine,
     Envelope,
     Event,
     FeedbackGiven,
@@ -27,12 +28,14 @@ from artifactr.core.events import (
     ProposalCreated,
     ProposalResolved,
     RunPaused,
+    SummaryLine,
+    ThreadCompacted,
     ToolCalled,
     ToolReturned,
 )
 from artifactr.core.feedback import ArtifactTarget
 from artifactr.core.ids import ArtifactId, ThreadId
-from artifactr.core.state import Proposal, Revision, Run, Thread
+from artifactr.core.state import Compaction, Proposal, Revision, Run, Thread
 from lattice_core.text import names
 
 
@@ -90,8 +93,8 @@ def seen(envelope: Envelope, hidden: Hides) -> Envelope | None:
     or proposal event from a hidden thread: it is kept, without the thread, run and trace it
     came from, so a visible artifact's history stays whole. Nothing kept names a hidden thread
     or artifact: a hidden thread's agent is named without its thread, a focus without hidden
-    artifacts, and a tool call, its result or a request to approve one without its text where
-    that names one.
+    artifacts, a tool call, its result or a request to approve one without its text where that
+    names one, and a summary without what it says of one.
     """
     if hides_nothing(hidden):
         return envelope
@@ -116,7 +119,7 @@ def _seen_event(event: Event, hidden: Hides) -> Event:
         update |= {"thread_id": None, "run_id": None}
     match event:
         case FocusChanged(artifact_ids=focus):
-            update["artifact_ids"] = tuple(a for a in focus if a not in hidden.artifacts)
+            update["artifact_ids"] = _shown_of(focus, hidden)
         case ProposalCreated(change=change) if change.thread_id in hidden.threads:
             update["change"] = change.model_copy(update={"thread_id": None})
         case ProposalResolved(proposed_by=proposer):
@@ -127,6 +130,8 @@ def _seen_event(event: Event, hidden: Hides) -> Event:
             update |= {"summary": "", "truncated": True}
         case RunPaused(requests=requests):
             update["requests"] = tuple(seen_request(r, hidden) for r in requests)
+        case ThreadCompacted():
+            update |= _seen_summary(event, hidden)
         case _:
             pass
     return event.model_copy(update=update) if update else event
@@ -176,12 +181,44 @@ def seen_revision(revision: Revision, hidden: Hides) -> Revision:
 
 
 def seen_thread(thread: Thread, hidden: Hides) -> Thread:
-    """A visible thread as the actor reads it: its focus without hidden artifacts."""
-    if hidden.artifacts.isdisjoint(thread.focus):
+    """A visible thread as the actor reads it.
+
+    Its focus is without hidden artifacts, and so is its compaction: a request sent for the actor
+    is built from this one, so what a summary says is hidden here alone (ADR-0112).
+    """
+    if not hidden.artifacts:
         return thread
-    return thread.model_copy(
-        update={"focus": tuple(a for a in thread.focus if a not in hidden.artifacts)}
-    )
+    update: dict[str, object] = {"focus": _shown_of(thread.focus, hidden)}
+    if (compaction := thread.compaction) is not None:
+        update["compaction"] = compaction.model_copy(update=_seen_summary(compaction, hidden))
+    return thread.model_copy(update=update)
+
+
+def _seen_summary(of: Compaction | ThreadCompacted, hidden: Hides) -> dict[str, object]:
+    """What a compaction says, as the actor reads it: the fields that differ.
+
+    A line whose quote is of a hidden artifact goes, and so does an open item about one. What the
+    model wrote after it had read one may be of it, whatever it quotes: of such a line the quote
+    alone is left, which the actor may read where it was said, and of one that wasn't kept, only
+    why.
+    """
+    lines = [line for line in of.lines if hidden.artifacts.isdisjoint(line.artifacts)]
+    return {
+        "lines": tuple(_unsaid(line, hidden) for line in lines),
+        "dropped": tuple(_unsaid(line, hidden) for line in of.dropped),
+        "carries": tuple(c for c in of.carries if hidden.artifacts.isdisjoint(c.artifacts)),
+    }
+
+
+def _unsaid[L: (SummaryLine, DroppedLine)](line: L, hidden: Hides) -> L:
+    """A line without its model's words, where the model had read a hidden artifact."""
+    if hidden.artifacts.isdisjoint(line.read):
+        return line
+    return line.model_copy(update={"text": "", "read": _shown_of(line.read, hidden)})
+
+
+def _shown_of(artifacts: tuple[ArtifactId, ...], hidden: Hides) -> tuple[ArtifactId, ...]:
+    return tuple(a for a in artifacts if a not in hidden.artifacts)
 
 
 def seen_proposal(proposal: Proposal, hidden: Hides) -> Proposal | None:

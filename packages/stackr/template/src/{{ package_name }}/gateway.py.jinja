@@ -16,7 +16,7 @@ list of models both read.
 from collections.abc import {% if use_artifactr %}Awaitable, Callable, {% endif %}Mapping, Sequence
 from dataclasses import dataclass{% if use_artifactr %}, replace{% endif %}
 {%- if use_artifactr %}
-from typing import Final
+from typing import Final, Protocol
 {%- endif %}
 
 from pydantic_ai.models import Model
@@ -26,16 +26,18 @@ from pydantic_ai.settings import ModelSettings
 from artifactr.agent import USE_MODEL
 from artifactr.core import Actor
 from artifactr.litellm import litellm_model
-from artifactr.workspace import Access, Authorize
+from artifactr.workspace import Access, Authorize, Limits
 from lattice_core.context import UNKNOWN_WINDOW, ContextWindow, window_of
 from lattice_core.litellm import GatewayWindows
 from lattice_core.models import is_local_model
 from lattice_core.settings import (
     KNOWN_SETTINGS,
+    PersonSettings,
     Setting,
     Settings,
     SettingsDefaults,
     Subset,
+    context_max,
     registry,
 )
 {%- else -%}
@@ -80,6 +82,25 @@ def models_allowed(gateway: GatewaySettings) -> Setting:
         description="Which of the offered models people may choose for a turn.",
         labels={model.id: model.label for model in gateway.models},
     )
+
+
+MOST_CONTEXT: Final = 10_000_000
+"""The highest maximum anyone may give a chat, in tokens: past what any model reads, so that it
+refuses only a slip of the hand. What a chat's model can read bounds it anyway."""
+
+
+def chat_maximum(gateway: GatewaySettings) -> Setting:
+    """``context-max``, for the settings registry: the most tokens a chat may use, by model.
+
+    It is over the agent's own model and those ``LITELLM_MODELS`` lists, and empty by default: a
+    chat may use all its model can read, until a tenant, a workspace, a person or someone in the
+    chat sets less (lattice ADR-0051, artifactr ADR-0113).
+    """
+    return context_max((gateway.model, *(model.id for model in gateway.models)), high=MOST_CONTEXT)
+
+
+class LayeredSettings(Settings, PersonSettings, Protocol):
+    """The application's settings: a workspace's values, and a person's own below them."""
 
 
 async def _allowed(settings: Settings, tenant_id: str, workspace_id: str) -> tuple[str, ...]:
@@ -149,10 +170,28 @@ class Models:
         return window_of(model, operator=operator, gateway=await self._windows())
 
     def defaults(self) -> SettingsDefaults:
-        """``models:allowed`` without a store: the operator's, everywhere."""
+        """The settings without a store: the operator's ``models:allowed``, and the defaults."""
         return SettingsDefaults(
-            registry(*KNOWN_SETTINGS.values(), models_allowed(self._gateway)),
+            registry(
+                *KNOWN_SETTINGS.values(),
+                models_allowed(self._gateway),
+                chat_maximum(self._gateway),
+            ),
             operator={MODELS_ALLOWED: list(self._gateway.allowed_models)},
+        )
+
+    def limits(self, settings: PersonSettings) -> Limits:
+        """Where a chat's limits come from: ``settings``, and what each model holds.
+
+        A chat may have a maximum of its own for each model offered (artifactr ADR-0113). The
+        agent's own model, which a message that names none is answered with, has its maximum
+        under the name the gateway knows it by.
+        """
+        return Limits(
+            settings,
+            context_max=chat_maximum(self._gateway),
+            window_of=self.window,
+            own_model=self._gateway.model,
         )
 
     async def allowed(

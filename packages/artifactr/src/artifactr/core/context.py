@@ -11,7 +11,14 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 
-from artifactr.core.events import Envelope, MessagePosted, RunEnded, RunPaused, RunStarted
+from artifactr.core.events import (
+    Envelope,
+    MessagePosted,
+    RunEnded,
+    RunPaused,
+    RunStarted,
+    ThreadCompacted,
+)
 from artifactr.core.ids import RunId
 from lattice_core.context import ContextFill, ContextWindow, context_fill, estimate_tokens
 
@@ -38,7 +45,8 @@ class ThreadUsage(BaseModel):
     """The run that request belonged to."""
     estimated_tokens: int = 0
     """An estimate of the messages posted since that request's run ended, or of every message,
-    where none was measured."""
+    where none was measured. After a compaction that no request has measured since, it starts
+    from the compaction's own estimate of what is sent (ADR-0110)."""
 
 
 def thread_usage(envelopes: Iterable[Envelope]) -> ThreadUsage:
@@ -53,10 +61,17 @@ def thread_usage(envelopes: Iterable[Envelope]) -> ThreadUsage:
     What the estimate covers is the messages posted after that run's end, notices included. A
     tool's result is part of a run, and so of its measurement; a message that reached the run
     after its last request, or was posted while it ran, is left out.
+
+    A compaction (ADR-0110) forgets what was measured before it: what the next request will be
+    sent is shorter, so the figure of one before it is never shown. Its own estimate of the
+    messages it leaves, ``tokens_after``, is the basis until a request is counted, and what is
+    posted since adds to it. A run that began before the compaction and ended after it counts as
+    a request after it; one whose last request was sent before is counted high, the safe side.
     """
     asked: dict[RunId, str | None] = {}
     measured: tuple[int, str | None, RunId] | None = None
     said: list[str] = []
+    basis = 0
     for envelope in envelopes:
         event = envelope.event
         if isinstance(event, RunStarted):
@@ -71,10 +86,12 @@ def thread_usage(envelopes: Iterable[Envelope]) -> ThreadUsage:
                     asked.get(event.run_id),
                     event.run_id,
                 )
-                said = []
+                said, basis = [], 0
+        elif isinstance(event, ThreadCompacted):
+            measured, said, basis = None, [], event.tokens_after
         elif isinstance(event, MessagePosted):
             said.append(event.content)
-    estimated = estimate_tokens(*said)
+    estimated = basis + estimate_tokens(*said)
     if measured is None:
         return ThreadUsage(estimated_tokens=estimated)
     tokens, model, run_id = measured

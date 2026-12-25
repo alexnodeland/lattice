@@ -13,6 +13,7 @@ from artifactr.core import (
     RunStarted,
     RunUsage,
     StepUsage,
+    ThreadCompacted,
     ThreadUsage,
     UserActor,
     thread_context,
@@ -172,3 +173,61 @@ def test_a_model_of_unknown_size_gives_tokens_and_no_fraction() -> None:
     assert context.fill.used_tokens == 12_000
     assert context.fill.fraction is None
     assert context.fill.window.tokens is None
+
+
+def compacted(tokens_after: int = 700) -> ThreadCompacted:
+    return ThreadCompacted(
+        thread_id="t1",
+        compaction_id="cmp_1",
+        clears_to=datetime(2026, 1, 1, tzinfo=UTC),
+        tokens_before=9_000,
+        tokens_after=tokens_after,
+    )
+
+
+def test_a_compaction_forgets_what_was_measured_before_it_and_starts_from_its_estimate() -> None:
+    events = log(
+        said("first question"),
+        started("r1", model="local"),
+        ended(step(9_000, 100)),
+        compacted(700),
+        said("a short follow-up"),
+    )
+    usage = thread_usage(events)
+    assert usage.measured_tokens is None, "never a figure from before it"
+    assert usage.measured_model is None
+    assert usage.estimated_tokens == 700 + estimate_tokens("a short follow-up")
+    context = thread_context(usage, model=None, window=WINDOW)
+    assert context.fill.basis == "not_measured"
+    assert context.fill.used_tokens is None
+    assert context.fill.estimated_tokens == usage.estimated_tokens
+
+
+def test_the_next_counted_request_replaces_the_compactions_estimate() -> None:
+    events = log(
+        started("r1", model="local"),
+        ended(step(9_000, 100)),
+        compacted(700),
+        started("r2", model="local"),
+        ended(step(1_400, 60), run_id="r2"),
+        said("after"),
+    )
+    usage = thread_usage(events)
+    assert (usage.measured_tokens, usage.run_id) == (1_460, "r2")
+    assert usage.estimated_tokens == estimate_tokens("after"), "its tokens_after is no part of it"
+
+
+def test_a_run_that_began_before_a_compaction_and_ended_after_it_counts_as_after() -> None:
+    events = log(
+        started("r1", model="local"),
+        compacted(700),
+        ended(step(900, 40)),
+    )
+    usage = thread_usage(events)
+    assert usage.measured_tokens == 940
+    assert usage.estimated_tokens == 0
+
+
+def test_a_second_compaction_starts_from_its_own_estimate_alone() -> None:
+    usage = thread_usage(log(compacted(700), said("between"), compacted(300), said("after")))
+    assert usage.estimated_tokens == 300 + estimate_tokens("after")

@@ -9,14 +9,17 @@ import pytest
 
 from artifactr.core import (
     AppEvent,
+    CompactThread,
     CreateArtifact,
     CreateThread,
+    Cut,
     Envelope,
     MessagePosted,
     Needs,
     PostMessage,
     Revision,
     State,
+    ThreadCompacted,
     UserActor,
     commit,
     needs,
@@ -228,6 +231,39 @@ async def test_envelopes_keep_the_trace_context_they_were_saved_with(storage: St
         )
     assert saved.traceparent == traceparent
     assert await storage.read(SCOPE) == [saved]
+
+
+async def test_a_compaction_is_kept_with_its_thread_and_its_moment_with_its_zone(
+    storage: Storage,
+) -> None:
+    await _create_thread(storage, "t1")
+    clears_to = datetime(2026, 12, 24, 9, 30, 15, 123456, tzinfo=UTC)
+    command = CompactThread(thread_id="t1", note="keep the budget")
+    cut = Cut(clears_to=clears_to, tokens_before=9000, tokens_after=1200)
+    async with storage.transaction(SCOPE) as tx:
+        state = await tx.load(needs(command, actor=ALICE))
+        await tx.save(commit(command, state, actor=ALICE, cut=cut), actor=ALICE)
+    thread = await storage.thread(SCOPE, "t1")
+    assert thread is not None
+    assert thread.compaction is not None
+    assert thread.compaction.compaction_id == command.compaction_id
+    assert thread.compaction.clears_to == clears_to
+    assert thread.compaction.clears_to.utcoffset() == timedelta(0), "it keeps its zone"
+    assert (thread.compaction.tokens_before, thread.compaction.tokens_after) == (9000, 1200)
+    assert thread.compaction.note == "keep the budget"
+    [event] = [e.event for e in await storage.read(SCOPE, threads=["t1"])][-1:]
+    assert isinstance(event, ThreadCompacted)
+    assert event.clears_to == clears_to
+    assert event.compaction_id == command.compaction_id
+    again = Cut(clears_to=clears_to + timedelta(microseconds=1), tokens_before=1, tokens_after=1)
+    async with storage.transaction(SCOPE) as tx:
+        later = CompactThread(thread_id="t1")
+        state = await tx.load(needs(later, actor=ALICE))
+        await tx.save(commit(later, state, actor=ALICE, cut=again), actor=ALICE)
+    replaced = await storage.thread(SCOPE, "t1")
+    assert replaced is not None
+    assert replaced.compaction is not None
+    assert replaced.compaction.compaction_id == later.compaction_id, "the latest is in effect"
 
 
 async def test_leases_belong_to_their_holder(storage: Storage) -> None:

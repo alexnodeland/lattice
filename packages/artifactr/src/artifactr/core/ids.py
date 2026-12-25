@@ -35,6 +35,9 @@ type ProposalId = str
 type MessageId = str
 """Identifies a message in a thread."""
 
+type CompactionId = str
+"""Identifies one compaction of a thread (ADR-0110)."""
+
 type TraceId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 """An OpenTelemetry trace id, as 32 lowercase hexadecimal digits."""
 
@@ -74,3 +77,8 @@ def new_proposal_id() -> ProposalId:
 def new_message_id() -> MessageId:
     """Return a new message identifier."""
     return new_id("msg")
+
+
+def new_compaction_id() -> CompactionId:
+    """Return a new compaction identifier."""
+    return new_id("cmp")

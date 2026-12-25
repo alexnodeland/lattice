@@ -13,11 +13,13 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, mo
 from artifactr.core.feedback import FeedbackTarget
 from artifactr.core.ids import (
     ArtifactId,
+    CompactionId,
     MessageId,
     ProposalId,
     RunId,
     ThreadId,
     new_artifact_id,
+    new_compaction_id,
     new_message_id,
     new_proposal_id,
     new_thread_id,
@@ -167,6 +169,21 @@ class SetThreadMode(_Command):
     mode: ThreadMode
 
 
+class CompactThread(_Command):
+    """Leave a thread's old tool results out of what its agent is sent (ADR-0110).
+
+    Nothing is deleted: the thread's history stays whole, and only each request's messages are
+    shorter. What the cut is, and so how much is left out, is worked out from the thread's
+    history by whoever carries the command out, which core doesn't read.
+    """
+
+    type: Literal["compact_thread"] = "compact_thread"
+    thread_id: ThreadId
+    compaction_id: Annotated[CompactionId, _NOT_EMPTY] = Field(default_factory=new_compaction_id)
+    note: str = ""
+    """What the person asked to keep. Recorded with the compaction; nothing reads it yet."""
+
+
 class AnswerDeferred(_Command):
     """Answer a paused run's question, or approve or deny one of its tool calls."""
 
@@ -200,6 +217,7 @@ Command = Annotated[
     | PostMessage
     | SetFocus
     | SetThreadMode
+    | CompactThread
     | AnswerDeferred
     | GiveFeedback,
     Field(discriminator="type"),

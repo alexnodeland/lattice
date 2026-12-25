@@ -27,6 +27,7 @@ from artifactr.core.commands import (
     AnswerDeferred,
     ArchiveArtifact,
     Command,
+    CompactThread,
     CreateArtifact,
     CreateThread,
     EditArtifact,
@@ -61,6 +62,7 @@ from artifactr.core.events import (
     RunEvent,
     RunPaused,
     RunStarted,
+    ThreadCompacted,
     ThreadCreated,
     ThreadModeChanged,
     ToolCalled,
@@ -79,6 +81,8 @@ from artifactr.core.questions import ASK_USER, check_answer
 from artifactr.core.state import (
     Applied,
     CommitResult,
+    Compaction,
+    Cut,
     DeferredAnswer,
     Needs,
     Proposal,
@@ -146,7 +150,7 @@ def _wanted(item: Command | Fact, actor: Actor, state: State) -> Needs:
             )
         case PostMessage():
             return Needs(threads=frozenset({item.thread_id}), messages=frozenset({item.message_id}))
-        case CreateThread() | SetThreadMode():
+        case CreateThread() | SetThreadMode() | CompactThread():
             return Needs(threads=frozenset({item.thread_id}))
         case SetFocus():
             return Needs(
@@ -195,13 +199,15 @@ def commit(
     *,
     actor: Actor,
     direct: frozenset[str] | None = None,
+    cut: Cut | None = None,
 ) -> CommitResult:
     """Decide a command against the loaded state.
 
     An agent's write is a proposal in a thread in Ask (``suggest``), and in Auto (``edit``)
     unless its kind is in ``direct``: the kinds whose agents' writes apply directly, which the
     host resolves (ADR-0009). Without ``direct``, they are the kinds whose ``write_policy`` is
-    ``"direct"``.
+    ``"direct"``. A compaction needs its ``cut``, which only the thread's history says
+    (ADR-0110).
 
     Returns:
         What to persist, and the outcome to report.
@@ -231,6 +237,8 @@ def commit(
             return _set_focus(command, state)
         case SetThreadMode():
             return _set_thread_mode(command, state)
+        case CompactThread():
+            return _compact_thread(command, state, cut)
         case AnswerDeferred():
             return _answer(command, state)
         case GiveFeedback():
@@ -620,6 +628,34 @@ def _set_thread_mode(command: SetThreadMode, state: State) -> CommitResult:
         outcome=Recorded(),
         events=(ThreadModeChanged(thread_id=thread.id, mode=command.mode),),
         threads=(thread.model_copy(update={"mode": command.mode}),),
+    )
+
+
+NOTHING_TO_CLEAR = "this thread has no tool results older than its newest two turns to leave out"
+NOTHING_NEW = "nothing is left to clear since the last compaction"
+
+
+def _compact_thread(command: CompactThread, state: State, cut: Cut | None) -> CommitResult:
+    thread = _thread(state, command.thread_id)
+    if cut is None:
+        raise InvalidState(
+            "a thread is compacted by whoever reads its history to cut it: carry the command "
+            "out through a Runner"
+        )
+    in_effect = thread.compaction
+    if in_effect is not None and cut.clears_to <= in_effect.clears_to:
+        raise InvalidState(NOTHING_NEW)
+    compaction = Compaction(
+        compaction_id=command.compaction_id,
+        clears_to=cut.clears_to,
+        tokens_before=cut.tokens_before,
+        tokens_after=cut.tokens_after,
+        note=command.note,
+    )
+    return CommitResult(
+        outcome=Recorded(),
+        events=(ThreadCompacted(thread_id=thread.id, **compaction.model_dump(mode="python")),),
+        threads=(thread.model_copy(update={"compaction": compaction}),),
     )
 
 

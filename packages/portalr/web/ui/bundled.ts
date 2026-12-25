@@ -22,6 +22,25 @@ export type Bundled = Readonly<
   >
 >;
 
+/** The files that load with the entry, before any page of its own: every static import it reaches. */
+export function loadedWithEntry(bundle: Bundled): ReadonlySet<string> {
+  const loaded = new Set<string>();
+  const load = (file: string) => {
+    const chunk = bundle[file];
+    if (loaded.has(file) || chunk?.type !== "chunk") {
+      return;
+    }
+    loaded.add(file);
+    chunk.imports.forEach(load);
+  };
+  for (const [file, chunk] of Object.entries(bundle)) {
+    if (chunk.type === "chunk" && chunk.isEntry) {
+      load(file);
+    }
+  }
+  return loaded;
+}
+
 /**
  * The modules that `addon` matches which load without their add-on: in a chunk the entry reaches
  * through every import but a dynamic one of an add-on's own chunk. An add-on imported statically,

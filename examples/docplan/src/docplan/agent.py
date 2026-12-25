@@ -1,7 +1,7 @@
 """The agent: artifactr's capability, plus tools for working with plans."""
 
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from pydantic_ai import Agent, DeferredToolRequests, FunctionToolset, ModelRetry, RunContext
@@ -9,9 +9,10 @@ from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.models import Model
 
 from artifactr import ArtifactWorkspace, Session
-from artifactr.agent import describe_outcome
+from artifactr.agent import describe_outcome, own_capability
 from artifactr.litellm import LiteLLMGateway, litellm_model
 from docplan.artifacts import Doc, Plan, Status
+from lattice_core.capabilities import Capability
 
 DEFAULT_MODEL = "anthropic:claude-sonnet-5-5"
 
@@ -25,6 +26,41 @@ You help a small team write a document, then turn it into a plan of work.
 """
 
 plan_tools = FunctionToolset[Session[None]]()
+
+ADD_TASK = own_capability(
+    "docplan.add_task",
+    "Add a task to a plan. A plan's changes are proposals, which change nothing until a person "
+    "accepts them.",
+    tier="write",
+    action="artifactr:edit_artifact",
+    reversibility="compensable",
+)
+SET_TASK_STATUS = own_capability(
+    "docplan.set_task_status",
+    "Move a task of a plan to todo, doing or done. A plan's changes are proposals, which change "
+    "nothing until a person accepts them.",
+    tier="write",
+    action="artifactr:edit_artifact",
+    reversibility="compensable",
+)
+PLAN_TOOLS: Mapping[str, str] = {
+    "add_task": ADD_TASK.name,
+    "set_task_status": SET_TASK_STATUS.name,
+}
+"""Each of the plan tools below, named as the capability it is (lattice ADR-0050).
+
+Both commit an edit of a plan, as ``artifactr.edit_text`` does of a document: a ``write`` the
+workspace authorizes as ``artifactr:edit_artifact``, whatever it then becomes. A plan is a
+``propose`` kind, so the edit is a proposal a person accepts or rejects; it is ``compensable``,
+not ``undoable``, because whether an agent's edit applies directly is the workspace's policy
+(``direct_writes``), which an operator may change.
+
+Whoever adds a tool above or below adds it here, and its capability to :data:`PLAN_CAPABILITIES`;
+a tool with no name stops the agent's run before its model is asked.
+"""
+PLAN_CAPABILITIES: tuple[Capability, ...] = (ADD_TASK, SET_TASK_STATUS)
+"""The plan tools' capabilities, which no library's provider offers: the agent runs them where
+it runs them, and :mod:`docplan.controls` offers them to the registry so that they are checked."""
 
 
 @plan_tools.tool

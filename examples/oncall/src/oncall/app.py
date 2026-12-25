@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from starlette.requests import HTTPConnection
 
 from oncall.actions import NotifyParams, build_actions
+from oncall.controls import LOG_CONFIG, enforced
 from oncall.events import EVENTS
 from oncall.rules import RULES, SCHEDULES
 from oncall.services import OncallDeps
@@ -133,8 +134,13 @@ class Oncall:
         )
         self.reactor = Reactor(
             self.workspaces,
+            # Every tool the triage agent runs goes through the enforcer (see oncall.controls).
             actions=build_actions(
-                model, capabilities=[telemetry.capability()] if telemetry else []
+                model,
+                capabilities=[
+                    enforced(self.workspaces),
+                    *([telemetry.capability()] if telemetry else []),
+                ],
             ),
             deps=self.deps,
             # Langfuse files each run under its rule, in its causal chain's session.
@@ -255,7 +261,7 @@ def main() -> None:
     port = int(os.environ.get("ONCALL_PORT", "8000"))
     telemetry = telemetry_from_environment()
     try:
-        uvicorn.run(create_app(telemetry=telemetry), host=host, port=port)
+        uvicorn.run(create_app(telemetry=telemetry), host=host, port=port, log_config=LOG_CONFIG)
     finally:
         if telemetry is not None:
             telemetry.shutdown()

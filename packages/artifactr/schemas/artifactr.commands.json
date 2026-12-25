@@ -95,6 +95,57 @@
       "tenant_wide": false,
       "toolset": "core"
     },
+    "artifactr.compact_thread": {
+      "capability": {
+        "description": "Leave a thread's old tool results out of what its agent is sent, from its next request. Nothing is deleted, and people's words and the newest two turns are never touched.",
+        "effects": [],
+        "gate": {
+          "action": "artifactr:compact_thread",
+          "different_approver": false,
+          "integration": null
+        },
+        "input_schema": {
+          "additionalProperties": false,
+          "description": "A thread to compact.",
+          "properties": {
+            "note": {
+              "default": "",
+              "description": "What to keep, in a few words. It is recorded with the compaction; nothing reads it yet.",
+              "title": "Note",
+              "type": "string"
+            },
+            "thread_id": {
+              "description": "The thread.",
+              "title": "Thread Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "thread_id"
+          ],
+          "type": "object"
+        },
+        "limits": [],
+        "name": "artifactr.compact_thread",
+        "output_schema": null,
+        "provider": "command",
+        "reversibility": "compensable",
+        "risk_class": null,
+        "tier": "write",
+        "version": "1.0.0"
+      },
+      "exposure": "tool",
+      "resource": null,
+      "route": "/portalr/app/t/{tenant}/w/{workspace}/threads/{thread_id}",
+      "surfaces": [
+        "acp",
+        "mcp",
+        "portalr",
+        "webmcp"
+      ],
+      "tenant_wide": false,
+      "toolset": "core"
+    },
     "artifactr.create_artifact": {
       "capability": {
         "description": "Create an artifact of a kind the workspace has, whose data must match its JSON Schema.",

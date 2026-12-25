@@ -5,7 +5,9 @@ deleted, and no run is told anything. These tests age a thread with real runs (t
 records what each request holds) and compact it with the command every surface sends.
 """
 
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -39,6 +41,7 @@ from artifactr.core import (
     Visibility,
     acting_for,
 )
+from artifactr.sql import SqlStorage, create_schema
 from artifactr.workspace import Access, InMemoryStorage, Workspace, Workspaces
 from tests.agent.conftest import (
     ALICE,
@@ -55,6 +58,7 @@ from tests.agent.conftest import (
     started,
 )
 from tests.artifact_types import Checklist, Note
+from tests.databases import SQL_BACKENDS, empty_database
 
 BOB = UserActor(id="bob", name="Bob")
 LINES = [f"Step {n}: the crew of {n} signs the survey, then moves the crane." for n in range(1, 9)]
@@ -72,6 +76,7 @@ AGED: list[Step] = [read("c1"), say("Read."), read("c2"), say("Read."), say("Two
 async def age(runner: Runner[Gate], ws: Workspace, thread: Thread) -> None:
     for words in ("Read it.", "Read it again.", "Is it right?", "Sure?"):
         await started(await runner.send(ws, thread.id, words)).wait()
+        await runner.drain()
 
 
 async def compact(
@@ -389,3 +394,32 @@ async def test_what_is_hidden_from_a_turns_person_is_not_sent_and_comes_back_who
     await started(await runner.send(alice, thread.id, "Hi again")).wait()
     whole = [text for text in _told(script.requests[-1]) if "Salaries: 100" in text]
     assert len(whole) == 1, "Alice's next turn has it, shown whole, once, at the end"
+
+
+@pytest.fixture(params=SQL_BACKENDS)
+async def sql_workspace(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[Workspace]:
+    async with empty_database(request.param, tmp_path) as database:
+        engine = database.engine()
+        await create_schema(engine)
+        yield await Workspaces(SqlStorage(engine)).open("t", "w", actor=ALICE)
+
+
+async def test_a_compaction_is_kept_in_sql_and_read_by_the_next_request(
+    sql_workspace: Workspace, gate: Gate
+) -> None:
+    ws = sql_workspace
+    thread = await ws.create_thread("Launch")
+    await ws.create(Note(text="\n".join(LINES)), artifact_id="n1")
+    runner = make_runner(make_agent(Script(*AGED, say("Four.")), ask=True), gate)
+    await age(runner, ws, thread)
+    assert (await compact(runner, ws, thread)).ok
+    held = await ws.thread(thread.id)
+    assert held.compaction is not None
+    assert held.compaction.clears_to.utcoffset() == timedelta(0), "its moment keeps its zone"
+    [envelope] = [e for e in await ws.read() if isinstance(e.event, ThreadCompacted)]
+    assert isinstance(envelope.event, ThreadCompacted)
+    assert envelope.event.clears_to == held.compaction.clears_to
+    assert (await ws.thread_usage(thread.id)).estimated_tokens >= held.compaction.tokens_after
+    await started(await runner.send(ws, thread.id, "And now?")).wait()
+    saved = results(await load_history(ws, thread.id))
+    assert sum(LINES[0] in str(part.content) for part in saved) == 2, "stored whole in SQL"

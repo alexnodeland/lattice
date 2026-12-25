@@ -280,6 +280,12 @@ FRAMES: dict[str, tuple[dict[str, Any], list[str]]] = {
     "post_message": ({"thread_id": THREAD, "content": "hi"}, ["artifactr:post_message"]),
     "set_focus": ({"thread_id": THREAD, "artifact_ids": []}, ["artifactr:set_focus"]),
     "set_thread_mode": ({"thread_id": THREAD, "mode": "suggest"}, ["artifactr:set_thread_mode"]),
+    "compact_thread": (
+        {"thread_id": THREAD},
+        # The Runner reads the thread, asks the action, then reads the history to cut it: a
+        # thread with nothing to clear is refused there, and the workspace asks again to commit.
+        ["artifactr:read_threads", "artifactr:compact_thread", "artifactr:read_history"],
+    ),
     "answer_deferred": (
         {"run_id": RUN, "tool_call_id": "q1", "answer": "Monday"},
         ["artifactr:answer_deferred"] * 2,  # of the workspace, then of the run's thread

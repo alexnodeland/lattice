@@ -27,6 +27,7 @@ from typing import Any, Final
 from artifactr.commands.arguments import (
     Arguments,
     ArtifactArguments,
+    CompactArguments,
     CreateArguments,
     DeferredArguments,
     EditArguments,
@@ -278,6 +279,14 @@ _SPECS: Final[tuple[_Spec, ...]] = (
         "Set a thread's mode, which says how its agent acts on artifacts.",
         "artifactr:set_thread_mode",
         ModeArguments,
+        route=f"{HERE}/threads/{{thread_id}}",
+    ),
+    _Spec(
+        "artifactr.compact_thread",
+        "Leave a thread's old tool results out of what its agent is sent, from its next request. "
+        "Nothing is deleted, and people's words and the newest two turns are never touched.",
+        "artifactr:compact_thread",
+        CompactArguments,
         route=f"{HERE}/threads/{{thread_id}}",
     ),
     _read(

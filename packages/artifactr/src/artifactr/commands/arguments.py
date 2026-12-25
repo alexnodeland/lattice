@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 __all__ = [
     "Arguments",
     "ArtifactArguments",
+    "CompactArguments",
     "CreateArguments",
     "DeferredArguments",
     "EditArguments",
@@ -247,6 +248,13 @@ class ModeArguments(ThreadArguments):
 
     mode: Literal["edit", "suggest"]
     """``edit`` changes artifacts directly; ``suggest`` proposes changes for people to accept."""
+
+
+class CompactArguments(ThreadArguments):
+    """A thread to compact."""
+
+    note: str = ""
+    """What to keep, in a few words. It is recorded with the compaction; nothing reads it yet."""
 
 
 class FileArguments(ArtifactArguments):

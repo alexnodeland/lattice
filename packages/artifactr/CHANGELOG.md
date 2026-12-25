@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.1](https://github.com/alexnodeland/lattice/compare/artifactr-v0.24.0...artifactr-v0.24.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **agent:** keep the message of the first turn a summary leaves whole ([#1737](https://github.com/alexnodeland/lattice/issues/1737)) ([b03931f](https://github.com/alexnodeland/lattice/commit/b03931f916f2614048025b7331d3bfb46e9fe108))
+
 ## [0.24.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.23.0...artifactr-v0.24.0) (2026-12-25)
 
 

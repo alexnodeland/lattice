@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import { absent, lean, RAW_HTML } from "../ui/bundle-checks";
+import { absent, lean, preloadsOnlyNew, RAW_HTML } from "../ui/bundle-checks";
 
 /**
  * Where admin's routes are, and the route tree TanStack Router generates from them, which is
@@ -33,6 +33,7 @@ export default defineConfig({
     tanstackRouter({ ...ROUTES, autoCodeSplitting: true }),
     react(),
     tailwindcss(),
+    preloadsOnlyNew(),
     lean(/[\\/]node_modules[\\/](recharts|d3-[a-z]+)[\\/]/),
     absent(RAW_HTML),
     // The licences of the packages bundled, beside the UI (portalr ADR-0033).

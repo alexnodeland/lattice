@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/alexnodeland/lattice/compare/portalr-v0.25.0...portalr-v0.25.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **artifactr:** say which artifacts a chat's summary leaves out, to whoever may see them ([#1706](https://github.com/alexnodeland/lattice/issues/1706)) ([e55e03d](https://github.com/alexnodeland/lattice/commit/e55e03dcdda466a41217995328b7758093301139))
+
 ## [0.25.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.24.0...portalr-v0.25.0) (2026-12-25)
 
 

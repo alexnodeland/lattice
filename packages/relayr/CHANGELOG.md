@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.1](https://github.com/alexnodeland/lattice/compare/relayr-v0.9.0...relayr-v0.9.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **deps:** require the artifactr that relayr imports ([#1707](https://github.com/alexnodeland/lattice/issues/1707)) ([e760ac3](https://github.com/alexnodeland/lattice/commit/e760ac37c6fdba2f0232f8a9d73ffa69a92d6ea3))
+
 ## [0.9.0](https://github.com/alexnodeland/lattice/compare/relayr-v0.8.0...relayr-v0.9.0) (2026-12-25)
 
 

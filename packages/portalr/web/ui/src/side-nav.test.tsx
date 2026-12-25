@@ -3,7 +3,7 @@ import { commands, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { glyphs } from "./icons";
 import { NavLink, SideNav } from "./side-nav";
-import { contrast, token } from "./test/colours";
+import { contrast, over, token } from "./test/colours";
 
 function Nav() {
   return (
@@ -37,7 +37,8 @@ test("the current area sits on the wash in the working colour, where the rest ar
   const other = getComputedStyle(screen.getByRole("link", { name: "Artifacts" }).element());
   expect(other.color).toBe(token("fg"));
   expect(other.backgroundColor).toBe("rgba(0, 0, 0, 0)");
-  expect(contrast(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  const seen = over(style.backgroundColor, token("surface"));
+  expect(contrast(style.color, seen)).toBeGreaterThanOrEqual(4.5);
   // And in the heavier weight, a cue beside the colour (portalr ADR-0081); a page inside it too.
   expect(style.fontWeight).toBe("600");
   expect(other.fontWeight).toBe("500");

@@ -15,7 +15,7 @@ import { FEEDBACK } from "./states";
 
 /** The surface everything that floats over the page shares: a menu, a select's list of choices, and a chart's tooltip. */
 export const popover =
-  "rounded-(--popover-radius) border border-edge bg-surface text-fg text-sm shadow-(--popover-shadow)";
+  "as-glass-thick rounded-(--popover-radius) text-fg text-sm [--lift:var(--popover-shadow)]";
 
 export const popup = `${popover} min-w-56 p-(--popover-pad) outline-none transition-[opacity,scale] duration-(--popover-duration) data-ending-style:scale-(--popover-enter-scale) data-starting-style:scale-(--popover-enter-scale) data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none`;
 

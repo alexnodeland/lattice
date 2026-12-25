@@ -69,6 +69,17 @@ def mix(one: Rgba, share: float, other: Rgba) -> Rgba:
     return Rgba(channel(one.r, other.r), channel(one.g, other.g), channel(one.b, other.b), total)
 
 
+def saturated(colour: Rgba, by: float) -> Rgba:
+    """An opaque colour through the ``saturate()`` filter, as glass lifts what is behind it."""
+
+    def channel(*weights: float) -> float:
+        drawn = sum(w * c for w, c in zip(weights, (colour.r, colour.g, colour.b), strict=True))
+        return min(1.0, max(0.0, drawn))
+
+    r, g, b = 0.213 * (1 - by), 0.715 * (1 - by), 0.072 * (1 - by)
+    return Rgba(channel(r + by, g, b), channel(r, g + by, b), channel(r, g, b + by))
+
+
 def _linear(c: float) -> float:
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 

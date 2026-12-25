@@ -20,7 +20,7 @@ import {
   unhidden,
 } from "./chat";
 import { IntegrationsContext } from "./integrations";
-import { contrast, token } from "./test/colours";
+import { contrast, over, token } from "./test/colours";
 import { ProposalLine } from "./tray";
 
 /** A command handler whose commands end as `outcome`. */
@@ -110,7 +110,7 @@ test("a notice is set apart from messages", async () => {
   expect(getComputedStyle(notice).color).toBe(token("muted"));
 });
 
-test("the reader's words sit on the quiet wash at the end of the line, the agent's unboxed at its start", async () => {
+test("the reader's words sit in a bubble of the working colour at the end of the line, the agent's unboxed at its start", async () => {
   const screen = await render(
     <Messages>
       <Message message={message()} author="You" mine />
@@ -123,7 +123,11 @@ test("the reader's words sit on the quiet wash at the end of the line, the agent
   expect(getComputedStyle(mine).alignItems).toBe("flex-end");
   expect(getComputedStyle(theirs).alignSelf).toBe("flex-start");
   const body = (item: Element) => getComputedStyle(item.querySelector(":scope > div") as Element);
-  expect(body(mine).backgroundColor).toBe(token("subtle"));
+  expect(body(mine).backgroundColor).toBe(token("bubble"));
+  for (const under of ["paper", "surface"]) {
+    const seen = over(token("bubble"), token(under));
+    expect(contrast(token("fg"), seen)).toBeGreaterThanOrEqual(7);
+  }
   expect(body(theirs).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   expect(body(theirs).borderTopWidth).toBe("0px");
   // The name above each: the reader's in the ink, the agent's quieter.
@@ -1148,7 +1152,6 @@ describe("a form the agent asks", () => {
     const tick = () => getComputedStyle(card, "::before");
     expect(tick().backgroundColor).toBe(token("accent"));
     expect(tick().height).toBe("20px");
-    expect(getComputedStyle(card).borderLeftColor).toBe(token("line"));
     await screen.rerender(<Request request={asked} onAnswer={sent()} answeredBy="Alice" />);
     expect(tick().content).toBe("none");
   });

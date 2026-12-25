@@ -36,7 +36,7 @@ export function Table({
         ? { "aria-label": naming.caption }
         : { "aria-labelledby": naming.labelledBy })}
       // One strong rule above a table (portalr ADR-0081): its top edge in the control's edge colour.
-      className="rounded-(--table-radius) border border-line border-t-edge bg-surface"
+      className="rounded-(--table-radius) as-card"
     >
       <table
         aria-labelledby={labelledBy}

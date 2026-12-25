@@ -333,7 +333,7 @@ function Details({ row, reveal }: { row: Row; reveal: Reveal }) {
   return (
     <section
       aria-labelledby={`${base}-span`}
-      className="flex min-w-0 flex-col gap-3 rounded-(--card-radius) border border-line bg-surface p-4"
+      className="flex min-w-0 flex-col gap-3 rounded-(--card-radius) as-card p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Heading id={`${base}-span`} level={2} look="subsection" className="min-w-0 break-words">

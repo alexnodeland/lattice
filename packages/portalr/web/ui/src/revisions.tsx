@@ -416,10 +416,7 @@ function Revision({
   const names = useMemo(() => changedNames(pair), [pair]);
   const counted = useMemo(() => (open ? changedParts(pair, compare) : null), [open, pair, compare]);
   return (
-    <li
-      aria-label={`Version ${revision.version}`}
-      className="rounded-(--card-radius) border border-line bg-surface"
-    >
+    <li aria-label={`Version ${revision.version}`} className="rounded-(--card-radius) as-card">
       <Disclosure
         look="block"
         open={open}

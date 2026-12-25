@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Switcher, TenantSwitcher } from "./switcher";
-import { contrast, token } from "./test/colours";
+import { contrast, over, token } from "./test/colours";
 
 function Rendered({ onTenant = vi.fn(), onWorkspace = vi.fn() }) {
   return (
@@ -111,7 +111,8 @@ test("the item the keyboard is on is ringed and coloured, 3:1 or more from the s
   expect(shadows).toContain(token("focus"));
   expect(contrast(token("focus"), token("surface"))).toBeGreaterThanOrEqual(3);
   expect(style.color).toBe(token("accent"));
-  expect(contrast(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  const seen = over(style.backgroundColor, token("surface"));
+  expect(contrast(style.color, seen)).toBeGreaterThanOrEqual(4.5);
 });
 
 test("its menu can link to every workspace in the tenant", async () => {

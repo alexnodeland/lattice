@@ -259,10 +259,7 @@ const COMPONENTS: Components = {
   table: ({ children }) => (
     // In the kit's table frame (portalr ADR-0080): its corners, its hairline and the strong rule
     // along its top.
-    <ScrollRegion
-      aria-label="Table"
-      className="rounded-(--table-radius) border border-line border-t-edge"
-    >
+    <ScrollRegion aria-label="Table" className="rounded-(--table-radius) border border-line">
       <table className="w-full border-collapse text-sm">{children}</table>
     </ScrollRegion>
   ),

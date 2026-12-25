@@ -26,7 +26,7 @@ export function Checkbox(props: Omit<ComponentProps<typeof BaseCheckbox.Root>, "
   return (
     <BaseCheckbox.Root
       className={cn(
-        "grid size-(--checkbox-size) shrink-0 place-items-center rounded-(--checkbox-radius) border border-edge bg-surface data-checked:border-accent data-checked:bg-accent data-disabled:cursor-not-allowed data-disabled:border-line data-disabled:bg-wash",
+        "grid size-(--checkbox-size) shrink-0 place-items-center rounded-(--checkbox-radius) border border-edge bg-surface data-checked:border-fill data-checked:bg-fill data-disabled:cursor-not-allowed data-disabled:border-line data-disabled:bg-wash",
         RING,
         FEEDBACK,
       )}

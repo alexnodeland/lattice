@@ -10,7 +10,7 @@ test("a switch turns on, and its track takes the working colour", async () => {
   await expect.element(control).not.toBeChecked();
   await control.click();
   await expect.element(control).toBeChecked();
-  expect(getComputedStyle(control.element()).backgroundColor).toBe(token("accent"));
+  expect(getComputedStyle(control.element()).backgroundColor).toBe(token("accent-fill"));
 });
 
 test("a disabled switch doesn't turn", async () => {

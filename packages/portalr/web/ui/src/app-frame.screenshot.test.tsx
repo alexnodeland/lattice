@@ -56,8 +56,8 @@ async function laidOut(width: number, mode?: "colour-blind" | "forced-colours") 
 
 async function faces() {
   await Promise.all([
-    document.fonts.load('1em "Schibsted Grotesk"'),
-    document.fonts.load('600 1em "Schibsted Grotesk"'),
+    document.fonts.load('1em "Geist"'),
+    document.fonts.load('600 1em "Geist"'),
     document.fonts.load('1em "Fragment Mono"'),
   ]);
   await document.fonts.ready;

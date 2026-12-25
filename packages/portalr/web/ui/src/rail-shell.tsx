@@ -93,7 +93,7 @@ export function RailShell({
       <header
         data-frame-header=""
         data-rail=""
-        className="sticky top-0 z-20 flex items-center gap-1 bg-paper px-3 pt-[calc(var(--space-2)+env(safe-area-inset-top))] pb-2 lg:h-dvh lg:flex-col lg:items-stretch lg:gap-4 lg:p-3"
+        className="as-glass-thick sticky top-[calc(var(--space-2)+env(safe-area-inset-top))] z-20 mx-2 mt-[calc(var(--space-2)+env(safe-area-inset-top))] mb-2 flex items-center gap-1 rounded-full px-2 py-1 lg:top-3 lg:my-3 lg:mr-0 lg:ml-3 lg:h-[calc(100dvh-var(--space-6))] lg:flex-col lg:items-stretch lg:gap-4 lg:rounded-(--dialog-radius) lg:p-3"
       >
         <Dialog.Root open={open} onOpenChange={setOpen}>
           {/* The glyph alone on a phone's bar, which keeps its room for the switcher (portalr ADR-0085). */}
@@ -108,7 +108,7 @@ export function RailShell({
               // Tab kept in it at once, never on Base UI's guards outside it (portalr ADR-0068).
               onKeyDown={(event) => keepTabWithin(event.currentTarget, event.nativeEvent)}
               data-frame-drawer=""
-              className="fixed inset-y-0 left-0 z-50 flex w-[min(var(--drawer-width),85vw)] flex-col gap-4 border-line border-r bg-surface p-3 text-fg shadow-(--drawer-shadow) outline-none transition-transform duration-(--drawer-duration) data-ending-style:-translate-x-full data-starting-style:-translate-x-full motion-reduce:transition-none"
+              className="fixed inset-y-0 left-0 z-50 flex w-[min(var(--drawer-width),85vw)] flex-col gap-4 as-glass-thick p-3 text-fg [--lift:var(--drawer-shadow)] outline-none transition-transform duration-(--drawer-duration) data-ending-style:-translate-x-full data-starting-style:-translate-x-full motion-reduce:transition-none"
             >
               <div className="flex items-center justify-between pl-2">
                 <Dialog.Title className="sr-only">Navigation</Dialog.Title>

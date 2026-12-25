@@ -81,7 +81,7 @@ export function IconButton(props: AsButton | AsLink) {
       )}
       <Tooltip.Portal>
         <Tooltip.Positioner sideOffset={OFFSET} className="z-(--tooltip-layer)">
-          <Tooltip.Popup className="rounded-(--tooltip-radius) border border-edge bg-surface px-(--tooltip-pad-x) py-(--tooltip-pad-y) text-fg text-xs shadow-(--tooltip-shadow)">
+          <Tooltip.Popup className="as-glass-thick rounded-(--tooltip-radius) px-(--tooltip-pad-x) py-(--tooltip-pad-y) text-fg text-xs [--lift:var(--tooltip-shadow)]">
             {label}
           </Tooltip.Popup>
         </Tooltip.Positioner>

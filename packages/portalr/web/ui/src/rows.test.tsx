@@ -147,7 +147,7 @@ test("on a phone, a row's name of several blocks is all there: none of it is cli
   // Measured in the faces it is drawn in, loaded now rather than when first drawn: a fallback
   // face wraps the lines elsewhere.
   await Promise.all([
-    document.fonts.load('1em "Schibsted Grotesk"'),
+    document.fonts.load('1em "Geist"'),
     document.fonts.load('1em "Fragment Mono"'),
   ]);
   // What the test is about: the failure's words wrap over lines.

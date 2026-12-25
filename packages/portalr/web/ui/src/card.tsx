@@ -16,10 +16,7 @@ export function Card({ render, className, ...props }: Props) {
     render,
     props: mergeProps<"div">(
       {
-        className: cn(
-          "rounded-(--card-radius) border border-line bg-surface p-(--card-pad) text-fg shadow-(--card-shadow)",
-          className,
-        ),
+        className: cn("rounded-(--card-radius) as-card p-(--card-pad) text-fg", className),
       },
       props,
     ),

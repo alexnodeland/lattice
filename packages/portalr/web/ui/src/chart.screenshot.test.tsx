@@ -124,10 +124,7 @@ async function shown(width: number, colourBlind = false) {
   await render(<Charts />);
   // The pointer rests off the charts, so no tooltip is open in the shot.
   await commands.pointerAway();
-  await Promise.all([
-    document.fonts.load('1em "Schibsted Grotesk"'),
-    document.fonts.load('600 1em "Schibsted Grotesk"'),
-  ]);
+  await Promise.all([document.fonts.load('1em "Geist"'), document.fonts.load('600 1em "Geist"')]);
   // The drawings measure their labels once the faces are in, and draw again. A direct label is
   // there, and inside its drawing, only once that is done, so wait for it, and for a frame after.
   await document.fonts.ready;

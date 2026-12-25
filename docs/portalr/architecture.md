@@ -166,7 +166,7 @@ Forms, dashboards and mini apps are switched on and off per workspace by an inte
 
 ## The kit's look
 
-`ui`'s tokens are lattice ADR-0014's, with `--edge`, `--wash`, `--accent-hover` and `--scrim` beside them ([ADR-0019](adr/0019-the-kits-look.md)), and `--danger`, for destructive actions alone ([ADR-0021](adr/0021-the-areas-on-the-frame-and-what-admin-needs.md)), each pair's contrast asserted in both schemes. Its typefaces, Schibsted Grotesk and Fragment Mono, are served from the UIs' own origin. The frame and its parts:
+`ui`'s tokens are lattice ADR-0014's, with `--edge`, `--wash`, `--accent-hover` and `--scrim` beside them ([ADR-0019](adr/0019-the-kits-look.md)), and `--danger`, for destructive actions alone ([ADR-0021](adr/0021-the-areas-on-the-frame-and-what-admin-needs.md)), each pair's contrast asserted in both schemes. The page is lit from behind by three bars of colour, what floats over it is glass (`as-glass-thick` where the page's words pass beneath, and `as-glass` where only the light does), and what is part of it is a card (`as-card`), a film with no blur ([ADR-0103](adr/0103-the-portal-is-glass-over-a-coloured-light-with-round-shapes.md)). Its text is in Apple's own face on Apple's systems and in Geist elsewhere, and its code in Fragment Mono; the last two are served from the UIs' own origin. The frame and its parts:
 
 | Component | What it is |
 |---|---|

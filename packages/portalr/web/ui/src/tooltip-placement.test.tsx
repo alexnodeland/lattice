@@ -43,9 +43,9 @@ async function settled(name: string): Promise<DOMRect> {
 }
 
 /** Whether a pointer at the middle of `element` reaches it, or what it holds. */
-function reachable(element: Element) {
+function reachable(element: Element, [across, down] = [0.5, 0.5]) {
   const box = element.getBoundingClientRect();
-  const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  const hit = document.elementFromPoint(box.left + box.width * across, box.top + box.height * down);
   return hit !== null && element.contains(hit);
 }
 
@@ -159,10 +159,12 @@ test("a tooltip below the header lies over the body for as long as it shows, and
   const tip = await settled("Full view");
   // It went below its button, as there was no room above.
   expect(tip.top).toBeGreaterThanOrEqual(button.bottom);
-  const covered = !reachable(below);
+  // The end of the button's top: a card's own room (portalr ADR-0103) leaves its middle clear.
+  const corner: [number, number] = [0.9, 0.2];
+  const covered = !reachable(below, corner);
   await userEvent.unhover(full);
   await expect.poll(() => tooltip("Full view")).toBeNull();
-  expect(reachable(below)).toBe(true);
+  expect(reachable(below, corner)).toBe(true);
   // What it covered while it showed, recorded so a change to the header's height is seen here.
   expect(covered).toBe(true);
 });

@@ -37,7 +37,7 @@ async function shown(width: number, mode?: "colour-blind" | "forced-colours") {
   }
   await render(<Links />);
   await Promise.all([
-    document.fonts.load('1em "Schibsted Grotesk"'),
+    document.fonts.load('1em "Geist"'),
     document.fonts.load('1em "Fragment Mono"'),
   ]);
   await document.fonts.ready;

@@ -26,6 +26,26 @@
     },
     "on-accent": {
       "$value": "#0f1717"
+    },
+    "light": {
+      "1": {
+        "$value": "#1b7f78",
+        "$type": "color"
+      },
+      "2": {
+        "$value": "#63752c",
+        "$type": "color"
+      },
+      "3": {
+        "$value": "#2c5f9e",
+        "$type": "color"
+      }
+    }
+  },
+  "light": {
+    "strength": {
+      "$value": 0.3,
+      "$type": "number"
     }
   }
 }

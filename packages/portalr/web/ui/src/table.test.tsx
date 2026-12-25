@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Button } from "./button";
 import { Table } from "./table";
-import { contrast } from "./test/colours";
+import { contrast, over, token } from "./test/colours";
 
 test("a table is named by its caption, and its headings read on the surface", async () => {
   const screen = await render(
@@ -27,7 +27,8 @@ test("a table is named by its caption, and its headings read on the surface", as
   await expect.element(table.getByRole("cell", { name: "Weekly summary" })).toBeVisible();
   const heading = getComputedStyle(table.getByRole("columnheader", { name: "Run" }).element());
   const surface = getComputedStyle(table.element().parentElement as Element).backgroundColor;
-  expect(contrast(heading.color, surface)).toBeGreaterThanOrEqual(4.5);
+  const seen = over(surface, token("paper"));
+  expect(contrast(heading.color, seen)).toBeGreaterThanOrEqual(4.5);
 });
 
 test("the keyboard reaches the table's scroll, a region of the caption's name", async () => {

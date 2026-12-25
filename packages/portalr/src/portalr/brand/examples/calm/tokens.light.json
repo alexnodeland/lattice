@@ -23,6 +23,19 @@
     },
     "focus": {
       "$value": "#2f6046"
+    },
+    "rim": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0,
+          0
+        ],
+        "hex": "#000000",
+        "alpha": 0
+      },
+      "$type": "color"
     }
   },
   "radius": {
@@ -163,6 +176,37 @@
           "serif"
         ]
       }
+    }
+  },
+  "glass": {
+    "fill": {
+      "$value": 1,
+      "$type": "number"
+    },
+    "thick": {
+      "$value": 1,
+      "$type": "number"
+    },
+    "card": {
+      "$value": 1,
+      "$type": "number"
+    },
+    "blur": {
+      "$value": {
+        "value": 0,
+        "unit": "px"
+      },
+      "$type": "dimension"
+    },
+    "saturate": {
+      "$value": 1,
+      "$type": "number"
+    }
+  },
+  "light": {
+    "strength": {
+      "$value": 0,
+      "$type": "number"
     }
   }
 }

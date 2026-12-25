@@ -1,6 +1,6 @@
 # ADR-0019: The kit's look: a side rail, labelled icons, raised surfaces and quiet statuses
 
-**Status:** Accepted, amended by [ADR-0036](0036-the-chart-theme-and-colour-blind-mode.md) (the chart series' tokens), [ADR-0037](0037-form-controls-and-row-actions.md) (controls and buttons), [ADR-0039](0039-elevation-status-colour-states-and-density.md) (status colours, elevation and density) and [ADR-0080](0080-ink-on-paper-the-products-visual-language.md) (the paper, the edges, elevation, the icons)
+**Status:** Accepted, amended by [ADR-0036](0036-the-chart-theme-and-colour-blind-mode.md) (the chart series' tokens), [ADR-0037](0037-form-controls-and-row-actions.md) (controls and buttons), [ADR-0039](0039-elevation-status-colour-states-and-density.md) (status colours, elevation and density) and [ADR-0080](0080-ink-on-paper-the-products-visual-language.md) (the paper, the edges, elevation, the icons), and by [ADR-0103](0103-the-portal-is-glass-over-a-coloured-light-with-round-shapes.md) (the raised surfaces)
 **Date:** 2026-10-12
 **Deciders:** Alex Nodeland
 

@@ -1,6 +1,6 @@
 # ADR-0081: Plain: a bright page, one colour, and a mark for what waits
 
-**Status:** Accepted, amended by [ADR-0085](0085-polish-one-shape-per-part-and-what-is-folded.md) (counts in the sans, a table head without the wash, an alert's one mark) and [ADR-0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) (the app's current area on a track, not a rail)
+**Status:** Accepted, amended by [ADR-0085](0085-polish-one-shape-per-part-and-what-is-folded.md) (counts in the sans, a table head without the wash, an alert's one mark) and [ADR-0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) (the app's current area on a track, not a rail), and by [ADR-0103](0103-the-portal-is-glass-over-a-coloured-light-with-round-shapes.md) (the bright page, the radii, the bubble, the tables' rule, the empty state, the typeface)
 **Date:** 2026-10-26
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0080](0080-ink-on-paper-the-products-visual-language.md) (the rule, the shape, the badges, the rail's current area, the message grammar, the rhythm), [ADR-0053](0053-the-chats-questions-tool-calls-sides-failures-and-streaming.md) (the sides), [ADR-0039](0039-elevation-status-colour-states-and-density.md) (a status as a mark and a word)

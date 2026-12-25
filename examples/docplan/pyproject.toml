@@ -7,6 +7,7 @@ license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "artifactr-ai[fastapi,mcp,sqlite,postgres,otel,langfuse,litellm,evals]",
+    "lattice-core-ai",
     "pydantic-ai-slim[anthropic,openai]>=2.51",
     "uvicorn[standard]>=0.54",
     "websockets>=17.1",
@@ -26,6 +27,7 @@ docplan-eval = "docplan.evaluate:main"
 
 [tool.uv.sources]
 artifactr-ai = { workspace = true }
+lattice-core-ai = { workspace = true }
 evalr = { workspace = true }
 
 [build-system]

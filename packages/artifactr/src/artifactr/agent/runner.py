@@ -862,7 +862,7 @@ class Runner[AppDepsT]:
             return Written(reason=f"the model failed: {redacted(str(error))}")
         usage = session.steps[-1] if session.steps else None
         used = None if usage is None else usage.model
-        if response is None or response.tool_calls:
+        if response.tool_calls:
             return Written(
                 reason="the model answered with a call to a tool, which is never carried out",
                 model=used,
@@ -881,7 +881,7 @@ class Runner[AppDepsT]:
         history: list[ModelMessage],
         thread_id: ThreadId,
         model: Model | None,
-    ) -> ModelResponse | None:
+    ) -> ModelResponse:
         """The model's response to the thread's history and one more message, and no more.
 
         It stops at the response: the tool calls in it are not carried out.
@@ -893,10 +893,11 @@ class Runner[AppDepsT]:
             message_history=history,
             conversation_id=thread_id,
         ) as run:
-            async for node in run:
-                if Agent.is_call_tools_node(node):
-                    return node.model_response
-        return None
+            nodes = aiter(run)
+            node = await anext(nodes)
+            while not Agent.is_call_tools_node(node):
+                node = await anext(nodes)  # a run that ends first raises: it is a failure
+            return node.model_response
 
     def _model_of(self, name: str | None) -> Model | None:
         """The model a thread's latest run asked for, if the host knows it; else the agent's own."""

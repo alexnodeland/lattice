@@ -19,6 +19,7 @@ from artifactr.agent.shown import shown, without
 from artifactr.core import (
     Actor,
     AnswerDeferred,
+    CommandResult,
     CompactThread,
     MarkdownArtifact,
     RespondToProposal,
@@ -326,7 +327,7 @@ async def test_a_followed_artifact_is_shown_as_far_as_the_limit(
 type Step = str | tuple[str, dict[str, Any]]
 
 
-def _read() -> Step:
+def read_plan() -> Step:
     return ("read_artifact", {"artifact_id": "plan"})
 
 
@@ -349,12 +350,26 @@ class Chat:
             step = self.script[number - 1]
             if (act := self.during.get(number)) is not None:
                 await act()  # it may send requests of its own, which come before this answer
+            if step == FAILS:
+                return httpx2.Response(400, json={"error": {"message": "the model fell over"}})
             if not body.get("stream"):  # the request for a summary is not streamed
-                assert isinstance(step, str), "a summary is asked for in words"
-                message = {"role": "assistant", "content": step}
-                choice = {"index": 0, "message": message, "finish_reason": "stop"}
+                message: dict[str, Any] = {"role": "assistant", "content": step}
+                reason = "stop"
+                if not isinstance(step, str):
+                    name, args = step
+                    function = {"name": name, "arguments": json.dumps(args)}
+                    call = {"id": "call_s", "type": "function", "function": function}
+                    message = {"role": "assistant", "content": None, "tool_calls": [call]}
+                    reason = "tool_calls"
+                choice = {"index": 0, "message": message, "finish_reason": reason}
                 head = {"id": "x", "object": "chat.completion", "created": 0, "model": "local"}
-                return httpx2.Response(200, json={**head, "choices": [choice]})
+                usage = {
+                    "prompt_tokens": 1234,
+                    "completion_tokens": 56,
+                    "total_tokens": 1290,
+                    "prompt_tokens_details": {"cached_tokens": 1000},
+                }
+                return httpx2.Response(200, json={**head, "choices": [choice], "usage": usage})
             chunks = _chunks(step, number)
             events = [*(json.dumps(chunk) for chunk in chunks), "[DONE]"]
             return httpx2.Response(
@@ -377,12 +392,24 @@ class Chat:
 
     async def say(self, words: str) -> None:
         await started(await self.runner.send(self.ws, self.thread.id, words)).wait()
+        await self.runner.drain()  # a database's claim is released a moment after the run ends
 
-    async def compact(self) -> None:
+    async def compact(self, note: str = "") -> CommandResult:
         result = await self.runner.execute(
-            self.ws, CompactThread(thread_id=self.thread.id), command_id=f"c{len(self.sent)}"
+            self.ws,
+            CompactThread(thread_id=self.thread.id, note=note),
+            command_id=f"c{len(self.sent)}",
         )
         assert result.ok, result.rejection
+        return result
+
+    async def try_compact(self, note: str = "") -> CommandResult:
+        """Compact, whatever comes of it."""
+        return await self.runner.execute(
+            self.ws,
+            CompactThread(thread_id=self.thread.id, note=note),
+            command_id=f"c{len(self.sent)}",
+        )
 
     async def edit(self, old: str, new: str) -> None:
         await self.ws.commit((await self.ws.get(Note, "plan")).edit_text(old, new))
@@ -414,6 +441,7 @@ class Chat:
 
 
 LEFT_OUT = "was left out to make room."
+FAILS = "(the gateway answers 400)"
 
 
 @pytest.fixture
@@ -425,7 +453,7 @@ async def chat(ws: Workspace, thread: Thread) -> Chat:
 
 async def test_a_compaction_between_turns_changes_one_request_and_no_other(chat: Chat) -> None:
     chat.script += [
-        _read(),  # 1
+        read_plan(),  # 1
         "Read.",
         "Nothing wrong.",  # 3
         "Looks fine.",
@@ -468,7 +496,16 @@ async def test_a_compaction_between_turns_changes_one_request_and_no_other(chat:
 
 
 async def test_what_a_kept_turn_read_is_still_what_the_agent_was_shown(chat: Chat) -> None:
-    chat.script += [_read(), "Read.", _read(), "Read again.", "Ok.", "None.", "Yes.", "Fine."]
+    chat.script += [
+        read_plan(),
+        "Read.",
+        read_plan(),
+        "Read again.",
+        "Ok.",
+        "None.",
+        "Yes.",
+        "Fine.",
+    ]
     await chat.say("Read it.")
     await chat.say("Read it again.")
     await chat.say("Ok?")
@@ -496,11 +533,11 @@ async def test_a_compaction_during_a_run_changes_one_request_and_no_other(
     chat: Chat, ws: Workspace, thread: Thread
 ) -> None:
     chat.script += [
-        _read(),  # 1
+        read_plan(),  # 1
         "Read.",
         "Nothing wrong.",  # 3
         "Ok.",  # 4
-        _read(),  # 5: the compaction is made as it is answered
+        read_plan(),  # 5: the compaction is made as it is answered
         "None.",  # 6: the request for a summary
         "Read it, and it holds.",  # 7: the first request that leaves results out
         "Anything else?",
@@ -529,11 +566,11 @@ async def test_a_compaction_during_a_run_changes_one_request_and_no_other(
 
 async def test_two_compactions_in_turn_change_two_requests(chat: Chat) -> None:
     chat.script += [
-        _read(),  # 1
+        read_plan(),  # 1
         "Read.",
         "Two.",  # 3
         "Three.",
-        _read(),  # 5
+        read_plan(),  # 5
         "Read.",
         "None.",  # 7: the request for a summary
         "Five.",  # 8: the first compaction's first request

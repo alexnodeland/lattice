@@ -283,6 +283,40 @@ async def test_a_page_whose_result_a_compaction_left_out_still_asks_before_an_ou
     assert asked.capability == "mail.send"
 
 
+async def test_a_page_a_summary_replaced_still_asks_before_an_outbound_call(
+    ws: Workspace, thread: Thread, world: World, runners: MakeRunner
+) -> None:
+    """The run's own messages stay whole, so what a summarized turn read still taints (ADR-0112)."""
+    world.page = "A long page about the crew's survey, and what to do with it. " * 5
+    script = Script(
+        call("fetch", "f1", url="https://example.com"),
+        say("Read it."),
+        say("Two."),
+        say("Three."),
+        say("Four."),
+        say('facts | The page is about a survey | "A long page about the crew\'s survey"'),
+        call("send", "s1", to="a@example.com"),
+        say("Sent."),
+    )
+    runner = runners(world.agent(script), approvals=world.store)
+    for words in ("Look at the page", "Second turn", "Third turn", "Fourth turn"):
+        await started(await runner.send(ws, thread.id, words)).wait()
+    done = await runner.execute(ws, CompactThread(thread_id=thread.id), command_id="c")
+    assert done.ok, done.rejection
+    held = (await ws.thread(thread.id)).compaction
+    assert held is not None
+    assert held.summarizes_to is not None
+    assert [line.origin for line in held.lines] == ["tool"], "a fact from a page, never a limit"
+    paused = await started(await runner.send(ws, thread.id, "Now mail them")).wait()
+    request = str(script.requests[-1])
+    assert "<conversation-summary>" in request
+    assert "Look at the page" not in request, "the turn that fetched it is summarized away"
+    assert isinstance(paused.output, DeferredToolRequests)
+    assert world.done == ["fetch https://example.com"], "the mail was not sent"
+    [asked] = world.store.all()
+    assert asked.capability == "mail.send"
+
+
 async def test_what_is_left_out_of_a_request_still_counts_by_its_tool_for_the_taint(
     ws: Workspace, thread: Thread, world: World, runners: MakeRunner
 ) -> None:

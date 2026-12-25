@@ -201,15 +201,13 @@ def _rendered(compaction: Compaction, hidden: AbstractSet[ArtifactId]) -> str:
 
 def _carried_line(item: Carried) -> str:
     about = "" if item.artifact_id is None else f" (about {item.artifact_id})"
-    match item.kind:
-        case "proposal":
-            return f"- Proposal {item.id}{about} awaits review."
-        case "approval":
-            return f"- The call {item.id} to {item.tool}{about} awaits approval."
-        case "question":
-            return f"- The question {item.id} awaits an answer."
-        case "artifact":
-            return f"- This chat follows {item.id}."
+    if item.kind == "proposal":
+        return f"- Proposal {item.id}{about} awaits review."
+    if item.kind == "approval":
+        return f"- The call {item.id} to {item.tool}{about} awaits approval."
+    if item.kind == "question":
+        return f"- The question {item.id} awaits an answer."
+    return f"- This chat follows {item.id}."
 
 
 def summarized(
@@ -322,10 +320,14 @@ def cover_of(
 
 def _begins(message: ModelMessage) -> str | None:
     """How a message's first words begin, as far as is enough to find it."""
-    for part in message.parts if isinstance(message, ModelRequest) else ():
-        if isinstance(part, UserPromptPart) and isinstance(part.content, str):
-            return " ".join(part.content.split())[:80] or None
-    return None
+    if not isinstance(message, ModelRequest):
+        return None
+    prompts = [
+        " ".join(part.content.split())
+        for part in message.parts
+        if isinstance(part, UserPromptPart) and isinstance(part.content, str)
+    ]
+    return prompts[0][:80] or None if prompts else None
 
 
 def cut_of(

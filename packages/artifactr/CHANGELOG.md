@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.21.0...artifactr-v0.22.0) (2026-12-25)
+
+
+### Features
+
+* **artifactr:** give a chat limits of its own, bounded by its workspace and its model ([#1702](https://github.com/alexnodeland/lattice/issues/1702)) ([ef5c6f5](https://github.com/alexnodeland/lattice/commit/ef5c6f5d7afa18c6acca6c29e65d56ae41a2723f))
+
 ## [0.21.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.20.0...artifactr-v0.21.0) (2026-12-25)
 
 

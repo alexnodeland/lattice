@@ -455,7 +455,6 @@ class Runner[AppDepsT]:
         self._looks: set[asyncio.Task[None]] = set()
         self._waiting: set[_ThreadKey] = set()
         self._closed = False
-        self._said_refused = False
         self._telemetry = Telemetry(tracer_provider=tracer_provider, meter_provider=meter_provider)
 
     async def execute(
@@ -840,36 +839,21 @@ class Runner[AppDepsT]:
         """Compact the thread before its turn's first request, if it is due (ADR-0114).
 
         Whatever goes wrong, the turn goes on: only a stop, which stops both, gets out of here.
+        The thread's setting asks for it, not the turn's author, who may post and not compact: so
+        it is recorded as a step of the turn, by the Runner. That it may is asked before a model
+        is, whose answer would otherwise be paid for and refused.
         """
         workspace, thread_id = session.workspace, session.thread_id
         try:
             due = compaction_due(await workspace.thread_context(thread_id, model=turn.model))
-            if due is not None and await self._may_compact(_runner(workspace), thread_id):
+            if due is not None:
+                recording = Access(action="artifactr:record", thread_id=thread_id)
+                await _runner(workspace).check(recording)
                 await self._compact_itself(turn, session, due)
         except Exception:
             logger.exception(
                 "compacting thread %s by itself failed, and its turn goes on without", thread_id
             )
-
-    async def _may_compact(self, runner: Workspace, thread_id: ThreadId) -> bool:
-        """Whether the application lets the Runner compact a thread nobody asked it to.
-
-        It is the thread's setting that asks for it, not the turn's author, who may post and not
-        compact. An application that refuses its own Runner turns it off: that is said once.
-        """
-        try:
-            await runner.check(Access(action="artifactr:compact_thread", thread_id=thread_id))
-        except Forbidden as refused:
-            if not self._said_refused:
-                self._said_refused = True
-                logger.warning(
-                    "no chat is compacted by itself where the application's authorize refuses "
-                    "the runner artifactr:compact_thread, as in workspace %s: %s (said once)",
-                    runner.workspace_id,
-                    refused,
-                )
-            return False
-        return True
 
     async def _compact_itself(
         self, turn: "_Turn", session: Session[AppDepsT], due: CompactionDue

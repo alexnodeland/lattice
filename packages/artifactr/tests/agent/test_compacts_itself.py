@@ -8,7 +8,6 @@ summary, since each one costs what a whole request does.
 import asyncio
 import itertools
 import json
-import logging
 import re
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
@@ -544,36 +543,35 @@ async def test_what_it_spends_is_the_turns_authors_as_one_they_asked_for_is(
     assert by_itself["trace_user_id"] == "bob"
 
 
-async def test_someone_who_may_post_and_not_compact_has_their_thread_compacted(
+async def test_where_nobody_may_compact_not_even_the_runner_a_chat_still_does_by_itself(
     make: MakeRoom,
 ) -> None:
-    def only_the_runner(actor: Actor, access: Access) -> bool:
-        return access.action == "artifactr:compact_thread" and not isinstance(actor, SystemActor)
-
-    room = await make(refuses=only_the_runner)
+    """Its setting asks for it: it is a step of a turn, which whoever posts may start."""
+    room = await make(refuses=lambda _actor, access: access.action == "artifactr:compact_thread")
     for _ in range(6):
         await room.turn(1_400)
     assert len(room.asked) == 1
-    assert len(await room.compactions()) == 1
+    [event] = await room.compactions()
+    assert event.automatic is not None
     asks = CompactThread(thread_id=room.thread.id)
     done = await room.runner.execute(await room.as_(ALICE), asks, command_id="c")
     assert done.rejection is not None
     assert done.rejection["type"] == "forbidden"
 
 
-async def test_an_application_that_refuses_its_runner_is_told_once(
-    make: MakeRoom, caplog: pytest.LogCaptureFixture
+async def test_where_the_runner_may_not_record_no_model_is_asked_for_nothing(
+    make: MakeRoom,
 ) -> None:
-    room = await make(refuses=lambda _actor, access: access.action == "artifactr:compact_thread")
-    with caplog.at_level(logging.WARNING, logger="artifactr.agent"):
-        for _ in range(8):
-            await room.turn(1_400)
+    """The turn's agent records its steps, so a turn runs where the Runner is refused."""
+
+    def the_runner(actor: Actor, access: Access) -> bool:
+        return access.action == "artifactr:record" and isinstance(actor, SystemActor)
+
+    room = await make(refuses=the_runner, raises=True)
+    for _ in range(8):
+        await room.turn(1_400)
     assert room.asked == []
     assert await room.compactions() == []
-    said = [
-        record for record in caplog.records if "no chat is compacted by itself" in record.message
-    ]
-    assert len(said) == 1
 
 
 # ─── where nothing is known, nothing happens ──────────────────────────────────

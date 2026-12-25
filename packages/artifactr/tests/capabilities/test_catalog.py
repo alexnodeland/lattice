@@ -321,6 +321,12 @@ async def test_a_thread_is_compacted_by_a_call_and_one_with_nothing_to_clear_is_
             expected += " The turns before its newest two are summarized in 1 checked lines."
         assert told == expected
         assert compaction.note == "x"
+        assert compaction.automatic is None, "someone asked for it"
+        by_itself = {"run_id": "r", "used_tokens": 9, "start_tokens": 8, "maximum_tokens": 10}
+        [compact] = [c for c in provider.capabilities(HERE) if c.name.endswith("compact_thread")]
+        for said in ({"automatic": by_itself}, {"cut": {"automatic": by_itself}}):
+            with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+                await provider.call(compact, {"thread_id": thread.id, **said}, context())
     finally:
         await runner.aclose()
 

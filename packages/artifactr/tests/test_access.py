@@ -13,7 +13,7 @@ import inspect
 import time
 import typing
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -32,9 +32,13 @@ from artifactr.connect import RUN_CODE
 from artifactr.core import (
     Actor,
     AgentActor,
+    AutomaticCompaction,
     Command,
+    CompactThread,
     CreateThread,
+    Cut,
     ExternalAgentActor,
+    Forbidden,
     ProposeChange,
     RunStarted,
     SystemActor,
@@ -447,6 +451,83 @@ def test_every_websocket_command_asks_for_the_actions_of_the_methods_it_calls(
             while ws.receive_json().get("command_id") != name:
                 pass
             assert recorder.by(ALICE) == actions, name
+
+
+# ─── a compaction nobody asked for ───────────────────────────────────────────
+
+BY_ITSELF = AutomaticCompaction(
+    run_id=RUN, used_tokens=8_500, start_tokens=8_000, maximum_tokens=10_000
+)
+CUT = Cut(clears_to=datetime(2026, 12, 25, tzinfo=UTC), tokens_before=8_000, tokens_after=1_000)
+
+
+@pytest.mark.parametrize(
+    "actor", [ALICE, CLIENT, SystemActor()], ids=["person", "outside-agent", "application"]
+)
+@pytest.mark.parametrize(
+    ("cut", "asks", "other"),
+    [
+        (CUT, "artifactr:compact_thread", "artifactr:record"),
+        (
+            CUT.model_copy(update={"automatic": BY_ITSELF}),
+            "artifactr:record",
+            "artifactr:compact_thread",
+        ),
+    ],
+    ids=["asked-for", "by-itself"],
+)
+async def test_a_compaction_nobody_asked_for_is_a_step_of_a_turn_and_one_asked_for_isnt(
+    workspaces: Workspaces, recorder: Recorder, actor: Actor, cut: Cut, asks: str, other: str
+) -> None:
+    """Whoever commits one: saying that it was automatic takes the right to record a turn."""
+    seeded = await _seed(workspaces, recorder)
+    ws = seeded.as_actor(actor)
+    recorder.refused = frozenset({asks})
+    with pytest.raises(Forbidden):
+        await ws.commit(CompactThread(thread_id=THREAD), cut=cut)
+    assert recorder.by(actor) == [asks]
+    assert (await seeded.thread(THREAD)).compaction is None
+    recorder.refused = frozenset({other})
+    await ws.commit(CompactThread(thread_id=THREAD), cut=cut)
+    compaction = (await seeded.thread(THREAD)).compaction
+    assert compaction is not None
+    assert compaction.automatic == cut.automatic
+
+
+SAID = {
+    **{name: value for name, value in CUT.model_dump(mode="json").items() if name != "reason"},
+    "automatic": BY_ITSELF.model_dump(mode="json"),
+    "cut": {**CUT.model_dump(mode="json"), "automatic": BY_ITSELF.model_dump(mode="json")},
+}
+"""What only the Runner says of a compaction, and the whole of it."""
+
+
+def test_what_only_the_runner_says_of_a_compaction_is_no_field_of_the_command() -> None:
+    assert set(CompactThread.model_fields) == {"type", "thread_id", "compaction_id", "note"}
+    assert set(Cut.model_fields) - set(SAID) == {"reason"}
+    assert not set(SAID) & set(CompactThread.model_fields)
+
+
+@pytest.mark.parametrize("name", sorted({*SAID, "reason"}))
+def test_no_surface_lets_a_client_say_that_a_compaction_was_automatic(
+    client: TestClient, recorder: Recorder, name: str
+) -> None:
+    """Refused as no command at all, over REST and the WebSocket, whatever the sender may do."""
+    fields = {"type": "compact_thread", "thread_id": THREAD, name: SAID.get(name, "why")}
+    frame = {"type": "command", "command_id": "c1", "command": fields}
+    refused = client.post(f"/workspaces/{WORKSPACE}/commands", json=frame)
+    assert refused.status_code == 422
+    assert "Extra inputs are not permitted" in refused.text
+    with client.websocket_connect(f"/workspaces/{WORKSPACE}/stream") as ws:
+        ws.send_json({"type": "hello", "protocol": "artifactr.v1"})
+        _wait_for(lambda: len(recorder.asked) >= len(CONNECT))
+        ws.send_json(frame)
+        while (error := ws.receive_json())["type"] != "error":
+            pass
+        assert "Extra inputs are not permitted" in error["message"]
+    assert "artifactr:record" not in recorder.by(ALICE)
+    thread = client.get(f"/workspaces/{WORKSPACE}/threads/{THREAD}").json()
+    assert thread["compaction"] is None
 
 
 # ─── every MCP tool and resource ─────────────────────────────────────────────

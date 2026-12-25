@@ -175,9 +175,10 @@ ACTIONS: Final = frozenset(
 )
 """Every action a :class:`Workspace` asks ``authorize`` about: the complete catalog.
 
-An action is ``artifactr:`` and a name. A command's is its ``type``, a read's is ``read_`` and
-what it reads, and opening a workspace is ``artifactr:open``. ``artifactr:read_workspaces``,
-listing a tenant's workspaces, is the one asked with no workspace.
+An action is ``artifactr:`` and a name. A command's is its ``type``, except a compaction nobody
+asked for, which is recorded as a step of its turn (ADR-0114). A read's is ``read_`` and what it
+reads, and opening a workspace is ``artifactr:open``. ``artifactr:read_workspaces``, listing a
+tenant's workspaces, is the one asked with no workspace.
 """
 
 
@@ -600,7 +601,10 @@ class Workspace:
             claim: A thread's claim, ``(thread_id, holder)``, that fences the command: it is
                 applied only while ``holder`` has the thread (:meth:`claim_thread`).
             cut: For a ``CompactThread``, where to cut the thread's history, which only whoever
-                reads it can say: the Runner does (ADR-0110). Without one it is refused.
+                reads it can say: the Runner does (ADR-0110). Without one it is refused. One
+                that says it is ``automatic`` is part of the turn it makes room for, so
+                ``authorize`` is asked for ``artifactr:record``, as for the turn's other steps,
+                and not for ``artifactr:compact_thread`` (ADR-0114). No surface takes a cut.
 
         Returns:
             What the command did, with the ``seq`` of the last event it appended.
@@ -625,7 +629,7 @@ class Workspace:
             try:
                 _check_text(command, cursor, claim)
                 answered = await self._answered(command)
-                command, asked = await self._unhidden(command, answered)
+                command, asked = await self._unhidden(command, answered, cut)
                 await self._gate(command, answered)
                 for access in asked:
                     await self._authorize(access)
@@ -804,7 +808,7 @@ class Workspace:
         return None
 
     async def _unhidden(
-        self, command: Command, answered: Proposal | None
+        self, command: Command, answered: Proposal | None, cut: Cut | None
     ) -> tuple[Command, list[Access]]:
         """Refuse a command about what its actor can't see, and return what to ask ``authorize``.
 
@@ -814,7 +818,7 @@ class Workspace:
         as the proposal or run itself if the item is hidden. A focus may name no hidden
         artifact, and keeps those the actor can't see, which it can't have chosen to drop.
         """
-        access = _access(command)
+        access = _access(command, cut)
         if access.thread_id is not None or access.artifact_id is not None:
             _not_hidden(access, await self.hidden())
         asked = [access]
@@ -1452,10 +1456,16 @@ def _lose(key: str, lost: asyncio.Event) -> None:
     lost.set()
 
 
-def _access(command: Command) -> Access:
-    """What a command asks ``authorize`` for: its type, and the thread and artifact it names."""
+def _access(command: Command, cut: Cut | None) -> Access:
+    """What a command asks ``authorize`` for: its type, and the thread and artifact it names.
+
+    A compaction nobody asked for is a step of the turn it makes room for, as its cut says
+    (ADR-0114).
+    """
     action = f"artifactr:{command.type}"
     match command:
+        case CompactThread() if cut is not None and cut.automatic is not None:
+            return Access(action="artifactr:record", thread_id=command.thread_id)
         case ProposeChange(change=change):
             return Access(action=action, thread_id=change.thread_id, artifact_id=change.artifact_id)
         case CreateArtifact() | EditArtifact() | ArchiveArtifact():

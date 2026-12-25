@@ -28,7 +28,7 @@ Outside its own series, a record is named with its package, as in "reflexr ADR-0
 | [0020](0020-the-telemetry-contract-needs-no-extra.md) | The telemetry contract needs no extra | Accepted |
 | [0021](0021-the-refusal-schema-needs-no-extra.md) | The refusal schema needs no extra | Accepted |
 | [0022](0022-litellm-requests-carry-the-propagated-trace-tags.md) | LiteLLM requests carry the propagated trace tags | Accepted |
-| [0023](0023-publishing-to-pypi-from-the-release-workflow.md) | Publishing to PyPI from the release workflow | Accepted, amended by [0026](0026-a-distribution-needs-a-reason-integrations-are-extras.md); approval rule superseded by [0031](0031-one-approval-publishes-every-package-a-release-made.md) |
+| [0023](0023-publishing-to-pypi-from-the-release-workflow.md) | Publishing to PyPI from the release workflow | Accepted, amended by [0026](0026-a-distribution-needs-a-reason-integrations-are-extras.md); approval rule and exact-version check superseded by [0031](0031-one-approval-publishes-every-package-a-release-made.md) |
 | [0024](0024-a-parallel-batched-merge-queue.md) | A parallel, batched merge queue | Accepted, amended 2026-10-30; amended by [0045](0045-pull-requests-run-the-checks-and-the-merge-queue-runs-the-jobs-that-build-and-start.md) |
 | [0025](0025-formal-specs-in-tla-and-lean.md) | Formal specs in TLA+ and Lean | Accepted, amended 2026-12-24 |
 | [0026](0026-a-distribution-needs-a-reason-integrations-are-extras.md) | A distribution needs a reason; integrations are extras | Accepted |
@@ -36,7 +36,7 @@ Outside its own series, a record is named with its package, as in "reflexr ADR-0
 | [0028](0028-a-stuck-test-fails-by-a-signal-and-its-worker-carries-on.md) | A stuck test fails by a signal, and its worker carries on | Accepted |
 | [0029](0029-each-wheel-checked-at-its-floors.md) | Each wheel checked at its floors | Accepted |
 | [0030](0030-settings-typed-declared-in-lattice-core-and-only-narrowed-below.md) | Settings: typed, declared in lattice-core, and only narrowed below the operator | Accepted, amended by 0038 and 0051, and amended 2026-12-24 |
-| [0031](0031-one-approval-publishes-every-package-a-release-made.md) | One approval publishes every package a release made | Accepted |
+| [0031](0031-one-approval-publishes-every-package-a-release-made.md) | One approval publishes every package a release made | Accepted, amended 2026-12-25 |
 | [0032](0032-the-capability-registry-in-lattice-core-four-tiers-three-effects-and-entry-points.md) | The capability registry in lattice-core: four tiers, three effects, and entry points | Accepted |
 | [0033](0033-egress-pinned-by-an-original-dst-cluster-that-the-authorizer-addresses.md) | Egress pinned by an ORIGINAL_DST cluster that the authorizer addresses | Accepted |
 | [0034](0034-two-secrets-stores-in-0-3-0-supabase-vault-where-postgres-can-hold-it-aws-secrets-manager-on-aws.md) | Two secrets stores in 0.3.0: Supabase Vault where Postgres can hold it, AWS Secrets Manager on AWS | Accepted |

@@ -8,6 +8,7 @@ tenant's alone.
 
 import asyncio
 from datetime import datetime, timedelta
+from typing import NoReturn
 
 import pytest
 
@@ -670,6 +671,109 @@ async def test_an_id_that_isnt_an_approvals_is_unknown(storage: Storage, id: str
         await approvals.get(id)
     with pytest.raises(UnknownApproval):
         await approvals.answer(id, _answer(), subject=_as(BOB))
+
+
+APPROVER = Role(name="approver", actions=frozenset({"grantr:answer_approval"}))
+"""A tenant's own role: its holders answer, and see no restricted item for it."""
+
+A1 = Resource(kind="artifact", workspace="w1", id="a1")
+"""The artifact the request edits."""
+
+
+@pytest.mark.parametrize(
+    ("who", "answerers", "workspace"),
+    [
+        (ERIN, Answerers(subjects=frozenset({ERIN.id})), "w1"),
+        (ERIN, Answerers(groups=frozenset({APPROVERS.id})), "w1"),
+        (ERIN, BY_ACTION, "w1"),
+        (BOT, BY_ACTION, "w1"),
+        (CAROL, Answerers(subjects=frozenset({CAROL.id})), "w1"),
+        (ERIN, Answerers(subjects=frozenset({ERIN.id})), None),
+    ],
+    ids=["named", "in a group", "by a role", "a principal", "asked for", "of the whole tenant"],
+)
+async def test_what_is_restricted_from_an_answerer_is_not_there_and_only_denied(
+    storage: Storage, who: User | ServicePrincipal, answerers: Answerers, workspace: str | None
+) -> None:
+    grants = await _grants(storage)
+    await grants.define_role("acme", APPROVER, by=ALICE)
+    await grants.grant("acme", "approver", on=W1, to=ERIN, by=ALICE)
+    await grants.grant("acme", "approver", on=W1, to=BOT, by=ALICE)
+    approvals = _store(grants, Clock())
+    asked = await approvals.ask(_request(answerers, workspace=workspace))
+    scope = Scope(tenant_id="acme", workspace_id="w1")
+    listed = [asked] if workspace else []
+    assert await approvals.shown(asked.id, _as(who)) == asked
+    assert await approvals.answerable("acme", _as(who)) == [asked]
+    assert await approvals.pending(scope, _as(who)) == listed
+    await grants.restrict("acme", A1, by=ALICE)
+    with pytest.raises(UnknownApproval):
+        await approvals.shown(asked.id, _as(who))
+    assert await approvals.answerable("acme", _as(who)) == []
+    assert await approvals.pending(scope, _as(who)) == []
+    with pytest.raises(NotAnAnswerer, match="may not see what approval"):
+        await approvals.answer(asked.id, _answer(), subject=_as(who))
+    assert (await approvals.get(asked.id)).state == "pending"
+    denied = await approvals.answer(asked.id, _answer(approved=False), subject=_as(who))
+    assert denied.state == "denied"
+
+
+async def test_who_sees_the_restricted_item_reads_and_approves_as_before(storage: Storage) -> None:
+    grants = await _grants(storage)
+    approvals = _store(grants, Clock())
+    await grants.restrict("acme", A1, by=ALICE)
+    await grants.restrict("acme", Resource(kind="thread", workspace="w1", id="t9"), by=ALICE)
+    asked = await approvals.ask(_request(Answerers(subjects=frozenset({CAROL.id, ERIN.id}))))
+    await grants.grant("acme", "viewer", on=A1, to=CAROL, by=ALICE)
+    assert await approvals.shown(asked.id, _as(CAROL)) == asked, "granted a role on the item"
+    assert await approvals.answerable("acme", _as(ERIN)) == []
+    await grants.restrict("acme", A1, restricted=False, by=ALICE)
+    assert await approvals.answerable("acme", _as(ERIN)) == [asked], "only t9 is restricted now"
+    of_thread = Rendering(title="Post", diff="+ hello, in t9")
+    posts = _request(asked.answerers).model_copy(update={"rendering": of_thread})
+    await approvals.ask(posts)
+    assert await approvals.answerable("acme", _as(ERIN)) == [asked], "a thread's id, in a diff"
+    by_action = await approvals.ask(_request())
+    await grants.restrict("acme", A1, by=ALICE)
+    settled = await approvals.answer(by_action.id, _answer(), subject=_as(BOB))
+    assert settled.state == "approved", "a workspace's admin sees every restricted item in it"
+
+
+async def test_a_store_not_told_who_sees_a_restricted_item_shows_it_to_no_one() -> None:
+    storage = InMemoryStorage()
+    grants = await _grants(storage)
+    asked = await _store(grants, Clock()).ask(_request())
+
+    async def yes(*_: object) -> bool:
+        return True
+
+    def only_reads(_: str) -> NoReturn:
+        raise AssertionError
+
+    bare = GrantrApprovals(storage, change=only_reads, holds=yes, is_member=yes)
+    assert await bare.shown(asked.id, _as(BOB)) == asked
+    for on in (A1, Resource(kind="thread", workspace="w1", id="t9")):
+        await grants.restrict("acme", on, by=ALICE)
+    with pytest.raises(UnknownApproval):
+        await bare.shown(asked.id, _as(BOB))
+
+
+async def test_one_who_could_only_deny_leaves_the_asker_alone(storage: Storage) -> None:
+    grants = Grants(storage, catalogs=[ARTIFACTR, REFLEXR, PORTALR])
+    await grants.first_operator(ROOT.id)
+    await grants.create_tenant("solo", owner=ALICE.id, by=ROOT)
+    await grants.add_member("solo", ERIN, by=ALICE)
+    await grants.define_role("solo", APPROVER, by=ALICE)
+    await grants.grant("solo", "approver", on=W1, to=ERIN, by=ALICE)
+    approvals = _store(grants, Clock())
+    alone = Answerers(action="grantr:answer_approval", different_approver=True, alone=True)
+    caller = RunCaller(id="run_1", agent="helper", on_behalf_of=ALICE.id)
+    asked = await approvals.ask(_request(alone, tenant="solo", asked_by=caller))
+    with pytest.raises(NotAnAnswerer):
+        await approvals.answer(asked.id, _answer(), subject=_as(ALICE))
+    await grants.restrict("solo", A1, by=ALICE)
+    settled = await approvals.answer(asked.id, _answer(), subject=_as(ALICE))
+    assert settled.state == "approved"
 
 
 async def test_an_approval_is_its_tenants_alone(storage: Storage) -> None:

@@ -46,7 +46,7 @@ from artifactr.core import (
     ThreadMode,
     Versioned,
 )
-from artifactr.core.visibility import names
+from lattice_core.text import names
 
 CHANGES: Final = "<workspace-changes>"
 """How a message of notes on what others changed starts."""

@@ -45,3 +45,7 @@ On a restricted item, a grant on its workspace or tenant counts only if its role
 - **Listings and the log leave it out.** An artifact event from a hidden thread is kept, without the thread it came from, so a visible artifact's history stays whole.
 - **An open subscription asks again** every `hidden_refresh` (30 seconds by default), so a newly restricted item can reach an open stream until then; commands are refused at once.
 - **An agent's tools read as the person the turn acts for,** so a chat can't surface what its person may not see.
+
+## Approvals about a restricted item
+
+An approval shows what a call would do. One that names a restricted item isn't shown or listed to someone it is restricted from, even if they may answer approvals, and they can't approve it ([ADR-0040](../adr/0040-approvals-over-the-admin-api-read-by-who-may-answer-them-answered-on-portalrs-pages.md)'s amendment). A role granted on the item lets them. The workspace's admins, and the tenant's, always can.

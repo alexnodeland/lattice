@@ -136,6 +136,7 @@ A person's own settings are the layer below a workspace's ([lattice ADR-0051](..
 - **`expire_due()` is the sweep:** in each tenant, in a transaction of its own, it expires every pending approval past its deadline.
 - **`withdraw`** closes a pending one when its run stops. **`pending(scope, subject)`** lists what a subject may answer in a workspace, oldest first, and **`answerable(tenant, subject)`** in every workspace of the tenant. **`watch`** reads an approval every `poll` until it is settled.
 - **`shown(id, subject)`** is an approval as it stands, whatever its state, to whoever may answer it and to the person it was asked for, while each is a member of its tenant; to anyone else it is unknown ([ADR-0040](adr/0040-approvals-over-the-admin-api-read-by-who-may-answer-them-answered-on-portalrs-pages.md)).
+- **What is restricted from someone stays so on an approval.** One that names a thread or artifact restricted from them, by its id anywhere in what it shows, isn't shown or listed to them, and they can't approve it. They may still deny it from its thread, where artifactr says only that a call waits. The same check, `lattice_core.text.names`, leaves such a call out of a thread ([ADR-0040](adr/0040-approvals-over-the-admin-api-read-by-who-may-answer-them-answered-on-portalrs-pages.md)'s amendment).
 
 ## Bindings
 

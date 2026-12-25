@@ -1,9 +1,9 @@
-"""holds_nul: a NUL character anywhere in the text a value holds."""
+"""What a value's text holds: a NUL character anywhere, or the id of an item."""
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
-from lattice_core.text import holds_nul
+from lattice_core.text import holds_nul, names
 
 NUL = "a\x00b"
 
@@ -43,3 +43,24 @@ def test_deep_data_cannot_exhaust_recursion() -> None:
     for _ in range(10_000):
         nested = [nested]
     assert not holds_nul(nested)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "art_1",
+        "see art_1.",
+        {"artifact": "art_1"},
+        {"art_1": None},
+        [1, True, {"deep": ["art_1"]}],
+        '{"id": "a\\"b"}',
+    ],
+)
+def test_an_items_id_anywhere_names_it(value: JsonValue) -> None:
+    assert names(value, {"art_1", 'a"b'})
+
+
+@pytest.mark.parametrize("value", ["art_2", {"artifact": "art_2"}, [], {}, 1, 1.5, True, None])
+def test_what_holds_no_id_names_nothing(value: JsonValue) -> None:
+    assert not names(value, {"art_1"})
+    assert not names("art_1", frozenset())

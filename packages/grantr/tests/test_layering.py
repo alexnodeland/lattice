@@ -33,6 +33,7 @@ LAYERS: dict[str, tuple[set[str], set[str]]] = {
             "lattice_core.enforcement",
             "lattice_core.bindings",
             "lattice_core.commands",
+            "lattice_core.text",
         },
     ),
     "telemetry": ({"grantr.core", "grantr.telemetry"}, {"opentelemetry", *OTEL_API}),

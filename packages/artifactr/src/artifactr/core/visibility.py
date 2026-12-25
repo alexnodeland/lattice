@@ -7,12 +7,10 @@ artifact event committed from a hidden thread keeps its artifact's history whole
 thread and run it came from.
 """
 
-import json
-from collections.abc import Collection
 from collections.abc import Set as AbstractSet
 from typing import Protocol
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from artifactr.core.actors import Actor, AgentActor
 from artifactr.core.artifacts import Artifact, Versioned
@@ -35,6 +33,7 @@ from artifactr.core.events import (
 from artifactr.core.feedback import ArtifactTarget
 from artifactr.core.ids import ArtifactId, ThreadId
 from artifactr.core.state import Proposal, Revision, Run, Thread
+from lattice_core.text import names
 
 
 class Hides(Protocol):
@@ -67,23 +66,6 @@ class Visibility(BaseModel):
 def hides_nothing(hidden: Hides) -> bool:
     """Whether nothing is hidden, so every read is as stored."""
     return not hidden.threads and not hidden.artifacts
-
-
-def names(value: JsonValue, hidden: Collection[str]) -> bool:
-    """Whether a text, or any text within JSON data, names something hidden: holds its id.
-
-    An id counts within a longer word too, and as JSON would write it. That can leave out more
-    than it must where ids are short, and never less.
-    """
-    match value:
-        case str():
-            return any(item in value or json.dumps(item)[1:-1] in value for item in hidden)
-        case dict():
-            return any(names(key, hidden) or names(item, hidden) for key, item in value.items())
-        case list():
-            return any(names(item, hidden) for item in value)
-        case _:
-            return False
 
 
 def artifact_of(envelope: Envelope) -> ArtifactId | None:

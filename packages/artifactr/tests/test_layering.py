@@ -35,7 +35,14 @@ LAYERS: dict[str, tuple[set[str], set[str]]] = {
     # lattice-core's helpers, shared with reflexr (lattice ADR-0018).
     "core": (
         {"artifactr.core"},
-        {"pydantic", "jsonpatch", "jsonpointer", "lattice_core.context", "lattice_core.schema"},
+        {
+            "pydantic",
+            "jsonpatch",
+            "jsonpointer",
+            "lattice_core.context",
+            "lattice_core.schema",
+            "lattice_core.text",
+        },
     ),
     # The telemetry contract's MetricsDetail, which needs no extra (lattice ADR-0020).
     "telemetry": (
@@ -67,6 +74,7 @@ LAYERS: dict[str, tuple[set[str], set[str]]] = {
             "lattice_core.context",
             "lattice_core.models",
             "lattice_core.taint",
+            "lattice_core.text",
             *OTEL_API,
         },
     ),

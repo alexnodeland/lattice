@@ -188,6 +188,30 @@
       "why": "a mark"
     },
     {
+      "fg": "good",
+      "bg": "paper",
+      "min": 3,
+      "why": "a mark"
+    },
+    {
+      "fg": "good",
+      "bg": "surface",
+      "min": 3,
+      "why": "a mark"
+    },
+    {
+      "fg": "bad",
+      "bg": "paper",
+      "min": 3,
+      "why": "a mark"
+    },
+    {
+      "fg": "bad",
+      "bg": "surface",
+      "min": 3,
+      "why": "a mark"
+    },
+    {
       "fg": "ansi-0",
       "bg": "paper",
       "min": 4.5,

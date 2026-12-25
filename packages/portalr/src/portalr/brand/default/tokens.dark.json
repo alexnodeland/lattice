@@ -70,6 +70,14 @@
       "$value": "#16181d",
       "$type": "color"
     },
+    "good": {
+      "$value": "#5aa9f5",
+      "$type": "color"
+    },
+    "bad": {
+      "$value": "#f0903a",
+      "$type": "color"
+    },
     "chart": {
       "1": {
         "$value": "#c8aaf2",

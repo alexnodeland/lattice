@@ -220,9 +220,11 @@ named (ADR-0097): an ``Access`` with that ``model``."""
 _RUNNER: Final = SystemActor(name="runner")
 
 _ANSWER: Final = "artifactr:answer_deferred"
-_COMPACT: Final = "artifactr:compact_thread"
 """Answering a paused run's request, which artifactr asks before the store of approvals."""
 """Who the Runner's own work acts as: holding threads, keeping its cursors, planning turns."""
+
+_COMPACT: Final = "artifactr:compact_thread"
+"""Compacting a thread, which is asked of whoever does it and of whoever is told that they may."""
 
 type _ThreadKey = tuple[TenantId, WorkspaceId, ThreadId]
 """A thread, wherever it is: thread ids are unique only within a workspace."""

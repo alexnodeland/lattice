@@ -140,14 +140,20 @@ async def notices(room: Room) -> list[str]:
     return [e.content for e in said if e.kind == "notice" and "no reply" in e.content]
 
 
-async def filled(make: MakeRoom, *first: Any, auto: bool | None = False, **how: Any) -> Room:
-    """A thread that has used 9,600 or so of its 10,000 tokens, and is left to its people."""
+async def filled(
+    make: MakeRoom, *first: Any, auto: bool | None = False, talk: bool = False, **how: Any
+) -> Room:
+    """A thread that has used 9,600 or so of its 10,000 tokens, and is left to its people.
+
+    Its newest turn looks something up, which can be left out two turns later; not if it is all
+    ``talk``.
+    """
     room = await make(**how)
     assert (await limit(room, "compact:auto", value=False)).ok
-    await room.turn(500 if first else 1_400, *first)
+    await room.turn(500 if first else 2_000 if talk else 1_400, *first)
     for _ in range(4):
         await room.turn(1_400)
-    await room.turn(1_400, *LOOKS_UP)
+    await (room.turn(1_345) if talk else room.turn(1_400, *LOOKS_UP))
     if auto is not False:
         assert (await limit(room, "compact:auto", value=auto)).ok
     assert MAXIMUM - 500 <= await room.used() < MAXIMUM
@@ -536,21 +542,33 @@ async def test_a_shorter_message_is_a_way_out(make: MakeRoom) -> None:
     await accepted(room, await say(room))
 
 
+async def limited(make: MakeRoom, *, own: bool, **how: Any) -> Room:
+    """A thread filled to a maximum that someone set: its own, which may be raised, or not."""
+    if not own:
+        return await filled(make, **how, **capped())
+    room = await filled(make, **how, **capped(LARGE))
+    assert (await limit(room, "context-max", MAXIMUM)).ok
+    return room
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["workspaces", "its-own"])
 @pytest.mark.parametrize("writes", [nothing, fails, unfounded], ids=["none", "fails", "unfounded"])
 async def test_a_model_that_writes_no_summary_doesnt_lock_a_thread_someone_limited(
-    make: MakeRoom, writes: Any
+    make: MakeRoom, writes: Any, own: bool
 ) -> None:
-    """The model could still read the message, and all there is to do in the thread never works.
+    """The model could still read the message, and compacting the thread never works.
 
-    So one that came to nothing is a way past the maximum too, until a tenth has grown old.
+    So one that came to nothing is a way past the maximum too, until a tenth has grown old. That
+    holds where the maximum may be raised too: not everyone who may post may raise it.
     """
-    room = await filled(make, writes=writes, **capped())
+    room = await limited(make, own=own, writes=writes)
+    raises = ["raise_maximum"] if own else []
     refusals = 0
     for _ in range(12):
         said = await say(room)
         if not said.ok:
             refusals += 1
-            assert refused(said)["ways"] == ["compact", "turn_on_automatic"]
+            assert refused(said)["ways"] == ["compact", *raises, "turn_on_automatic"]
             await do(room, CompactThread(thread_id=room.thread.id))
             said = await say(room)
         await accepted(room, said)
@@ -559,11 +577,16 @@ async def test_a_model_that_writes_no_summary_doesnt_lock_a_thread_someone_limit
     assert refusals <= 3, "two long turns grew old meanwhile"
 
 
+@pytest.mark.parametrize("own", [False, True], ids=["workspaces", "its-own"])
 @pytest.mark.parametrize("writes", [nothing, fails, unfounded], ids=["none", "fails", "unfounded"])
-async def test_nor_does_it_with_automatic_compaction_on(make: MakeRoom, writes: Any) -> None:
-    room = await filled(make, auto=None, writes=writes, **capped())
+async def test_nor_does_it_with_automatic_compaction_on(
+    make: MakeRoom, writes: Any, own: bool
+) -> None:
+    """There is nothing to clear in it either, which would make room without a summary."""
+    room = await limited(make, own=own, auto=None, talk=True, writes=writes)
     for _ in range(12):
         await accepted(room, await say(room))
+    assert await room.compactions() == []
     assert 1 <= len(room.asked) <= 3, "it isn't asked for one at every turn"
 
 

@@ -187,7 +187,7 @@ except ThreadFull as full:
 - **Show its own `used_tokens`,** not the context read's, while you show the refusal. The context read adds what was said since the last request, notices too, and the refusal can't.
 - **When in doubt, the message goes through:** when no request has counted the chat, when another model did, when nobody knows the maximum, when the settings can't be read, and when someone has compacted the chat since it was counted.
 - **Some messages are never refused:** a notice, one that joins a running turn, and one that answers a paused run.
-- **A maximum that somebody set never locks a chat.** Where even compacting couldn't bring the chat under it, it refuses nothing there.
+- **A maximum that somebody set never locks a chat.** Where even compacting couldn't bring the chat under it, or where the model has just been asked for a summary and wrote none that could be used, the message goes through, unless a shorter one would fit.
 - **Send it again under a new command id.** `Runner.execute` remembers a refusal under the old one. The message id may stay the same.
 - **A message may turn out not to fit as its turn is planned,** if two were sent at once or someone lowered the maximum between. It then gets no turn, and the runner posts a notice that says why and what to do.
 

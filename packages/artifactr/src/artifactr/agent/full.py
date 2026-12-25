@@ -211,7 +211,8 @@ class Fullness:
         It isn't where the turn would make room by itself. Past what the model can read, it is.
         A maximum that somebody set is no lower, as it is read here, than what this thread can be
         brought to: a setting knows no thread, and one too low for this one would lock it. The
-        thread's own is held to where it can be raised, since that is a way out too.
+        thread's own is held to where it can be raised, since that is a way out too, unless a
+        summary has just come to nothing: not everyone who may post may raise it.
         """
         if self.limits.compact_auto.value and self.by_itself:
             return False
@@ -219,4 +220,5 @@ class Fullness:
         if source == "model":
             return True
         freed = self.cleared if self.unkept or self.summarized is None else self.summarized
-        return self.full.takes_one(freed) or (source == "chat" and self.raisable)
+        raises = source == "chat" and self.raisable and not self.unkept
+        return self.full.takes_one(freed) or raises

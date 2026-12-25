@@ -287,6 +287,7 @@ _SPECS: Final[tuple[_Spec, ...]] = (
         "Nothing is deleted, and people's words and the newest two turns are never touched.",
         "artifactr:compact_thread",
         CompactArguments,
+        reversibility="irreversible",  # until a compaction can be undone (RFC-0018)
         route=f"{HERE}/threads/{{thread_id}}",
     ),
     _read(

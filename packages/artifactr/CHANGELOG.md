@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.17.0...artifactr-v0.18.0) (2026-12-25)
+
+
+### Features
+
+* **artifactr:** compact a long chat on demand, by leaving old tool results out of each request ([#1671](https://github.com/alexnodeland/lattice/issues/1671)) ([426e655](https://github.com/alexnodeland/lattice/commit/426e655d6cd30bd7bd0e496648907fc82acd87fe))
+
+
+### Bug Fixes
+
+* **artifactr:** leave what names a hidden artifact out of a turn, the log and the live stream ([#1677](https://github.com/alexnodeland/lattice/issues/1677)) ([c7f862f](https://github.com/alexnodeland/lattice/commit/c7f862f08b9d0d6e911896d30d62efccd919c5ac))
+
 ## [0.17.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.16.0...artifactr-v0.17.0) (2026-12-25)
 
 

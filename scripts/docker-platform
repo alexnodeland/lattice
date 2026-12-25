@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Print the platform Docker itself runs on, linux/arm64 say, for the tasks and tests that start
+# containers to ask for by name:
+#
+#   DOCKER_DEFAULT_PLATFORM=$(scripts/docker-platform)
+#   export DOCKER_DEFAULT_PLATFORM
+#
+# A shell may set DOCKER_DEFAULT_PLATFORM to another platform for other work, and lattice's images
+# then don't start, or run emulated. Unsetting it isn't enough: Docker keeps the build it pulled for
+# that platform under the same digest, and uses it again whenever no platform is asked for.
+#
+# It prints nothing where Docker doesn't answer, which Docker reads as no platform; the command that
+# needs Docker then says what is wrong.
+set -euo pipefail
+if platform=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}' 2>/dev/null); then
+  printf '%s\n' "$platform"
+fi

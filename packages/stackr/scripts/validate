@@ -4,6 +4,8 @@
 # Usage: scripts/validate   (after `make env`, so `.env` exists)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+DOCKER_DEFAULT_PLATFORM=$(../../scripts/docker-platform)
+export DOCKER_DEFAULT_PLATFORM
 
 failures=0
 step() { printf '\n==> %s\n' "$*"; }

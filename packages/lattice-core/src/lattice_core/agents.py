@@ -12,6 +12,9 @@ goes through :class:`~lattice_core.enforcement.Enforcer` (lattice RFC-0011)::
   ``ApprovalRequired`` with the approval's id in its metadata, under :data:`APPROVAL`. The runner
   resumes it once the approval is answered, with the call approved and that metadata, and the tool
   calls the enforcer again with the id, which it checks.
+- **What the agent had read** goes in the same metadata under :data:`READ`, for a call whose taint
+  the policy was given: each distinct cause's capability (or event) and when, no content. The
+  person asked is told it first, as the approval's own page tells it.
 - **A refusal,** and a provider's error, reach the model as pydantic-ai's ``ToolFailed``, with
   the reason; the run goes on.
 - **Taint** is the application's to keep between calls: ``context`` builds each call's context,
@@ -72,6 +75,7 @@ from lattice_core.taint import Cause, Clean, Taint, Tainted
 
 __all__ = [
     "APPROVAL",
+    "READ",
     "REVIEW",
     "ContextOf",
     "Enforced",
@@ -83,6 +87,11 @@ __all__ = [
 
 APPROVAL: Final = "approval"
 """The key of the approval's id in a deferred call's metadata, given back when it resumes."""
+
+READ: Final = "read"
+"""The key of what the agent had read, in a deferred call's metadata, beside the approval's id: for
+each distinct cause of the taint the policy was given for the call, the capability's name or the
+event's id, and when, and nothing of the content. Absent where the caller was clean."""
 
 type ContextOf[D] = Callable[[RunContext[D]], Awaitable[CallContext]]
 """Builds a call's context from the run's: its scope, its caller, its taint, where it came from."""
@@ -101,6 +110,13 @@ type ReviewOf[D] = Callable[
 """Reviews a call that needs an approval: given the run's context, the tool's name and its
 arguments, it returns what the person asked is shown beside them, or ``None``. It may raise
 pydantic-ai's ``ModelRetry`` or ``ToolFailed``, which reach the model, and nobody is asked."""
+
+
+def _read(pending: ApprovalPending) -> dict[str, object]:
+    """What an approval's metadata says the agent had read: nothing, for a clean caller."""
+    if not pending.read:
+        return {}
+    return {READ: [cause.model_dump(mode="json", exclude_none=True) for cause in pending.read]}
 
 
 def tool_name(capability: str) -> str:
@@ -145,7 +161,9 @@ def _tool[D](
                 capability.name, arguments, await context(ctx), approval=approval
             )
         except ApprovalPending as pending:
-            raise ApprovalRequired(metadata={APPROVAL: pending.approval}) from None
+            raise ApprovalRequired(
+                metadata={APPROVAL: pending.approval, **_read(pending)}
+            ) from None
         except Refused as refused:
             raise ToolFailed(f"refused: {refused}") from None
         except CallFailed as failed:
@@ -310,7 +328,9 @@ class Enforced[D](AbstractCapability[D]):
         except ApprovalPending as pending:
             if self.pauses:
                 shown = await self._reviewed(ctx, call.tool_name, arguments, pending.approval)
-                raise ApprovalRequired(metadata={APPROVAL: pending.approval, **shown}) from None
+                raise ApprovalRequired(
+                    metadata={APPROVAL: pending.approval, **_read(pending), **shown}
+                ) from None
             await self.enforcer.withdraw(pending.approval, "the agent can't wait for an answer")
             raise ToolFailed(
                 "refused: this call needs a person's approval, and this agent can't wait for one"

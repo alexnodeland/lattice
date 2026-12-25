@@ -310,11 +310,15 @@ class ApprovalPending(Refused):
 
     Args:
         approval: The approval's id.
+        read: What the caller had read, as the approval's own ``read`` holds it: the causes of
+            the taint the policy was given for this call, each once. Empty for a clean caller,
+            and for a call resumed on an approval already answered.
     """
 
-    def __init__(self, approval: ApprovalId) -> None:
+    def __init__(self, approval: ApprovalId, read: tuple[Cause, ...] = ()) -> None:
         super().__init__("approval", f"waits for approval {approval}")
         self.approval = approval
+        self.read = read
 
 
 class ApprovalClosed(Refused):
@@ -608,6 +612,7 @@ class Enforcer:
         ):
             steps.append(Step(name="approval", passed=True, note=f"covered by {covered}"))
             return covered
+        read = context.taint.causes if isinstance(context.taint, Tainted) else ()
         asked = await self._store.ask(
             ApprovalRequest(
                 scope=context.scope,
@@ -618,11 +623,11 @@ class Enforcer:
                 asked_by=context.caller,
                 via=context.via,
                 answerers=answerers,
-                read=context.taint.causes if isinstance(context.taint, Tainted) else (),
+                read=read,
                 deadline=self._clock() + await self._open_for(context.scope),
             )
         )
-        raise ApprovalPending(asked.id)
+        raise ApprovalPending(asked.id, read)
 
     async def _open_for(self, scope: Scope) -> timedelta:
         """How long a new approval stays open: the workspace's ``approve-within``, in minutes.

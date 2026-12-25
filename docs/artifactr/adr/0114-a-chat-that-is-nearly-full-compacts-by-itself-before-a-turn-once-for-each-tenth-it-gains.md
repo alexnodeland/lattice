@@ -61,7 +61,8 @@ What is freed is counted without the artifacts the chat follows, which ADR-0110'
 
 ## Consequences
 
-- **Easier:** a long chat goes on without anyone looking after it. Any application that gives `Limits` a `window_of`, or whose settings have a `context-max`, has this from its next release on: `compact:auto` is on by default and starts at 80%. One that gives neither, as docplan, has no maximum, and nothing changes.
+- **Easier:** a long chat goes on without anyone looking after it. Any application that gives `Limits` a `window_of`, or whose settings have a `context-max`, and that lets the Runner compact, has this from its next release on: `compact:auto` is on by default and starts at 80%. One that gives neither, as docplan, has no maximum, and nothing changes.
+- **Under grantr it is off for now.** The Runner is checked as grantr's built-in `application` role, which doesn't hold `artifactr:compact_thread`: [grantr's ADR-0019](../../grantr/adr/0019-runtime-actions-and-the-application-role.md) gives it none of a person's other commands. So an application generated from stackr's template with grantr, which is its default, logs the warning once and compacts nothing by itself. To give the role that action also lets the application's code rules, which are checked as the same principal, compact a chat on demand. That is a decision of grantr's, and isn't made here.
 - **Harder:** a turn may start with a wait of as long as the model takes to write a page. A client that doesn't know `compacting` shows a turn that hasn't begun to answer.
 - **Each new turn reads the chat's context,** which is a page or more of the log and the settings. The history is read again only for a chat that is due.
 - **`Limits(window_of=...)` must be given.** The HTTP router's own `window_of` answers its context read alone, and the Runner doesn't have it.
@@ -72,6 +73,7 @@ What is freed is counted without the artifacts the chat follows, which ADR-0110'
 
 1. [x] `compaction_due`, the Runner's `_make_room`, `automatic` on the event and the thread, the `compacting` live event
 2. [x] The client's types, and a run's `compacting`
-3. [ ] A full chat refuses the message
-4. [ ] Room inside a running turn
-5. [ ] The portal shows it
+3. [ ] grantr's `application` role may compact, or it is decided that it may not
+4. [ ] A full chat refuses the message
+5. [ ] Room inside a running turn
+6. [ ] The portal shows it

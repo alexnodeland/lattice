@@ -41,37 +41,55 @@ On a wide window, Home is the main chat with the feed beside it. On a phone, a s
 
 **It is private.** Only its person reads it. This is an exception to [grantr ADR-0003](../grantr/adr/0003-visible-to-the-workspace-unless-restricted.md), where a new thread is visible to the workspace unless someone restricts it, and an ADR amends that for private chats alone. Workspace admins and tenant owners can't read one either, through the portal or any API. Whoever runs the server can, since they hold the database, and the portal says so.
 
-**It is a column, not a list of exceptions.** Today what is hidden from a reader is a set, which stays small because restricting is rare. Private chats would add one or more for each person. So a thread and an artifact each have `private_to`, the log's rows carry it too, and every read filters on it in its query. An application without grantr has the same rule.
+**A file made in it is private too, until you share it.** A letter you draft there shouldn't appear in everyone's Files as it is written. A file the workspace already had stays the workspace's: when your agent changes it from your main chat, the others see the change, and that your agent made it.
 
-Every reader follows it, and each has a test that reads as somebody else:
+What is promised is that **no text, title or id** of a private chat or file reaches anyone else. That someone is active can still show: a change to a shared file has to come from somewhere, and the workspace's log counts on.
 
-| Reader | What it gets of a private chat |
+#### How it is kept
+
+- **Private from its first row, and only ever opened.** Nothing that others could read becomes private, so no reader, cache or open stream holds something it should give back. To close a chat that others have seen, there is `restrict`, as today.
+- **On the row, not in a set.** What grantr hides from a reader today is a set, small because restricting is rare, asked for again every 30 seconds, and empty for whoever may restrict. None of that suits this. So `private_to` is a column on threads, artifacts and the log.
+- **A log row says two things:** whether it is private, and whether only the chat it came from is. The second kind is a change to a shared file. Others read it without the chat, the run or the trace, as a restricted thread's are now, and without the words the model wrote about it (a change's summary, a proposal's rationale), which were written in private.
+- **The database holds to it as well.** Each transaction names its reader, and on PostgreSQL a row-level security policy returns a private row to that reader alone. A transaction that names nobody gets no private rows, so a read that forgets fails closed. SQLite has the filter without the policy.
+- **artifactr decides, by who is asking,** since grantr doesn't know that a chat is private. An application without grantr has the same rule. Restricting a private chat is refused.
+- **lattice's own keepers read everything.** Deleting the bytes that no version of a file names, thinning old versions and taking up a turn whose process died are done over a whole workspace. A keeper says that it is one. A job that deletes and isn't one refuses, or it would take a private file's bytes for leftovers.
+
+Every reader has a test that reads as somebody else:
+
+| Reader | What it gets of a private chat or file |
 |---|---|
 | Its person, signed in | Everything |
-| The agent working in it | Everything |
-| An agent working in any other chat, also for the same person | Nothing: what it says there, others may read |
-| Lists, history, the event stream, search, the Runs page, by anyone else | Nothing, not even that it exists |
-| A person's connected apps, and other agents through the gateway | Nothing at first |
-| Rules, through relayr | No message and no turn. Changes to the workspace's files, without the chat |
-| Someone asked to approve a call made in it | The call, its arguments and what it had read, as for any approval. Not the chat |
-| Usage and cost | Tokens and money under the person's name, as today. No title |
-| Traces | Timings, model and tokens. No text, whatever the workspace's masking says |
-| Evaluation | It is never sampled. A thumbs-up is kept without the text |
-| Audit | Who did what to what, as today, without the chat's text |
+| The agent in that person's private chats | Everything |
+| An agent in any other chat, also when it works for the same person | Nothing: others read what it says there |
+| Lists, history, the event stream, live and presence frames, file contents, previews and pages, search, the Runs page, for anyone else | Nothing |
+| A person's connected apps, and other agents, over MCP, REST or ACP | Nothing at first, though they act for the person |
+| Rules, through relayr | Nothing. relayr copies what it passes on into reflexr's log |
+| Someone else who has to approve a call made there | The call and its arguments, once you have pressed Send, having been shown what they will read |
+| Usage and cost | Tokens and money under the person's name, as today, with ids |
+| Traces | Times, the model, tokens and ids. No text, nor an error's, whatever the workspace's masking says |
+| Evaluation: online evaluators, and datasets made from the log | Nothing |
+| Feedback | The thumb and its reason. Not the comment |
+| Audit | Who did what to what, as today, by id |
 
-**A file made in it is private too, until you share it.** A letter you draft there shouldn't appear in everyone's Files as it is written. Sharing is one press on the file, by its person alone, and from then on it is the workspace's like any other. A file the workspace already had stays the workspace's: when your agent changes it from your main chat, the others see that your agent did, and not that it was in a private chat.
+**Sharing** is its person's alone, asks first, and can't be taken back. It writes an event of its own, `artifact_shared` or `thread_shared`, with the state as it is then, since open streams and rules are already past the older rows. A file is shared from its current version on, and earlier drafts stay yours. A side chat is shared whole, and the dialog names the private files it made. The main chat can't be shared.
 
 ### It never ends
 
 A chat you keep for years needs three things, and [RFC-0018](0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md) has most of the first.
 
 - **Compaction,** by the same settings as any chat: when it happens, how, or not on its own. If you turn it off, or choose the way that keeps everyone's words and so can fill up, the full chat offers **Compact now** and **Start fresh**.
-- **Start fresh** draws a line. The agent is sent nothing from above it. The messages stay, you can scroll up to them, and both of you can search them. It can be undone until you write the next message. It is a fact on the log, `thread_restarted`, and works in every chat.
-- **Opening it is quick however long it is.** The portal reads the newest messages and pages back as you scroll. The server reads the model's messages from the compaction in effect or the last fresh start, not from the beginning.
+- **Start fresh** draws a line, in any chat. The agent is sent nothing from above it. The messages stay, you can scroll up to them, and both of you can search them. It is a compaction that keeps nothing, so it is recorded, shown and undone as one.
+- **Opening it is quick however long it is.** The portal reads the newest messages and pages back as you scroll. The server reads the model's messages from where the compaction in effect ends, not from the beginning, which storage can't do yet.
 
 **What should outlive a fresh start is a note.** [RFC-0017's memory](0017-lattice-at-home.md#memory-as-notes) is one note for each workspace, which everyone in it reads. So a private chat has another: "What lattice remembers about you", a private file. The agent reads both there, and `remember` in a private chat writes only to yours. Elsewhere it neither reads yours nor writes to it.
 
-**Erasing it.** lattice has no way to delete a thread. A private chat needs one: its person can erase it, which deletes its messages, summaries, tool results and search text from the database, after being told that it can't be undone. The log keeps empty rows in their place, so its numbering has no gaps. Files stay, and the dialog lists the private ones, which can go with it. Backups keep it until they expire, and the dialog says so. When someone leaves, an admin can have theirs erased, without reading it.
+**Erasing it.** lattice has no way to delete a thread. A private chat needs one. Its person can erase it, after being told that it can't be undone:
+
+- **What goes:** its messages, summaries, tool results, questions and answers, the arguments of its approvals, and its search text. The log's rows stay, emptied, so its numbering has no gaps, and `thread_erased` tells open pages.
+- **Its private files** are listed, and go too if you say so. Shared ones stay.
+- **What it can't reach:** backups until they expire, the model gateway's cache of answers, which lasts ten minutes, and whatever the model's provider keeps. The dialog says so.
+
+When someone leaves, an admin can have theirs erased, without reading it.
 
 ### Side chats
 
@@ -84,8 +102,8 @@ async def start_side_chat(title: str, task: str, folder_id: FolderId | None = No
 - **It runs as you,** with what you may do, as the turn that started it did. It carries over what that turn had read, so outside content read in one still makes the other ask.
 - **One the agent starts from your main chat is private,** until you share it. Its first message was written from your main chat. Sharing it asks about the private files it made, by name. A chat you start yourself is visible to the workspace, as now, unless you make it private as you start it.
 - **It can't start another.** At most three that the agent started work at once for one person, and a workspace may set fewer.
-- **Each turn has a limit.** Today nothing bounds how many model requests one turn may make. A setting, `turn-requests`, does, for every thread, and it comes before this tool does. At the limit the turn ends and says why.
-- **When its turn ends, the main chat gets a card:** the last reply's beginning, the files it changed, and a link. It is a notice, added after everything already sent, so the start of the next request is unchanged ([artifactr ADR-0109](../artifactr/adr/0109-each-request-starts-with-the-whole-of-the-last-one.md)). It starts no turn; the agent reads it at your next message. A turn that stops to ask you something isn't over, and its question is in Inbox and on the live line.
+- **Each turn has a limit you can see.** Today a turn that passes 50 model requests fails, by a default of the library underneath, with no reason given and its work lost. A setting, `turn-requests`, takes its place, for every thread. It counts across a turn's pauses. At the limit the turn ends, says why, and keeps what it did. This comes before the tool does.
+- **When its turn ends, the main chat gets a card:** the last reply's beginning, the files it changed, and a link. It is a notice, added after everything already sent, so the start of the next request is unchanged ([artifactr ADR-0109](../artifactr/adr/0109-each-request-starts-with-the-whole-of-the-last-one.md)). It starts no turn; the agent reads it at your next message, so notices are on in a main chat. The card carries what the side chat had read, so that outside content still counts as such. A turn that stops to ask you something isn't over, and its question is in Inbox and on the live line.
 
 ### Projects
 
@@ -100,7 +118,7 @@ class Folder(BaseModel):
 - **It groups chats and files.** Each is in one project or none. A file made in a project's chat goes in the project.
 - **It isn't a wall.** Everything in it keeps its own visibility, so a private side chat in a shared project shows to you alone. Access to a project as a whole can come later, as a grantr grant.
 - **It has instructions,** which anyone who may edit in the workspace can change. The log keeps who changed what. An agent can only propose a change to them, as it does to a file.
-- **Its files are listed for the agent,** by name, with the workspace's state at the end of each request.
+- **Its files are listed for the agent** by name, once, and again only when the list changes, as the rest of the workspace's state is.
 - **Its own memory** comes with lattice's.
 
 **Where the instructions go** matters twice: the start of a request must not change between turns, or everything is read again, and a compaction must not summarize them away. So a request is, in order:
@@ -109,17 +127,17 @@ class Folder(BaseModel):
 2. The project's instructions, as one message, marked as such.
 3. The summary, if the chat was compacted.
 4. The messages.
-5. The workspace's state and changes, added at the end.
+5. The workspace's state, added at the end when it changes.
 
-When someone edits the instructions, or a chat moves to another project, the new text is added after the messages, where it applies from then on. The next compaction, which changes what follows it anyway, puts the current text in place 2. None of the three ways of compacting touches it.
+The thread records which version of the instructions is in place 2, so that it reads the same at every request. When someone edits them, or a chat moves to another project, the new text is added after the messages and applies from there. The next compaction, which changes what follows it anyway, moves the current text to place 2. None of the ways of compacting touches it.
 
 ### The feed
 
-What happened in the workspace, newest first. It is a pure function over the two logs, artifactr's and reflexr's, merged by time as the Runs page already does, and nothing new is stored. Each read gains a filter by type, so the feed doesn't load every tool call to show one line. This is the first part of [#955](https://github.com/alexnodeland/lattice/issues/955).
+What happened in the workspace, newest first. It is a pure function over the two logs, artifactr's and reflexr's, merged by time, and nothing new is stored. artifactr's read gains a filter by type, as reflexr's has, so the feed doesn't load every tool call to show one line. A filtered read also says how far it looked, or a stream that is given nothing asks again without end. This is the first part of [#955](https://github.com/alexnodeland/lattice/issues/955).
 
 | It shows | One line for | With |
 |---|---|---|
-| Agents: files made and changed | A turn, or a file where the turn is in a chat you can't see | Open, Undo |
+| Agents: files made and changed | A turn, or a file where the turn is in a chat you can't see | Open, and Undo where it can be |
 | Agents: a side chat that finished | The turn | Open |
 | Agents: something proposed | The proposal | Review |
 | Automations: what ran, and what failed | The run | Open, Try again |
@@ -128,7 +146,7 @@ What happened in the workspace, newest first. It is a pure function over the two
 - **It shows what you may read,** from reads that already leave out the rest.
 - **Four filters:** All, Agents, Automations, People. The choice is in the address.
 - **Try again** is `reflexr.retry_run`, for those who may.
-- **Undo** writes a new version of the file with what it held before that turn. If someone has changed the file since, it says so and shows both, and doesn't undo. It is the first use of [#956](https://github.com/alexnodeland/lattice/issues/956), and later kinds of action join the feed as they declare how they are undone.
+- **Undo** puts back what one turn changed, and is offered only where that is possible. A document's change is undone by a new version with what it held before; a file the turn made is archived. If someone has changed the file since, it says so, shows both and does nothing. Archiving, diagrams and native files such as Word documents have rules of their own and offer **See versions** at first. It is the first use of [#956](https://github.com/alexnodeland/lattice/issues/956), and other kinds of action join as they say how they are undone.
 - **It only reports.** Agents that act on their own and post here are left for a proposal of their own.
 
 ### Coming back
@@ -143,8 +161,8 @@ Marks are stored on the server: for each person and workspace, one for the feed 
 
 While an agent works in a chat, a line above the composer says what it is doing, with its steps a tap away. It has three actions:
 
-- **Redirect:** write to it now. A message to a busy thread already reaches the running turn.
-- **Stop.** Today this reaches only a turn in the same process as the request, and an installation may have more than one ([RFC-0019](0019-installing-lattice-one-compose-file-every-part-optional-and-your-own-services.md)). The request to stop is stored beside the turn's claim on its thread, which its holder renews every few seconds and so sees it, in any process.
+- **Redirect:** write to it now. A message from the person a turn runs for already reaches it at its next step. Someone else's waits for the next turn, and the line says so.
+- **Stop.** Today this reaches only a turn in the same process as the request, and an installation may have more than one ([RFC-0019](0019-installing-lattice-one-compose-file-every-part-optional-and-your-own-services.md)). The request to stop becomes a fact on the log, and the turn sees it as it sees a new message, in any process.
 - **Open chat,** on Home, for a side chat's.
 
 It reads the same data as the view of everything running ([#902](https://github.com/alexnodeland/lattice/issues/902)).
@@ -153,21 +171,22 @@ It reads the same data as the view of everything running ([#902](https://github.
 
 A page on your account lists the kinds of action, each with **Do it**, **Ask me** or **Never**.
 
-**The kinds aren't a new list to keep up.** Each capability already declares its tier, its effects and whether it can be undone. The kind follows from those and from the app it belongs to:
+**Each capability says its kind** where it is declared, beside its tier and its effects. The kind can't be worked out from those: posting a message and editing a document are both `write`, and reading a task from an outside tracker is `outbound` and sends nothing.
 
-| Kind | From what is declared |
+| Kind | For example |
 |---|---|
-| Change files here | artifactr's, tier `write` |
-| Run code | Tier `run_code` |
-| Change something in *an app*, which can be undone | That connection's, tier `write`, `undoable` or `compensable` |
-| Change something in *an app*, which can't | That connection's, tier `write`, `irreversible` |
-| Send or post something outside | Tier `outbound`, or effect `sends_out` |
+| Change files here | Edit a document, archive one |
+| Run code | A script, a code session |
+| Change something in *an app*, which can be undone | Label a task |
+| Change something in *an app*, which can't | Merge a pull request |
+| Send or post something outside | An email, a comment |
 
-A test fails for a capability that falls in none.
+Reads have none, and neither does what an agent needs to answer at all, such as writing in its own chat. A test fails for any other capability that names none.
 
 **You can only be stricter than your workspace.** `act:ask` and `act:never` are names added on top of what the tenant and the workspace require, as [ADR-0030](../adr/0030-settings-typed-declared-in-lattice-core-and-only-narrowed-below.md) and [ADR-0051](../adr/0051-a-persons-own-layer-a-switch-a-number-for-each-name-and-what-a-failed-read-answers.md) have it. Where the workspace already asks, the page shows **Ask me** as the loosest choice and says whose rule it is. A project or a chat can be stricter again.
 
-- **"Ask me" asks you,** as a confirmation, with the approvals lattice has. Where the workspace wants someone else to approve, that still holds.
+- **"Ask me" is an approval that only you can answer,** in the chat, as the step that asks after outside content is now. Where the workspace wants someone else to approve, that still holds.
+- **"Never" is refused by the enforcer,** which gets a step for it, and the agent is told why.
 - **In a shared chat, a turn follows whoever it runs for:** the person whose message started it.
 - **An automation runs for nobody,** so your choices don't reach it. The page says so, and links to the automations, which have limits of their own.
 - **Some always ask,** shown with a lock: paying, deleting for good, and what [RFC-0017](0017-lattice-at-home.md#home-assistant) guards at home, with its one exception for an automation that was allowed by name. The enforcer holds these; the page only shows them.
@@ -178,7 +197,8 @@ Each step is of use on its own, and the settings that keep a chat private and a 
 
 ## Drawbacks
 
-- **Privacy has to hold in every reader, for good.** A new one that forgets it leaks. Filtering in the query, and one test that runs every read as somebody else, are what hold it.
+- **Privacy has to hold in every reader, for good.** The policy in the database is what catches one that forgets, on PostgreSQL. On SQLite only the filter and the tests do.
+- **Storage's port changes,** as every read names who is asking and says how far it looked. An application with a storage adapter of its own has to change it.
 - **A private chat hides work.** An admin who has to look into something sees changes to the workspace's files, approvals, costs and the audit log, and not the talk or the drafts behind them.
 - **One long chat costs more than many short ones** where the model's cache has expired, since each message sends the compacted chat. On a small home model it compacts often.
 - **A side chat that nobody opens can spend.** The limits bound it, and the feed and the live line show it.
@@ -203,16 +223,18 @@ Each step is of use on its own, and the settings that keep a chat private and a 
 
 ## Tracking
 
-- [ ] An ADR in grantr's series, amending ADR-0003, and one in artifactr's: a chat or a file can be private to one person. `private_to` on threads, artifacts and the log, in every read, with the test that reads as somebody else.
-- [ ] `turn-requests`: a turn has a limit.
+- [ ] `turn-requests`: a turn has a limit, and keeps its work when it reaches it.
+- [ ] An ADR in artifactr's series, and one in grantr's amending ADR-0003: a chat or a file can be private to one person. Who is asking, and how far a read looked, in storage's port; `private_to`; the policy; keepers; the test that reads as somebody else.
+- [ ] Traces, evaluation, feedback and approvals of a private chat.
+- [ ] Sharing a private file or side chat.
 - [ ] The main chat's command, and reading a chat from its newest messages.
 - [ ] Start fresh.
 - [ ] Marks on the server, in place of the browser's.
-- [ ] Reads by type in artifactr and reflexr.
+- [ ] Reads by type in artifactr.
 - [ ] Stop, from any process.
 - [ ] The portal's Home: the main chat, the feed, the card for coming back, and the live line.
 - [ ] Side chats the agent starts, and their cards.
 - [ ] Projects: `Folder`, its instructions in a request, and its page.
 - [ ] Undo for a file's changes, from the feed ([#956](https://github.com/alexnodeland/lattice/issues/956)).
-- [ ] `act:ask` and `act:never`, and the page for them.
+- [ ] A kind on each capability, `act:ask` and `act:never`, and the page for them.
 - [ ] Erasing a private chat.

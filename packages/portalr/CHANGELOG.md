@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.1](https://github.com/alexnodeland/lattice/compare/portalr-v0.30.0...portalr-v0.30.1) (2026-12-25)
+
+
+### Performance Improvements
+
+* **portalr:** leave files already loaded out of each page's preloads ([#1758](https://github.com/alexnodeland/lattice/issues/1758)) ([d0d2e48](https://github.com/alexnodeland/lattice/commit/d0d2e48ebe106c5e6d11961558b1d0f6b047b5a3))
+
 ## [0.30.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.29.0...portalr-v0.30.0) (2026-12-25)
 
 

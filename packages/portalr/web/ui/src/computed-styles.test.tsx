@@ -222,9 +222,14 @@ function systemColours(forced: boolean) {
   return named;
 }
 
-/** `value` with each colour the system chose written by its name. */
+/**
+ * `value` with each colour the system chose written by its name, and a font list as every system
+ * writes it: Chromium on a Mac reads BlinkMacSystemFont back as "system-ui".
+ */
 function named(value: string, system: ReadonlyMap<string, string>) {
-  return value.replace(/(?:rgba?|color)\([^)]*\)/g, (colour) => system.get(colour) ?? colour);
+  return value
+    .replace(/(?:rgba?|color)\([^)]*\)/g, (colour) => system.get(colour) ?? colour)
+    .replace('-apple-system, "system-ui"', "-apple-system, BlinkMacSystemFont");
 }
 
 /** One line per element in `root` and below: its place, and what its look sets. */

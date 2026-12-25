@@ -83,8 +83,13 @@ const asking = new WeakMap<Page, CDPSession>();
  * reduced motion every test has, which what it asks for would otherwise replace.
  */
 const reduceTransparency: BrowserCommand<[reduce: boolean]> = async ({ page, context }, reduce) => {
-  await asking.get(page)?.detach();
-  asking.delete(page);
+  const last = asking.get(page);
+  if (last) {
+    // What it asked replaced what the project asks of every test, so that is asked for again.
+    asking.delete(page);
+    await last.detach();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+  }
   if (!reduce) return;
   const dark = await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches);
   const session = await context.newCDPSession(page);

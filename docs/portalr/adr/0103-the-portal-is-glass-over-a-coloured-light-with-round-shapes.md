@@ -1,6 +1,6 @@
 # ADR-0103: The portal is glass over a coloured light, with round shapes
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0081](0081-plain-a-bright-page-one-colour-and-a-mark-for-what-waits.md) (the bright page, the radii, the message grammar, the tables' rule, the empty state, the typeface), [ADR-0080](0080-ink-on-paper-the-products-visual-language.md) (the paper, the edges), [ADR-0039](0039-elevation-status-colour-states-and-density.md) (elevation), [ADR-0019](0019-the-kits-look.md) (the raised surfaces), [ADR-0056](0056-brand-kits-token-layers-loading-and-validation.md) (the token inventory, now version 2)

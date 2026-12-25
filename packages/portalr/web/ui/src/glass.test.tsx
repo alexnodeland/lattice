@@ -94,3 +94,12 @@ test("asked for less transparency, the page has the plain surface for its glass 
   expect(style(bar).backdropFilter).toMatch(/^blur\(0px\)/);
   expect(style(document.body).getPropertyValue("--light-strength").trim()).toBe("0");
 });
+
+test("the tests after it have their own scheme and their reduced motion back", async () => {
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  await commands.reduceTransparency(true);
+  await commands.reduceTransparency(false);
+  expect(matchMedia("(prefers-reduced-transparency: reduce)").matches).toBe(false);
+  expect(matchMedia("(prefers-reduced-motion: reduce)").matches).toBe(true);
+  expect(matchMedia("(prefers-color-scheme: dark)").matches).toBe(dark);
+});

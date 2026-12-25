@@ -64,15 +64,17 @@ from artifactr.agent.compaction import cleared
 from artifactr.agent.live import StepUsed
 from artifactr.agent.session import Session, last_seen
 from artifactr.agent.shown import (
+    CHANGES,
     artifact_told,
     mode_told,
+    proposals_in,
     proposals_told,
     returned,
     shown,
     unfollowed_told,
     without,
 )
-from artifactr.agent.tools import artifact_text, artifact_tools
+from artifactr.agent.tools import ARTIFACT_ARGUMENT, artifact_text, artifact_tools
 from artifactr.core import (
     Artifact,
     ArtifactCreated,
@@ -328,9 +330,12 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         the run's own messages, and what is saved, stay whole. The thread is read once, here, so
         that what is left out and what is told afterwards go by the same compaction.
         """
-        thread = await ctx.deps.workspace.thread(ctx.deps.thread_id)
-        hides = await ctx.deps.workspace.hidden()
-        messages = without(cleared(request_context.messages, thread.compaction), hides.artifacts)
+        workspace = ctx.deps.workspace
+        thread = await workspace.thread(ctx.deps.thread_id)
+        hidden = await _hidden(workspace, request_context.messages)
+        # What names something hidden is found while the old results that may name it are there.
+        seen = without(request_context.messages, hidden, run_id=ctx.run_id)
+        messages = cleared(seen, thread.compaction)
         if news := await self._news(ctx, messages, thread):
             told = ModelRequest(parts=news)
             ctx.messages.append(told)
@@ -402,7 +407,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         self, ctx: Context, *, call: ToolCallPart, tool_def: ToolDefinition, args: ValidatedToolArgs
     ) -> ValidatedToolArgs:
         """Record the tool call."""
-        called = self._tool_called(ctx, call, json.dumps(args, default=str), _named(args))
+        called = self._tool_called(ctx, call, json.dumps(args, default=str), _named(args, tool_def))
         await ctx.deps.workspace.record(called)
         return args
 
@@ -419,7 +424,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         """Record a call whose arguments were refused, and why: the model is told, and retries."""
         workspace = ctx.deps.workspace
         raw = args if isinstance(args, str) else json.dumps(args, default=str)
-        named = None if isinstance(args, str) else _named(args)
+        named = None if isinstance(args, str) else _named(args, tool_def)
         await workspace.record(self._tool_called(ctx, call, raw, named))
         why = redacted(str(error))
         await _record(workspace, self._tool_returned(ctx, call, "retry", why, named))
@@ -455,16 +460,17 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         except (ToolRetryError, ToolFailedError) as error:
             status = "retry" if isinstance(error, ToolRetryError) else "error"
             why = redacted(str(error))
-            returned = self._tool_returned(ctx, call, status, why, _named(args))
+            returned = self._tool_returned(ctx, call, status, why, _named(args, tool_def))
             await _record(ctx.deps.workspace, returned)
             raise
         except ToolFailed as refused:
             workspace = ctx.deps.workspace
             await workspace.record(
-                self._tool_called(ctx, call, json.dumps(args, default=str), _named(args))
+                self._tool_called(ctx, call, json.dumps(args, default=str), _named(args, tool_def))
             )
             why = redacted(str(refused))
-            await _record(workspace, self._tool_returned(ctx, call, "error", why, _named(args)))
+            named = _named(args, tool_def)
+            await _record(workspace, self._tool_returned(ctx, call, "error", why, named))
             raise
 
     @override
@@ -478,7 +484,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         result: Any,
     ) -> Any:
         """Record the tool's result."""
-        returned = self._tool_returned(ctx, call, "ok", str(result), _named(args))
+        returned = self._tool_returned(ctx, call, "ok", str(result), _named(args, tool_def))
         await _record(ctx.deps.workspace, returned)
         return result
 
@@ -495,7 +501,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         """Turn rejections into retries the model can act on; record every failure."""
         workspace = ctx.deps.workspace
         if isinstance(error, Rejection):
-            retry = self._tool_returned(ctx, call, "retry", error.message, _named(args))
+            retry = self._tool_returned(ctx, call, "retry", error.message, _named(args, tool_def))
             await _record(workspace, retry)
             hint = (
                 " Read the artifact again, then retry."
@@ -504,7 +510,8 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
             )
             raise ModelRetry(error.message + hint) from error
         why = redacted(f"{type(error).__name__}: {error}")
-        await _record(workspace, self._tool_returned(ctx, call, "error", why, _named(args)))
+        named = _named(args, tool_def)
+        await _record(workspace, self._tool_returned(ctx, call, "error", why, named))
         raise error
 
     def _tool_called(
@@ -594,9 +601,9 @@ def _approval_id(metadata: dict[str, Any]) -> str | None:
     return approval if isinstance(approval, str) else None
 
 
-def _named(args: dict[str, Any]) -> str | None:
-    """The artifact a call's arguments name, by the ``artifact_id`` artifactr's tools take."""
-    artifact_id = args.get("artifact_id")
+def _named(args: dict[str, Any], tool: ToolDefinition) -> str | None:
+    """The artifact a call names: in ``artifact_id``, or the argument its tool says names one."""
+    artifact_id = args.get((tool.metadata or {}).get(ARTIFACT_ARGUMENT, "artifact_id"))
     return artifact_id if isinstance(artifact_id, str) else None
 
 
@@ -756,6 +763,14 @@ def _summed(steps: Sequence[StepUsage]) -> RunUsage:
     )
 
 
+async def _hidden(workspace: Workspace, messages: Sequence[ModelMessage]) -> set[str]:
+    """The ids of what is hidden from whom a run acts for: artifacts, and proposals about them."""
+    hidden: set[str] = set((await workspace.hidden()).artifacts)
+    if hidden and (told := proposals_in(messages)):
+        hidden |= told - {p.id for p in await workspace.proposals(status=None)}
+    return hidden
+
+
 def _just_read(messages: Iterable[ModelMessage], artifact: Versioned[Artifact]) -> bool:
     """Whether the messages hold the artifact as it is now, as ``read_artifact`` returned it."""
     data = artifact.data
@@ -765,7 +780,7 @@ def _just_read(messages: Iterable[ModelMessage], artifact: Versioned[Artifact]) 
 
 
 def _wrap(notes: list[Note]) -> str:
-    return f"<workspace-changes>\n{render_notes(notes)}\n</workspace-changes>"
+    return f"{CHANGES}\n{render_notes(notes)}\n</workspace-changes>"
 
 
 def _clip(text: str, limit: int) -> str:

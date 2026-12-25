@@ -20,11 +20,14 @@ from artifactr.core import (
     ArtifactId,
     CommandFrame,
     CommandResult,
+    Draft,
     ErrorFrame,
     EventFrame,
     Forbidden,
     Hello,
+    Hides,
     InvalidState,
+    LiveEvent,
     PeerLeft,
     PeerPresence,
     Presence,
@@ -35,6 +38,7 @@ from artifactr.core import (
     RunStarted,
     ThinkingDelta,
     ThreadId,
+    ToolArgsDelta,
     UnsupportedProtocol,
     UnwatchArtifact,
     ValidationFailed,
@@ -356,8 +360,11 @@ class Stream:
 
         async def forward() -> None:
             async for frame in self._runner.watch(run_id):
-                if thread_id in (await workspace.hidden()).threads:
+                hidden = await workspace.hidden()
+                if thread_id in hidden.threads:
                     return
+                if _unsaid(frame.event, hidden):
+                    continue
                 if isinstance(frame.event, ThinkingDelta) and self._crowded():
                     continue  # thinking goes first: it is never kept, and the reply matters more
                 await self._put_waiting(frame)
@@ -503,6 +510,21 @@ class Stream:
 
 _PAGE = 100
 """How many envelopes of a thread a look for a run's latest start reads at a time."""
+
+
+def _unsaid(event: LiveEvent, hidden: Hides) -> bool:
+    """Whether a live event is withheld from someone from whom artifacts are hidden.
+
+    A draft of one is. So are a call's arguments while they are written: which artifact they are
+    about may not be written yet. The log has the call once it is made, for who may see it.
+    """
+    match event:
+        case ToolArgsDelta():
+            return bool(hidden.artifacts)
+        case Draft(artifact_id=artifact_id):
+            return artifact_id in hidden.artifacts
+        case _:
+            return False
 
 
 async def _started(

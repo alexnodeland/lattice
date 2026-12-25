@@ -17,15 +17,22 @@ artifact piece told under another: its artifacts are then unshown, and each is s
 """
 
 import difflib
+import re
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 from pydantic_ai import (
     ModelMessage,
     ModelRequest,
     ModelRequestPart,
+    ModelResponsePart,
+    RetryPromptPart,
     TextContent,
+    TextPart,
+    ThinkingPart,
+    ToolCallPart,
     ToolReturnPart,
     UserPromptPart,
 )
@@ -39,6 +46,13 @@ from artifactr.core import (
     ThreadMode,
     Versioned,
 )
+from artifactr.core.visibility import names
+
+CHANGES: Final = "<workspace-changes>"
+"""How a message of notes on what others changed starts."""
+
+_PROPOSAL = re.compile(r"\bprp_\w+")
+"""A proposal's id, as artifactr makes one."""
 
 
 class _Mark(BaseModel):
@@ -91,24 +105,137 @@ def shown(messages: Iterable[ModelMessage]) -> Shown:
     return known
 
 
-def without(messages: list[ModelMessage], hidden: Collection[ArtifactId]) -> list[ModelMessage]:
-    """The messages without what they show of hidden artifacts.
+def without(
+    messages: list[ModelMessage], hidden: Collection[str], *, run_id: str | None = None
+) -> list[ModelMessage]:
+    """The messages without what names something hidden from whom the turn acts for.
 
     A thread's messages are everyone's in it, and an artifact may be hidden from some of them: a
-    turn for one of those isn't sent what an earlier turn, for another, was shown (ADR-0062).
+    turn for one of those isn't sent what an earlier turn, for another, was shown or read of it
+    (ADR-0062). Left out are:
+
+    - what the agent was told of a hidden artifact, or of a proposal about one, and the notes of
+      what changed that name one;
+    - a tool call that names one, in its arguments or in what it returned. The call and its result
+      both go, so nothing says there was something to leave out;
+    - from there on, what a model thought in an earlier run, which it may have thought of that.
+
+    What people and the agent said stays: everyone in the thread reads it.
+
+    Args:
+        messages: The messages a request would send.
+        hidden: The ids of what is hidden: artifacts, and proposals about them.
+        run_id: The run the request is of, by pydantic-ai's id. Its own calls stay, and what they
+            returned: they were carried out as whom the turn acts for.
+            Every message of it has the id until pydantic-ai merges neighbours to send them,
+            which it does after its hooks.
     """
-    if not hidden:
+    dropped, emptied = _withheld(messages, hidden, run_id)
+    if not dropped and not emptied:
         return messages
-    kept: list[ModelMessage] = []
-    for message in messages:
+    first = min(dropped | emptied)[0]
+    kept = messages[:first]
+    for i, message in enumerate(messages[first:], first):
         if isinstance(message, ModelRequest):
-            parts = [part for part in message.parts if not _shows(part, hidden)]
-            if len(parts) < len(message.parts):
-                if parts:
-                    kept.append(replace(message, parts=parts))
-                continue
-        kept.append(message)
+            told = [part for j, part in enumerate(message.parts) if (i, j) not in dropped]
+            if told:
+                kept.append(replace(message, parts=told))
+        elif _own(message, run_id):
+            kept.append(message)
+        else:
+            said = [
+                _unlinked(part, emptied=(i, j) in emptied)
+                for j, part in enumerate(message.parts)
+                if (i, j) not in dropped and not isinstance(part, ThinkingPart)
+            ]
+            if said:
+                kept.append(replace(message, parts=said, provider_response_id=None))
     return kept
+
+
+type _Place = tuple[int, int]
+"""Where a part is: its message's index, and its own in it."""
+
+
+def _withheld(
+    messages: Sequence[ModelMessage], hidden: Collection[str], run_id: str | None
+) -> tuple[set[_Place], set[_Place]]:
+    """The parts to leave out, and the calls to leave without their arguments.
+
+    A call an earlier run paused on, and this one was given the answer to, must stay for the
+    answer to be one: only its arguments go.
+    """
+    dropped: set[_Place] = set()
+    emptied: set[_Place] = set()
+    calls: dict[str, tuple[_Place, bool]] = {}  # by the call's id: an earlier run's, and if named
+    for i, message in enumerate(messages if hidden else ()):
+        own = _own(message, run_id)
+        for j, part in enumerate(message.parts):
+            if isinstance(part, ToolCallPart):
+                calls.pop(part.tool_call_id, None)  # a local server may use an id again
+                if not own:
+                    named = names(part.args_as_dict(), hidden)
+                    calls[part.tool_call_id] = ((i, j), named)
+                    if named:
+                        dropped.add((i, j))
+            elif isinstance(part, ToolReturnPart | RetryPromptPart):
+                call, named = calls.get(part.tool_call_id, (None, False))
+                if own:
+                    if call in dropped:
+                        dropped.discard(call)
+                        emptied.add(call)
+                elif named or names(_answer(part), hidden):
+                    dropped.add((i, j))
+                    if call is not None:
+                        dropped.add(call)
+            elif isinstance(part, UserPromptPart) and _tells(part, hidden, own=own):
+                dropped.add((i, j))
+    return dropped, emptied
+
+
+def _own(message: ModelMessage, run_id: str | None) -> bool:
+    return run_id is not None and message.run_id == run_id
+
+
+def _tells(part: UserPromptPart, hidden: Collection[str], *, own: bool) -> bool:
+    """Whether a message is one artifactr told the agent, of something hidden."""
+    if (mark := _mark(part)) is not None:
+        return mark.artifact_id in hidden or any(p in hidden for p in mark.proposals or ())
+    text = part.content
+    return (
+        not own  # a run's own notes are of what whom it acts for may see
+        and isinstance(text, str)
+        and text.startswith(CHANGES)
+        and names(text, hidden)
+    )
+
+
+def _answer(part: ToolReturnPart | RetryPromptPart) -> str:
+    """What a call was answered with, as the model reads it."""
+    return part.model_response_str() if isinstance(part, ToolReturnPart) else part.model_response()
+
+
+def _unlinked(part: ModelResponsePart, *, emptied: bool) -> ModelResponsePart:
+    """A part without its provider's id for it, which would ask for the thoughts left out."""
+    if isinstance(part, ToolCallPart):
+        return replace(part, id=None, args={} if emptied else part.args)
+    return replace(part, id=None) if isinstance(part, TextPart) else part
+
+
+def proposals_in(messages: Iterable[ModelMessage]) -> set[ProposalId]:
+    """The proposals the messages name: those the agent was told of, and those its calls made.
+
+    A call that proposed a new artifact returned the proposal's id alone, so whether what it says
+    is hidden is known only by the proposal.
+    """
+    found: set[ProposalId] = set()
+    for message in messages:
+        for part in message.parts:
+            if isinstance(part, ToolReturnPart):
+                found.update(_PROPOSAL.findall(_answer(part)))
+            elif isinstance(part, UserPromptPart) and (mark := _mark(part)) is not None:
+                found.update(mark.proposals or ())
+    return found
 
 
 def mode_told(mode: ThreadMode, words: str) -> UserPromptPart:
@@ -203,8 +330,3 @@ def _mark(part: ModelRequestPart) -> _Mark | None:
             return _Mark.model_validate(given)
         case _:
             return None
-
-
-def _shows(part: ModelRequestPart, artifacts: Collection[ArtifactId]) -> bool:
-    mark = _mark(part)
-    return mark is not None and mark.artifact_id in artifacts

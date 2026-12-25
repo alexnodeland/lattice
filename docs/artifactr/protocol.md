@@ -124,7 +124,7 @@ Live frames carry a run's token-level output. They have no `seq`, are not stored
 | `part_started` | `part`, `part_kind` (`text`, `thinking`, `tool_call`), `tool_name?` | pydantic-ai `PartStartEvent` |
 | `text_delta` | `part`, `delta`, `offset?` | `PartDeltaEvent`; the server gathers a part's deltas for about 50 ms and sends them as one, and `offset` is where the delta starts in its part, in UTF-16 code units from the part's `part_started` |
 | `thinking_delta` | `part`, `delta`, `offset?` | `PartDeltaEvent`, gathered and offset the same way; dropped first when a connection's outbox is more than half full |
-| `tool_args_delta` | `part`, `delta` | `PartDeltaEvent` |
+| `tool_args_delta` | `part`, `delta` | `PartDeltaEvent`; not sent to someone from whom an artifact is hidden |
 | `part_ended` | `part` | `PartEndEvent` |
 | `draft` | `artifact_id?`, `kind`, `data` | an application tool's `ctx.emit(ArtifactDraft(...))`: a full snapshot of an artifact being generated, not yet committed |
 | `app_live` | `name`, `data` | other application `CustomEvent`s; `data` holds the event's own fields |

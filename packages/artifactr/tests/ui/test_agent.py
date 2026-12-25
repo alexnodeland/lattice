@@ -30,6 +30,8 @@ from artifactr.core import (
     NotFound,
     RunPaused,
     Thread,
+    ToolCalled,
+    ToolReturned,
     ValidationFailed,
 )
 from artifactr.ui import AGENT_TYPES, ASK_FORM, UI_TYPES, App, Dashboard, Form, ui_checks
@@ -434,6 +436,17 @@ async def test_read_artifact_shows_an_app_without_its_html_and_read_app_shows_it
     [html] = [p for p in script.last_parts(2) if isinstance(p, ToolReturnPart)]
     assert html.content == f"{made.artifact_id} (app, v1)\n\n{DICE}"
     assert (await ws.thread(thread)).focus == (made.artifact_id,), "read, so followed"
+
+
+async def test_a_call_that_names_an_app_by_its_id_is_recorded_as_about_it(
+    ws: Workspace, runners: list[Runner[None]]
+) -> None:
+    made = call("create_app", "a1", title="Dice", summary="Rolls a die", html=DICE)
+    await _run(runners, ws, Script(made, say("Made.")))
+    [app] = await ws.artifacts(App)
+    await _run(runners, ws, Script(call("read_app", "a2", id=app.id), say("Read.")))
+    calls = [e.event for e in await ws.read() if isinstance(e.event, ToolCalled | ToolReturned)]
+    assert [c.artifact_id for c in calls if c.tool_name == "read_app"] == [app.id] * 2
 
 
 def test_an_apps_tool_text_names_its_state_but_never_its_html() -> None:

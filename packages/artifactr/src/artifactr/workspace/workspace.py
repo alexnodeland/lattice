@@ -102,6 +102,7 @@ from artifactr.core.visibility import (
     seen_artifact,
     seen_proposal,
     seen_revision,
+    seen_run,
     seen_thread,
 )
 from artifactr.telemetry import (
@@ -1010,7 +1011,7 @@ class Workspace:
         run = await self._storage.run(self._scope, run_id)
         if run is None or run.thread_id in hidden.threads:
             raise NotFound("run", run_id)
-        return run
+        return seen_run(run, hidden)
 
     async def runs(
         self, *, thread_id: ThreadId | None = None, status: RunStatus | None = None
@@ -1024,7 +1025,7 @@ class Workspace:
         if hidden is None:
             return []
         runs = await self._storage.runs(self._scope, thread_id=thread_id, status=status)
-        return [run for run in runs if run.thread_id not in hidden.threads]
+        return [seen_run(run, hidden) for run in runs if run.thread_id not in hidden.threads]
 
     async def history(self, thread_id: ThreadId) -> Sequence[HistoryChunk]:
         """Return a thread's history: serialized model messages, one chunk per run segment.

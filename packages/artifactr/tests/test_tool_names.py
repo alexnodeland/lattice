@@ -8,10 +8,10 @@ offers: artifactr's provider's, or an agent's own tool's, declared beside its to
 
 from typing import Any, cast
 
-from pydantic_ai import FunctionToolset
+from pydantic_ai import FunctionToolset, Tool
 from pydantic_ai.toolsets import AbstractToolset, WrapperToolset
 
-from artifactr.agent import ARTIFACT_TOOLS, ASK_USER, artifact_tools
+from artifactr.agent import ARTIFACT_ARGUMENT, ARTIFACT_TOOLS, ASK_USER, artifact_tools
 from artifactr.capabilities import ArtifactrProvider
 from artifactr.connect import BLENDER, FREECAD, connected_app_capabilities
 from artifactr.excalidraw import (
@@ -30,11 +30,15 @@ from tests.artifact_types import Note
 HERE = Scope(tenant_id="acme", workspace_id="docs")
 
 
-def tool_names(toolset: AbstractToolset[Any]) -> set[str]:
+def functions(toolset: AbstractToolset[Any]) -> dict[str, Tool[Any]]:
     while isinstance(toolset, WrapperToolset):
         toolset = cast("AbstractToolset[Any]", toolset.wrapped)
     assert isinstance(toolset, FunctionToolset)
-    return set(toolset.tools)
+    return toolset.tools
+
+
+def tool_names(toolset: AbstractToolset[Any]) -> set[str]:
+    return set(functions(toolset))
 
 
 FILES = cast("NativeFiles", object())
@@ -63,6 +67,33 @@ def test_every_tool_of_every_toolset_has_a_name_and_each_name_a_tool() -> None:
     }
     for built, (tools, names) in sets.items():
         assert tools == set(names), built
+
+
+def test_every_tool_says_which_artifact_it_is_about_or_is_known_to_be_about_none() -> None:
+    """A call is recorded with the artifact it names, so it is as hidden (ADR-0084)."""
+    toolsets = [
+        artifact_tools([Note], ask=True),
+        ui_tools(),
+        diagram_tools(FakeConverter(), view=True),
+        native_file_tools(FILES, view=True),
+    ]
+    about_none: set[str] = set()
+    for toolset in toolsets:
+        for name, tool in functions(toolset).items():
+            said = (tool.metadata or {}).get(ARTIFACT_ARGUMENT, "artifact_id")
+            if said not in tool.function_schema.json_schema["properties"]:
+                about_none.add(name)
+    # Each makes something new, whose id its result says, or asks, or lists.
+    assert about_none == {
+        "ask_form",
+        "ask_user",
+        "create_app",
+        "create_artifact",
+        "create_form",
+        "create_native_file",
+        "list_artifacts",
+        "show_dashboard",
+    }
 
 
 def test_every_name_is_a_capability_the_registry_offers() -> None:

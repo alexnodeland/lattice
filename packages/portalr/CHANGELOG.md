@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.19.0...portalr-v0.20.0) (2026-12-25)
+
+
+### Features
+
+* **core:** know how much a model holds, and how full a chat is ([#1637](https://github.com/alexnodeland/lattice/issues/1637)) ([eee97ed](https://github.com/alexnodeland/lattice/commit/eee97ed2471f3439adc43ab87939f0587cad6cba))
+* **portalr:** say how full a chat is in its menu ([#1650](https://github.com/alexnodeland/lattice/issues/1650)) ([28d337d](https://github.com/alexnodeland/lattice/commit/28d337d8fc574edfcec04c656919138dfbcf2d57))
+
 ## [0.19.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.18.0...portalr-v0.19.0) (2026-12-24)
 
 

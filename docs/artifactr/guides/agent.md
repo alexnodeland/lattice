@@ -71,7 +71,7 @@ async def add_task(ctx: RunContext[Session[AppDeps]], plan_id: str, title: str) 
 ```
 
 - **Commit through `ctx.deps.workspace`.** It acts as the agent (an `AgentActor` for this thread and run), so every change is attributed to it, and write policies apply.
-- **Do not catch rejections.** The capability turns any `Rejection` a tool raises into a retry carrying the rejection's message, and for a `VersionConflict` adds "Read the artifact again, then retry." A tool may also raise pydantic-ai's `ModelRetry` itself, to ask the model to try again with better arguments. Other exceptions are recorded and fail the run.
+- **Do not catch rejections.** The capability turns any `Rejection` a tool raises into a retry carrying the rejection's message, and for a `VersionConflict` adds "Read the artifact again, then retry." A tool may also raise pydantic-ai's `ModelRetry` itself, to ask the model to try again with better arguments. artifactr's own tools let it try three times more, counted again after each success, and then the run fails with the reason `tool_retries_exhausted`. Your tools have your agent's `retries`, which is one unless you set it: a small model may need more. Other exceptions are recorded and fail the run.
 - **Annotate the context literally** as `RunContext[...]`. pydantic-ai recognizes a tool that takes its context by that annotation, so a type alias would hide it.
 - `artifactr.agent.describe_outcome(outcome)` gives the model a standard sentence for any outcome, and `artifactr.agent.submit(workspace, change, propose=..., rationale=...)` commits a change or proposes it, as the generic tools do.
 

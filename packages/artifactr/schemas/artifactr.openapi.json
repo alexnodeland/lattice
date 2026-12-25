@@ -3643,6 +3643,11 @@
               }
             ],
             "title": "Model"
+          },
+          "unread": {
+            "default": false,
+            "title": "Unread",
+            "type": "boolean"
           }
         },
         "required": [

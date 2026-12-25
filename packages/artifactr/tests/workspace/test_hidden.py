@@ -386,6 +386,8 @@ LISTINGS = {"artifacts", "threads", "proposals", "runs", "read", "subscribe", "c
 
 UNFILTERED = {
     "head_seq": "a number, about no item",
+    "may_set": "whether a setting may be made, not of which threads: one hidden, or that isn't"
+    " there, answers as any other",
     "cursor": "a consumer's own position in the log",
     "create": "a new artifact: an id already restricted answers missing, where one in use"
     " answers a conflict, but ids are random",

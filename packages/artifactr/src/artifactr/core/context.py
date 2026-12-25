@@ -18,10 +18,11 @@ from artifactr.core.events import (
     RunEnded,
     RunPaused,
     RunStarted,
+    StepUsage,
     ThreadCompacted,
 )
 from artifactr.core.ids import RunId
-from artifactr.core.limits import ThreadLimits
+from artifactr.core.limits import ThreadLimits, TooFull
 from lattice_core.context import ContextFill, ContextWindow, context_fill, estimate_tokens
 
 __all__ = [
@@ -30,6 +31,7 @@ __all__ = [
     "ThreadContext",
     "ThreadUsage",
     "compaction_due",
+    "full_for",
     "thread_context",
     "thread_usage",
 ]
@@ -57,9 +59,16 @@ class ThreadUsage(BaseModel):
     """An estimate of the messages posted since that request's run ended, or of every message,
     where none was measured. What a compaction since that request took out is taken off, by the
     compaction's own estimate (ADR-0110), so it is below 0 where more was taken out than said."""
+    compacted: bool = False
+    """Whether someone compacted the thread since that request, or while its run was under way: its
+    count may then be of the thread as it was before (ADR-0115)."""
+    answer_tokens: int = 0
+    """Of ``measured_tokens``, that request's answer, where the provider didn't say that any of it
+    was reasoning; 0 where it did. A model that thinks may have thought for some of it, which the
+    next request doesn't carry."""
 
 
-def thread_usage(envelopes: Iterable[Envelope]) -> ThreadUsage:
+def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> ThreadUsage:
     """Read a thread's size from its log: the last counted request, and the messages after it.
 
     ``envelopes`` are one thread's, oldest first. The last request is the last step with a
@@ -79,39 +88,54 @@ def thread_usage(envelopes: Iterable[Envelope]) -> ThreadUsage:
     With no request counted, those messages are all that is known. A run that began before the
     compaction and ended after it counts as a request after it; one whose last request was sent
     before is counted high, the safe side.
+
+    With ``kept``, a run that failed or was stopped counts nothing: the thread's history keeps
+    none of its messages, so the next request may be far shorter than its last one was.
     """
     asked: dict[RunId, str | None] = {}
-    measured: tuple[int, str | None, RunId] | None = None
+    measured: tuple[StepUsage, str | None, RunId] | None = None
     said: list[str] = []
+    active: set[RunId] = set()
+    crossed: set[RunId] = set()  # the active runs someone compacted the thread during
+    compacted = False
     since = 0  # how many of `said` were there at the last compaction
     freed = left = 0  # what compactions took out since the count, and what the last one left
     for envelope in envelopes:
         event = envelope.event
         if isinstance(event, RunStarted):
             asked[event.run_id] = event.model
-        elif isinstance(event, RunEnded | RunPaused) and event.usage is not None:
-            requests = [step for step in event.usage.steps if step.duration_ms is not None]
+            active.add(event.run_id)
+            crossed.discard(event.run_id)  # it goes on: its next request is after the compaction
+        elif isinstance(event, RunEnded | RunPaused):
+            active.discard(event.run_id)
+            lost = kept and isinstance(event, RunEnded) and event.status != "completed"
+            steps = () if event.usage is None or lost else event.usage.steps
+            requests = [step for step in steps if step.duration_ms is not None]
             if requests:
-                last = requests[-1]
-                carried = max(last.output_tokens - last.reasoning_tokens, 0)
-                measured = (
-                    last.input_tokens + carried,
-                    asked.get(event.run_id),
-                    event.run_id,
-                )
+                measured = (requests[-1], asked.get(event.run_id), event.run_id)
                 said, since, freed, left = [], 0, 0, 0
+                compacted = event.run_id in crossed
         elif isinstance(event, ThreadCompacted):
             freed += event.tokens_before - event.tokens_after
             since, left = len(said), event.tokens_after
+            if event.automatic is None:  # by itself, it comes before its run's first request
+                crossed |= active
+            compacted = True
         elif isinstance(event, MessagePosted):
             said.append(event.content)
     least = left + estimate_tokens(*said[since:])
     if measured is None:
         return ThreadUsage(estimated_tokens=least)
-    tokens, model, run_id = measured
-    estimated = max(estimate_tokens(*said) - freed, least - tokens)
+    last, model, run_id = measured
+    carried = max(last.output_tokens - last.reasoning_tokens, 0)
+    tokens = last.input_tokens + carried
     return ThreadUsage(
-        measured_tokens=tokens, measured_model=model, run_id=run_id, estimated_tokens=estimated
+        measured_tokens=tokens,
+        measured_model=model,
+        run_id=run_id,
+        estimated_tokens=max(estimate_tokens(*said) - freed, least - tokens),
+        compacted=compacted,
+        answer_tokens=0 if last.reasoning_tokens else carried,
     )
 
 
@@ -168,20 +192,51 @@ class CompactionDue:
         return self.used - freed <= self.start - self.tenth
 
 
-def compaction_due(context: ThreadContext) -> CompactionDue | None:
+def compaction_due(context: ThreadContext, *, message: int = 0) -> CompactionDue | None:
     """Whether a thread is to be compacted by itself before its next turn, by its size alone.
 
     Only where it is known to be: it is on, there is a maximum, and a request has measured the
     thread. One measured by another model counts, though its tokenizer counts differently: to
     compact a little early or late does no harm.
+
+    Args:
+        context: How full the thread is.
+        message: The tokens of the message the turn is for. It counts even where the context
+            doesn't: one posted while the last counted run went on is left out of that
+            (:func:`thread_usage`).
     """
     limits, used = context.limits, context.fill.used_tokens
     if limits is None or not limits.compact_auto.value or used is None:
         return None
+    used = max(used, (context.fill.measured_tokens or 0) + message)
     start, most = limits.compact_at.tokens, limits.context_max.value
     if start is None or most is None or used < start:
         return None
     return CompactionDue(used=used, start=start, maximum=most)
+
+
+def full_for(context: ThreadContext, message: int) -> TooFull | None:
+    """Whether a thread is too full for a message of this many tokens, where that is known.
+
+    ``context`` is by the last run the thread kept (:func:`thread_usage`). What it goes by is the
+    last request's count and the message, and not
+    :attr:`~lattice_core.context.ContextFill.used_tokens`: that has every message since, and the
+    notices among them, which the agent isn't told of unless its application asks, and those whose
+    turn was refused reach no request. Only a request counts the thread again, so a thread they
+    filled would stay full for good (ADR-0115).
+
+    ``None`` wherever any of it isn't known: nothing measured the thread, or another model did,
+    the settings couldn't be read, or there is no maximum. A request that used more than the model
+    is said to read shows that figure to be wrong, so that isn't known either.
+    """
+    limits, fill = context.limits, context.fill
+    if limits is None or limits.unread or fill.basis != "measured":
+        return None
+    used, most = fill.measured_tokens, limits.context_max.value
+    if used is None or most is None or (limits.context_max.source == "model" and used > most):
+        return None
+    full = TooFull(used=used, message=message, maximum=most)
+    return None if full.fits(0) else full
 
 
 def thread_context(

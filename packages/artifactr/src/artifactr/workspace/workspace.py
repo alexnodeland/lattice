@@ -582,6 +582,7 @@ class Workspace:
         cursor: tuple[str, int] | None = None,
         claim: tuple[ThreadId, str] | None = None,
         cut: Cut | None = None,
+        refusal: Rejection | None = None,
     ) -> Recorded: ...
 
     async def commit(
@@ -591,6 +592,7 @@ class Workspace:
         cursor: tuple[str, int] | None = None,
         claim: tuple[ThreadId, str] | None = None,
         cut: Cut | None = None,
+        refusal: Rejection | None = None,
     ) -> Outcome:
         """Submit a command.
 
@@ -605,6 +607,9 @@ class Workspace:
                 that says it is ``automatic`` is part of the turn it makes room for, so
                 ``authorize`` is asked for ``artifactr:record``, as for the turn's other steps,
                 and not for ``artifactr:compact_thread`` (ADR-0114). No surface takes a cut.
+            refusal: Why the command is refused, for a reason core can't see, such as a thread
+                too full for the message (ADR-0115). It is raised only where nothing else refuses
+                the command, so whoever may not send it, or sends it again, is told that first.
 
         Returns:
             What the command did, with the ``seq`` of the last event it appended.
@@ -638,14 +643,16 @@ class Workspace:
                     await check(self, command)
                 direct = await self._direct(command)
                 ceiling = await self._ceiling(command)
-                outcome = await self._transact(
-                    command,
-                    lambda state: commit(
+
+                def decide(state: State) -> CommitResult:
+                    result = commit(
                         command, state, actor=self._actor, direct=direct, cut=cut, ceiling=ceiling
-                    ),
-                    cursor=cursor,
-                    claim=claim,
-                )
+                    )
+                    if refusal is not None:
+                        raise refusal
+                    return result
+
+                outcome = await self._transact(command, decide, cursor=cursor, claim=claim)
             except Rejection as rejection:
                 span.set_attributes({OUTCOME: "rejected", REJECTION: rejection.code})
                 self._count(command, started, outcome="rejected", rejection=rejection.code)
@@ -679,6 +686,20 @@ class Workspace:
             return None
         scope = self._scope
         return await self._context.limits.ceiling(scope.tenant_id, scope.workspace_id, command)
+
+    async def may_set(self, command: SetThreadSetting) -> bool:
+        """Whether this handle's actor may set a thread's own limit to a value; it sets nothing.
+
+        It asks ``authorize`` and what bounds the value (ADR-0113), but not the ``gate``, which may
+        ask people.
+        """
+        _check_text(command)
+        try:
+            await self.check(_access(command, None))
+            ceiling = await self._ceiling(command)
+        except Rejection:
+            return False
+        return ceiling is None or command.value is None or ceiling.allows(command.value)
 
     def _count(
         self, command: Command, started: float, *, outcome: str, rejection: str | None = None
@@ -1106,7 +1127,29 @@ class Workspace:
         """
         _check_text(thread_id, model)
         thread = await self.thread(thread_id)
-        usage = await self._usage(thread_id)
+        return await self._sized(thread, await self._usage(thread_id), model, window_of)
+
+    async def kept_context(
+        self, thread_id: ThreadId, *, model: str | None = None
+    ) -> tuple[ThreadUsage, ThreadContext]:
+        """Return a thread's size by the last run it kept, and the context it makes (ADR-0115).
+
+        :meth:`thread_context` goes by the last request there was. If its run failed or was
+        stopped, the thread kept none of its messages, and the next request may be far shorter: so
+        whether a thread is too full for a message is asked of this.
+
+        Raises:
+            NotFound: If there is no such thread.
+        """
+        _check_text(thread_id, model)
+        thread = await self.thread(thread_id)
+        usage = await self._usage(thread_id, kept=True)
+        return usage, await self._sized(thread, usage, model, None)
+
+    async def _sized(
+        self, thread: Thread, usage: ThreadUsage, model: str | None, window_of: WindowOf | None
+    ) -> ThreadContext:
+        """How full a thread of this size is for ``model``, with the limits in effect."""
         limits, scope = self._context.limits, self._scope
         window = await limits.window(model, otherwise=window_of)
         in_effect = await limits.in_effect(
@@ -1116,14 +1159,14 @@ class Workspace:
             usage, model=model, window=window, limits=in_effect, own_model=limits.own_model
         )
 
-    async def _usage(self, thread_id: ThreadId) -> ThreadUsage:
+    async def _usage(self, thread_id: ThreadId, *, kept: bool = False) -> ThreadUsage:
         """What a visible thread's log says of its size, for :meth:`thread_usage`."""
         found: list[Envelope] = []
         before: int | None = None
         while True:
             page = await self.read(threads=[thread_id], before_seq=before, last=PAGE)
             found = page + found
-            usage = thread_usage(found)
+            usage = thread_usage(found, kept=kept)
             # Only the run's start names its model, and a long run's is pages before its end.
             starts = {e.event.run_id for e in found if isinstance(e.event, RunStarted)}
             # The log's pages hold every artifact's events too, so a chat with no run stops at

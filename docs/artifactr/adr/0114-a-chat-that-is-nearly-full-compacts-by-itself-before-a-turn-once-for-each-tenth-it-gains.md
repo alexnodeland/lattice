@@ -30,7 +30,7 @@ What makes that hard is what each compaction costs. It loses the prompt cache on
 
 - **It must leave the chat a tenth of its maximum below the start,** by ADR-0110's estimate. One that frees less has the next turn or two ask for another, and each loses the cache.
 - **A summary that was asked for is kept if it frees a tenth,** even where it leaves the chat less than a tenth below the start. It is paid for, and what it frees is as much as the rule is about. One that frees less, because the model wrote too much, isn't kept.
-- **A model is asked again only once a tenth of the maximum has grown old since it was last asked,** whatever came of it. "Grown old" is what has passed out of the newest two turns and isn't summarized. The first design asked that the same cut wasn't tried already, but each finished turn moves the cut, so a chat whose summaries always fail would have paid for one at nearly every turn.
+- **A model is asked again only once a tenth of the maximum has grown old since it was last asked,** whatever came of it. "Grown old" is what has passed out of the newest two turns and isn't summarized. The first design asked that the same cut wasn't tried already, but each finished turn moves the cut, so a chat whose summaries always fail would have paid for one at nearly every turn. Where the next message wouldn't fit at all, ADR-0115 has other rules for this and the one above.
 
 What is freed is counted without the artifacts the chat follows, which ADR-0110's figures leave out: each is told again whole after a compaction. A chat that follows a large one would otherwise be compacted at every turn for nothing.
 
@@ -77,6 +77,6 @@ What is freed is counted without the artifacts the chat follows, which ADR-0110'
 
 1. [x] `compaction_due`, the Runner's `_make_room`, `automatic` on the event and the thread, the `compacting` live event
 2. [x] The client's types, and a run's `compacting`
-3. [ ] A full chat refuses the message
+3. [x] A full chat refuses the message ([ADR-0115](0115-a-full-chat-refuses-a-message-before-it-is-posted-and-says-which-ways-out-work.md))
 4. [ ] Room inside a running turn
 5. [ ] The portal shows it

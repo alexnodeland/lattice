@@ -318,6 +318,7 @@ def test_a_threads_limits_say_who_set_each_and_how_full_it_is_of_the_maximum_in_
         assert before["fraction_of_maximum"] is None, "nothing has measured it yet"
         assert before["limits"] == {
             "model": "local",
+            "unread": False,
             "compact_auto": {"value": True, "source": "workspace", "workspace": True},
             "compact_at": {
                 "value": 80,

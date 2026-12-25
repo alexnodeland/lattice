@@ -67,6 +67,7 @@ import contextvars
 import itertools
 import logging
 import time
+from collections import Counter
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
@@ -92,7 +93,6 @@ from pydantic_ai import (
     DeferredToolRequests,
     DeferredToolResults,
     ModelMessage,
-    ModelMessagesTypeAdapter,
     ModelResponse,
     ToolDenied,
 )
@@ -101,19 +101,15 @@ from pydantic_ai.models import Model
 
 from artifactr.agent.capability import hidden_from, redacted
 from artifactr.agent.compaction import (
-    AS_LITTLE_AS_CAN_BE,
     Cover,
     Written,
     boundary_index,
-    cleared,
     cover_of,
     cut_of,
-    grown_old,
     is_summary,
-    message_tokens,
-    told_again,
     view,
 )
+from artifactr.agent.full import Compactable, Fullness
 from artifactr.agent.live import FanoutChannel, forward_live
 from artifactr.agent.liveness import Liveness, watched
 from artifactr.agent.results import CommandKey, CommandResults, InMemoryCommandResults
@@ -129,11 +125,11 @@ from artifactr.core import (
     AnswerDeferred,
     ArtifactId,
     AutomaticCompaction,
+    BelowLeast,
     Command,
     CommandResult,
     Compacting,
     CompactionDue,
-    CompactionId,
     CompactThread,
     Cut,
     DeferredAnswered,
@@ -154,17 +150,22 @@ from artifactr.core import (
     RunEnded,
     RunId,
     RunPaused,
+    SetThreadSetting,
     StopRun,
     SystemActor,
     TenantId,
     Thread,
+    ThreadFull,
     ThreadId,
     UserActor,
     ValidationFailed,
+    WayOut,
     WorkspaceId,
     acting_for,
     answer_for_model,
     compaction_due,
+    full_for,
+    least_maximum,
     new_id,
     new_message_id,
     new_run_id,
@@ -184,7 +185,7 @@ from artifactr.telemetry.attributes import (
     WORKSPACE_ID,
 )
 from artifactr.telemetry.metrics import TURN_DURATION, TURNS
-from artifactr.workspace import Access, HistoryChunk, ThreadBusy, Workspace
+from artifactr.workspace import Access, ThreadBusy, Workspace
 from lattice_core.agents import APPROVAL
 from lattice_core.approvals import (
     Answer,
@@ -198,6 +199,7 @@ from lattice_core.approvals import (
     arguments_digest,
 )
 from lattice_core.capabilities import Caller, PersonCaller
+from lattice_core.context import estimate_tokens
 
 logger = logging.getLogger("artifactr.agent")
 
@@ -220,6 +222,9 @@ _RUNNER: Final = SystemActor(name="runner")
 _ANSWER: Final = "artifactr:answer_deferred"
 """Answering a paused run's request, which artifactr asks before the store of approvals."""
 """Who the Runner's own work acts as: holding threads, keeping its cursors, planning turns."""
+
+_COMPACT: Final = "artifactr:compact_thread"
+"""Compacting a thread, which is asked of whoever does it and of whoever is told that they may."""
 
 type _ThreadKey = tuple[TenantId, WorkspaceId, ThreadId]
 """A thread, wherever it is: thread ids are unique only within a workspace."""
@@ -248,6 +253,26 @@ NOT_TAKEN: Final = (
 )
 """The notice posted in a thread when a message's turn was refused (ADR-0095)."""
 
+
+def too_full(full: Fullness) -> str:
+    """The notice posted when a thread was found too full for a message it has (ADR-0115)."""
+    limits, size = full.limits, full.full
+    ways = ["compact it"] if full.compacting else []
+    if full.raisable:
+        ways.append("raise its maximum")
+    if full.by_itself and not limits.compact_auto.value and limits.compact_auto.workspace:
+        ways.append("turn on automatic compaction")
+    ways.append("start a new chat")
+    using = "" if limits.model is None else f" with {_quoted(limits.model)}"
+    either = f"{', '.join(ways[:-1])} or {ways[-1]}" if len(ways) > 1 else ways[0]
+    shorter = " A shorter message would fit." if size.takes_one(0) else ""
+    return (
+        f"The last message got no reply: this chat is full. It has used {size.used:,} of the "
+        f"{size.maximum:,} tokens it may{using}, and the message and its reply need more than is "
+        f"left. You can {either}, and then send the message again.{shorter}"
+    )
+
+
 type ModelFor = Callable[[str], Model]
 """The host's models by name (ADR-0097): the model a message asked for, by the name it gave.
 
@@ -262,11 +287,15 @@ _SHOWN: Final = 64
 
 def _named(name: str, *, inherited: bool) -> str:
     """How a notice names the model: the last message's choice, or the one a run resumes with."""
-    shown = name if len(name) <= _SHOWN else f"{name[:_SHOWN]}..."
-    quoted = "`" + shown.replace("`", "'").replace("\n", " ") + "`"
     if inherited:
-        return f"This run was using the model {quoted}"
-    return f"The last message asked for the model {quoted}"
+        return f"This run was using the model {_quoted(name)}"
+    return f"The last message asked for the model {_quoted(name)}"
+
+
+def _quoted(name: str) -> str:
+    """A model's name, as a notice shows it."""
+    shown = name if len(name) <= _SHOWN else f"{name[:_SHOWN]}..."
+    return "`" + shown.replace("`", "'").replace("\n", " ") + "`"
 
 
 def model_not_allowed(name: str, *, inherited: bool = False) -> str:
@@ -510,6 +539,9 @@ class Runner[AppDepsT]:
 
         Raises:
             InvalidState: If ``message_id`` is already used in the workspace; nothing is done.
+            ThreadFull: If the thread is known to be too full for the message (ADR-0115), which is
+                an ``InvalidState`` too; nothing is done. A message that joins a running turn, or
+                answers a paused one, is never refused for that.
             Forbidden: If ``authorize`` refuses the message, or the turn it would start, as
                 the agent acting for the sender (ADR-0057); nothing is done.
         """
@@ -520,7 +552,8 @@ class Runner[AppDepsT]:
             model=model,
         )
         await _check_starting(workspace, thread_id)
-        posted = await workspace.commit(message)
+        refusal = await self._refusal(workspace, message)
+        posted = await workspace.commit(message, refusal=refusal)
         return _sent(posted, await self._ask(_runner(workspace), thread_id, posted.seq))
 
     async def ask(self, workspace: Workspace, thread_id: ThreadId) -> RunHandle | None:
@@ -805,7 +838,7 @@ class Runner[AppDepsT]:
             InvalidState: If there is nothing to clear, or nothing new since the last compaction.
         """
         thread = await workspace.thread(command.thread_id)
-        await workspace.check(Access(action="artifactr:compact_thread", thread_id=thread.id))
+        await workspace.check(Access(action=_COMPACT, thread_id=thread.id))
         chunks = await history_chunks(workspace, thread.id)
         covers = cover_of(chunks, thread.compaction)
         clears = cut_of(chunks, thread.compaction, command.compaction_id)
@@ -822,6 +855,8 @@ class Runner[AppDepsT]:
                 workspace, thread, chunks, covers, ids, model=model, note=command.note
             )
         )
+        if written is not None and not written.lines:
+            await self._not_kept(workspace, thread)
         cut = cut_of(
             chunks,
             thread.compaction,
@@ -845,18 +880,21 @@ class Runner[AppDepsT]:
         """
         workspace, thread_id = session.workspace, session.thread_id
         try:
-            due = compaction_due(await workspace.thread_context(thread_id, model=turn.model))
+            assert isinstance(turn.prompt, str), "a new turn's prompt is its message"
+            context = await workspace.thread_context(thread_id, model=turn.model)
+            due = compaction_due(context, message=estimate_tokens(turn.prompt))
             if due is not None:
                 recording = Access(action="artifactr:record", thread_id=thread_id)
                 await _runner(workspace).check(recording)
-                await self._compact_itself(turn, session, due)
+                full = await self._fullness(workspace, thread_id, turn.prompt, turn.model)
+                await self._compact_itself(turn, session, due, full)
         except Exception:
             logger.exception(
                 "compacting thread %s by itself failed, and its turn goes on without", thread_id
             )
 
     async def _compact_itself(
-        self, turn: "_Turn", session: Session[AppDepsT], due: CompactionDue
+        self, turn: "_Turn", session: Session[AppDepsT], due: CompactionDue, full: Fullness | None
     ) -> None:
         """Compact a thread that is due, if there is a cut that is worth it.
 
@@ -865,7 +903,8 @@ class Runner[AppDepsT]:
         thread = await session.workspace.thread(session.thread_id)
         saved = await session.workspace.history(thread.id)
         command = CompactThread(thread_id=thread.id)
-        cut = await self._worth_it(turn, session, due, thread, saved, command.compaction_id)
+        what = Compactable(thread, saved, command.compaction_id)
+        cut = await self._worth_it(turn, session, due, full, thread, what)
         if cut is None:
             return
         went_by = AutomaticCompaction(
@@ -885,9 +924,9 @@ class Runner[AppDepsT]:
         turn: "_Turn",
         session: Session[AppDepsT],
         due: CompactionDue,
+        full: Fullness | None,
         thread: Thread,
-        saved: Sequence[HistoryChunk],
-        compaction_id: CompactionId,
+        what: Compactable,
     ) -> Cut | None:
         """The cut to make in a thread that is due, or ``None`` where none is worth it.
 
@@ -896,43 +935,183 @@ class Runner[AppDepsT]:
         last asked: that it is about to be is saved first, so neither a model that fails nor a
         process that dies has it asked again at every turn.
 
+        Where the thread is too ``full`` for the turn's message, the choice is between a request
+        and a message that can't be answered, so what counts is whether that fits (ADR-0115). One
+        is then asked for whenever it was last, unless the one that was needed came to nothing.
+
         What the model reads is what the turn's author may see, and it is the turn's own model.
         """
+        if due.leaves_room(what.cleared):
+            return what.clearing
         workspace, runner = session.workspace, _runner(session.workspace)
-        chunks = [ModelMessagesTypeAdapter.validate_json(chunk.messages) for chunk in saved]
-        again = told_again(chunks, thread.compaction, thread.focus)
-        cut_with = partial(cut_of, chunks, thread.compaction, compaction_id)
+        asks = what.covers is not None and due.leaves_room(what.at_best)
+        if full is None:
+            asks = asks and what.grown_since(await runner.cursor(_tried(thread.id))) >= due.tenth
+        elif asks or not full.clears:
+            asks = full.sums and not full.unkept
+        if not asks or what.covers is None:
+            return what.clearing if full is not None and full.clears else None
 
-        def frees(cut: Cut | None) -> int:
-            return 0 if cut is None else cut.tokens_before - cut.tokens_after - again
+        def enough(cut: Cut | None) -> bool:
+            freed = what.frees(cut)
+            return freed >= due.tenth or (full is not None and full.full.fits(freed))
 
-        if due.leaves_room(frees(clearing := cut_with())):
-            return clearing
-        covers = cover_of(chunks, thread.compaction)
-        shortest = partial(cut_with, covers=covers, written=AS_LITTLE_AS_CAN_BE)
-        if covers is None or not due.leaves_room(frees(shortest())):
-            return None
-        old = grown_old(chunks, thread.compaction)
-        tried = await runner.cursor(_tried(thread.id))
-        since = [m for i in old if saved[i].seq > tried for m in chunks[i]]
-        if message_tokens(cleared(since, thread.compaction)) < due.tenth:
-            return None
         ids = await known(workspace)
-        await runner.save_cursor(_tried(thread.id), saved[old[-1]].seq)
+        await runner.save_cursor(_tried(thread.id), what.newest_old)
         await self.live.send(LiveFrame(run_id=session.run_id, event=Compacting()))
         try:
             written = await self._written(
-                workspace, thread, chunks, covers, ids, model=turn.resolved
+                workspace, thread, what.chunks, what.covers, ids, model=turn.resolved
             )
         finally:
             await self.live.send(LiveFrame(run_id=session.run_id, event=Compacting(done=True)))
-        cut = cut_with(
-            covers=covers, written=written, carries=await carried(workspace, thread, ids)
-        )
-        if written.lines and frees(cut) < due.tenth:
+        cut, wrote = what.cut(written, await carried(workspace, thread, ids)), len(written.lines)
+        if written.lines and not enough(cut):
             reason = "the summary was too long to make room"
-            cut = cut_with(written=replace(written, lines=(), left_out=(), reason=reason))
-        return cut if frees(cut) >= due.tenth else None
+            written = replace(written, lines=(), left_out=(), reason=reason)
+            cut = what.cut(written)
+        if full is not None and not written.lines:
+            await runner.save_cursor(_unkept(thread.id), what.newest_old)
+        if enough(cut):
+            return cut
+        # The log of the thread says nothing of it, since nothing took effect: say why here, in
+        # counts and never in anyone's words. An error's own text was logged as it was raised.
+        logger.warning(
+            "thread %s: a summary was asked for by itself and nothing came of it: %s "
+            "(%d lines passed the checks; dropped: %s)",
+            thread.id,
+            written.reason.partition(":")[0],
+            wrote,
+            dict(Counter(line.reason for line in written.dropped)),
+        )
+        return None
+
+    # ─── a thread too full for a message (ADR-0115) ───────────────────────────
+
+    async def _refusal(self, workspace: Workspace, message: PostMessage) -> ThreadFull | None:
+        """Why the thread can't take a message, if it is known to be too full for it.
+
+        It is asked as its turn would be, as the agent acting for the sender, and for the model
+        that would answer. Whatever goes wrong, the message goes through: its turn looks again.
+        """
+        thread_id = message.thread_id
+        agent = AgentActor(thread_id=thread_id, on_behalf_of=acting_for(workspace.actor))
+        try:
+            answers, _ = await self._answers(_runner(workspace), agent, message.model)
+            model = None if answers is None else message.model
+            full = await self._fullness(
+                workspace.as_actor(agent), thread_id, message.content, model
+            )
+            if full is None or not full.refuses or await self._busy(workspace, thread_id):
+                return None
+            return ThreadFull(
+                thread_id,
+                full.full,
+                full.limits,
+                compacting=full.compacting,
+                ways=[way async for way in self._ways(workspace, thread_id, full)],
+            )
+        except NotFound:
+            return None  # the commit says so
+        except Exception:
+            logger.exception(
+                "whether thread %s is full couldn't be told, so its message goes through",
+                thread_id,
+            )
+            return None
+
+    async def _fullness(
+        self, acting: Workspace, thread_id: ThreadId, content: str, model: str | None
+    ) -> Fullness | None:
+        """Whether a thread is too full for a message, where that is known, and what could help.
+
+        A thread compacted since its last count isn't known to be, since what a compaction freed is
+        an estimate: so compacting always lets the next message through, whose request counts the
+        thread again.
+        """
+        message = estimate_tokens(content)
+        usage, context = await acting.kept_context(thread_id, model=model)
+        if usage.compacted or full_for(context, message) is None:
+            return None
+        what = Compactable(await acting.thread(thread_id), await acting.history(thread_id))
+        unkept = await _runner(acting).cursor(_unkept(thread_id))
+        return what.fullness(usage, context, message, unkept=unkept)
+
+    async def _busy(self, workspace: Workspace, thread_id: ThreadId) -> bool:
+        """Whether a message joins a turn that is under way, or answers a paused one."""
+        if self.running(thread_id) is not None:
+            return True
+        runner = _runner(workspace)
+        return bool(
+            await runner.runs(thread_id=thread_id, status="running")
+            or await runner.runs(thread_id=thread_id, status="paused")
+        )
+
+    @staticmethod
+    async def _ways(
+        workspace: Workspace, thread_id: ThreadId, full: Fullness
+    ) -> AsyncIterator[WayOut]:
+        """What the handle's actor may do in a full thread so that it takes their message."""
+        if full.compacting:
+            try:
+                await workspace.check(Access(action=_COMPACT, thread_id=thread_id))
+                yield "compact"
+            except Forbidden:
+                pass
+        limits = full.limits
+        if full.raisable and limits.model is not None:
+            higher = SetThreadSetting(
+                thread_id=thread_id,
+                key="context-max",
+                model=limits.model,
+                value=full.full.needed,
+            )
+            if await workspace.may_set(higher):
+                yield "raise_maximum"
+        if full.by_itself and not limits.compact_auto.value:
+            on = SetThreadSetting(thread_id=thread_id, key="compact:auto", value=True)
+            if await workspace.may_set(on):
+                yield "turn_on_automatic"
+
+    async def _not_kept(self, workspace: Workspace, thread: Thread) -> None:
+        """Remember that a summary someone asked for came to nothing, and of how much."""
+        what = Compactable(thread, await workspace.history(thread.id))
+        await _runner(workspace).save_cursor(_unkept(thread.id), what.newest_old)
+
+    async def _least(self, workspace: Workspace, command: SetThreadSetting) -> BelowLeast | None:
+        """Why a thread's own maximum can't be that low, where the least that would do is known.
+
+        It is asked only of one that lowers it: raising a maximum is a way out, however little.
+        Where nothing in the thread's reach would do, there is no least to name, and the maximum is
+        read as no lower than what the thread can be brought to.
+        """
+        thread_id, value = command.thread_id, command.value
+        if command.key != "context-max" or value is None:
+            return None
+        agent = AgentActor(thread_id=thread_id, on_behalf_of=acting_for(workspace.actor))
+        acting = workspace.as_actor(agent)
+        try:
+            usage, context = await acting.kept_context(thread_id, model=command.model)
+            if usage.compacted or context.limits is None or context.limits.unread:
+                return None
+            most = context.limits.context_max
+            if context.fill.basis != "measured" or (most.value is not None and value >= most.value):
+                return None
+            what = Compactable(await acting.thread(thread_id), await acting.history(thread_id))
+            unkept = await _runner(workspace).cursor(_unkept(thread_id))
+        except NotFound:
+            return None  # the commit says so
+        except Exception:
+            logger.exception(
+                "the least maximum of thread %s couldn't be told, so it is set", thread_id
+            )
+            return None
+        summed = what.readable(context) and not what.unkept(unkept, value)
+        left = max(what.carried(usage) - (what.at_best if summed else what.cleared), 0)
+        least = least_maximum(left, replies=3)  # a summary, a message, and its reply
+        if value >= least or (most.ceiling is not None and most.ceiling < least):
+            return None
+        return BelowLeast(command.key, model=command.model, least=least)
 
     async def _written(
         self,
@@ -1061,6 +1240,10 @@ class Runner[AppDepsT]:
                 return (await self.answer(workspace, command)).outcome
             case CompactThread():
                 return await self.compact(workspace, command)
+            case SetThreadSetting():
+                return await workspace.commit(
+                    command, refusal=await self._least(workspace, command)
+                )
             case StopRun():
                 run = await workspace.run(command.run_id)  # it must belong to this workspace
                 await workspace.check(Access(action="artifactr:stop_run", thread_id=run.thread_id))
@@ -1290,7 +1473,36 @@ class Runner[AppDepsT]:
                 await workspace.record(ended)
             await self._refused(workspace, thread_id, turn.watch_after, refused)
             return await self._plan(workspace, claim)
-        return await self._with_model(workspace, agent, turn)
+        turn = await self._with_model(workspace, agent, turn)
+        if turn.trigger == "message" and await self._too_full(workspace, agent, turn):
+            return await self._plan(workspace, claim)
+        return turn
+
+    async def _too_full(self, workspace: Workspace, agent: AgentActor, turn: "_Turn") -> bool:
+        """Whether the thread is too full for a new turn's message, which is then passed over.
+
+        A message is refused before it is posted (:meth:`_refusal`), but two may be sent at once,
+        and a maximum lowered between. Its turn would then start full. The log is taken past it, so
+        that it is planned once, and a notice says why it got no reply. The notice comes first: a
+        process that dies between the two posts it once all the same, by its id.
+        """
+        thread_id = agent.thread_id
+        assert isinstance(turn.prompt, str), "a new turn's prompt is its message"
+        try:
+            acting = workspace.as_actor(agent)
+            full = await self._fullness(acting, thread_id, turn.prompt, turn.model)
+        except Exception:
+            logger.exception(
+                "whether thread %s is full couldn't be told, so its turn starts", thread_id
+            )
+            return False
+        if full is None or not full.refuses:
+            return False
+        logger.warning("thread %s is full: it skips a turn through %d", thread_id, turn.watch_after)
+        notice_id = f"notice-full-{thread_id}-{turn.watch_after}"
+        await _notify(workspace, thread_id, too_full(full), message_id=notice_id)
+        await workspace.save_cursor(_taken(thread_id), turn.watch_after)
+        return True
 
     async def _with_model(self, runner: Workspace, agent: AgentActor, turn: "_Turn") -> "_Turn":
         """The turn with the model it asked for, or with the agent's own and a notice why.
@@ -1300,32 +1512,40 @@ class Runner[AppDepsT]:
         and not used is never a silence (ADR-0097): the notice says what was asked, what
         answers instead, and what to do.
         """
-        name, inherited = turn.model, turn.inherited
-        if name is None:
-            return turn
-        if self._model_for is None:
-            notice = model_not_chosen(name, inherited=inherited)
-        else:
-            use = Access(action=USE_MODEL, thread_id=agent.thread_id, model=name)
-            try:
-                await runner.as_actor(agent).check(use)
-            except Forbidden:
-                notice = model_not_allowed(name, inherited=inherited)
-            else:
-                try:
-                    return replace(turn, resolved=self._model_for(name))
-                except LookupError:
-                    notice = model_unknown(name, inherited=inherited)
-                except Exception:
-                    # A host's failure falls back too: raised here, before the turn takes its
-                    # message, it would plan the same turn again on every claim.
-                    logger.exception("thread %s: setting up model %r failed", agent.thread_id, name)
-                    notice = model_unavailable(name, inherited=inherited)
+        resolved, notice = await self._answers(runner, agent, turn.model, turn.inherited)
+        if notice is None:
+            return replace(turn, resolved=resolved)
         # One notice per turn, however often it is planned: a claim lost after posting it plans
         # the same turn, from the same place in the log, again.
         notice_id = f"notice-model-{turn.run_id}-{turn.watch_after}"
         await _notify(runner, agent.thread_id, notice, message_id=notice_id)
         return replace(turn, model=None)
+
+    async def _answers(
+        self, runner: Workspace, agent: AgentActor, name: str | None, inherited: bool = False
+    ) -> tuple[Model | None, str | None]:
+        """The model that answers where ``name`` was asked for, and the notice where it doesn't.
+
+        No model is the agent's own: with no notice, because none was asked for.
+        """
+        if name is None:
+            return None, None
+        if self._model_for is None:
+            return None, model_not_chosen(name, inherited=inherited)
+        use = Access(action=USE_MODEL, thread_id=agent.thread_id, model=name)
+        try:
+            await runner.as_actor(agent).check(use)
+        except Forbidden:
+            return None, model_not_allowed(name, inherited=inherited)
+        try:
+            return self._model_for(name), None
+        except LookupError:
+            return None, model_unknown(name, inherited=inherited)
+        except Exception:
+            # A host's failure falls back too: raised here, before the turn takes its
+            # message, it would plan the same turn again on every claim.
+            logger.exception("thread %s: setting up model %r failed", agent.thread_id, name)
+            return None, model_unavailable(name, inherited=inherited)
 
     @staticmethod
     async def _refused(
@@ -1859,6 +2079,15 @@ def _tried(thread_id: ThreadId) -> str:
     Only one that nobody asked for moves it (ADR-0114).
     """
     return f"artifactr.runner/{thread_id}/tried"
+
+
+def _unkept(thread_id: ThreadId) -> str:
+    """The cursor at the newest chunk a summary was last needed for, asked for and not kept.
+
+    One is needed where someone asks for it, or where the thread is too full for a message
+    (ADR-0115).
+    """
+    return f"artifactr.runner/{thread_id}/unkept"
 
 
 def _asked(thread_id: ThreadId) -> str:

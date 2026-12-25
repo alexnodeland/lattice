@@ -47,6 +47,7 @@ __all__ = [
     "TIERS",
     "AmountMap",
     "Amounts",
+    "FailedRead",
     "IntRange",
     "Kind",
     "PersonSettings",
@@ -777,7 +778,9 @@ class PersonSettings(Protocol):
 
     A person's own settings are the layer below the workspace's (lattice ADR-0051). The port
     answers each key's value with that layer applied, in one call, since a chat asks before every
-    turn. It fails as :class:`Settings` does: each key answers what its setting declares.
+    turn. It fails as :class:`Settings` does: each key answers what its setting declares. It says
+    that it did by answering a :class:`FailedRead`, since a switch that is off because nobody could
+    read it isn't one that somebody turned off.
 
     Raises:
         KeyError: For a key no registry it knows declares.
@@ -797,6 +800,16 @@ class PersonSettings(Protocol):
         whose starter has left; with no workspace, it is the tenant's.
         """
         ...
+
+
+class FailedRead(dict[str, Value]):
+    """What a :class:`PersonSettings` answers while it can't read its store (lattice ADR-0051).
+
+    It holds what each key's setting declares for that, as any answer does, so whoever needs only
+    the values reads them as before. Whoever must not take them for somebody's choice, as before a
+    message is refused, asks whether the answer is one of these. A port that answers a plain
+    mapping instead is taken at its word.
+    """
 
 
 class SettingsDefaults:

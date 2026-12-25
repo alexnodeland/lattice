@@ -39,6 +39,7 @@ function serving() {
     if (path === CONTEXT) {
       reads.push(new URL(request.url));
       return Response.json({
+        model: reads.at(-1)?.searchParams.get("model") ?? null,
         fill: {
           basis: "measured",
           estimated_tokens: 0,
@@ -75,7 +76,7 @@ test("the page asks nothing of how full the chat is as it loads or as a message 
   expect(reads).toHaveLength(0);
   await screen.getByRole("button", { name: "Thread actions" }).click();
   await expect
-    .element(screen.getByText("Nearly full: about 92% of what this model can read at once."))
+    .element(screen.getByText("Nearly full: 9,200 of 10,000 tokens used (92%) with Default."))
     .toBeVisible();
   expect(reads).toHaveLength(1);
   expect(reads[0]?.searchParams.has("model")).toBe(false);
@@ -89,7 +90,7 @@ test("it measures against the model this browser remembers for the thread before
   });
   await expect.element(screen.getByText("Plan it")).toBeVisible();
   await screen.getByRole("button", { name: "Thread actions" }).click();
-  await expect.element(screen.getByText(/^Nearly full/)).toBeVisible();
+  await expect.element(screen.getByText(/^Nearly full: .* with Deep\.$/)).toBeVisible();
   expect(reads.at(-1)?.searchParams.get("model")).toBe("deep");
   await userEvent.keyboard("{Escape}");
   // The composer takes the focus: the picker loads, and chooses what is remembered.

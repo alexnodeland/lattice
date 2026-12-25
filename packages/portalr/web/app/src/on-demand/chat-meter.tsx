@@ -7,9 +7,16 @@
  * every page names.
  */
 
-import { type Api, type ThreadContext, threadContext } from "@portalr/client";
+import {
+  type Api,
+  models,
+  type OfferedModel,
+  type ThreadContext,
+  threadContext,
+} from "@portalr/client";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { DEFAULT } from "../model-memory";
 
 /** From this share of the window on, a chat is nearly full, and the sentence says so. */
 export const NEARLY = 0.8;
@@ -21,72 +28,77 @@ interface Place {
   readonly workspace: string;
 }
 
-const tokens = (count: number) => `${count.toLocaleString("en")} tokens`;
+/** A model as the sentence names it: the id a message asks for, and the picker's label. */
+type Named = Pick<OfferedModel, "id" | "label">;
+
+const count = (tokens: number) => tokens.toLocaleString("en");
 
 /**
  * A share as a person reads it, rounded so that it never claims more or less than is true: not
  * 100% unless the chat is full, not 0% unless it is empty.
  */
 function share(fraction: number): string {
-  if (fraction < 0.005) {
+  if (fraction > 0 && fraction < 0.005) {
     return "less than 1%";
   }
   if (fraction < 1 && fraction >= 0.995) {
     return "more than 99%";
   }
-  return `about ${Math.round(fraction * 100)}%`;
+  if (fraction > 1 && fraction < 1.005) {
+    return "just over 100%";
+  }
+  return `${Math.round(fraction * 100)}%`;
 }
 
-/** What a loaded read says, and the share of the window the bar fills, or null where it has none. */
-export function say({ fill, measured_model: counted }: ThreadContext): {
-  sentence: string;
-  fraction: number | null;
-} {
-  const { basis, fraction, used_tokens: used, window } = fill;
+/**
+ * What a loaded read says, and the share of the window the bar fills, or null where it has none:
+ * the tokens used, the most the model can read, and which model that is, since each has its own.
+ * A model is named by its label where there is a choice of `offered` models, and otherwise not.
+ */
+export function say(
+  { fill, measured_model: measured, model }: ThreadContext,
+  offered: readonly Named[] = [],
+): { sentence: string; fraction: number | null } {
+  const { basis, estimated_tokens: estimated, fraction, used_tokens: used, window } = fill;
+  const labelled = (id: string) => offered.find((one) => one.id === id)?.label;
+  const name = offered.length > 1 ? labelled(model ?? DEFAULT) : undefined;
   if (basis === "not_measured") {
     return {
-      sentence: `Nothing has been sent to this model yet, so there is nothing to measure. ${
+      sentence: `Nothing has been sent to a model yet. ${
         window.tokens
-          ? `It can read about ${tokens(window.tokens)} at once.`
-          : "Its size isn't known."
+          ? `${name ?? "This one"} can read up to ${count(window.tokens)} tokens.`
+          : `The most ${name ?? "this one"} can read isn't known.`
       }`,
       fraction: null,
     };
   }
   const by =
     basis === "other_model"
-      ? ` Counted by ${counted ?? "another model"}, which counts differently.`
+      ? ` Counted by ${(measured && (labelled(measured) ?? measured)) || "another model"}, which counts differently.`
       : "";
-  if (fraction === null) {
+  // What was said since the last request is an estimate, and makes the whole one.
+  const amount = `${estimated > 0 ? "about " : ""}${count(used ?? 0)}`;
+  if (fraction === null || !window.tokens) {
     return {
-      sentence: `This model's size isn't known. The chat used about ${tokens(used ?? 0)}.${by}`,
+      sentence: capital(
+        `${amount} tokens used. The most ${name ?? "this model"} can read isn't known.${by}`,
+      ),
       fraction: null,
     };
   }
-  const of = "of what this model can read at once";
+  const figure = `${amount} of ${count(window.tokens)} tokens`;
+  const rest = `(${share(fraction)})${name ? ` with ${name}` : ""}.`;
   if (fraction > 1) {
     return {
-      sentence: `Over what this model can read at once, at ${
-        fraction < 1.005 ? "just over 100%" : share(fraction)
-      } of it. The next message may fail.${by}`,
+      sentence: `Over the maximum: ${figure} ${rest} The next message may fail.${by}`,
       fraction,
     };
   }
-  if (fraction === 1) {
-    return { sentence: `Full: all ${of}.${by}`, fraction };
-  }
-  if (fraction === 0) {
-    return { sentence: `None ${of} is used.${by}`, fraction };
-  }
-  const words = share(fraction);
-  return {
-    sentence:
-      fraction >= NEARLY
-        ? `Nearly full: ${words} ${of}.${by}`
-        : `${words.charAt(0).toUpperCase()}${words.slice(1)} ${of}.${by}`,
-    fraction,
-  };
+  const state = fraction === 1 ? "Full: " : fraction >= NEARLY ? "Nearly full: " : "";
+  return { sentence: capital(`${state}${figure} used ${rest}${by}`), fraction };
 }
+
+const capital = (sentence: string) => `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`;
 
 /** The sentence while it is read, and when it can't be. */
 export const LOADING = "Checking how full this chat is…";
@@ -115,6 +127,8 @@ export function ChatMeter({
   const { data, isError, refetch } = useQuery(
     threadContext(place.api, place.tenant, place.workspace, thread, model),
   );
+  // The names the picker shows; without them the sentence names no model.
+  const offered = useQuery(models(place.api, place.tenant, place.workspace)).data;
   const was = useRef(running);
   useEffect(() => {
     if (was.current && !running) {
@@ -122,7 +136,7 @@ export function ChatMeter({
     }
     was.current = running;
   }, [running, refetch]);
-  const { sentence, fraction } = data ? say(data) : { sentence: null, fraction: null };
+  const { sentence, fraction } = data ? say(data, offered) : { sentence: null, fraction: null };
   const text = sentence ?? (isError ? FAILED : LOADING);
   return (
     <div className="flex flex-col gap-1">

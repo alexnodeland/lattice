@@ -276,12 +276,19 @@ jobs:
           jq --raw-output 'to_entries[] | "  \(.key + 1). \(.value.name) \(.value.version) (stage \(.value.stage))"' <<<"$ORDERED"
           python3 scripts/pypi.py report dist
       # What each publishing job will ask, before anyone approves: an approval is not spent on a
-      # run that can't publish. A run that publishes nothing has nothing to refuse.
+      # run that can't publish. A run that publishes nothing says what it found and goes on.
       - name: Each package will find what it requires
-        if: needs.plan.outputs.publish == 'true'
         env:
+          PUBLISH: ${{ needs.plan.outputs.publish }}
           ORDERED: ${{ needs.plan.outputs.ordered }}
-        run: python3 scripts/pypi.py order "$ORDERED"
+        run: |
+          if python3 scripts/pypi.py order "$ORDERED"; then
+            echo "PyPI serves what each package requires, or this run would publish it first."
+          elif [[ $PUBLISH == true ]]; then
+            exit 1
+          else
+            echo "::notice::PyPI doesn't serve what each package requires yet: see this step's log."
+          fi
 
   # The one approval (ADR-0031): the `pypi-approval` environment's required reviewers approve this
   # job, once for every package the run publishes. It does nothing else and holds no permission.

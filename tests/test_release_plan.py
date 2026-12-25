@@ -526,8 +526,9 @@ def test_what_each_package_requires_is_checked_before_the_approval() -> None:
     [step] = [
         each for each in JOBS["pypi-check"]["steps"] if "pypi.py order" in each.get("run", "")
     ]
-    assert step["if"] == "needs.plan.outputs.publish == 'true'", "a rehearsal has nothing to refuse"
-    assert step["env"] == {"ORDERED": "${{ needs.plan.outputs.ordered }}"}
+    assert "if" not in step, "a rehearsal runs it too, so its first run isn't a publish"
+    assert "elif [[ $PUBLISH == true ]]; then\n  exit 1\n" in step["run"]
+    assert step["env"]["PUBLISH"] == "${{ needs.plan.outputs.publish }}"
     assert "needs.pypi-check.result == 'success'" in JOBS["pypi-approve"]["if"]
 
 

@@ -527,7 +527,13 @@ async def test_a_full_thread_refuses_a_rules_message_once_and_for_good(
         rules=[retried],
         trigger=filled,
     )
-    await asyncio.sleep(0.01)
+
+    async def failed() -> bool:
+        await stack.processes[-1].reactor.settle()  # the note is bridged after the messages
+        return bool(acted.errors)
+
+    await until(failed)
+    await asyncio.sleep(0.01)  # longer than a retry would wait
     await stack.processes[-1].reactor.settle()
     [error] = acted.errors
     assert isinstance(error, r.RunFailure)

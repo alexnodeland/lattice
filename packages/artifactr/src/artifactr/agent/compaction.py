@@ -29,7 +29,7 @@ from pydantic_ai import (
 )
 from pydantic_ai.messages import repair_messages
 
-from artifactr.agent.shown import told_before, without
+from artifactr.agent.shown import shown, told_before, without
 from artifactr.core import (
     ASK_USER,
     SECTIONS,
@@ -47,6 +47,7 @@ from artifactr.core.rules import EPOCH
 from lattice_core.context import estimate_tokens
 
 __all__ = [
+    "AS_LITTLE_AS_CAN_BE",
     "KEEP_TURNS",
     "PEOPLES_WORDS",
     "SUMMARY_MARK",
@@ -56,9 +57,11 @@ __all__ = [
     "cleared",
     "cover_of",
     "cut_of",
+    "grown_old",
     "is_summary",
     "left_out",
     "message_tokens",
+    "told_again",
     "view",
 ]
 
@@ -261,15 +264,48 @@ def turns(chunks: Sequence[Sequence[ModelMessage]]) -> list[list[ModelMessage]]:
     """
     found: list[list[ModelMessage]] = []
     for chunk in chunks:
-        first = next((m for m in chunk if isinstance(m, ModelRequest)), None)
-        answers = first is not None and any(
-            isinstance(part, ToolReturnPart | RetryPromptPart) for part in first.parts
-        )
-        if answers and found:
+        if found and _goes_on(chunk):
             found[-1].extend(chunk)
         else:
             found.append(list(chunk))
     return found
+
+
+def _goes_on(chunk: Sequence[ModelMessage]) -> bool:
+    """Whether a run segment goes on with the turn before it, rather than begins one."""
+    first = next((m for m in chunk if isinstance(m, ModelRequest)), None)
+    return first is not None and any(
+        isinstance(part, ToolReturnPart | RetryPromptPart) for part in first.parts
+    )
+
+
+def grown_old(chunks: Sequence[Sequence[ModelMessage]], in_effect: Compaction | None) -> range:
+    """Which of a thread's chunks a new summary would cover.
+
+    They are those of the turns older than its newest :data:`KEEP_TURNS` that the summary in
+    effect doesn't cover.
+    """
+    begins = [i for i, chunk in enumerate(chunks) if i == 0 or not _goes_on(chunk)]
+    end = begins[-KEEP_TURNS] if len(begins) > KEEP_TURNS else 0
+    ends = None if in_effect is None else in_effect.summarizes_to
+    stays = (i for i, chunk in enumerate(chunks) if any(m.run_id == ends for m in chunk))
+    return range(0 if ends is None else next(stays, 0), end)
+
+
+def told_again(
+    chunks: Sequence[Sequence[ModelMessage]],
+    in_effect: Compaction | None,
+    follows: Collection[ArtifactId],
+) -> int:
+    """The tokens of the artifacts a thread shows its agent whole again after a compaction.
+
+    Each piece told before it is dropped, and ``tokens_after`` leaves out that the next request
+    tells them again (ADR-0110). So this is taken off what a compaction frees, or a thread that
+    follows a large artifact would be compacted at every turn for nothing.
+    """
+    flat = repair_messages([message for chunk in chunks for message in chunk])
+    told = shown(view(flat, in_effect)).artifacts
+    return sum(estimate_tokens(text) for id, (_, text) in told.items() if id in follows)
 
 
 @dataclass(frozen=True)
@@ -285,6 +321,12 @@ class Written:
     usage: StepUsage | None = None
     left_out: tuple[ArtifactId, ...] = ()
     """The artifacts the turns it covers show that were hidden from whom it was written for."""
+
+
+AS_LITTLE_AS_CAN_BE: Final = Written(
+    lines=(SummaryLine(section="goal", text="", quote="", origin="agent"),)
+)
+"""A summary as short as one gets, to know before a model is asked what one could free at best."""
 
 
 @dataclass(frozen=True)

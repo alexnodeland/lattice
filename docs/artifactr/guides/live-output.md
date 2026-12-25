@@ -38,6 +38,8 @@ Each frame is a `LiveFrame` with the `run_id` and one event:
 | `PartEnded` | `part` | The part is complete |
 | `Draft` | `kind`, `data`, `artifact_id` | An application tool's `ArtifactDraft` |
 | `AppLive` | `name`, `data` | Any other pydantic-ai `CustomEvent` a tool emits |
+| `UsageUpdate` | `step`, `usage`, `total`, `exact` | A model request's end ([Token counts](#token-counts)) |
+| `Compacting` | `done` | The Runner, while a model writes a summary to make room before the turn's first request ([A chat that compacts by itself](agent.md#a-chat-that-compacts-by-itself)); again with `done=True` as that is over |
 
 `part` is the index of the response part, so a client can keep several parts apart. The [thread protocol](../protocol.md#live-ephemeral) gives the wire format.
 

@@ -155,6 +155,12 @@ export interface Live {
    * `run_ended`'s; null until the first request ends, while a client can only estimate.
    */
   readonly usage: v1.RunUsage | null;
+  /**
+   * Whether the chat is being compacted before this turn's answer begins (artifactr ADR-0114): it
+   * can take as long as a page takes to write, and nothing else streams meanwhile. What came of
+   * it is on the log, as `thread_compacted`.
+   */
+  readonly compacting: boolean;
 }
 
 /** The most characters of text or thinking kept, from the end; the start goes, as `truncated`. */
@@ -295,6 +301,7 @@ const fresh = (now: number, change: Partial<Live> = {}): Live => ({
   truncated: false,
   framed: false,
   usage: null,
+  compacting: false,
   ...change,
 });
 
@@ -533,6 +540,7 @@ const handlers: Handlers = {
           thinking: kept ? run.live.thinking : "",
           at: now,
           usage: event.usage ?? run.live.usage,
+          compacting: false,
         },
       }),
       requests: [],
@@ -657,6 +665,11 @@ export function applyLive(state: Workspace, frame: v1.Server, now: number): Work
       ? state
       : withLive(state, run.id, (live) => ({ ...live, framed: true, usage: event.total }));
   }
+  if (event.type === "compacting") {
+    // It comes before anything streams, so a replay that sends it first isn't missing its start.
+    const compacting = !(event.done ?? false);
+    return withLive(state, run.id, (live) => ({ ...live, framed: true, compacting, at: now }));
+  }
   // The first frame after a welcome that isn't a part's start: the start of what streamed was
   // lost before the replay.
   const live: Live = run.live.framed
@@ -674,7 +687,7 @@ export function applyLive(state: Workspace, frame: v1.Server, now: number): Work
       const again = live.part === null ? live.reply === "writing" : event.part <= live.part;
       const reply = again || live.reply === "posted" ? "pending" : live.reply;
       // Whatever its kind, it is now the last part, which the next is numbered after.
-      const next: Live = { ...live, part: event.part, reply };
+      const next: Live = { ...live, part: event.part, reply, compacting: false };
       switch (event.part_kind) {
         case "text": {
           const replaces = reply !== "writing";

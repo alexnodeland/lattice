@@ -216,6 +216,8 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         watcher = asyncio.create_task(self._watch(ctx, watch_after, set(thread.focus)))
         try:
             try:
+                if session.make_room is not None:  # stopped here, the run is on the log to end
+                    await session.make_room(session)
                 result = await handler()
             finally:  # the watcher stops before the run's end is recorded, however it ends
                 watcher.cancel()

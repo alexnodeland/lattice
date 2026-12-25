@@ -1,6 +1,6 @@
 # ADR-0113: A chat has limits of its own, else its starter's, and its workspace bounds them
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 

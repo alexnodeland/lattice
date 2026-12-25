@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.22.0...portalr-v0.23.0) (2026-12-25)
+
+
+### Features
+
+* **artifactr:** summarize a long chat's older turns when it is compacted, in lines that quote what was said ([#1689](https://github.com/alexnodeland/lattice/issues/1689)) ([4c11231](https://github.com/alexnodeland/lattice/commit/4c11231a784ec354f659f9ec115eef6294b1c33c))
+
 ## [0.22.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.21.0...portalr-v0.22.0) (2026-12-25)
 
 

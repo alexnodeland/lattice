@@ -100,6 +100,8 @@ const LABELS: Readonly<Record<string, string>> = {
   "admin-high:different-approver": "Admin actions a second person approves",
   "compact:auto": "Compact a long chat by itself",
   "compact:at": "How full a chat gets, in percent, before it is compacted",
+  "compact:how": "How a long chat is made shorter",
+  "compact:keep": "How much of a chat stays whole when it is compacted, in percent",
   "context-max": "Most tokens a chat may use, for each model",
 };
 

@@ -56,6 +56,7 @@ const thread = (...messages: Artifactr.Message[]): Artifactr.Thread => ({
   messages,
   active: 1,
   activeAt: null,
+  resized: 0,
 });
 
 test("a failed turn is tried again with the message that started it, under the run's own id", () => {

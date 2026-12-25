@@ -14,6 +14,7 @@ import {
   ASK_FORM,
   ASK_USER,
   askedOf,
+  Button,
   ButtonLink,
   Composer,
   ComposerDock,
@@ -21,6 +22,7 @@ import {
   Message,
   Messages,
   ModeSwitch,
+  moveDraft,
   NotFound as NotFoundPage,
   PageHeader,
   ProposalCard,
@@ -63,7 +65,8 @@ import { ComposerFooter } from "../../../../../../../composer-footer";
 import { NativeProposal } from "../../../../../../../files";
 import { remembered } from "../../../../../../../model-memory";
 import { NATIVE } from "../../../../../../../native";
-import { usePosting } from "../../../../../../../posting";
+import type { Refusal } from "../../../../../../../on-demand/full-chat";
+import { fullOf, loadFull, usePosting } from "../../../../../../../posting";
 import { RENDERERS } from "../../../../../../../renderers";
 import { RuleProposal } from "../../../../../../../rule-proposal";
 import { markSeen } from "../../../../../../../seen";
@@ -207,6 +210,19 @@ function Chat() {
   });
   const [model, setModel] = useState<string | null>(null);
   const picker = useLoaded(loadPicker, focused).module;
+  // The last message this chat was too full for, until one is taken (portalr ADR-0101): said of
+  // the thread, and the model, that it was sent to.
+  const [full, setFull] = useState<{
+    readonly thread: string;
+    readonly model: string | null;
+    readonly content: string;
+    readonly refusal: Refusal;
+    /** The thread's `resized` as it was refused: past it, the refusal may no longer hold. */
+    readonly resized: number;
+    /** Which refusal it is: each is a card of its own. */
+    readonly nth: number;
+    readonly card: Awaited<ReturnType<typeof loadFull>>;
+  } | null>(null);
   // What the chat's menu measures against: the choice, once the picker has made it, else the one
   // this browser remembers, which the picker will start on.
   const asking = useMemo(() => (picker ? model : remembered(id)), [picker, model, id]);
@@ -370,6 +386,21 @@ function Chat() {
     if (sent.outcome === "refused") {
       // Refused, perhaps since they may no longer post or read it: ask grantr again.
       void queryClient.invalidateQueries({ queryKey: checks.queryKey });
+    }
+    const refusal = fullOf(sent);
+    if (refusal !== null) {
+      // Not loaded, as offline, the composer says it in a sentence of its own.
+      const card = await loadFull().catch(() => null);
+      if (card !== null) {
+        const { resized } = thread;
+        setFull((was) => ({
+          ...{ thread: id, model, content, refusal, resized, card },
+          nth: (was?.nth ?? 0) + 1,
+        }));
+        return { ...sent, said: true };
+      }
+    } else if (sent.outcome === "done") {
+      setFull(null);
     }
     return sent;
   };
@@ -703,6 +734,41 @@ function Chat() {
         >
           <Tray waiting={waiting} reach={arrived ? latestRequest?.tool_call_id : undefined} />
           {active.filter((run) => run.status === "running").map(strip)}
+          {full?.thread === id && full.model === model && (
+            <full.card.FullChat
+              key={full.nth}
+              refusal={full.refusal}
+              changed={thread.resized > full.resized}
+              place={place}
+              onRoom={(command) => stream.send({ ...command, thread_id: id })}
+              onDone={() => composer.current?.querySelector("textarea")?.focus()}
+              // With the words, which the Threads page's composer then has.
+              newChat={
+                <ButtonLink
+                  size="sm"
+                  render={
+                    <Link
+                      to="/t/$tenant/w/$workspace"
+                      params={{ tenant, workspace }}
+                      hash="new"
+                      // This page is under it, and isn't it.
+                      activeOptions={{ exact: true }}
+                    />
+                  }
+                  onClick={() =>
+                    moveDraft(
+                      `${tenant}/${user}/${id}`,
+                      `${tenant}/${user}/${workspace}`,
+                      full.content,
+                    )
+                  }
+                >
+                  New chat
+                </ButtonLink>
+              }
+              parts={{ Alert, Button }}
+            />
+          )}
           {/* The composer's first focus loads the model picker (portalr ADR-0086). */}
           <div className="contents" ref={composer}>
             <Composer

@@ -45,6 +45,11 @@ export interface Thread {
   readonly active: number;
   /** When that was, as its event says, or null for a thread the store hasn't seen begin. */
   readonly activeAt: string | null;
+  /**
+   * The `seq` of its last compaction, or change of its limits, 0 before any: how full it was said
+   * to be before that no longer holds.
+   */
+  readonly resized: number;
 }
 
 export interface Artifact {
@@ -241,6 +246,7 @@ function thread(state: Workspace, id: v1.ThreadId): Thread {
       messages: [],
       active: 0,
       activeAt: null,
+      resized: 0,
     }
   );
 }
@@ -593,11 +599,13 @@ const handlers: Handlers = {
   },
   // The application's own events change nothing the store shows.
   app_event: ignore,
-  // A compaction leaves old tool results out of what the agent is sent; the chat shows every
-  // message as before, and nothing of it yet (RFC-0018 comes to the portal later).
-  thread_compacted: ignore,
-  // A chat's own limits are the server's to weigh: its context read says which are in effect.
-  thread_setting_changed: ignore,
+  // Neither changes a message the chat shows: what a compaction leaves out is left out of what the
+  // agent is sent, and which limits are in effect its context read says. But a chat that was too
+  // full for a message may have room for it now (portalr ADR-0101).
+  thread_compacted: (state, event, envelope) =>
+    withThread(state, event.thread_id, { resized: envelope.seq }),
+  thread_setting_changed: (state, event, envelope) =>
+    withThread(state, event.thread_id, { resized: envelope.seq }),
 };
 
 /** Whether this version knows the event's type. */

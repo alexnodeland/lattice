@@ -106,5 +106,6 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0098](0098-a-chats-menu-says-how-full-the-chat-is-in-words-with-a-bar-for-a-picture.md) | A chat's menu says how full the chat is, in words, with a bar for a picture | Accepted, amended by 0099 |
 | [0099](0099-good-is-a-blue-and-bad-an-orange-in-the-brand-kit.md) | Good is a blue and bad an orange, in the brand kit | Accepted |
 | [0100](0100-the-approval-card-says-what-the-agent-had-read-before-it-asked.md) | The approval card says what the agent had read before it asked | Accepted |
+| [0101](0101-a-full-chat-says-so-above-the-words-it-didnt-take-with-the-ways-out-that-work.md) | A full chat says so above the words it didn't take, with the ways out that work | Proposed |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

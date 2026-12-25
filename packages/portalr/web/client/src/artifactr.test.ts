@@ -65,7 +65,20 @@ test("a thread holds its title, mode, focus and messages", () => {
     ],
     active: 5,
     activeAt: "2026-10-12T00:00:00Z",
+    resized: 0,
   });
+});
+
+test("a thread keeps when it was last compacted, or its limits changed", () => {
+  const compacted = { type: "thread_compacted", thread_id: "thr_1", compaction_id: "cmp_1" };
+  const limited = { type: "thread_setting_changed", thread_id: "thr_1", key: "compact:auto" };
+  const state = replay({ type: "thread_created", thread_id: "thr_1", title: "Launch" });
+  expect(state.threads.thr_1?.resized).toBe(0);
+  const once = apply(state, envelope(compacted, 7));
+  expect(once.threads.thr_1).toMatchObject({ resized: 7, title: "Launch" });
+  // It isn't activity: a list of threads stays as it was.
+  expect(once.threads.thr_1?.active).toBe(state.threads.thr_1?.active);
+  expect(apply(once, envelope(limited, 9)).threads.thr_1?.resized).toBe(9);
 });
 
 test("a run streams its text until its message is posted, and keeps its status", () => {
@@ -617,7 +630,7 @@ test("feedback on a message is kept with it, oldest first", () => {
   expect(second?.feedback).toEqual([]);
 });
 
-test("feedback on anything but a message, a compaction, a chat's own limits, the application's events and unknown events change nothing", () => {
+test("feedback on anything but a message, the application's events and unknown events change nothing", () => {
   const state = artifactr.initial();
   for (const event of [
     {
@@ -627,16 +640,6 @@ test("feedback on anything but a message, a compaction, a chat's own limits, the
       value: {},
     },
     { type: "app_event", name: "deployed" },
-    {
-      type: "thread_compacted",
-      thread_id: "thr_1",
-      compaction_id: "cmp_1",
-      clears_to: "2026-12-24T09:30:00Z",
-      form: 1,
-      tokens_before: 9000,
-      tokens_after: 1200,
-    },
-    { type: "thread_setting_changed", thread_id: "thr_1", key: "compact:auto", value: false },
     { type: "something_new", detail: 1 },
   ]) {
     expect(apply(state, envelope(event, 1))).toBe(state);

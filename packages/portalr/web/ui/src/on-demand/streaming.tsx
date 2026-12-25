@@ -19,7 +19,7 @@ const kb = (chars: number) =>
   `${chars < 10_000 ? (chars / 1000).toFixed(1) : Math.round(chars / 1000)} KB`;
 
 /** What a running turn is doing, in words. */
-function doing({ phase, tool, calls, argsChars }: Artifactr.Live): string {
+function doing({ phase, tool, calls, argsChars, compacting }: Artifactr.Live): string {
   switch (phase) {
     case "thinking":
       return "Thinking";
@@ -31,7 +31,7 @@ function doing({ phase, tool, calls, argsChars }: Artifactr.Live): string {
       }
       return `Preparing a ${tool ? `${tool} ` : ""}call${argsChars > 0 ? `, ${kb(argsChars)}` : ""}`;
     default:
-      return "Waiting on the model";
+      return compacting ? "Compacting the chat" : "Waiting on the model";
   }
 }
 
@@ -55,9 +55,9 @@ function useSaid(words: string): string {
 
 const count = (n: number) => n.toLocaleString();
 
-/** The seconds since the run's last frame, or 0 before any. */
+/** The seconds since the run's last frame; 0 before any, and while it compacts, which sends none. */
 const idle = (live: Artifactr.Live, now: Date) =>
-  live.at > 0 ? Math.floor((now.getTime() - live.at) / 1000) : 0;
+  live.at > 0 && !live.compacting ? Math.floor((now.getTime() - live.at) / 1000) : 0;
 
 /** How the run goes and what it is doing, as the strip's one status says it. */
 export function Said({ run, status, now }: { run: Artifactr.Run; status: string; now: Date }) {

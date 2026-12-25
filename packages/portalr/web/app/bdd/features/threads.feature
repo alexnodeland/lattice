@@ -67,3 +67,12 @@ Feature: Threads
     And they post "hello"
     And they find the assistant's answer helpful
     Then the answer shows them finding it helpful
+
+  Scenario: A message the chat has no room for
+    When they start the thread "Full"
+    And they post "hello"
+    Then the assistant says "You said: hello"
+    When they send more than the chat has room for
+    Then the thread says it wasn't sent, and they still have their words
+    When they take their words to a new chat
+    Then the new chat has their words

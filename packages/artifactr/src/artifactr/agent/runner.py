@@ -67,6 +67,7 @@ import contextvars
 import itertools
 import logging
 import time
+from collections import Counter
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
@@ -962,14 +963,26 @@ class Runner[AppDepsT]:
             )
         finally:
             await self.live.send(LiveFrame(run_id=session.run_id, event=Compacting(done=True)))
-        cut = what.cut(written, await carried(workspace, thread, ids))
+        cut, wrote = what.cut(written, await carried(workspace, thread, ids)), len(written.lines)
         if written.lines and not enough(cut):
             reason = "the summary was too long to make room"
             written = replace(written, lines=(), left_out=(), reason=reason)
             cut = what.cut(written)
         if full is not None and not written.lines:
             await runner.save_cursor(_unkept(thread.id), what.newest_old)
-        return cut if enough(cut) else None
+        if enough(cut):
+            return cut
+        # The log of the thread says nothing of it, since nothing took effect: say why here, in
+        # counts and never in anyone's words. An error's own text was logged as it was raised.
+        logger.warning(
+            "thread %s: a summary was asked for by itself and nothing came of it: %s "
+            "(%d lines passed the checks; dropped: %s)",
+            thread.id,
+            written.reason.partition(":")[0],
+            wrote,
+            dict(Counter(line.reason for line in written.dropped)),
+        )
+        return None
 
     # ─── a thread too full for a message (ADR-0115) ───────────────────────────
 

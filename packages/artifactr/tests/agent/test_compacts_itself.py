@@ -106,6 +106,21 @@ async def nothing(_room: "Room", _body: str) -> str:
     return "There is nothing I would add."
 
 
+async def unfounded(_room: "Room", body: str) -> str:
+    """Lines whose quotes are in no message, and one that isn't a line.
+
+    It is what a model of 4 billion parameters wrote when this was tried with one: of the lines in
+    four answers, the checks kept 0 of 9, 4 of 5, 1 of 5 and 0 of 5.
+    """
+    points = len(set(re.findall(r"Point \d+ is settled", body)))
+    return "\n".join(
+        [
+            "Here is a summary:",
+            *(f'goal | Secret {n} | "We settled point {n}"' for n in range(points)),
+        ]
+    )
+
+
 async def fails(_room: "Room", _body: str) -> str:
     return FAILS
 
@@ -719,6 +734,33 @@ async def test_a_run_that_goes_on_is_not_a_new_turn(make: MakeRoom) -> None:
 
 
 # ─── never twice for nothing ──────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("writes", "why"),
+    [
+        (unfounded, "no line the model wrote was kept (0 lines passed the checks; dropped: {"),
+        (fails, "the model failed (0 lines passed the checks; dropped: {})"),
+        (calls, "the model answered with a call to a tool, which is never carried out (0 "),
+    ],
+    ids=["unfounded", "fails", "calls"],
+)
+async def test_a_summary_that_came_to_nothing_says_why_in_the_log_and_in_nobodys_words(
+    make: MakeRoom, caplog: pytest.LogCaptureFixture, writes: Writes, why: str
+) -> None:
+    """Nothing took effect, so nothing is on the thread's log to say it."""
+    room = await make(writes=writes)
+    await nearly_full(room)
+    await room.turn(1_900)
+    assert (len(room.asked), await room.compactions()) == (1, [])
+    lines = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    [said] = [line for line in lines if "nothing came of it" in line]
+    assert said.startswith(f"thread {room.thread.id}: a summary was asked for by itself")
+    assert why in said
+    if writes is unfounded:
+        assert "'not in the form': 1, 'its quote is in no message': " in said
+    assert "Secret" not in said
+    assert "fell over" not in said
 
 
 @pytest.mark.parametrize("writes", [nothing, fails, calls], ids=["nothing", "fails", "calls"])

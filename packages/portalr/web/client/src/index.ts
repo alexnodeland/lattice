@@ -21,7 +21,14 @@ export {
 } from "./approvals";
 export type * as Artifactr from "./artifactr";
 export { type ArtifactrStream, artifactr } from "./artifactr";
-export { type Answer, createCommands, orThrow, type Refusal, refusal } from "./commands";
+export {
+  type Answer,
+  createCommands,
+  orThrow,
+  type Refusal,
+  refusal,
+  type SettingValue,
+} from "./commands";
 export {
   type Answered,
   answerConsent,

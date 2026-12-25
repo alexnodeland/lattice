@@ -1,6 +1,6 @@
 # ADR-0030: Settings: typed, declared in lattice-core, and only narrowed below the operator
 
-**Status:** Accepted, amended by [ADR-0038](0038-approval-asked-by-tiers-a-union-resolved-setting-names-and-admin-high-confirmed-by-its-caller.md)
+**Status:** Accepted, amended by [ADR-0038](0038-approval-asked-by-tiers-a-union-resolved-setting-names-and-admin-high-confirmed-by-its-caller.md) and [ADR-0051](0051-a-persons-own-layer-a-switch-a-number-for-each-name-and-what-a-failed-read-answers.md), and amended 2026-12-24 (see Amendment)
 **Date:** 2026-10-22
 **Deciders:** Alex Nodeland
 **Beside:** [ADR-0027](0027-integrations-switched-per-workspace-through-one-port.md), integrations, which stay switches
@@ -61,3 +61,11 @@ Integrations are booleans, switched per tenant and workspace through one port ([
   - portalr's Settings page (PR 2);
   - per-tool subsets, `connect-tools:<app>`, with `Connection(offer=)` as the operator's layer (PR 3);
   - hardening the audit log (append-only, or a hash chain), as its own item.
+
+## Amendment (2026-12-24)
+
+The owner decided, in RFC-0018's amendment ([#1423](https://github.com/alexnodeland/lattice/issues/1423)), what [ADR-0051](0051-a-persons-own-layer-a-switch-a-number-for-each-name-and-what-a-failed-read-answers.md) carries out:
+
+- **A fourth layer, the person's,** below the workspace's, which only narrows it. A setting says the lowest tier that may set it, and every setting declared before this keeps its own: a person sets none of them.
+- **Two more kinds:** a `Switch`, which a lower layer may only turn off, and `Amounts`, a number for each name, of which a layer keeps the lower for each name either has.
+- **A failed read answers what the setting declares:** its floor, as above, or, for a setting that says `"base"`, the operator's value, else its default. "The store's own answer while it can't be read is its floor" holds for every setting that doesn't say otherwise.

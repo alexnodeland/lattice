@@ -82,6 +82,8 @@ export interface Calls {
     "/grantr/v1/tenants/{tenant}/integrations/{key}": { put: "grantr.set_integration"; };
     "/grantr/v1/tenants/{tenant}/keys": { get: "grantr.list_keys"; post: "grantr.issue_key"; };
     "/grantr/v1/tenants/{tenant}/keys/{key_id}": { delete: "grantr.revoke_key"; };
+    "/grantr/v1/tenants/{tenant}/me/settings": { get: "grantr.list_my_settings"; };
+    "/grantr/v1/tenants/{tenant}/me/settings/{key}": { put: "grantr.set_my_setting"; };
     "/grantr/v1/tenants/{tenant}/members": { get: "grantr.list_members"; post: "grantr.add_member"; };
     "/grantr/v1/tenants/{tenant}/members/service_principal/{member_id}": { delete: "grantr.remove_member"; };
     "/grantr/v1/tenants/{tenant}/members/user/{member_id}": { delete: "grantr.remove_member"; };

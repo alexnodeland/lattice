@@ -35,7 +35,7 @@ Outside its own series, a record is named with its package, as in "reflexr ADR-0
 | [0027](0027-integrations-switched-per-workspace-through-one-port.md) | Integrations switched per workspace, through one port | Accepted |
 | [0028](0028-a-stuck-test-fails-by-a-signal-and-its-worker-carries-on.md) | A stuck test fails by a signal, and its worker carries on | Accepted |
 | [0029](0029-each-wheel-checked-at-its-floors.md) | Each wheel checked at its floors | Accepted |
-| [0030](0030-settings-typed-declared-in-lattice-core-and-only-narrowed-below.md) | Settings: typed, declared in lattice-core, and only narrowed below the operator | Accepted, amended by 0038 |
+| [0030](0030-settings-typed-declared-in-lattice-core-and-only-narrowed-below.md) | Settings: typed, declared in lattice-core, and only narrowed below the operator | Accepted, amended by 0038 and 0051, and amended 2026-12-24 |
 | [0031](0031-one-approval-publishes-every-package-a-release-made.md) | One approval publishes every package a release made | Accepted |
 | [0032](0032-the-capability-registry-in-lattice-core-four-tiers-three-effects-and-entry-points.md) | The capability registry in lattice-core: four tiers, three effects, and entry points | Accepted |
 | [0033](0033-egress-pinned-by-an-original-dst-cluster-that-the-authorizer-addresses.md) | Egress pinned by an ORIGINAL_DST cluster that the authorizer addresses | Accepted |
@@ -56,5 +56,6 @@ Outside its own series, a record is named with its package, as in "reflexr ADR-0
 | [0048](0048-codr-a-library-for-code-sessions-on-lattice-core-importing-no-library.md) | codr, a library for code sessions on lattice-core, importing no library | Accepted |
 | [0049](0049-a-tainted-callers-calls-decided-by-three-union-resolved-settings-that-name-tiers-and-effects.md) | A tainted caller's calls decided by three union-resolved settings that name tiers and effects | Accepted |
 | [0050](0050-an-agents-own-tools-go-through-the-enforcer-where-they-run-each-named-as-the-capability-it-is.md) | An agent's own tools go through the enforcer where they run, each named as the capability it is | Accepted, amended 2026-12-24 |
+| [0051](0051-a-persons-own-layer-a-switch-a-number-for-each-name-and-what-a-failed-read-answers.md) | A person's own layer, a switch, a number for each name, and what a failed read answers | Accepted |
 
 To add a record, copy [`template.md`](template.md) to the next number and add a row above. Each package's series uses the same template.

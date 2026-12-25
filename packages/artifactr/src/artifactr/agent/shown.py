@@ -309,6 +309,12 @@ def told_before(part: ModelRequestPart, compaction: CompactionId | None) -> bool
     return mark is not None and mark.artifact_id is not None and mark.compaction != compaction
 
 
+def shown_artifact(part: ModelRequestPart) -> ArtifactId | None:
+    """The artifact a part tells of, if it is a piece that tells of one."""
+    mark = _mark(part)
+    return None if mark is None else mark.artifact_id
+
+
 def returned(messages: Iterable[ModelMessage], tool: str, text: str) -> bool:
     """Whether the messages hold this very text as a tool's result."""
     return any(

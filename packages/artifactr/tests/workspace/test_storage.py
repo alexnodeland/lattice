@@ -255,7 +255,12 @@ async def test_a_compaction_is_kept_with_its_thread_and_its_moment_with_its_zone
     assert isinstance(event, ThreadCompacted)
     assert event.clears_to == clears_to
     assert event.compaction_id == command.compaction_id
-    again = Cut(clears_to=clears_to + timedelta(microseconds=1), tokens_before=1, tokens_after=1)
+    again = Cut(
+        in_effect=command.compaction_id,
+        clears_to=clears_to + timedelta(microseconds=1),
+        tokens_before=1,
+        tokens_after=1,
+    )
     async with storage.transaction(SCOPE) as tx:
         later = CompactThread(thread_id="t1")
         state = await tx.load(needs(later, actor=ALICE))

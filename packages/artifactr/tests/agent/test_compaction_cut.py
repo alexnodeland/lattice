@@ -298,7 +298,7 @@ def test_a_second_cut_must_reach_a_result_the_first_did_not() -> None:
     first = cut_of(chunks, None, "cmp_1")
     assert first is not None
     assert first.clears_to == at(10)
-    in_effect = Compaction(compaction_id="cmp_1", clears_to=first.clears_to)
+    in_effect = Compaction(compaction_id="cmp_1", clears_to=at(10))
     assert cut_of(chunks, in_effect, "cmp_2") is None, "nothing new"
     chunks += [turn("five", ("web", 50, LONG)), turn("six"), turn("seven")]
     second = cut_of(chunks, in_effect, "cmp_2")

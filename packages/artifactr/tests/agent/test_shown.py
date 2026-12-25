@@ -7,7 +7,7 @@ be read again from where it differs.
 
 import itertools
 import json
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from typing import Any, override
 
 import httpx2
@@ -345,9 +345,17 @@ class Chat:
 
         async def answer(request: httpx2.Request) -> httpx2.Response:
             self.sent.append(json.loads(request.content))
-            if (act := self.during.get(len(self.sent))) is not None:
-                await act()
-            chunks = _chunks(self.script[len(self.sent) - 1], len(self.sent))
+            number, body = len(self.sent), self.sent[-1]
+            step = self.script[number - 1]
+            if (act := self.during.get(number)) is not None:
+                await act()  # it may send requests of its own, which come before this answer
+            if not body.get("stream"):  # the request for a summary is not streamed
+                assert isinstance(step, str), "a summary is asked for in words"
+                message = {"role": "assistant", "content": step}
+                choice = {"index": 0, "message": message, "finish_reason": "stop"}
+                head = {"id": "x", "object": "chat.completion", "created": 0, "model": "local"}
+                return httpx2.Response(200, json={**head, "choices": [choice]})
+            chunks = _chunks(step, number)
             events = [*(json.dumps(chunk) for chunk in chunks), "[DONE]"]
             return httpx2.Response(
                 200,
@@ -379,13 +387,24 @@ class Chat:
     async def edit(self, old: str, new: str) -> None:
         await self.ws.commit((await self.ws.get(Note, "plan")).edit_text(old, new))
 
-    def starts_afresh(self) -> list[int]:
-        """The requests (from 1) that don't start with the whole of the one before them."""
+    def starts_afresh(self, *, summaries: Collection[int] = ()) -> list[int]:
+        """The requests (from 1) that don't start with the whole of the one before them.
+
+        ``summaries`` are the requests that ask for a summary: they are measured, with
+        :meth:`extends`, and the requests around them are compared as if they weren't there.
+        """
+        real = [n for n in range(1, len(self.sent) + 1) if n not in summaries]
         return [
-            number
-            for number, (before, after) in enumerate(itertools.pairwise(self.sent), start=2)
-            if after["messages"][: len(before["messages"])] != before["messages"]
+            after
+            for before, after in itertools.pairwise(real)
+            if self.sent[after - 1]["messages"][: len(self.sent[before - 1]["messages"])]
+            != self.sent[before - 1]["messages"]
         ]
+
+    def extends(self, number: int) -> bool:
+        """Whether a request starts with the whole of the one before it, and adds one message."""
+        before, after = self.sent[number - 2]["messages"], self.sent[number - 1]["messages"]
+        return after[: len(before)] == before
 
     def tools_never_change(self) -> bool:
         return all(body["tools"] == self.sent[0]["tools"] for body in self.sent)
@@ -411,9 +430,10 @@ async def test_a_compaction_between_turns_changes_one_request_and_no_other(chat:
         "Nothing wrong.",  # 3
         "Looks fine.",
         "Ok.",  # 5
-        "Yes.",  # 6: the first request after the compaction
+        "None.",  # 6: the request for a summary, which keeps no line
+        "Yes.",  # 7: the first request after the compaction
         step_edit("Step 1, urgent:", "Step 1, late:"),
-        "Done.",  # 8
+        "Done.",  # 9
         "Fine.",
     ]
     await chat.say("Read it.")
@@ -429,10 +449,13 @@ async def test_a_compaction_between_turns_changes_one_request_and_no_other(chat:
     await chat.client.aclose()
 
     assert len(chat.sent) == len(chat.script)
-    assert chat.starts_afresh() == [6], "once, and every request after starts with the last"
+    assert chat.starts_afresh(summaries=[6]) == [7], (
+        "once, and each request after starts with the last"
+    )
+    assert chat.extends(6), "and the request for a summary starts as the last request did"
     assert chat.tools_never_change()
     assert LEFT_OUT not in chat.body(5)
-    assert chat.body(6).count(LEFT_OUT) == 1, "the first turn's read, and no other result"
+    assert chat.body(7).count(LEFT_OUT) == 1, "the first turn's read, and no other result"
     assert "Step 1: the crew" in chat.body(5)
     told = [
         text
@@ -445,7 +468,7 @@ async def test_a_compaction_between_turns_changes_one_request_and_no_other(chat:
 
 
 async def test_what_a_kept_turn_read_is_still_what_the_agent_was_shown(chat: Chat) -> None:
-    chat.script += [_read(), "Read.", _read(), "Read again.", "Ok.", "Yes.", "Fine."]
+    chat.script += [_read(), "Read.", _read(), "Read again.", "Ok.", "None.", "Yes.", "Fine."]
     await chat.say("Read it.")
     await chat.say("Read it again.")
     await chat.say("Ok?")
@@ -455,8 +478,9 @@ async def test_what_a_kept_turn_read_is_still_what_the_agent_was_shown(chat: Cha
     await chat.say("Fine?")
     await chat.client.aclose()
 
-    assert chat.starts_afresh() == [6]
-    assert chat.body(6).count(LEFT_OUT) == 1
+    assert chat.starts_afresh(summaries=[6]) == [7]
+    assert chat.extends(6)
+    assert chat.body(7).count(LEFT_OUT) == 1
     told = [
         text
         for message in chat.sent[-1]["messages"]
@@ -477,7 +501,8 @@ async def test_a_compaction_during_a_run_changes_one_request_and_no_other(
         "Nothing wrong.",  # 3
         "Ok.",  # 4
         _read(),  # 5: the compaction is made as it is answered
-        "Read it, and it holds.",  # 6: the first request that leaves results out
+        "None.",  # 6: the request for a summary
+        "Read it, and it holds.",  # 7: the first request that leaves results out
         "Anything else?",
     ]
     chat.during[5] = chat.compact
@@ -488,9 +513,9 @@ async def test_a_compaction_during_a_run_changes_one_request_and_no_other(
     await chat.say("Go on.")
     await chat.client.aclose()
 
-    assert chat.starts_afresh() == [6]
+    assert chat.starts_afresh(summaries=[6]) == [7]
     assert chat.tools_never_change()
-    assert chat.body(6).count(LEFT_OUT) == 1
+    assert chat.body(7).count(LEFT_OUT) == 1
     assert "Step 1: the crew" in chat.body(5)
     reads = [
         part
@@ -510,10 +535,12 @@ async def test_two_compactions_in_turn_change_two_requests(chat: Chat) -> None:
         "Three.",
         _read(),  # 5
         "Read.",
-        "Five.",  # 7: the first compaction's first request
+        "None.",  # 7: the request for a summary
+        "Five.",  # 8: the first compaction's first request
         "Six.",
-        "Seven.",  # 9
-        "Eight.",  # 10: the second compaction's first request
+        "Seven.",  # 10
+        "None.",  # 11: the request for a summary
+        "Eight.",  # 12: the second compaction's first request
         "Nine.",
     ]
     await chat.say("One.")
@@ -529,6 +556,8 @@ async def test_two_compactions_in_turn_change_two_requests(chat: Chat) -> None:
     await chat.say("Nine.")
     await chat.client.aclose()
 
-    assert chat.starts_afresh() == [7, 10]
+    assert chat.starts_afresh(summaries=[7, 11]) == [8, 12]
+    assert chat.extends(7)
+    assert chat.extends(11)
     assert chat.tools_never_change()
-    assert chat.body(11).count(LEFT_OUT) == 2, "each of the older read results, once"
+    assert chat.body(13).count(LEFT_OUT) == 2, "each of the older read results, once"

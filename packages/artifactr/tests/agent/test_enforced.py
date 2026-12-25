@@ -265,6 +265,7 @@ async def test_a_page_whose_result_a_compaction_left_out_still_asks_before_an_ou
         say("Two."),
         say("Three."),
         say("Four."),
+        say("None."),  # the request for a summary, which keeps no line
         call("send", "s1", to="a@example.com"),
         say("Sent."),
     )

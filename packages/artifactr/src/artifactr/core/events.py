@@ -71,6 +71,85 @@ class FocusChanged(_Event):
     artifact_ids: tuple[ArtifactId, ...]
 
 
+class StepUsage(BaseModel):
+    """Token counts of one model request, a step of a run, as the provider reported them."""
+
+    model_config = ConfigDict(frozen=True)
+
+    model: str | None = None
+    """The model that answered, as its response names it: what a gateway routed to, which may
+    not be the name asked for; ``None`` where the response doesn't say."""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    """Of the input tokens, those read from the provider's prompt cache."""
+    cache_write_tokens: int = 0
+    """Of the input tokens, those written to the provider's prompt cache."""
+    reasoning_tokens: int = 0
+    """Of the output tokens, those the model spent reasoning, where the provider says."""
+    duration_ms: int | None = None
+    """How long the request took, from when it was sent to its response's end; ``None`` for the
+    part of a request stopped or failed mid-stream."""
+
+
+Section = Literal["goal", "decided", "limits", "open", "facts"]
+"""A part of a summary (ADR-0112): what the people want, what was decided, what must not be done,
+what is unanswered, and exact values."""
+
+SECTIONS: Final[tuple[Section, ...]] = get_args(Section)
+"""The sections, in the order a summary lists them."""
+
+PEOPLES_SECTIONS: Final[frozenset[str]] = frozenset({"goal", "decided", "limits", "open"})
+"""The sections whose lines must quote a person's own words: a message they wrote, or their
+answer to a question. Otherwise a fetched page could quote itself into a limit."""
+
+Origin = Literal["person", "agent", "tool"]
+"""Whose words a quote is in: a person's, the agent's reply, or a tool's result (and what the
+application told the agent of the workspace)."""
+
+
+class SummaryLine(BaseModel):
+    """One line of a summary: a statement, and the quote from the conversation it rests on.
+
+    A line is data and is never rewritten (ADR-0112). ``artifacts`` are those its source is tied to:
+    a request leaves the line out where one is hidden from whom the run acts for.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    section: Section
+    text: str
+    quote: str
+    """Copied from a message, letter for letter once white space is normalized."""
+
+    origin: Origin
+    artifacts: tuple[ArtifactId, ...] = ()
+
+
+class DroppedLine(BaseModel):
+    """A line of a summary that was not kept, and why."""
+
+    model_config = ConfigDict(frozen=True)
+
+    text: str
+    reason: str
+
+
+class Carried(BaseModel):
+    """One open item a summary carries by id, read from the log when it was written."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["proposal", "approval", "question", "artifact"]
+    id: str
+    """The proposal's id, the deferred call's id, or the artifact's."""
+
+    artifact_id: ArtifactId | None = None
+    """The artifact it is about, if any: it is left out of a request where that one is hidden."""
+
+    tool: str | None = None
+
+
 class ThreadCompacted(_Event):
     """A thread's old tool results are left out of what its agent is sent, from now on.
 
@@ -94,6 +173,25 @@ class ThreadCompacted(_Event):
     ``estimate_tokens``); never a provider's count."""
 
     note: str = ""
+
+    summarizes_to: str | None = None
+    """The pydantic-ai ``run_id`` of the first message that is not in the summary: every message
+    before it is, in what the model is sent (ADR-0112). ``None`` where nothing is summarized."""
+
+    lines: tuple[SummaryLine, ...] = ()
+    """Every line in effect, the earlier compactions' first and unchanged, so the latest
+    compaction holds them all; the later win."""
+
+    carries: tuple[Carried, ...] = ()
+    dropped: tuple[DroppedLine, ...] = ()
+    """The lines the model wrote that were not kept."""
+
+    reason: str = ""
+    """Why a summary was asked for and none was kept, or ``""``."""
+
+    model: str | None = None
+    usage: StepUsage | None = None
+    """What the request for the summary used, as a run's step does."""
 
 
 class MessagePosted(_Event):
@@ -219,27 +317,6 @@ class DeferredRequest(BaseModel):
     """What the agent had read before it asked, for an approval lattice's enforcer asked of a call
     whose thread had read untrusted content: each distinct cause once, as the approval's own page
     lists them (ADR-0111). Empty for a clean thread, for a question, and in events stored before."""
-
-
-class StepUsage(BaseModel):
-    """Token counts of one model request, a step of a run, as the provider reported them."""
-
-    model_config = ConfigDict(frozen=True)
-
-    model: str | None = None
-    """The model that answered, as its response names it: what a gateway routed to, which may
-    not be the name asked for; ``None`` where the response doesn't say."""
-    input_tokens: int = 0
-    output_tokens: int = 0
-    cache_read_tokens: int = 0
-    """Of the input tokens, those read from the provider's prompt cache."""
-    cache_write_tokens: int = 0
-    """Of the input tokens, those written to the provider's prompt cache."""
-    reasoning_tokens: int = 0
-    """Of the output tokens, those the model spent reasoning, where the provider says."""
-    duration_ms: int | None = None
-    """How long the request took, from when it was sent to its response's end; ``None`` for the
-    part of a request stopped or failed mid-stream."""
 
 
 class RunUsage(BaseModel):

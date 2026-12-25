@@ -42,6 +42,70 @@ function Shown({ label, children }: { label: string; children: string }) {
   );
 }
 
+/** What tainted a call, as the server names it: a capability's result or an event, and when. */
+export type Read = {
+  capability?: string | null | undefined;
+  event?: string | null | undefined;
+  at: string;
+};
+
+/**
+ * What the agent had read before it asked, in words and a list, so that whoever answers knows
+ * what may have steered it (lattice RFC-0011): shown on the approval's page and, shortened, on
+ * the thread's card (portalr ADR-0100), from this one component so that both say the same.
+ * Nothing where it had read nothing from outside.
+ *
+ * Names are the server's, shown with each hidden character as its code point. With a `limit`,
+ * a longer list is cut to its first causes and says how many more there are, and that the
+ * approval's page lists them all.
+ */
+export function WhatItHadRead({
+  read,
+  limit,
+  id,
+}: {
+  read: readonly Read[];
+  /** How many causes to list at most; all, if not given. */
+  limit?: number | undefined;
+  /** The id of its words and list, for a button to be described by them. */
+  id?: string | undefined;
+}) {
+  if (read.length === 0) {
+    return null;
+  }
+  const shown = limit === undefined ? read : read.slice(0, limit);
+  const more = read.length - shown.length;
+  return (
+    <section aria-label="What it had read" className="flex flex-col gap-1">
+      {/* Its own words, unlabelled, are the description: a label would stand in for them. */}
+      <div id={id} className="flex flex-col gap-1">
+        <p>
+          <strong>Before it asked, the agent had read content from outside</strong>, which may have
+          steered it:
+        </p>
+        <ul className="list-disc ps-5">
+          {shown.map((cause) => (
+            <li key={`${cause.capability ?? ""}${cause.event ?? ""}${cause.at}`}>
+              {cause.capability == null ? (
+                <>
+                  an event, <code className="font-mono">{unhidden(cause.event ?? "")}</code>
+                </>
+              ) : (
+                <>
+                  the result of <code className="font-mono">{unhidden(cause.capability)}</code>
+                </>
+              )}
+              {", read "}
+              <Moment at={cause.at} />
+            </li>
+          ))}
+          {more > 0 && <li>{`and ${more} more, which the approval's page lists`}</li>}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 /**
  * What an approval asks, and where it stands, for a person to read before they answer:
  *
@@ -82,31 +146,7 @@ export function ApprovalDetails({
       ) : (
         <Shown label="The change it would make">{rendering.diff}</Shown>
       )}
-      {approval.read.length > 0 && (
-        <section aria-label="What it had read" className="flex flex-col gap-1">
-          <p>
-            <strong>Before it asked, the agent had read content from outside</strong>, which may
-            have steered it:
-          </p>
-          <ul className="list-disc ps-5">
-            {approval.read.map((cause) => (
-              <li key={`${cause.capability ?? ""}${cause.event ?? ""}${cause.at}`}>
-                {cause.capability == null ? (
-                  <>
-                    an event, <code className="font-mono">{cause.event}</code>
-                  </>
-                ) : (
-                  <>
-                    the result of <code className="font-mono">{cause.capability}</code>
-                  </>
-                )}
-                {", read "}
-                <Moment at={cause.at} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <WhatItHadRead read={approval.read} />
       {approval.covers.length > 0 && (
         <section aria-label="The plan's steps it allows" className="flex flex-col gap-1">
           <p>Approving it allows these steps of the plan, and no others:</p>

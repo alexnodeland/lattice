@@ -36,7 +36,7 @@ Only a member of the approval's tenant answers. The subjects and groups an appro
 
 ## Someone who is alone
 
-When an agent has read something from outside and then calls something that reaches out, lattice asks a different approver. In a tenant with one person, such as a home, nobody else could be one, so the approval says `alone`: the person the agent works for may answer it, and the approval's page lists what the agent had read first.
+When an agent has read something from outside and then calls something that reaches out, lattice asks a different approver. In a tenant with one person, such as a home, nobody else could be one, so the approval says `alone`: the person the agent works for may answer it, and the approval's page lists what the agent had read first. The card in the chat says it too, shortened to three with a count.
 
 grantr decides that each time the approval is shown, listed or answered, from the tenant's members as they are then. If a second person who may approve joins while it waits, they are the one who must answer, and the first may not; if they leave, the first may again. A service principal that holds the action by a grant made to it counts as someone else. A gate's different approver, and an `admin_high` capability's, never say `alone`: they need a second person however many people there are. The audit entry of an answer given this way says `alone`.
 

@@ -30,8 +30,10 @@ from artifactr.core import (
     ArtifactChanged,
     Compaction,
     CompactThread,
+    DeferredRequest,
     ExternalAgentActor,
     ProposalCreated,
+    ReadCause,
     Thread,
     ToolCalled,
     ToolReturned,
@@ -204,6 +206,33 @@ async def test_a_page_read_in_one_turn_asks_before_an_outbound_call_in_the_next_
     [asked] = world.store.all()
     assert (asked.capability, asked.asked_by.kind) == ("mail.send", "run")
     assert [e.outcome for e in world.audit.entries] == ["called", "pending"]
+
+
+async def test_the_paused_request_says_what_the_thread_had_read_as_the_approval_does(
+    ws: Workspace, thread: Thread, world: World, runners: MakeRunner
+) -> None:
+    script = Script(
+        call("fetch", "f1", url="https://example.com"),
+        call("fetch", "f2", url="https://example.org"),
+        call("send", "s1", to="a@example.com"),
+        say("Sent."),
+    )
+    await started(
+        await runners(world.agent(script), approvals=world.store).send(ws, thread.id, "Look")
+    ).wait()
+    [run] = await ws.runs(status="paused")
+    [request] = run.pending
+    [asked] = world.store.all()
+    assert [(r.capability, r.event) for r in request.read] == [("web.fetch", None)] * 2
+    assert request.read == tuple(
+        ReadCause(capability=c.capability, event=c.event, at=c.at) for c in asked.read
+    ), "the card says what the approval's page says"
+    assert "example.com" not in request.model_dump_json(include={"read"}), "no host"
+
+
+def test_a_request_stored_before_it_said_what_was_read_loads_as_reading_nothing() -> None:
+    old = {"tool_call_id": "a1", "tool_name": "publish", "kind": "approval", "args": {}}
+    assert DeferredRequest.model_validate(old).read == ()
 
 
 async def test_the_same_after_a_pause_and_a_resume_in_a_new_runner(

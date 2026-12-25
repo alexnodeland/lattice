@@ -972,6 +972,14 @@
             "title": "Kind",
             "type": "string"
           },
+          "read": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ReadCause"
+            },
+            "title": "Read",
+            "type": "array"
+          },
           "review": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
@@ -2032,6 +2040,43 @@
           "type"
         ],
         "title": "Proposed",
+        "type": "object"
+      },
+      "ReadCause": {
+        "description": "What an agent had read that may have steered it, as an approval's card says it.\n\nA capability whose result it read, or an event whose untrusted content it read, and when.\nNever the content, nor the hosts it reached (ADR-0111). Exactly one of ``capability`` and\n``event`` is set, as lattice-core's ``Cause`` has it.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "capability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capability"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "title": "ReadCause",
         "type": "object"
       },
       "Recorded": {

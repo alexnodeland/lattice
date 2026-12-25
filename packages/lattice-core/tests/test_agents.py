@@ -19,7 +19,7 @@ from pydantic_ai import (
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from lattice_core.agents import APPROVAL, tool_name, toolset
+from lattice_core.agents import APPROVAL, READ, tool_name, toolset
 from lattice_core.approvals import Answer, Answerers, FakeApprovals, NoCoverage, Subject
 from lattice_core.approvals import arguments_digest as digest
 from lattice_core.capabilities import (
@@ -225,6 +225,22 @@ async def test_an_approval_pauses_the_run_and_resumes_it_once_answered() -> None
     assert resumed.output == "Sent."
     [returned] = run.returned(1)
     assert returned.content == "sent"
+
+
+async def test_an_approval_a_tainted_run_asked_says_what_it_had_read_and_a_clean_one_nothing() -> (
+    None
+):
+    sam = Answerers(subjects=frozenset({"sam"}))
+    run = Run(capability("mail.send"), answerers=sam)
+    clean = await run.agent(call("mail__send", "c1", text="hi")).run("Mail them")
+    assert isinstance(clean.output, DeferredToolRequests)
+    assert READ not in clean.output.metadata["c1"]
+    run.taint = Tainted(causes=(Cause(capability="web.fetch", at=NOW),))
+    tainted = await run.agent(call("mail__send", "c1", text="hi")).run("Mail them")
+    assert isinstance(tainted.output, DeferredToolRequests)
+    assert tainted.output.metadata["c1"][READ] == [
+        {"capability": "web.fetch", "at": "2026-10-31T12:00:00Z"}
+    ]
 
 
 async def test_a_resumed_call_without_an_approvals_id_is_asked_again() -> None:

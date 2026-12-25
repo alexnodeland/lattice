@@ -37,11 +37,12 @@ from grantr.core import Agent as Nobody
 from grantr.core import AuditFilter, CapabilityCalled, Resource, User
 from grantr.grants import Grants
 from grantr.grants import InMemoryStorage as Access
-from lattice_core.agents import APPROVAL, toolset
+from lattice_core.agents import APPROVAL, READ, Enforced, toolset
 from lattice_core.approvals import (
     Answer,
     Answerers,
     ApprovalId,
+    Approvals,
     FakeApprovals,
     NoCoverage,
     Subject,
@@ -208,6 +209,8 @@ class World:
     answerers: Answerers | None = None
     coverage: Plan | NoCoverage = field(default_factory=NoCoverage)
     store: FakeApprovals = field(default_factory=FakeApprovals)
+    kept: Approvals | None = None
+    """Another store of approvals, which the enforcer asks in place of ``store``."""
     audit: FakeAudit = field(default_factory=FakeAudit)
     counter: FakeCounter = field(default_factory=FakeCounter)
 
@@ -225,7 +228,7 @@ class World:
             taint=FixedTaint(self.tainted),
             approvals=Policy(self.answerers),
             coverage=self.coverage,
-            store=self.store,
+            store=self.kept or self.store,
             audit=self.audit,
             clock=lambda: NOW,
         )
@@ -523,6 +526,52 @@ def test_an_agents_run_writes_through_the_enforcer_and_pauses_for_the_policys_ap
         assert taint == [Clean()]
 
     run(case())
+
+
+def test_what_a_paused_call_says_was_read_is_what_grantrs_approval_says() -> None:
+    """The card in the thread and the approval's page tell one story (artifactr ADR-0111): the
+    causes in the paused call's metadata are the ``read`` of the approval in grantr's store, which
+    the page shows, for the taint the policy was given for that very call."""
+
+    async def case() -> None:
+        under = _fake("command")
+        grants = Grants(Access(), catalogs=[{"suite:read", "suite:write"}])
+        await grants.first_operator("root")
+        await grants.create_tenant("acme", owner="alex", by=User(id="root"))
+        store = grants.approvals(clock=lambda: NOW)
+        world = World(under, answerers=Answerers(subjects=frozenset({"alex"})), kept=store)
+        read = (Cause(event="evt_1", at=NOW), TAINTED.causes[0])
+
+        async def within(_ctx: RunContext[None]) -> CallContext:
+            return context(Tainted(causes=read))
+
+        def respond(_messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+            return ModelResponse(
+                parts=[ToolCallPart(tool_name="write", args={"to": "a"}, tool_call_id="c1")]
+            )
+
+        agent = Agent(
+            FunctionModel(respond),
+            deps_type=type(None),
+            output_type=[str, DeferredToolRequests],
+            tools=[write],
+            capabilities=[Enforced(world.enforcer(), within, {"write": under.write})],
+        )
+        paused = await agent.run("Write")
+        assert isinstance(paused.output, DeferredToolRequests)
+        metadata = paused.output.metadata["c1"]
+        shown = await store.get(metadata[APPROVAL])
+        assert shown.read == read
+        assert metadata[READ] == [
+            cause.model_dump(mode="json", exclude_none=True) for cause in shown.read
+        ]
+
+    run(case())
+
+
+async def write(to: str) -> str:
+    """Write."""
+    return to
 
 
 async def _never() -> int:

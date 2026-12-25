@@ -5,7 +5,7 @@ agent acting for him. Each read path is called as Bob, over every storage.
 """
 
 from collections.abc import AsyncIterator, Awaitable, Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from opentelemetry.sdk.trace import TracerProvider
@@ -26,6 +26,7 @@ from artifactr.core import (
     MessageTarget,
     NotFound,
     ProposeChange,
+    ReadCause,
     Rejection,
     RespondToProposal,
     RunPaused,
@@ -296,8 +297,11 @@ async def test_what_a_paused_run_waits_on_is_as_hidden_as_what_it_names(bob: Wor
     edit: dict[str, JsonValue] = {"artifact_id": RESTRICTED, "new": "Salaries: 100"}
     agent = bob.as_actor(AgentActor(thread_id=OPEN, run_id="run_ask", on_behalf_of=ALICE))
     await agent.record(RunStarted(run_id="run_ask", thread_id=OPEN))
+    read = (ReadCause(capability="web.fetch", at=datetime(2026, 12, 24, tzinfo=UTC)),)
     waits = (
-        DeferredRequest(tool_call_id="c1", tool_name="edit_text", kind="approval", args=edit),
+        DeferredRequest(
+            tool_call_id="c1", tool_name="edit_text", kind="approval", args=edit, read=read
+        ),
         DeferredRequest(
             tool_call_id="c2", tool_name="run", kind="approval", review={"of": [RESTRICTED]}
         ),
@@ -311,6 +315,7 @@ async def test_what_a_paused_run_waits_on_is_as_hidden_as_what_it_names(bob: Wor
     await agent.record(RunPaused(run_id="run_ask", thread_id=OPEN, requests=waits))
     bare = [waits[0].model_copy(update={"args": {}}), waits[1].model_copy(update={"review": {}})]
     seen = (*bare, *waits[2:])  # a question is said to everyone in the thread
+    assert seen[0].read == read, "what may have steered the agent is a name and a time, and stays"
     [paused] = [e.event for e in await bob.read() if isinstance(e.event, RunPaused)]
     assert paused.requests == seen
     assert (await bob.run("run_ask")).pending == seen

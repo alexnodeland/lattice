@@ -26,7 +26,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import KW_ONLY, dataclass, field
 from typing import Any, override
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from pydantic_ai import (
     AgentRunResult,
     ApprovalRequired,
@@ -84,6 +84,7 @@ from artifactr.core import (
     InvalidState,
     MessagePosted,
     Note,
+    ReadCause,
     Rejection,
     RunEnded,
     RunEvent,
@@ -104,7 +105,7 @@ from artifactr.core import (
 from artifactr.telemetry import annotate, attribution, current_trace_id
 from artifactr.telemetry.attributes import ARTIFACT_ID
 from artifactr.workspace import Workspace
-from lattice_core.agents import APPROVAL
+from lattice_core.agents import APPROVAL, READ
 
 type Context = RunContext[Session[Any]]
 
@@ -590,6 +591,7 @@ def _requests(
             args=call.args_as_dict(),
             review=(given := metadata.get(call.tool_call_id, {})).get("review", {}),
             approval=_approval_id(given) if kind == "approval" else None,
+            read=_read(given) if kind == "approval" else (),
         )
         for call in calls
     ]
@@ -599,6 +601,14 @@ def _approval_id(metadata: dict[str, Any]) -> str | None:
     """The id of the approval the enforcer asked for a call, as lattice's bridge names it."""
     approval = metadata.get(APPROVAL)
     return approval if isinstance(approval, str) else None
+
+
+_READ = TypeAdapter(tuple[ReadCause, ...])
+
+
+def _read(metadata: dict[str, Any]) -> tuple[ReadCause, ...]:
+    """What the agent had read when the enforcer asked a call's approval."""
+    return _READ.validate_python(metadata.get(READ, ()))
 
 
 def _named(args: dict[str, Any], tool: ToolDefinition) -> str | None:

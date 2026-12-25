@@ -131,7 +131,8 @@ test("a plain approval holds the window's foot, so the bar has nothing to mirror
     "/t/acme/w/notes/threads/thr_1",
     serve,
     () => null,
-    APPROVAL(undefined),
+    // As the server sends a plain one: a review with nothing in it.
+    APPROVAL({}),
   );
   const approve = screen.getByRole("button", { name: "Approve" });
   await expect.element(approve).toBeInTheDocument();
@@ -172,6 +173,22 @@ for (const [what, review] of [
     expect(bar()).toBeNull();
   });
 }
+
+test("an approval whose agent had read something from outside is never mirrored either", async () => {
+  await page.viewport(390, 844);
+  const read = [{ capability: "web.fetch", at: "2026-11-01T08:00:00Z" }];
+  const { screen } = await open(
+    "/t/acme/w/notes/threads/thr_1",
+    serve,
+    () => null,
+    APPROVAL(undefined, read),
+  );
+  await expect.element(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+  await expect.element(screen.getByRole("region", { name: "What it had read" })).toBeVisible();
+  window.scrollTo(0, 0);
+  await quiet();
+  expect(bar()).toBeNull();
+});
 
 /**
  * Once the page has settled and the bar has read it: the dock's height steady, then two frames,

@@ -27,7 +27,7 @@ runner = Runner(agent, app=AppDeps(search=SearchClient()))
 ```
 
 - **`deps_type=Session[AppDeps]`.** The run's dependencies are a `Session`: `workspace` (a handle acting as this thread's agent), `thread_id`, `run_id`, and `app`, your own dependencies. Use `Session[None]` if you have none.
-- **`ArtifactWorkspace(types=...)`** lists the artifact types the agent may create. `ask=True` adds the `ask_user` tool (see [Pausing](#pausing-for-people)); `max_render_chars` (4,000) limits how much of each followed artifact goes into the instructions; `max_summary_chars` (2,000) limits how much of each tool call's arguments and result is recorded, which is what everyone who may read the thread sees of the call (`0` records none: a tool that reads what some readers may not see names it by `artifact_id`, so the call is hidden with it, and keeps secrets out of what it returns and raises, [ADR-0084](../adr/0084-what-a-run-records-of-its-calls-and-who-reads-it.md)); `notices=True` tells the agent about notices (see [Notices](#notices)).
+- **`ArtifactWorkspace(types=...)`** lists the artifact types the agent may create. `ask=True` adds the `ask_user` tool (see [Pausing](#pausing-for-people)); `max_render_chars` (4,000) limits how much of each followed artifact the agent is shown; `max_summary_chars` (2,000) limits how much of each tool call's arguments and result is recorded, which is what everyone who may read the thread sees of the call (`0` records none: a tool that reads what some readers may not see names it by `artifact_id`, so the call is hidden with it, and keeps secrets out of what it returns and raises, [ADR-0084](../adr/0084-what-a-run-records-of-its-calls-and-who-reads-it.md)); `notices=True` tells the agent about notices (see [Notices](#notices)).
 - **`Runner(agent, app=...)`** passes `app` to every run as `ctx.deps.app`. Its other options are `agent_name` (how the agent is named in the workspace, `"assistant"` by default), `claim_ttl` (how long a thread claim survives a dead process, 30 seconds), `live` (where live output goes; see [Live output](live-output.md)), `liveness` (how long a turn waits for a model, or a tool, that sends nothing before it fails the run; see [A model that sends nothing](live-output.md#a-model-that-sends-nothing)), `results` (where commands' results are remembered, so a retried command is carried out once; see [Serving](serving.md#rest)) and `model_for` (the models a message may choose; see [A model per message](#a-model-per-message)).
 
 The capability composes with any other capabilities, toolsets, output types and model settings the agent has. A turn is an ordinary pydantic-ai run.
@@ -79,13 +79,27 @@ Every tool call, yours included, is recorded as `tool_called` and `tool_returned
 
 ## What the agent sees
 
-The capability's instructions are rendered fresh from storage for every model request, so they are never stale, even within one run. They contain:
+The capability's instructions are the same in every request: a short introduction to working with shared artifacts, and the kinds of artifact the agent can create.
 
-- a short introduction to working with shared artifacts
-- a note that the thread is in suggest mode, when it is
-- the kinds of artifact the agent can create
-- every artifact the thread follows, as its `render_for_agent()` text inside an `<artifact id="..." kind="..." version="...">` element
-- the agent's own proposals awaiting review
+What changes is told in messages of its own, read from storage before every model request, so the agent is never behind, even within one run ([ADR-0109](../adr/0109-each-request-starts-with-the-whole-of-the-last-one.md)):
+
+```text
+<workspace-state>
+<artifact id="plan_1" kind="plan" version="8">
+The lines that changed since version 7:
+@@ -4 +4 @@
+-- [doing] Ship v1 (t3)
++- [done] Ship v1 (t3)
+</artifact>
+</workspace-state>
+```
+
+- **Each artifact the thread follows** is shown whole the first time, as its `render_for_agent()` text, and then as the lines that changed, or whole again where that is shorter. One the agent has just read with `read_artifact` isn't repeated.
+- **The thread's mode, the agent's proposals awaiting review, and an artifact no longer followed** are told when they change.
+- **It is saved with the thread's messages,** in its place, so each request starts with the whole of the one before it. That start is what a provider's prompt cache, and a local model server, keep: they read only what is new.
+- **A turn for someone an artifact is hidden from isn't sent it.** The thread keeps what an earlier turn was shown, and the request leaves it out ([ADR-0062](../adr/0062-restricted-items-left-out-of-every-read.md)).
+
+Keep it so in what you add. Instructions that change from one request to the next, such as the time or a count, make the model read the whole thread again: tell the agent in a message, with `ctx.enqueue(...)`, or let a tool return it.
 
 ## Change notes and steering
 

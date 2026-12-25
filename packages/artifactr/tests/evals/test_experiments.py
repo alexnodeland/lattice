@@ -93,7 +93,8 @@ async def test_a_candidate_replays_each_example_in_isolation() -> None:
     assert [type(message) for message in first] == [ModelRequest, ModelResponse, ModelRequest]
     assert [p.content for p in first[1].parts if isinstance(p, TextPart)] == ["Drafted."]
     assert script.prompt_texts(0) == ["Draft a launch note", "Alice joined.", "Move it to Tuesday"]
-    assert "Ship Monday, take" in script.instructions(0)
+    [shown] = script.told(0)
+    assert "Ship Monday, take" in shown
 
 
 async def test_a_replay_in_suggest_mode_proposes() -> None:

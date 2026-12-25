@@ -1,6 +1,6 @@
 # ADR-0008: Agent perception: change notes, fresh rendering, steering
 
-**Status:** Accepted; its steering amended by [ADR-0055](0055-turns-from-the-log.md)
+**Status:** Accepted; its steering amended by [ADR-0055](0055-turns-from-the-log.md), its fresh rendering superseded by [ADR-0109](0109-each-request-starts-with-the-whole-of-the-last-one.md)
 **Date:** 2026-09-28
 **Deciders:** Alex Nodeland
 

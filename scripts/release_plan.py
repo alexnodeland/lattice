@@ -117,16 +117,29 @@ def project(path: str, root: Path = ROOT) -> dict[str, Any]:
     return tomllib.loads((root / path / "pyproject.toml").read_text())["project"]
 
 
+def requirements(path: str, root: Path = ROOT) -> set[tuple[str, str]]:
+    """What a package requires, in its dependencies and its extras: each name and its range.
+
+    A range is as the package writes it, such as ``>=0.21.0``, and empty where it gives none. The
+    extras a requirement asks for are left out, and so is a marker.
+    """
+    table = project(path, root)
+    written: list[str] = list(table.get("dependencies", []))
+    for found in table.get("optional-dependencies", {}).values():
+        written.extend(found)
+    split = (
+        re.fullmatch(r"([\w.-]+)\s*(?:\[[^\]]*\])?\s*([^;]*?)\s*(?:;.*)?", each) for each in written
+    )
+    return {
+        (each[1].lower().replace("_", "-"), each[2].replace(" ", ""))
+        for each in split
+        if each is not None
+    }
+
+
 def requirement_names(path: str, root: Path = ROOT) -> set[str]:
     """The distributions a package requires, in its dependencies and its extras."""
-    table = project(path, root)
-    requirements: list[str] = list(table.get("dependencies", []))
-    for found in table.get("optional-dependencies", {}).values():
-        requirements.extend(found)
-    return {
-        re.split(r"[\s\[<>=!~;@(]", requirement, maxsplit=1)[0].lower().replace("_", "-")
-        for requirement in requirements
-    }
+    return {name for name, _ in requirements(path, root)}
 
 
 def stage_of(path: str) -> int:
@@ -317,15 +330,15 @@ def distribution(path: str, root: Path = ROOT) -> str:
 
 
 def requires(path: str, root: Path = ROOT) -> list[str]:
-    """The ``name==version`` of every other package of the repository that a package requires.
+    """What a package requires of the repository's other packages, such as ``reflexr>=0.6.2``.
 
-    PyPI must serve these before the package is published, whether or not they are in this
-    release: those in it are published before it, in the same run, and the others were published
-    by the releases before. The version is the one the repository's package has at this commit.
+    PyPI must serve a version in each range before the package is published, whether or not the
+    others are in this release. The range is the package's own, which is what an installer goes
+    by, and CI tests its lowest version (``scripts/lowest_direct.py``). It is not the version the
+    repository has at this commit: that one may never have been published (ADR-0031's amendment).
     """
-    names = {distribution(other, root): other for other in WHEELS}
-    found = requirement_names(path, root) & names.keys() - {distribution(path, root)}
-    return [f"{name}=={project(names[name], root)['version']}" for name in sorted(found)]
+    names = {distribution(other, root) for other in WHEELS} - {distribution(path, root)}
+    return sorted(f"{name}{range_}" for name, range_ in requirements(path, root) if name in names)
 
 
 def entry(path: str, root: Path = ROOT) -> dict[str, Any]:

@@ -1,6 +1,6 @@
 # ADR-0105: The app's frame is a side panel, and a phone's places are along its foot
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) (what floats at the top of a chat)
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) (the top bar, the areas' row, the phone's tab bar, the threads' table, and where a chat is started)

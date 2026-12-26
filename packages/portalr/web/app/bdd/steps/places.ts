@@ -95,5 +95,7 @@ Then("the places are along the window's foot", async ({ page }) => {
 
 Then("the chat has the window to itself, with its way back at the top", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Places" })).toHaveCount(0);
-  await expect(page.getByRole("banner").getByRole("link", { name: "All chats" })).toBeVisible();
+  const row = page.locator("[data-frame-header]");
+  await expect(row.getByRole("link", { name: /^All chats/ })).toBeInViewport();
+  await expect(row.getByRole("heading", { level: 1 })).toBeInViewport();
 });

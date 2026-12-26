@@ -150,6 +150,35 @@
   --card: var(--glass-thick);
   --card-blur: blur(calc(var(--glass-blur) * 1.5)) saturate(var(--glass-saturate));
 }
+/*
+ * What scrolls under a row that floats at the top of the page goes out of focus before it reaches
+ * it (portalr ADR-0108): a blur behind the row, as wide as the page, that ends in nothing. It is the
+ * row's own shade, not a filter on the row, whose parts would then have no page behind their glass.
+ */
+@utility as-scroll-edge {
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--space-4)) 0 calc(-1 * var(--space-3));
+    pointer-events: none;
+    backdrop-filter: blur(calc(var(--glass-blur) / 3));
+    mask-image: linear-gradient(black 50%, transparent);
+  }
+}
+/* The same at the window's foot, under what is pinned there: as tall as a message box of one line. */
+@utility as-scroll-foot {
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: auto calc(-1 * var(--space-2)) 0;
+    height: calc(var(--space-6) * 3);
+    pointer-events: none;
+    backdrop-filter: blur(calc(var(--glass-blur) / 3));
+    mask-image: linear-gradient(transparent, black 60%);
+  }
+}
 /* Glass that is itself the card of what it holds, as the tray over the composer is. */
 @utility as-held {
   & > * {

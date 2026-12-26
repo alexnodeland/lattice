@@ -128,7 +128,7 @@ test("the search holds the window's foot; Close and Escape give the focus back t
   await expect.poll(() => router.state.location.pathname).toBe(`${HOME}/threads/thr_3`);
 });
 
-test("a chat has no tabs: its approval holds the foot, uncovered, and its way back is at the top, beside what waits", async () => {
+test("a chat has no tabs: its approval holds the foot, uncovered, and its way back is at the top, with what waits counted on it", async () => {
   await page.viewport(375, 667);
   const { screen, router } = await open(
     `${HOME}/threads/thr_1`,
@@ -139,11 +139,8 @@ test("a chat has no tabs: its approval holds the foot, uncovered, and its way ba
   const approve = screen.getByRole("button", { name: "Approve" });
   await expect.element(approve).toBeInTheDocument();
   expect(tabs()).toBeNull();
-  const top = screen.getByRole("banner");
-  await expect.element(top.getByRole("button", { name: "Search", exact: true })).toBeVisible();
-  await expect
-    .element(top.getByRole("link", { name: "Inbox 1 waiting for you" }))
-    .toHaveAttribute("href", `${HOME}/inbox`);
+  const back = screen.getByRole("link", { name: "All chats 1 waiting for you" });
+  await expect.element(back).toBeVisible();
   window.scrollTo(0, 0);
   await expect
     .poll(() => {
@@ -152,7 +149,7 @@ test("a chat has no tabs: its approval holds the foot, uncovered, and its way ba
       return box.bottom <= window.innerHeight && approve.element().contains(hit);
     })
     .toBe(true);
-  await top.getByRole("link", { name: "All chats" }).click();
+  await back.click();
   await expect.poll(() => router.state.location.pathname).toBe(`${HOME}/chats`);
   await expect.element(places(screen)).toBeVisible();
 });

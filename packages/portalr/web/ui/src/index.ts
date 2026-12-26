@@ -121,6 +121,7 @@ export { NewVersion, NewVersionOffer } from "./new-version";
 export { NotFound } from "./not-found";
 export { Num } from "./num";
 export { retry, useLoaded } from "./on-demand";
+export { BarTitle, PageBar } from "./page-bar";
 export { PageHeader } from "./page-header";
 export { PaletteFrame } from "./palette-frame";
 export { PlaceTab, PlaceTabs } from "./place-tabs";

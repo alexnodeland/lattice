@@ -1,6 +1,6 @@
 # ADR-0116: A chat is compacted in one of three ways, and people's own words stay in each
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 

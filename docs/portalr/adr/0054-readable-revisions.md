@@ -1,6 +1,6 @@
 # ADR-0054: Readable revisions: per kind, in parts, one preview running
 
-**Status:** Accepted; [ADR-0111](0111-a-files-own-page-opens-on-the-file.md) (Proposed) would amend it (called versions, the latest three first)
+**Status:** Accepted, amended by [ADR-0111](0111-a-files-own-page-opens-on-the-file.md) (called versions, the latest three first)
 **Date:** 2026-10-20
 **Deciders:** Alex Nodeland
 

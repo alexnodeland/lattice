@@ -14,11 +14,15 @@ export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/artifacts/
   }),
   // The titles are read before the page shows, so no id turns into a title as it opens. They are
   // only names: where they can't be read, the page shows ids, and reads them again on the page.
-  // What the log later says changed an artifact makes them stale (`client`'s `stale`), and the
-  // page reads them again.
+  // What the log later says changed an artifact makes them stale (`client`'s `stale`): the page
+  // reads them again, and so does this, where another page, such as the search, read them before.
+  // `ensureQueryData` would take those as they are.
   loader: async ({ context, params }) => {
     await context.queryClient
-      .ensureQueryData(context.queries.artifactr.artifacts(params.tenant, params.workspace))
+      .fetchQuery({
+        ...context.queries.artifactr.artifacts(params.tenant, params.workspace),
+        staleTime: Number.POSITIVE_INFINITY,
+      })
       .catch(() => undefined);
   },
   component: Artifacts,

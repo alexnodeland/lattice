@@ -4,7 +4,8 @@
  */
 
 import { afterEach, expect, test, vi } from "vitest";
-import { open } from "./test/app";
+import { userEvent } from "vitest/browser";
+import { deliver, open } from "./test/app";
 import { ALICE, agent, at, serve } from "./test/log";
 
 afterEach(() => {
@@ -41,4 +42,53 @@ test("a file's row says its kind, its version and when, and not its raw id", asy
   // Untitled, it is named by its id; its second line never repeats it.
   const meta = row.element().querySelector("[id$='-meta']");
   expect(meta?.textContent).not.toContain("art_");
+});
+
+test("a file made after its titles were read opens in the list by its title, never by its id first", async () => {
+  const titled = {
+    id: "art_note",
+    kind: "note",
+    version: 1,
+    data: { text: "# Flights on Monday" },
+  };
+  const titles: object[] = [];
+  let reads = 0;
+  const { screen, router } = await open(
+    "/t/acme/w/notes",
+    async (request, path) => {
+      if (!path.endsWith("/workspaces/notes/artifacts")) {
+        return serve(request, path);
+      }
+      reads += 1;
+      // As slow as a server is, so a page that didn't wait would show what it has.
+      await new Promise((answered) => setTimeout(answered, 200));
+      return Response.json([...titles]);
+    },
+    () => null,
+    { artifactrLog: [] },
+  );
+  // The search reads the titles as it opens, before there is a file.
+  await screen.getByRole("button", { name: "Search", exact: true }).click();
+  await expect.element(screen.getByRole("combobox")).toHaveFocus();
+  await expect.poll(() => reads).toBe(1);
+  await new Promise((answered) => setTimeout(answered, 300));
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("combobox")).not.toBeInTheDocument();
+  titles.push(titled);
+  deliver(made(1, "art_note", "note", 1, 0, ALICE));
+  await expect.element(screen.getByRole("link", { name: "Open a file" })).toBeVisible();
+  const shown = new Set<string>();
+  const watch = new MutationObserver(() => {
+    for (const link of document.querySelectorAll('main a[href$="/artifacts/art_note"]')) {
+      shown.add(link.textContent ?? "");
+    }
+  });
+  watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+  await router.navigate({
+    to: "/t/$tenant/w/$workspace/artifacts",
+    params: { tenant: "acme", workspace: "notes" },
+  });
+  await expect.element(screen.getByRole("link", { name: "Flights on Monday" })).toBeVisible();
+  watch.disconnect();
+  expect([...shown]).toEqual(["Flights on Monday"]);
 });

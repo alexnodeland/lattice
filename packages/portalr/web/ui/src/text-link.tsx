@@ -17,7 +17,7 @@ import { FEEDBACK, RING } from "./states";
  *   text, where nothing would tell it from the words around it; a row's name is a `RowLink`,
  *   whose row carries the chevron.
  * - `external`, inline, opening another site in a new tab, which a mark and words say.
- * A way on that is an action, "All threads", is a `ButtonLink`; a list's row is its own
+ * A way on that is an action, "All chats", is a `ButtonLink`; a list's row is its own
  * component; the places above a page are `Breadcrumbs`.
  */
 export type LinkVariant = "inline" | "subtle" | "external";

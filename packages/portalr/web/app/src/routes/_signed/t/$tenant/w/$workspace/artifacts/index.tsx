@@ -10,7 +10,7 @@ import { Connection, useStream, useWorkspace } from "../../../../../../../worksp
 /** The workspace's artifacts, as its log holds them: each by kind, and its latest version. */
 export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/artifacts/")({
   head: ({ params, match }) => ({
-    meta: [{ title: match.context.title(`Artifacts · ${params.workspace}`) }],
+    meta: [{ title: match.context.title(`Files · ${params.workspace}`) }],
   }),
   // The titles are read before the page shows, so no id turns into a title as it opens. They are
   // only names: where they can't be read, the page shows ids, and reads them again on the page.
@@ -39,17 +39,17 @@ function Artifacts() {
     .sort(newestFirst);
   return (
     <>
-      <PageHeader title="Artifacts" />
+      <PageHeader title="Files" />
       <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the workspace" />
       <Uploader context={context} tenant={tenant} workspace={workspace} />
       {snapshot.status === "live" && listed.length === 0 && (
-        <EmptyState title="No artifacts yet">
-          An artifact appears here when the agent makes one in a thread, when someone accepts a
-          proposal that creates one, or when someone uploads a file.
+        <EmptyState title="No files yet">
+          A file appears here when the agent makes one in a chat, when someone accepts a proposal
+          that creates one, or when someone uploads one.
         </EmptyState>
       )}
       {listed.length > 0 && (
-        <Rows label="Artifacts">
+        <Rows label="Files">
           {listed.map((artifact) => (
             <Row
               key={artifact.id}

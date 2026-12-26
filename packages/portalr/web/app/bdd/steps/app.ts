@@ -79,7 +79,7 @@ Then("they see the workspace {string}", async ({ page }, workspace: string) => {
 Then("each links to its areas", async ({ page }) => {
   for (const workspace of ["notes", "plans"]) {
     const areas = page.getByRole("navigation", { name: `${workspace}'s areas` }).getByRole("link");
-    await expect(areas).toHaveText(["Threads", "Artifacts", "Proposals", "Runs", "Rules"]);
+    await expect(areas).toHaveText(["Chats", "Files", "Proposals", "Runs", "Automations"]);
   }
 });
 

@@ -156,13 +156,13 @@ test("a thread's files are made in it, beneath its composer", async () => {
     artifactrLog: log,
   });
   // The uploader is the composer's Attach (portalr ADR-0080): it opens the chooser above it.
-  expect(screen.getByLabelText("Add files to this thread").elements()).toHaveLength(0);
+  expect(screen.getByLabelText("Add files to this chat").elements()).toHaveLength(0);
   // Its name counts what is going, once something is.
   const attach = screen.getByRole("button", { name: /^Attach/ });
   await attach.click();
   await expect.element(attach).toHaveAttribute("aria-expanded", "true");
-  await expect.element(screen.getByLabelText("Add files to this thread")).toHaveFocus();
-  await screen.getByLabelText("Add files to this thread").upload(new File(["x"], "brief.docx"));
+  await expect.element(screen.getByLabelText("Add files to this chat")).toHaveFocus();
+  await screen.getByLabelText("Add files to this chat").upload(new File(["x"], "brief.docx"));
   const first = await sent(1);
   expect(query(first).get("thread_id")).toBe("t_1");
   first.answer(200, { outcome: "applied", version: 1, proposal_id: null });
@@ -199,7 +199,7 @@ test("with every app off the chooser says why and takes nothing", async () => {
 
 test("whoever may not upload sees no chooser", async () => {
   const { screen } = await open(PAGE, serving(offered({ allowed: false })));
-  await expect.element(screen.getByRole("heading", { name: "Artifacts" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "Files" })).toBeVisible();
   expect(screen.getByLabelText("Upload files").elements()).toEqual([]);
 });
 

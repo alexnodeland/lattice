@@ -8,21 +8,21 @@ import { contrast, token } from "./test/colours";
 
 test("rows are a named list, each row's link named by its words alone", async () => {
   const screen = await render(
-    <Rows label="Threads">
+    <Rows label="Chats">
       <Row
         name={<RowLink href="#launch">Launch plan</RowLink>}
         end={<span>Waiting for you</span>}
       />
     </Rows>,
   );
-  const list = screen.getByRole("list", { name: "Threads" });
+  const list = screen.getByRole("list", { name: "Chats" });
   await expect.element(list.getByRole("listitem")).toHaveTextContent("Launch planWaiting for you");
   await expect.element(list.getByRole("link", { name: "Launch plan" })).toBeVisible();
 });
 
 test("a row's link takes the whole row: a click on the row's far side follows it", async () => {
   const screen = await render(
-    <Rows label="Threads">
+    <Rows label="Chats">
       <Row name={<RowLink href="#launch">Launch plan</RowLink>} />
     </Rows>,
   );
@@ -34,7 +34,7 @@ test("a row's link takes the whole row: a click on the row's far side follows it
 
 test("a row's link shows the focus ring over the whole row when the keyboard reaches it", async () => {
   const screen = await render(
-    <Rows label="Threads">
+    <Rows label="Chats">
       <Row name={<RowLink href="#thread">Launch plan</RowLink>} />
     </Rows>,
   );
@@ -50,7 +50,7 @@ test("a row's link shows the focus ring over the whole row when the keyboard rea
 
 test("a row's name is a quiet link, its meta quieter on the line beneath", async () => {
   const screen = await render(
-    <Rows label="Artifacts">
+    <Rows label="Files">
       <Row name={<RowLink href="#a">Launch plan</RowLink>} meta="art_1, note, version 2" />
     </Rows>,
   );
@@ -68,7 +68,7 @@ test("a row's name is a quiet link, its meta quieter on the line beneath", async
 
 test("a row's name takes the working colour when the keyboard reaches it", async () => {
   const screen = await render(
-    <Rows label="Threads">
+    <Rows label="Chats">
       <Row name={<RowLink href="#a">Launch plan</RowLink>} />
     </Rows>,
   );
@@ -108,7 +108,7 @@ test("on a phone, a row's end goes under its meta, and its name keeps the width"
   await page.viewport(320, 800);
   onTestFinished(() => page.viewport(414, 896));
   const screen = await render(
-    <Rows label="Rules">
+    <Rows label="Automations">
       <Row
         name={<RowLink href="#r">nightly-digest-of-everything</RowLink>}
         meta="stored, version 3"
@@ -179,7 +179,7 @@ test("wider, a row's end takes half the row at most", async () => {
   await page.viewport(700, 800);
   onTestFinished(() => page.viewport(414, 896));
   const screen = await render(
-    <Rows label="Rules">
+    <Rows label="Automations">
       <Row
         name={<RowLink href="#r">digest</RowLink>}
         end={<span>{"12 behind, 3 dead letters, ".repeat(6)}</span>}
@@ -199,12 +199,12 @@ test("what is at a row's end sits against the row's end, however wide the row", 
   for (const width of [1100, 700]) {
     const screen = await render(
       <div style={{ width }}>
-        <Rows label={`Threads ${width}`}>
+        <Rows label={`Chats ${width}`}>
           <Row name={<RowLink href="#a">A tour</RowLink>} end={<RunStatus status="paused" />} />
         </Rows>
       </div>,
     );
-    const list = screen.getByRole("list", { name: `Threads ${width}` });
+    const list = screen.getByRole("list", { name: `Chats ${width}` });
     const row = list.getByRole("listitem").element();
     const status = row.querySelector("[role=status]") as HTMLElement;
     const badge = status.getBoundingClientRect();
@@ -261,7 +261,7 @@ test("an end of several controls sits against the row's end, and wraps within ha
 
 test("a row whose name is a link and whose end is empty shows the kit's chevron; one with an end doesn't", async () => {
   const screen = await render(
-    <Rows label="Threads">
+    <Rows label="Chats">
       <Row name={<RowLink href="#a">Launch plan</RowLink>} />
       <Row name={<RowLink href="#b">Move the launch</RowLink>} end={<span>end</span>} />
       <Row name="Plain words" />
@@ -284,15 +284,15 @@ test("a track of ways on: each link named by its word, on a phone its glyph over
         Runs
       </TrackLink>
       <TrackLink icon={glyphs.zap} render={<a href="#rules" />}>
-        Rules
+        Automations
       </TrackLink>
     </Tracks>,
   );
   const nav = screen.getByRole("navigation", { name: "main's areas" });
   await expect.element(nav.getByRole("link", { name: "Runs" })).toBeVisible();
-  await expect.element(nav.getByText("Rules")).toBeVisible();
+  await expect.element(nav.getByText("Automations")).toBeVisible();
   await page.viewport(390, 800);
-  const rules = nav.getByRole("link", { name: "Rules" });
-  await expect.element(nav.getByText("Rules")).toBeVisible();
+  const rules = nav.getByRole("link", { name: "Automations" });
+  await expect.element(nav.getByText("Automations")).toBeVisible();
   await expect.poll(() => getComputedStyle(rules.element()).flexDirection).toBe("column");
 });

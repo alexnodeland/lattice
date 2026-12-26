@@ -17,7 +17,7 @@ function Archive({
     <ConfirmDialog
       label="Archive"
       title="Archive portalr:triage?"
-      confirm="Archive the rule"
+      confirm="Archive the automation"
       onConfirm={onConfirm}
       {...(typed !== undefined && { typed })}
     >
@@ -40,7 +40,7 @@ test("the action is in the danger colour, readably", async () => {
   const screen = await render(<Archive />);
   await screen.getByRole("button", { name: "Archive" }).click();
   const style = getComputedStyle(
-    screen.getByRole("button", { name: "Archive the rule" }).element(),
+    screen.getByRole("button", { name: "Archive the automation" }).element(),
   );
   expect(style.backgroundColor).toBe(token("danger"));
   expect(contrast(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
@@ -64,7 +64,7 @@ test("confirming acts, then closes", async () => {
   const onConfirm = vi.fn(async () => undefined);
   const screen = await render(<Archive onConfirm={onConfirm} />);
   await screen.getByRole("button", { name: "Archive" }).click();
-  await screen.getByRole("button", { name: "Archive the rule" }).click();
+  await screen.getByRole("button", { name: "Archive the automation" }).click();
   expect(onConfirm).toHaveBeenCalledOnce();
   await expect.element(screen.getByRole("alertdialog")).not.toBeInTheDocument();
 });
@@ -75,7 +75,7 @@ test("with a name to type, the action waits until it is typed", async () => {
   await screen.getByRole("button", { name: "Archive" }).click();
   const field = screen.getByRole("textbox", { name: "Type acme to confirm" });
   await expect.element(field).toHaveFocus();
-  const act = screen.getByRole("button", { name: "Archive the rule" });
+  const act = screen.getByRole("button", { name: "Archive the automation" });
   await expect.element(act).toBeDisabled();
   await field.fill("acm");
   await expect.element(act).toBeDisabled();
@@ -96,15 +96,15 @@ test("with the name typed, Enter acts", async () => {
 
 test("an action that fails keeps the dialog open, and says why", async () => {
   const onConfirm = vi.fn(async () => {
-    throw new Error("The rule wasn't archived: it changed since you opened it.");
+    throw new Error("The automation wasn't archived: it changed since you opened it.");
   });
   const screen = await render(<Archive onConfirm={onConfirm} />);
   await screen.getByRole("button", { name: "Archive" }).click();
-  await screen.getByRole("button", { name: "Archive the rule" }).click();
+  await screen.getByRole("button", { name: "Archive the automation" }).click();
   const dialog = screen.getByRole("alertdialog");
   await expect
     .element(dialog.getByRole("alert"))
-    .toHaveTextContent("The rule wasn't archived: it changed since you opened it.");
+    .toHaveTextContent("The automation wasn't archived: it changed since you opened it.");
 });
 
 test("a failure that isn't an error says the kit's sentence, and goes to the console whole", async () => {
@@ -115,7 +115,7 @@ test("a failure that isn't an error says the kit's sentence, and goes to the con
     });
     const screen = await render(<Archive onConfirm={onConfirm} />);
     await screen.getByRole("button", { name: "Archive" }).click();
-    await screen.getByRole("button", { name: "Archive the rule" }).click();
+    await screen.getByRole("button", { name: "Archive the automation" }).click();
     const alert = screen.getByRole("alertdialog").getByRole("alert");
     await expect.element(alert).toHaveTextContent("Something went wrong. Try again in a moment.");
     expect(alert.element().textContent).not.toContain("hunter2");
@@ -220,7 +220,10 @@ test("a reason is asked for only when it is asked for, and a calm action is not 
   const danger = await render(<Archive />);
   await danger.getByRole("button", { name: "Archive" }).click();
   const hot = getComputedStyle(
-    danger.getByRole("alertdialog").getByRole("button", { name: "Archive the rule" }).element(),
+    danger
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Archive the automation" })
+      .element(),
   ).backgroundColor;
   expect(calm).not.toBe(hot);
 });

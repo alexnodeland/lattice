@@ -7,7 +7,7 @@ Feature: Proposals
     And they open the workspace "notes"
 
   Scenario: Rejecting a proposal from the workspace's proposals
-    When they start the thread "Elsewhere"
+    When they start the chat "Elsewhere"
     And they post "propose an edit"
     And they keep the note the assistant proposed an edit to
     And they open the workspace's proposals

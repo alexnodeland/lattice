@@ -5,6 +5,7 @@ import {
   ArtifactContent,
   Diff,
   json,
+  kindIn,
   LONGEST_TITLE,
   markdown,
   plainTitle,
@@ -137,4 +138,9 @@ test("a title is null, not an error, where the data hold none or odd ones", () =
   expect(json.title({ title: { nested: true } })).toBeNull();
   expect(json.title({ name: "no title field" })).toBeNull();
   expect(json.title({})).toBeNull();
+});
+
+test("a kind is said in the screen's words: a rule as an automation, any other as it is", () => {
+  expect(kindIn("rule")).toBe("automation");
+  expect(kindIn("note")).toBe("note");
 });

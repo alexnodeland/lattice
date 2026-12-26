@@ -73,7 +73,7 @@ Given("a log record with a phrase has been sent for acme", async ({ request, pag
  * Reads Logs again, with the thread, until it lists the record: Loki takes a moment to hold what
  * the application sent.
  */
-When("they find that record by its thread", async ({ page, made }) => {
+When("they find that record by its chat", async ({ page, made }) => {
   const thread = made.get("thread") ?? "";
   await expect
     .poll(

@@ -109,5 +109,6 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0101](0101-a-full-chat-says-so-above-the-words-it-didnt-take-with-the-ways-out-that-work.md) | A full chat says so above the words it didn't take, with the ways out that work | Proposed |
 | [0102](0102-the-icons-are-phosphors-one-module-each.md) | The icons are Phosphor's, one module each | Accepted |
 | [0103](0103-the-portal-is-glass-over-a-coloured-light-with-round-shapes.md) | The portal is glass over a coloured light, with round shapes | Accepted |
+| [0104](0104-on-screen-its-chats-files-and-automations-and-the-code-keeps-its-names.md) | On screen it's chats, files and automations, and the code keeps its names | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

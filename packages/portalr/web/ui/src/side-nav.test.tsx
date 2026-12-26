@@ -9,9 +9,9 @@ function Nav() {
   return (
     <SideNav label="Workspace">
       <NavLink href="#threads" icon={glyphs.messageSquare} count={1} aria-current="page">
-        Threads
+        Chats
       </NavLink>
-      <NavLink href="#artifacts">Artifacts</NavLink>
+      <NavLink href="#artifacts">Files</NavLink>
       <NavLink href="#runs" count={0}>
         Runs
       </NavLink>
@@ -22,19 +22,19 @@ function Nav() {
 test("the navigation is named, and each area is a link named by its word and what waits there", async () => {
   const screen = await render(<Nav />);
   const nav = screen.getByRole("navigation", { name: "Workspace" });
-  await expect.element(nav.getByRole("link", { name: "Threads, 1 waiting for you" })).toBeVisible();
-  await expect.element(nav.getByRole("link", { name: "Artifacts" })).toBeVisible();
+  await expect.element(nav.getByRole("link", { name: "Chats, 1 waiting for you" })).toBeVisible();
+  await expect.element(nav.getByRole("link", { name: "Files" })).toBeVisible();
   await expect.element(nav.getByRole("link", { name: "Runs", exact: true })).toBeVisible();
 });
 
 test("the current area sits on the wash in the working colour, where the rest are plain", async () => {
   const screen = await render(<Nav />);
-  const current = screen.getByRole("link", { name: /^Threads/ });
+  const current = screen.getByRole("link", { name: /^Chats/ });
   await expect.element(current).toHaveAttribute("aria-current", "page");
   const style = getComputedStyle(current.element());
   expect(style.color).toBe(token("accent"));
   expect(style.backgroundColor).toBe(token("wash"));
-  const other = getComputedStyle(screen.getByRole("link", { name: "Artifacts" }).element());
+  const other = getComputedStyle(screen.getByRole("link", { name: "Files" }).element());
   expect(other.color).toBe(token("fg"));
   expect(other.backgroundColor).toBe("rgba(0, 0, 0, 0)");
   const seen = over(style.backgroundColor, token("surface"));
@@ -48,11 +48,11 @@ test("the area a page inside belongs to is marked as the page's own is: wash, co
   const screen = await render(
     <SideNav label="Workspace">
       <NavLink href="#threads" aria-current="true">
-        Threads
+        Chats
       </NavLink>
     </SideNav>,
   );
-  const style = getComputedStyle(screen.getByRole("link", { name: "Threads" }).element());
+  const style = getComputedStyle(screen.getByRole("link", { name: "Chats" }).element());
   expect(style.fontWeight).toBe("600");
   expect(style.color).toBe(token("accent"));
   expect(style.backgroundColor).toBe(token("wash"));
@@ -76,8 +76,8 @@ test("under forced colours, the area shown keeps an outline, and the others none
   await expect.poll(() => matchMedia("(forced-colors: active)").matches).toBe(true);
   const style = (name: string) =>
     getComputedStyle(screen.getByRole("link", { name: new RegExp(`^${name}`) }).element());
-  expect(style("Threads").outlineStyle).toBe("solid");
-  expect(Number.parseFloat(style("Threads").outlineWidth)).toBeGreaterThan(0);
+  expect(style("Chats").outlineStyle).toBe("solid");
+  expect(Number.parseFloat(style("Chats").outlineWidth)).toBeGreaterThan(0);
   const others = screen
     .getByRole("link")
     .elements()
@@ -93,7 +93,7 @@ test("under forced colours, the current area focused from the keyboard has its r
   const screen = await render(<Nav />);
   await commands.forcedColors(true);
   await expect.poll(() => matchMedia("(forced-colors: active)").matches).toBe(true);
-  const current = screen.getByRole("link", { name: /^Threads/ }).element();
+  const current = screen.getByRole("link", { name: /^Chats/ }).element();
   expect(Number.parseFloat(getComputedStyle(current).outlineOffset)).toBeLessThan(0);
   await userEvent.tab();
   expect(document.activeElement).toBe(current);

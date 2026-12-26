@@ -120,7 +120,7 @@ const splitChanges = (changed: () => void) => {
  */
 export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/threads/$thread")({
   head: ({ params, match }) => ({
-    meta: [{ title: match.context.title(`Thread · ${params.workspace}`) }],
+    meta: [{ title: match.context.title(`Chat · ${params.workspace}`) }],
   }),
   loader: async ({ context, params }) => {
     const { tenant, workspace, thread } = params;
@@ -304,17 +304,17 @@ function Chat() {
   if (thread === undefined) {
     return snapshot.status === "live" ? (
       <NotFoundPage
-        title="Thread not found"
+        title="Chat not found"
         action={
           <ButtonLink render={<Link to="/t/$tenant/w/$workspace" params={{ tenant, workspace }} />}>
-            All threads
+            All chats
           </ButtonLink>
         }
       >
-        There's no thread here by that name, or it isn't one you can see.
+        There's no chat here by that name, or it isn't one you can see.
       </NotFoundPage>
     ) : (
-      <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the thread" />
+      <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the chat" />
     );
   }
   if (!allowed.has("artifactr:read_threads")) {
@@ -596,7 +596,7 @@ function Chat() {
           )
         }
       />
-      <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the thread" />
+      <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the chat" />
       <Messages>
         {log.map((entry) => {
           switch (entry.kind) {
@@ -846,7 +846,7 @@ function Chat() {
     <div className="grid flex-1 grid-cols-2 gap-8">
       {chat}
       <aside
-        aria-label="Beside the thread"
+        aria-label="Beside the chat"
         className="sticky top-(--header-clearance) -my-6 flex self-start h-[calc(100dvh-var(--header-clearance))] flex-col gap-4 overflow-y-auto border-line border-s py-6 ps-8"
       >
         {beside && (

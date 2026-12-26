@@ -60,12 +60,14 @@ export const runOf = (page: Page, run: string | null) => {
   if (run === null) {
     throw new Error("no run was set off: publish a ticket first");
   }
-  return page.getByRole("table", { name: "Rules' runs" }).getByRole("row", { name: `Run ${run}` });
+  return page
+    .getByRole("table", { name: "Automations' runs" })
+    .getByRole("row", { name: `Run ${run}` });
 };
 
 const turnOf = (page: Page, thread: string | null) => {
   if (thread === null) {
-    throw new Error("no thread was started: start one of their own first");
+    throw new Error("no chat was started: start one of their own first");
   }
   return page
     .getByRole("table", { name: "Turns" })
@@ -83,10 +85,10 @@ Given("bob has published a ticket that fails", async ({ request, scenario }) => 
   scenario.run = await ticket(request, await token(request, "bob"), `fail ${crypto.randomUUID()}`);
 });
 
-When("they start a thread of their own", async ({ page, scenario }) => {
+When("they start a chat of their own", async ({ page, scenario }) => {
   scenario.thread = `Thread ${crypto.randomUUID().slice(0, 8)}`;
   await page.getByRole("button", { name: "Name it first…" }).click();
-  await page.getByRole("textbox", { name: "New thread" }).fill(scenario.thread);
+  await page.getByRole("textbox", { name: "New chat" }).fill(scenario.thread);
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(scenario.thread);
   scenario.threadUrl = page.url();
@@ -121,23 +123,23 @@ Then("its run shows {string}", async ({ page, scenario }, text: string) => {
   await expect(runOf(page, scenario.run).getByText(text)).toBeVisible();
 });
 
-Then("their thread's turn is {string}", async ({ page, scenario }, status: string) => {
+Then("their chat's turn is {string}", async ({ page, scenario }, status: string) => {
   await expect(turnOf(page, scenario.thread).getByRole("status")).toHaveText(status);
 });
 
-Then("their thread's turn has no Stop", async ({ page, scenario }) => {
+Then("their chat's turn has no Stop", async ({ page, scenario }) => {
   await expect(turnOf(page, scenario.thread).getByRole("button", { name: "Stop" })).toHaveCount(0);
 });
 
-When("they stop their thread's turn", async ({ page, scenario }) => {
+When("they stop their chat's turn", async ({ page, scenario }) => {
   await turnOf(page, scenario.thread).getByRole("button", { name: "Stop" }).click();
 });
 
-When("they find their thread's turn helpful", async ({ page, scenario }) => {
+When("they find their chat's turn helpful", async ({ page, scenario }) => {
   await turnOf(page, scenario.thread).getByRole("button", { name: "Helpful", exact: true }).click();
 });
 
-Then("their thread's turn shows them finding it helpful", async ({ page, scenario }) => {
+Then("their chat's turn shows them finding it helpful", async ({ page, scenario }) => {
   await expect(
     turnOf(page, scenario.thread).getByRole("button", { name: "Helpful", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");

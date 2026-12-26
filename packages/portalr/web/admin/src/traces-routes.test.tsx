@@ -150,7 +150,7 @@ test("a window, a thread and a run go to portalr and into the address", async ()
   const { screen, router } = await open("/t/acme/traces");
   await screen.getByRole("button", { name: /^Find…/ }).click();
   await screen.getByRole("radio", { name: "24 hours" }).click();
-  await screen.getByRole("textbox", { name: "Thread" }).fill("thr_1");
+  await screen.getByRole("textbox", { name: "Chat" }).fill("thr_1");
   await screen.getByRole("textbox", { name: "Run" }).fill("run_9");
   await screen.getByRole("button", { name: "Apply" }).click();
   await expect.poll(() => reads.at(-1)?.query.get("session")).toBe("thr_1");
@@ -175,7 +175,7 @@ test("a full list says it is the newest, not all", async () => {
   await expect
     .element(screen.getByRole("status").filter({ hasText: "The newest 100 are shown." }))
     .toHaveTextContent(
-      "The newest 100 are shown. A shorter window, or a thread or a run, finds the rest.",
+      "The newest 100 are shown. A shorter window, or a chat or a run, finds the rest.",
     );
 });
 

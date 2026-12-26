@@ -87,7 +87,7 @@ function Open({ surfaces, signed, tenant, workspace, children }: Props) {
 function useRunStream(): ReflexrStream {
   const stream = useContext(Current);
   if (stream === null) {
-    throw new Error("rule runs are read inside a workspace's stream");
+    throw new Error("automation runs are read inside a workspace's stream");
   }
   return stream;
 }

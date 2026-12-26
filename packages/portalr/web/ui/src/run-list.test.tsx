@@ -16,14 +16,7 @@ const RUN: RunParts = {
 test("a list's runs say when each started, in a column of its own", async () => {
   await page.viewport(1280, 900);
   const screen = await render(
-    <RunList
-      caption="Turns"
-      title="Thread"
-      runs={[RUN]}
-      started
-      attempts={false}
-      feedback={false}
-    />,
+    <RunList caption="Turns" title="Chat" runs={[RUN]} started attempts={false} feedback={false} />,
   );
   const table = screen.getByRole("table", { name: "Turns" });
   await expect.element(table.getByRole("columnheader", { name: "Started" })).toBeVisible();
@@ -36,15 +29,18 @@ test("a list with no runs says so, rather than draw a table with no rows", async
   await page.viewport(1280, 900);
   const screen = await render(
     <RunList
-      caption="Rules' runs"
-      title="Rule"
+      caption="Automations' runs"
+      title="Automation"
       runs={[]}
       attempts
       feedback={false}
-      empty={{ title: "No rule runs yet", body: "A rule's runs are listed here as it fires." }}
+      empty={{
+        title: "No automation runs yet",
+        body: "An automation's runs are listed here as it fires.",
+      }}
     />,
   );
-  await expect.element(screen.getByText("No rule runs yet")).toBeVisible();
+  await expect.element(screen.getByText("No automation runs yet")).toBeVisible();
   expect(screen.getByRole("table").elements()).toHaveLength(0);
 });
 
@@ -55,7 +51,7 @@ test("thumbs are quiet: shown in the table as the row is hovered, and in a phone
     { ...RUN, attempts: 1, feedback: thumbs },
     { ...RUN, key: "run_2", name: "Run run_2", attempts: 3, feedback: thumbs },
   ];
-  const list = <RunList caption="Runs" title="Rule" runs={runs} attempts feedback />;
+  const list = <RunList caption="Runs" title="Automation" runs={runs} attempts feedback />;
   const screen = await render(list);
   const row = screen.getByRole("row", { name: "Turn run_1" });
   const quiet = row.getByRole("group", { name: "Feedback" }).element().parentElement as Element;

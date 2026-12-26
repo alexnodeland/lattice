@@ -11,8 +11,8 @@ function Rendered({ onTenant = vi.fn(), onWorkspace = vi.fn() }) {
       workspace="notes"
       tenants={[{ id: "acme" }, { id: "globex" }]}
       workspaces={[
-        { id: "notes", detail: "4 threads" },
-        { id: "support", detail: "12 threads" },
+        { id: "notes", detail: "4 chats" },
+        { id: "support", detail: "12 chats" },
       ]}
       onTenant={onTenant}
       onWorkspace={onWorkspace}
@@ -55,12 +55,12 @@ test("its menu marks the current workspace and tenant, and hands over another", 
   await screen.getByRole("button", { name: /^Workspace/ }).click();
   const menu = screen.getByRole("menu");
   await expect
-    .element(menu.getByRole("menuitemradio", { name: "notes 4 threads" }))
+    .element(menu.getByRole("menuitemradio", { name: "notes 4 chats" }))
     .toHaveAttribute("aria-checked", "true");
   await expect
     .element(menu.getByRole("menuitemradio", { name: "acme" }))
     .toHaveAttribute("aria-checked", "true");
-  await menu.getByRole("menuitemradio", { name: "support 12 threads" }).click();
+  await menu.getByRole("menuitemradio", { name: "support 12 chats" }).click();
   expect(onWorkspace).toHaveBeenCalledExactlyOnceWith("support");
   expect(onTenant).not.toHaveBeenCalled();
 });
@@ -84,13 +84,13 @@ test("the item the keyboard is on is ringed and coloured, 3:1 or more from the s
   // Opened by the keyboard, the menu highlights its first item (here the current workspace, too)
   // and takes the focus: only then does the next key move the highlight. A key pressed before
   // the menu has the focus goes to the button, and is lost.
-  const here = screen.getByRole("menuitemradio", { name: "notes 4 threads" });
+  const here = screen.getByRole("menuitemradio", { name: "notes 4 chats" });
   await expect.element(here).toHaveAttribute("data-highlighted");
   await expect
     .poll(() => screen.getByRole("menu").element().contains(document.activeElement))
     .toBe(true);
   await userEvent.keyboard("{ArrowDown}");
-  const item = screen.getByRole("menuitemradio", { name: "support 12 threads" });
+  const item = screen.getByRole("menuitemradio", { name: "support 12 chats" });
   await expect.element(item).toHaveAttribute("data-highlighted");
   // Read once its colours and ring have settled: a transition is never read mid-flight.
   const look = () => {

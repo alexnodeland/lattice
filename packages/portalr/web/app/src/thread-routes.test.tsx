@@ -169,9 +169,9 @@ test("a thread shows its messages, the reader's on the wash, its calls and quest
   expect(words(mine).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
   expect(words(theirs).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   // Each run's calls a quiet line, in plain words, a refusal marked.
-  const created = log.getByRole("button", { name: "Made an artifact: 1 tool call" }).element();
+  const created = log.getByRole("button", { name: "Made a file: 1 tool call" }).element();
   await expect
-    .element(log.getByRole("button", { name: "Drafted a rule · 1 failed: 1 tool call" }))
+    .element(log.getByRole("button", { name: "Drafted an automation · 1 failed: 1 tool call" }))
     .toBeVisible();
   const asked = log.getByRole("region", { name: "The agent asked" });
   await expect.element(asked.getByText("The next")).toBeVisible();
@@ -241,7 +241,7 @@ test("a thread's page is marked in Threads, its way back up, with no breadcrumb"
   const threads = screen
     .getByRole("navigation", { name: "Workspace" })
     .first()
-    .getByRole("link", { name: "Threads" });
+    .getByRole("link", { name: "Chats" });
   await expect.element(threads).toHaveAttribute("aria-current", "true");
   expect(screen.getByRole("navigation", { name: "Breadcrumb" }).elements()).toHaveLength(0);
 });
@@ -276,10 +276,10 @@ test("following a thread's link from the list lands on the thread's heading, and
   (link.element() as HTMLElement).focus();
   await userEvent.keyboard("{Enter}");
   const thread = screen.getByRole("heading", { level: 1 });
-  await expect.element(thread).not.toHaveTextContent("Threads");
+  await expect.element(thread).not.toHaveTextContent("Chats");
   await expect.element(thread).toHaveFocus();
   router.history.back();
-  await expect.element(screen.getByRole("heading", { level: 1, name: "Threads" })).toHaveFocus();
+  await expect.element(screen.getByRole("heading", { level: 1, name: "Chats" })).toHaveFocus();
 });
 
 test("a question waiting when the thread is opened leaves the focus be, and is reached by Go to the question", async () => {

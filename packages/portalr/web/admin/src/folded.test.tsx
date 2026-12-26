@@ -7,20 +7,20 @@ import { Folded, Toolbar } from "./folded";
 test("a toolbar action opens its form in a card under the row, saying what is in effect while closed", async () => {
   const screen = await render(
     <Toolbar>
-      <Folded title="Find" action="Find…" said="24 hours, thread thr_1">
-        <input aria-label="Thread" />
+      <Folded title="Find" action="Find…" said="24 hours, chat thr_1">
+        <input aria-label="Chat" />
       </Folded>
     </Toolbar>,
   );
-  await expect.element(screen.getByText("24 hours, thread thr_1")).toBeVisible();
+  await expect.element(screen.getByText("24 hours, chat thr_1")).toBeVisible();
   expect(screen.getByRole("region", { name: "Find" }).elements()).toHaveLength(0);
   const action = screen.getByRole("button", { name: "Find…" });
   await expect.element(action).toHaveAttribute("aria-expanded", "false");
   await action.click();
   const region = screen.getByRole("region", { name: "Find" });
-  await expect.element(region.getByRole("textbox", { name: "Thread" })).toBeVisible();
+  await expect.element(region.getByRole("textbox", { name: "Chat" })).toBeVisible();
   await expect.element(action).toHaveAttribute("aria-expanded", "true");
-  expect(screen.getByText("24 hours, thread thr_1").elements()).toHaveLength(0);
+  expect(screen.getByText("24 hours, chat thr_1").elements()).toHaveLength(0);
   // Under the row: the form's top is below the button's bottom.
   expect(region.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
     action.element().getBoundingClientRect().bottom,
@@ -83,7 +83,7 @@ test("Escape from what the card opened elsewhere is that one's: the form stays o
   const screen = await render(
     <Toolbar>
       <Folded title="Find" action="Find…">
-        <input aria-label="Thread" />
+        <input aria-label="Chat" />
         {createPortal(<input aria-label="Popup" />, away)}
       </Folded>
     </Toolbar>,
@@ -93,7 +93,7 @@ test("Escape from what the card opened elsewhere is that one's: the form stays o
   (away.querySelector("input") as HTMLInputElement).focus();
   await userEvent.keyboard("{Escape}");
   await expect.element(screen.getByRole("region", { name: "Find" })).toBeVisible();
-  screen.getByRole("textbox", { name: "Thread" }).element().focus();
+  screen.getByRole("textbox", { name: "Chat" }).element().focus();
   await userEvent.keyboard("{Escape}");
   await expect.element(screen.getByRole("region", { name: "Find" })).not.toBeInTheDocument();
 });

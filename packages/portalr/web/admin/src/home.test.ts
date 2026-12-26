@@ -118,7 +118,9 @@ test("failed turns are the last point's count, of the day before it", () => {
       ],
     }),
   ).toMatchObject({ figure: "3", line: "agent turns in the last day" });
-  expect(failuresSaid({ status: "ok", data: [{ time: 1, value: 1 }] }).note).toMatch(/rules' runs/);
+  expect(failuresSaid({ status: "ok", data: [{ time: 1, value: 1 }] }).note).toMatch(
+    /automations' runs/,
+  );
   expect(failuresSaid({ status: "ok", data: [] })).toMatchObject({
     figure: "0",
     line: "agent turns in the last day",

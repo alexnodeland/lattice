@@ -4,12 +4,12 @@ Feature: The portal of a generated application
   application it starts, with alice the owner of acme and bob an editor of its workspace
   "notes" (portalr ADR-0040).
 
-  Scenario: Signing in, a thread, and the agent's answer
+  Scenario: Signing in, a chat, and the agent's answer
     When alice signs in
     Then they see the page "acme"
     And they see the workspace "notes"
     When they open the workspace "notes"
-    And they start the thread "Hello"
+    And they start the chat "Hello"
     And they post "Say hello."
     Then the assistant says "stackr smoke ok"
 

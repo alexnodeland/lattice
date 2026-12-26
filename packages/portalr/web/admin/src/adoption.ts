@@ -30,7 +30,7 @@ export type Step = { readonly key: string; readonly name: string; readonly peopl
 /** The funnel's steps, in order: each counts the people who did it after the ones before. */
 export const stepsOf = (funnel: NonNullable<Adoption["funnel"]>): Step[] => [
   { key: "page", name: "Viewed a page", people: funnel.page },
-  { key: "thread", name: "Then opened a thread", people: funnel.thread },
+  { key: "thread", name: "Then opened a chat", people: funnel.thread },
   { key: "message", name: "Then sent a message", people: funnel.message },
 ];
 

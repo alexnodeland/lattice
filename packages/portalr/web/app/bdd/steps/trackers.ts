@@ -31,7 +31,7 @@ When("someone renames that item in the tracker", async ({ request, scenario }) =
 Then("a follow-up run links to the item it came from", async ({ page, scenario }) => {
   const name = started(scenario.item, "find the item a run was filed as");
   const followUp = page
-    .getByRole("table", { name: "Rules' runs" })
+    .getByRole("table", { name: "Automations' runs" })
     .getByRole("row")
     .filter({ hasText: "portalr:follow-up" })
     .filter({ has: page.getByRole("link", { name: `${name}, in Plane (opens in a new tab)` }) });

@@ -77,7 +77,7 @@ const serve: Serve = async (request, path) => {
 };
 
 const run = (screen: Awaited<ReturnType<typeof open>>["screen"]) =>
-  screen.getByRole("table", { name: "Rules' runs" }).getByRole("row", { name: "Run run_1" });
+  screen.getByRole("table", { name: "Automations' runs" }).getByRole("row", { name: "Run run_1" });
 
 beforeEach(async () => {
   await page.viewport(1280, 900);

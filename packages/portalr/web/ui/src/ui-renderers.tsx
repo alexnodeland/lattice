@@ -11,7 +11,7 @@ import { createContext, type ReactNode, use, useEffect, useRef, useState } from 
 import { Alert } from "./alert";
 import { AppFrame, type ReadApp } from "./app-frame";
 import type { Form, Submission, Values } from "./artifactr-ui";
-import { type Data, json, type Renderer, type Shown, ShownContext } from "./artifacts";
+import { type Data, json, kindIn, type Renderer, type Shown, ShownContext } from "./artifacts";
 import type { FormOf } from "./dashboard-panels";
 import { DashboardView, readDashboard } from "./dashboard-view";
 import { endedBy, readForm } from "./form-schema";
@@ -135,7 +135,7 @@ function FormArtifact({ form }: { form: Form }) {
 function Unreadable({ kind, data }: { kind: string; data: Data }) {
   return (
     <div className="flex flex-col gap-3">
-      <Alert tone="warn">This {kind} can't be shown here. Its data are below.</Alert>
+      <Alert tone="warn">This {kindIn(kind)} can't be shown here. Its data are below.</Alert>
       {json.render(data)}
     </div>
   );

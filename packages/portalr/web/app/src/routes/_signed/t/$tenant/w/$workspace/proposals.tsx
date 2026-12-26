@@ -38,7 +38,7 @@ function Proposals() {
       <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the workspace" />
       {snapshot.status === "live" && listed.length === 0 && (
         <EmptyState title="No proposals yet">
-          The agent proposes a change to an artifact here when it may not make the change itself.
+          The agent proposes a change to a file here when it may not make the change itself.
         </EmptyState>
       )}
       <div className="flex flex-col gap-3">

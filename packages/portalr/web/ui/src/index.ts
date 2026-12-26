@@ -26,6 +26,7 @@ export {
   type Data,
   Diff,
   json,
+  kindIn,
   LONGEST_TITLE,
   markdown,
   plainTitle,

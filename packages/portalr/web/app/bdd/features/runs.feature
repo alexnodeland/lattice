@@ -1,8 +1,8 @@
 Feature: Runs
-  A person sees the workspace's runs, the agent's turns and its rules' runs, and acts on each as
+  A person sees the workspace's runs, the agent's turns and its automations' runs, and acts on each as
   its library and grantr allow.
 
-  Scenario: A rule's failing run is dead-lettered, then skipped
+  Scenario: An automation's failing run is dead-lettered, then skipped
     Given bob has signed in
     And they open the workspace "notes"
     When they publish a ticket that fails
@@ -25,21 +25,21 @@ Feature: Runs
   Scenario: A running turn is stopped
     Given bob has signed in
     And they open the workspace "notes"
-    When they start a thread of their own
+    When they start a chat of their own
     And they post "wait a while"
     And they open the workspace's runs
-    Then their thread's turn is "Working"
-    When they stop their thread's turn
-    Then their thread's turn is "Stopped"
+    Then their chat's turn is "Working"
+    When they stop their chat's turn
+    Then their chat's turn is "Stopped"
 
-  Scenario: A paused turn can't be stopped: its questions are answered in its thread
+  Scenario: A paused turn can't be stopped: its questions are answered in its chat
     Given bob has signed in
     And they open the workspace "notes"
-    When they start a thread of their own
+    When they start a chat of their own
     And they post "ask me something"
     And they open the workspace's runs
-    Then their thread's turn is "Waiting for you"
-    And their thread's turn has no Stop
+    Then their chat's turn is "Waiting for you"
+    And their chat's turn has no Stop
 
   Scenario: A viewer sees runs, and can't retry or skip them
     Given bob has published a ticket that fails

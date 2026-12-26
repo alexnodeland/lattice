@@ -10,12 +10,10 @@ import { email, password, signIn } from "./people";
  */
 async function threads(page: Page) {
   await expect(page.getByRole("button", { name: "Name it first…" })).toBeEnabled();
-  return page
-    .getByRole("table", { name: "Threads" })
-    .or(page.getByRole("list", { name: "Threads" }));
+  return page.getByRole("table", { name: "Chats" }).or(page.getByRole("list", { name: "Chats" }));
 }
 
-const dialog = (page: Page) => page.getByRole("dialog", { name: "Share the thread" });
+const dialog = (page: Page) => page.getByRole("dialog", { name: "Share the chat" });
 
 /** Who holds a role on the thread, in its sharing dialog, by what the item says: their email and the role. */
 const holder = (page: Page, person: string, role: string) =>
@@ -26,7 +24,7 @@ const holder = (page: Page, person: string, role: string) =>
     .filter({ hasText: role });
 
 async function act(page: Page, item: string) {
-  await page.getByRole("button", { name: "Thread actions" }).click();
+  await page.getByRole("button", { name: "Chat actions" }).click();
   await page.getByRole("menuitem", { name: item }).click();
 }
 
@@ -35,17 +33,17 @@ async function restrict(page: Page) {
   await expect(page.getByText("Restricted to the people it's shared with")).toBeVisible();
 }
 
-When("they open the thread they started", async ({ page, scenario }) => {
+When("they open the chat they started", async ({ page, scenario }) => {
   const thread = started(scenario.thread);
   await (await threads(page)).getByRole("link", { name: thread, exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(thread);
 });
 
-When("they open the thread they started by its address", async ({ page, scenario }) => {
+When("they open the chat they started by its address", async ({ page, scenario }) => {
   await page.goto(started(scenario.threadUrl));
 });
 
-Then("the thread they started isn't listed", async ({ page, scenario }) => {
+Then("the chat they started isn't listed", async ({ page, scenario }) => {
   const thread = started(scenario.thread);
   await expect(page.getByRole("button", { name: "Name it first…" })).toBeEnabled();
   await expect(page.getByRole("link", { name: thread, exact: true })).toHaveCount(0);
@@ -114,7 +112,7 @@ Then("no one holds a role on it", async ({ page }) => {
 
 When("they close the dialog", async ({ page }) => {
   await dialog(page).getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("button", { name: "Thread actions" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Chat actions" })).toBeFocused();
 });
 
 Then("they can read it, and not post in it", async ({ page, scenario }) => {
@@ -122,9 +120,9 @@ Then("they can read it, and not post in it", async ({ page, scenario }) => {
   await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
 });
 
-Then("they have no thread actions", async ({ page, scenario }) => {
+Then("they have no chat actions", async ({ page, scenario }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(started(scenario.thread));
-  await expect(page.getByRole("button", { name: "Thread actions" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Chat actions" })).toHaveCount(0);
 });
 
 When("they try to post {string}", async ({ page }, message: string) => {

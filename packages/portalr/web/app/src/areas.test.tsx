@@ -52,12 +52,12 @@ async function marked(screen: RenderResult, area: string) {
 
 test("an artifact's page is marked in Artifacts, with no breadcrumb", async () => {
   const { screen } = await open("/t/acme/w/notes/artifacts/note_1", serve);
-  await marked(screen, "Artifacts");
+  await marked(screen, "Files");
 });
 
 test("a rule's page is marked in Rules, with no breadcrumb", async () => {
   const { screen } = await open("/t/acme/w/notes/rules/tidy", serve);
-  await marked(screen, "Rules");
+  await marked(screen, "Automations");
 });
 
 test("an artifact marks itself, with its files and mini apps, to be blocked whole from a session replay", async () => {

@@ -29,19 +29,19 @@ const missing = (part: string) =>
 
 test("an artifact that isn't there: its heading takes the focus, and the way on is all artifacts", async () => {
   const { screen } = await open("/t/acme/w/notes/artifacts/art_missing", missing("art_missing"));
-  const heading = screen.getByRole("heading", { name: "Artifact not found" });
+  const heading = screen.getByRole("heading", { name: "File not found" });
   await expect.element(heading).toHaveFocus();
   await expect
-    .element(screen.getByRole("link", { name: "All artifacts" }))
+    .element(screen.getByRole("link", { name: "All files" }))
     .toHaveAttribute("href", "/t/acme/w/notes/artifacts");
 });
 
 test("a rule that isn't there: its heading takes the focus, and the way on is all rules", async () => {
   const { screen } = await open("/t/acme/w/notes/rules/rul_missing", missing("rul_missing"));
-  await expect.element(screen.getByRole("heading", { name: "Rule not found" })).toHaveFocus();
-  await expect.poll(() => document.title).toMatch(/^Rule not found · notes/);
+  await expect.element(screen.getByRole("heading", { name: "Automation not found" })).toHaveFocus();
+  await expect.poll(() => document.title).toMatch(/^Automation not found · notes/);
   await expect
-    .element(screen.getByRole("link", { name: "All rules" }))
+    .element(screen.getByRole("link", { name: "All automations" }))
     .toHaveAttribute("href", "/t/acme/w/notes/rules");
 });
 
@@ -75,9 +75,9 @@ test("a tenant the reader isn't a member of is not found, named so, with a way t
 
 test("an artifact that isn't there is the page's heading, in the window's title too", async () => {
   const { screen } = await open("/t/acme/w/notes/artifacts/art_missing", missing("art_missing"));
-  const heading = screen.getByRole("heading", { level: 1, name: "Artifact not found" });
+  const heading = screen.getByRole("heading", { level: 1, name: "File not found" });
   await expect.element(heading).toHaveFocus();
-  await expect.poll(() => document.title).toMatch(/^Artifact not found · notes/);
+  await expect.poll(() => document.title).toMatch(/^File not found · notes/);
 });
 
 test("a page that isn't there in a workspace is not found inside its frame", async () => {
@@ -91,7 +91,7 @@ test("a page that isn't there in a workspace is not found inside its frame", asy
   expect(document.querySelectorAll("main")).toHaveLength(1);
   await expect.poll(() => document.title).toMatch(/^Page not found · notes/);
   await expect
-    .element(screen.getByRole("link", { name: "The workspace's threads" }))
+    .element(screen.getByRole("link", { name: "The workspace's chats" }))
     .toHaveAttribute("href", "/t/acme/w/notes");
 });
 

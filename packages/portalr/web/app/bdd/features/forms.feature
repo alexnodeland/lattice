@@ -7,7 +7,7 @@ Feature: Forms the agent asks
     And they open the workspace "notes"
 
   Scenario: A form refused for a field, then answered, and the turn resumes
-    When they start the thread "Leave"
+    When they start the chat "Leave"
     And they post "form a few days off"
     Then the agent asks the form "Request leave"
     When they fill in "Working days" with "40"

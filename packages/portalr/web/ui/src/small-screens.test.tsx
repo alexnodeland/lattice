@@ -26,8 +26,8 @@ function Page() {
   return (
     <div className="flex flex-col gap-6 p-4">
       <PageHeader
-        title="A thread whose title runs on and on past the width of any phone there is"
-        breadcrumbs={<Breadcrumbs trail={[{ label: "Threads", href: "#" }]} />}
+        title="A chat whose title runs on and on past the width of any phone there is"
+        breadcrumbs={<Breadcrumbs trail={[{ label: "Chats", href: "#" }]} />}
         actions={
           <>
             <Button variant="secondary">Share…</Button>

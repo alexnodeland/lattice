@@ -10,7 +10,7 @@ test("a page header's title is the page's one heading, with its way back, its li
   const screen = await render(
     <PageHeader
       title="Launch plan"
-      breadcrumbs={<Breadcrumbs trail={[{ label: "Threads", href: "#threads" }]} />}
+      breadcrumbs={<Breadcrumbs trail={[{ label: "Chats", href: "#threads" }]} />}
       meta="Started by you"
       actions={<button type="button">More</button>}
     />,
@@ -18,7 +18,7 @@ test("a page header's title is the page's one heading, with its way back, its li
   await expect
     .element(screen.getByRole("heading", { level: 1, name: "Launch plan" }))
     .toBeVisible();
-  await expect.element(screen.getByRole("link", { name: "Threads" })).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "Chats" })).toBeVisible();
   await expect.element(screen.getByText("Started by you")).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "More" })).toBeVisible();
 });

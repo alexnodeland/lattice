@@ -15,7 +15,7 @@ test("a share is a whole percent, and none of none is a dash", () => {
 test("the funnel's steps are in order, each named for what people did", () => {
   expect(stepsOf({ page: 3, thread: 2, message: 1 }).map((step) => step.name)).toEqual([
     "Viewed a page",
-    "Then opened a thread",
+    "Then opened a chat",
     "Then sent a message",
   ]);
 });

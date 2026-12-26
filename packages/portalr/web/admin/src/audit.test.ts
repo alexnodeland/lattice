@@ -13,7 +13,7 @@ const grant = {
 test("who made a change: a member, a rule, the agent, or no one", () => {
   expect(actor(bob)).toBe("bob (person)");
   expect(actor({ kind: "rule", rule: "triage", workspace: "notes" })).toBe(
-    "triage (rule in notes)",
+    "triage (automation in notes)",
   );
   expect(actor({ kind: "agent" })).toBe("the agent");
   expect(actor(null)).toBe("no one");
@@ -52,11 +52,11 @@ test("each type of change reads as a sentence", () => {
     ],
     [
       { type: "restricted", on: { kind: "thread", workspace: "notes", id: "t_1" } },
-      "restricted thread t_1 in notes",
+      "restricted chat t_1 in notes",
     ],
     [
       { type: "unrestricted", on: { kind: "thread", workspace: "notes", id: "t_1" } },
-      "lifted the restriction on thread t_1 in notes",
+      "lifted the restriction on chat t_1 in notes",
     ],
     [
       { type: "integration_set", workspace: null, key: "excalidraw", on: false },
@@ -219,7 +219,7 @@ test("each type of change reads as a sentence", () => {
         outcome: "refused",
         called_at: "2026-11-01T01:00:00Z",
       },
-      "called artifactr.edit_text in workspace notes, as run:run_1 for the rule nightly through Claude (conn_1): refused",
+      "called artifactr.edit_text in workspace notes, as run:run_1 for the automation nightly through Claude (conn_1): refused",
     ],
     [
       {

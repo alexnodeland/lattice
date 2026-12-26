@@ -279,8 +279,8 @@ export function Uploader({
     return attach && files && files.length > 0 ? (
       <Alert tone="error">
         {offered === undefined
-          ? "Files can't be added until the thread's apps are read: try again in a moment."
-          : "You can't add files to this thread."}
+          ? "Files can't be added until the chat's apps are read: try again in a moment."
+          : "You can't add files to this chat."}
       </Alert>
     ) : null;
   }
@@ -378,7 +378,7 @@ export function Uploader({
         >
           <div ref={chooser} className="flex flex-col gap-3">
             <FileChooser
-              label="Add files to this thread"
+              label="Add files to this chat"
               hint={
                 on.length === 0
                   ? "No app for files is on in this workspace: an admin can switch one on in its integrations."
@@ -403,7 +403,7 @@ export function Uploader({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <FileChooser
-        label={thread === undefined ? "Upload files" : "Add files to this thread"}
+        label={thread === undefined ? "Upload files" : "Add files to this chat"}
         hint={
           on.length === 0
             ? "No app for files is on in this workspace: an admin can switch one on in its integrations."

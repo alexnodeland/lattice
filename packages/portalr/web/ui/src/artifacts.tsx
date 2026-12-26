@@ -63,6 +63,12 @@ export interface Renderer {
 /** The application's renderers, by artifact kind. */
 export type Renderers = ReadonlyMap<string, Renderer>;
 
+/** The kinds whose name on screen isn't the code's (portalr ADR-0104). */
+const SAID: Readonly<Record<string, string>> = { rule: "automation" };
+
+/** A kind of artifact as the screen says it, in the middle of a sentence: `rule` as "automation". */
+export const kindIn = (kind: string): string => SAID[kind] ?? kind;
+
 /** The longest a title is, in characters: a longer one is cut, with an ellipsis. */
 export const LONGEST_TITLE = 80;
 

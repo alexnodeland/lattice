@@ -308,7 +308,7 @@ test("the artifact's actions are a menu at its head, thumbs on it checked as giv
       return null;
     },
   );
-  await screen.getByRole("button", { name: "Artifact actions" }).click();
+  await screen.getByRole("button", { name: "File actions" }).click();
   await screen.getByRole("menuitemcheckbox", { name: "Helpful" }).click();
   expect(sent.at(-1)).toMatchObject({
     type: "give_feedback",
@@ -490,7 +490,7 @@ test.each([
   ["failed", ["error", "No app app_1."], true, "Updated an app · 1 failed"],
   ["proposed", ["ok", "Proposed as prop_1. A person will review it."], true, "Updated an app"],
   ["cut short", ["ok", "Done: app_1 is now at vers…"], true, "Updated an app"],
-  ["naming no artifact known", ["ok", "Done: app_9 is now at version 2."], true, "Updated an app"],
+  ["naming no file known", ["ok", "Done: app_9 is now at version 2."], true, "Updated an app"],
   ["naming a note", ["ok", "Done: note_1 is now at version 2."], true, "Updated an app"],
 ] as const)(
   "an update_app call %s is a call, as any other, with nothing beneath",

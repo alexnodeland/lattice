@@ -11,7 +11,7 @@ export function NotFound({
   children,
   action,
 }: {
-  /** What is missing, such as "Artifact not found". */
+  /** What is missing, such as "File not found". */
   title: string;
   /** Why it may be, in a sentence. */
   children: ReactNode;

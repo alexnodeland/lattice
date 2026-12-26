@@ -63,7 +63,7 @@ test("the drawer, open", async () => {
 
 test("a dialog, open, over the frame", async () => {
   const screen = await shown(1280, 900, true);
-  await expect.element(screen.getByRole("dialog", { name: "Share the thread" })).toBeVisible();
+  await expect.element(screen.getByRole("dialog", { name: "Share the chat" })).toBeVisible();
   await matches("gallery-dialog");
 });
 

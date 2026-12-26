@@ -102,7 +102,7 @@ const confirm = (
 ) => screen.getByRole("alertdialog", { name: title }).getByRole("button", { name: button });
 
 const row = (screen: Awaited<ReturnType<typeof open>>["screen"], run: string) =>
-  screen.getByRole("table", { name: "Rules' runs" }).getByRole("row", { name: `Run ${run}` });
+  screen.getByRole("table", { name: "Automations' runs" }).getByRole("row", { name: `Run ${run}` });
 
 const commands = (): Sent[] => FakeSocket.sent;
 
@@ -136,7 +136,9 @@ test("the runs that need someone are listed, with which dead letters they are", 
     .element(row(screen, "run_dead").getByRole("status"))
     .toHaveTextContent("Dead-lettered");
   await expect.element(row(screen, "run_wait").getByRole("status")).toHaveTextContent("Retrying");
-  await expect.element(screen.getByText(/rule's run that failed every attempt/)).toBeVisible();
+  await expect
+    .element(screen.getByText(/automation's run that failed every attempt/))
+    .toBeVisible();
   // Why it last failed is a code; the error, which may hold what a person said, is not here.
   await expect
     .element(row(screen, "run_dead").getByText(/last failure: guardrail_blocked/))
@@ -256,7 +258,9 @@ test("a run that leaves the list needing attention returns focus to the list's h
   await row(screen, "run_dead").getByRole("button", { name: "Retry run run_dead" }).click();
   await confirm(screen, "Retry this run?", "Retry the run").click();
   await expect.element(row(screen, "run_dead")).not.toBeInTheDocument();
-  await expect.element(screen.getByRole("heading", { name: "Rules' runs in notes" })).toHaveFocus();
+  await expect
+    .element(screen.getByRole("heading", { name: "Automations' runs in notes" }))
+    .toHaveFocus();
 });
 
 test("a refusal is said, the dialog stays, and a new try is a new command", async () => {

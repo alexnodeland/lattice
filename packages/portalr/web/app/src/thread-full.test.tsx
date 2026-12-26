@@ -138,7 +138,7 @@ test("a new chat starts with the words, which are no longer this one's", async (
   const { screen, say } = await chat();
   await say("What is left?");
   await screen.getByRole("link", { name: "New chat" }).click();
-  await expect.element(screen.getByRole("heading", { name: "Threads" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "Chats" })).toBeVisible();
   const box = screen.getByRole("textbox", { name: "Message" });
   await expect.element(box).toHaveValue("What is left?");
   await expect.element(box).toHaveFocus();

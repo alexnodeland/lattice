@@ -1,6 +1,6 @@
 # ADR-0116: A chat is compacted in one of three ways, and people's own words stay in each
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0117](0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md)
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 

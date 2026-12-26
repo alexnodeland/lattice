@@ -12,6 +12,7 @@ const at = (seq: number, event: unknown) => ({
 const LOG = [
   at(1, { type: "thread_created", thread_id: "thr_1", title: "Launch" }),
   at(2, { type: "message_posted", thread_id: "thr_1", message_id: "m1", content: "Plan it" }),
+  at(3, { type: "thread_created", thread_id: "thr_2", title: "Another" }),
 ];
 type Command = Parameters<Answer>[0] & Readonly<Record<string, unknown>>;
 
@@ -31,7 +32,10 @@ async function chat({
       const asked: { action: string }[] = await request.json();
       return Response.json(asked.map(({ action }) => may(action)));
     }
-    if (path === "/artifactr/v1/workspaces/notes/threads/thr_1/context") {
+    if (
+      path === "/artifactr/v1/workspaces/notes/threads/thr_1/context" ||
+      path.endsWith("/thr_2/context")
+    ) {
       return Response.json({ ...sized(14_200, limits ?? undefined), ...(!limits && { limits }) });
     }
     return path === "/portalr/v1/models"
@@ -40,7 +44,7 @@ async function chat({
         ? Response.json([])
         : undefined;
   };
-  const { screen } = await open(
+  const { screen, router } = await open(
     "/t/acme/w/notes/threads/thr_1",
     serve,
     (command) => {
@@ -54,7 +58,7 @@ async function chat({
     await words.fill(line);
     await userEvent.keyboard("{Enter}");
   };
-  return { screen, sent, words, run };
+  return { screen, router, sent, words, run };
 }
 
 afterEach(() => {
@@ -87,6 +91,19 @@ test("/context shows the chat's size alone, and closed, the words have the focus
   // From its own button it has every choice, as ever.
   await screen.getByRole("button", { name: /^Chat options/ }).click();
   await expect.element(panel.getByRole("radio").first()).toBeVisible();
+});
+
+test("what a command opened is closed in another chat", async () => {
+  const { screen, router, run } = await chat();
+  await run("/context");
+  const panel = screen.getByRole("dialog", { name: "Chat options" });
+  await expect.element(panel).toBeVisible();
+  await router.navigate({
+    to: "/t/$tenant/w/$workspace/threads/$thread",
+    params: { tenant: "acme", workspace: "notes", thread: "thr_2" },
+  });
+  await expect.element(screen.getByRole("heading", { name: "Another" })).toBeInTheDocument();
+  await expect.element(panel).not.toBeInTheDocument();
 });
 
 test("/autocompact alone opens the limits", async () => {

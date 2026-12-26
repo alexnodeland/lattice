@@ -12,9 +12,9 @@ import { Alert } from "./alert";
 import { AppFrame, type ReadApp } from "./app-frame";
 import type { Form, Submission, Values } from "./artifactr-ui";
 import { type Data, json, kindIn, type Renderer, type Shown, ShownContext } from "./artifacts";
-import type { FormOf } from "./dashboard-panels";
+import { type FormOf, figureOf } from "./dashboard-panels";
 import { DashboardView, readDashboard } from "./dashboard-view";
-import { endedBy, readForm } from "./form-schema";
+import { endedBy, layoutOf, readForm } from "./form-schema";
 import { DASHBOARDS, FeatureOff, FormGates, useFormLock } from "./integrations";
 import { isObject, isString } from "./json";
 import { SchemaForm } from "./schema-form";
@@ -147,11 +147,24 @@ function Unreadable({ kind, data }: { kind: string; data: Data }) {
  */
 const ofJson = (render: (data: Data) => ReactNode): Renderer => ({ ...json, render, inline: true });
 
+/** The most of a form's questions, or of a dashboard's figures, that a glance has. */
+const GLANCED = 4;
+
 /** A `form`: its fields, to fill in and send as the viewer. */
-const form = ofJson((data) => {
-  const read = readForm(data);
-  return read === null ? <Unreadable kind="form" data={data} /> : <FormArtifact form={read} />;
-});
+const form: Renderer = {
+  ...ofJson((data) => {
+    const read = readForm(data);
+    return read === null ? <Unreadable kind="form" data={data} /> : <FormArtifact form={read} />;
+  }),
+  glance: (data) => {
+    const read = readForm(data);
+    if (read === null) {
+      return null;
+    }
+    const labels = new Set(layoutOf(read.schema, read.ui).fields.map((field) => field.label));
+    return labels.size === 0 ? null : { asks: [...labels].slice(0, GLANCED) };
+  },
+};
 
 /** A value as a submission's list says it: a choice's words, yes or no, several joined. */
 function valueText(value: unknown): string {
@@ -223,7 +236,27 @@ function DashboardArtifact({ data }: { data: Data }) {
 }
 
 /** A `dashboard`: its figures as they were when it was made. */
-const dashboard = ofJson((data) => <DashboardArtifact data={data} />);
+const dashboard: Renderer = {
+  ...ofJson((data) => <DashboardArtifact data={data} />),
+  // Its first figures; one of charts and tables alone, what they are called.
+  glance: (data) => {
+    const panels = readDashboard(data)?.dashboard.panels ?? [];
+    const figures = new Map(
+      panels.flatMap((panel) =>
+        panel.type === "stat" ? [[panel.label, figureOf(panel)] as const] : [],
+      ),
+    );
+    if (figures.size > 0) {
+      return {
+        figures: [...figures].slice(0, GLANCED).map(([label, value]) => ({ label, value })),
+      };
+    }
+    const lines = panels.flatMap((panel) =>
+      "label" in panel && isString(panel.label) ? [panel.label] : [],
+    );
+    return lines.length === 0 ? null : { lines };
+  },
+};
 
 /** An `app`, read: its title, summary and HTML strings, and its state an object; or null. */
 function readApp(data: Data): ReadApp | null {

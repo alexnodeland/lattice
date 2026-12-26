@@ -4,6 +4,7 @@ import { render } from "vitest-browser-react";
 import {
   ArtifactContent,
   Diff,
+  glanceAt,
   json,
   kindIn,
   LONGEST_TITLE,
@@ -143,4 +144,37 @@ test("a title is null, not an error, where the data hold none or odd ones", () =
 test("a kind is said in the screen's words: a rule as an automation, any other as it is", () => {
   expect(kindIn("rule")).toBe("automation");
   expect(kindIn("note")).toBe("note");
+});
+
+/** A note's glance. */
+const glanced = (text: string) => glanceAt("note", { text }, renderers);
+
+test("a note at a glance is its first lines after its title, without Markdown's marks", () => {
+  expect(
+    glanced("# Moving day\n\nStart at **nine**, by [the plan](https://x.test).\n\n---\n- Pause it"),
+  ).toEqual({ lines: ["Start at nine, by the plan.", "• Pause it"] });
+  // A list's marks are dots, a task's box and a number's too.
+  expect(glanced("List\n* one\n2. two\n- [x] three")).toEqual({
+    lines: ["• one", "• two", "• three"],
+  });
+  // No more lines than a card shows, however long the note.
+  const long = glanced(`Title\n${"a line\n".repeat(5000)}`);
+  expect(long).toEqual({ lines: Array.from({ length: 8 }, () => "a line") });
+});
+
+test("a first line too long to be the title whole is read in the glance", () => {
+  const line = "word ".repeat(40).trim();
+  expect(glanced(line)).toEqual({ lines: [line] });
+  // Its title alone, or nothing at all, leaves nothing to see.
+  expect(glanced("# Moving day")).toBeNull();
+  expect(glanced("")).toBeNull();
+  expect(glanceAt("note", { text: 4 }, renderers)).toBeNull();
+});
+
+test("a kind with no glance of its own shows the line about it, and one with neither nothing", () => {
+  const app = { ...json, about: (data: Readonly<Record<string, unknown>>) => String(data.for) };
+  const kinds = new Map([["app", app]]);
+  expect(glanceAt("app", { for: "Splits a bill." }, kinds)).toEqual({ lines: ["Splits a bill."] });
+  expect(glanceAt("app", { for: " " }, kinds)).toBeNull();
+  expect(glanceAt("plan", { title: "Plan" }, kinds)).toBeNull();
 });

@@ -8,7 +8,7 @@
 
 import type { Artifactr } from "@portalr/client";
 import { createContext, use } from "react";
-import { json as asJson, capped, type Data, type Renderer } from "./artifacts";
+import { json as asJson, capped, type Data, firstLines, type Renderer } from "./artifacts";
 import { proposedOn } from "./chat";
 import { cn } from "./cn";
 import { Disclosure } from "./disclosure";
@@ -117,6 +117,10 @@ export const rule: Renderer = {
   title: (data) => {
     const name = ruleOf(data)?.name;
     return typeof name === "string" ? capped(name.slice(0, 400)) : null;
+  },
+  glance: (data) => {
+    const about = ruleOf(data)?.description;
+    return typeof about === "string" && about.trim() !== "" ? { lines: firstLines(about) } : null;
   },
   parts: (data) => {
     const found = ruleOf(data);

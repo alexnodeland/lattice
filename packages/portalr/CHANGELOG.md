@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.43.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.42.0...portalr-v0.43.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** an admin page opens on what it is about ([#1820](https://github.com/alexnodeland/lattice/issues/1820)) ([d578b3b](https://github.com/alexnodeland/lattice/commit/d578b3b1706dd88720e7841ab5a5947a1557fe2e))
+* **portalr:** how a chat is compacted is chosen where its other limits are ([#1826](https://github.com/alexnodeland/lattice/issues/1826)) ([b102ce9](https://github.com/alexnodeland/lattice/commit/b102ce919364ee006fc2dae0711a290b3dc42b7d))
+
 ## [0.42.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.41.0...portalr-v0.42.0) (2026-12-26)
 
 

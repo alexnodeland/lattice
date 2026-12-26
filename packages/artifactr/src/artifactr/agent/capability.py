@@ -17,13 +17,14 @@ attribution to those spans, and record each attempt's trace id with ``run_starte
 """
 
 import asyncio
+import contextlib
 import itertools
 import json
 import logging
 import re
 import time
 from collections.abc import Iterable, Sequence
-from dataclasses import KW_ONLY, dataclass, field
+from dataclasses import KW_ONLY, dataclass, field, replace
 from typing import Any, override
 
 from pydantic import TypeAdapter, ValidationError
@@ -33,6 +34,7 @@ from pydantic_ai import (
     DeferredToolRequests,
     FunctionToolset,
     ModelMessage,
+    ModelMessagesTypeAdapter,
     ModelRequest,
     ModelResponse,
     ModelRetry,
@@ -41,6 +43,7 @@ from pydantic_ai import (
     ToolDefinition,
     ToolFailed,
     UserPromptPart,
+    capture_run_messages,
 )
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.capabilities.abstract import (
@@ -62,7 +65,7 @@ from pydantic_ai.usage import RunUsage as PydanticUsage
 
 from artifactr.agent.compaction import view
 from artifactr.agent.live import StepUsed
-from artifactr.agent.session import Session, last_seen
+from artifactr.agent.session import Enqueued, Session, last_seen
 from artifactr.agent.shown import (
     CHANGES,
     artifact_told,
@@ -74,6 +77,7 @@ from artifactr.agent.shown import (
     unfollowed_told,
 )
 from artifactr.agent.tools import ARTIFACT_ARGUMENT, artifact_text, artifact_tools
+from artifactr.agent.turn_limit import TURN_REQUESTS, TurnRequestsReached
 from artifactr.core import (
     Artifact,
     ArtifactCreated,
@@ -211,14 +215,20 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
             notices=self.notices,
         )
         if notes:
-            ctx.enqueue(_wrap(notes))
+            self._enqueue(ctx, _wrap(notes), seq=None, steering=False)
         delivered.seq = max(taken, watch_after)
         watcher = asyncio.create_task(self._watch(ctx, watch_after, set(thread.focus)))
+        captured: list[ModelMessage] = []
         try:
             try:
-                if session.make_room is not None:  # stopped here, the run is on the log to end
-                    await session.make_room(session)
-                result = await handler()
+                with contextlib.ExitStack() as capturing:
+                    if session.turn_requests is not None:
+                        # A turn that reaches its limit keeps its messages, which a capture holds
+                        # where the limit arrives: this context's own list is not the run's.
+                        captured = capturing.enter_context(capture_run_messages())
+                    if session.make_room is not None:  # stopped here, the run is on the log
+                        await session.make_room(session)
+                    result = await handler()
             finally:  # the watcher stops before the run's end is recorded, however it ends
                 watcher.cancel()
                 await asyncio.gather(watcher, return_exceptions=True)
@@ -227,6 +237,9 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
                 session, "stopped", usage=_usage(ctx.usage, session.steps, partial=True)
             )
             await _record(workspace, stopped, cursor=delivered.at(delivered.seq))
+            raise
+        except TurnRequestsReached as reached:
+            await self._stop_at_limit(ctx, reached, captured)
             raise
         except Exception as error:
             reason = _reason(error)
@@ -264,11 +277,11 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
                 elif isinstance(event, MessagePosted) and event.kind == "message":
                     if not same_principal(envelope.actor, workspace.actor):
                         return  # one author per turn: the next turn acts for this one's
-                    ctx.enqueue(event.content)
+                    self._enqueue(ctx, event.content, seq=envelope.seq, steering=True)
                 elif notes := change_notes(
                     [envelope], viewer=workspace.actor, focus=focus, notices=self.notices
                 ):
-                    ctx.enqueue(_wrap(notes))
+                    self._enqueue(ctx, _wrap(notes), seq=envelope.seq, steering=False)
                 session.delivered.seq = envelope.seq
         except UserError:
             return  # the agent's run is over and takes nothing more: the thread's next turn will
@@ -276,6 +289,46 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
             logger.exception(
                 "watching the workspace for run %s failed; the run goes on", ctx.deps.run_id
             )
+
+    @staticmethod
+    def _enqueue(ctx: Context, text: str, *, seq: int | None, steering: bool) -> None:
+        """Queue text for the run's next request, remembering it for a turn that stops first."""
+        queued = ctx.enqueue(text)
+        assert queued is not None, "what is queued is never empty"
+        ctx.deps.enqueued.append(Enqueued(queued, seq, text, steering=steering))
+
+    async def _stop_at_limit(
+        self, ctx: Context, reached: TurnRequestsReached, captured: Sequence[ModelMessage]
+    ) -> None:
+        """End a turn that reached its limit of requests: stopped, with its work kept (ADR-0118).
+
+        The run's messages up to there are saved as a finished run's are: the last are the results
+        of the tools of its last response, which all ran before the limit was checked. What no
+        request carried is not lost. A message from the person the run acts for is left untaken,
+        so it starts the thread's next turn, and a note is told with the last results.
+        """
+        session = ctx.deps
+        left = [each for each in session.enqueued if ctx.dequeue(each.id)]
+        unsent = [each.seq for each in left if each.steering and each.seq is not None]
+        if unsent:
+            session.delivered.seq = min(session.delivered.seq, min(unsent) - 1)
+        messages = _told(
+            _since(captured, ctx.run_id), [each.text for each in left if not each.steering]
+        )
+        ended = self._ended(
+            session,
+            "stopped",
+            usage=_usage(ctx.usage, session.steps, partial=True),
+            reason=TURN_REQUESTS,
+            limit=reached.limit,
+        )
+        history = ModelMessagesTypeAdapter.dump_json(messages)
+        await _record(
+            session.workspace,
+            ended,
+            history=history,
+            cursor=session.delivered.at(session.delivered.seq),
+        )
 
     async def _finish(self, session: Session[Any], result: AgentRunResult[Any]) -> None:
         workspace = session.workspace
@@ -309,6 +362,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         usage: RunUsage | None = None,
         error: str | None = None,
         reason: str | None = None,
+        limit: int | None = None,
     ) -> RunEnded:
         return RunEnded(
             run_id=session.run_id,
@@ -317,6 +371,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
             usage=usage,
             error=error,
             reason=reason,
+            limit=limit,
         )
 
     # ─── model requests ───────────────────────────────────────────────────────
@@ -682,6 +737,28 @@ def redacted(text: str) -> str:
     for pattern, replacement in _SECRETS:
         text = pattern.sub(replacement, text)
     return _GIVEN.sub(_named_secret, text)
+
+
+def _since(messages: Sequence[ModelMessage], run_id: str | None) -> list[ModelMessage]:
+    """The messages of a run segment: from the first that pydantic-ai stamped with its id.
+
+    That is what ``AgentRunResult.new_messages()`` holds, found without the index pydantic-ai
+    keeps to itself: the history a run is given has its own segments' ids, and what the capability
+    adds is unstamped but comes after.
+    """
+    first = next((i for i, each in enumerate(messages) if each.run_id == run_id), len(messages))
+    return list(messages[first:])
+
+
+def _told(messages: list[ModelMessage], notes: Sequence[str]) -> list[ModelMessage]:
+    """The messages with notes no request carried, told in the last request, as a request would."""
+    if not notes:
+        return messages
+    parts = [UserPromptPart(each) for each in notes]
+    *before, last = messages or [ModelRequest(parts=[])]
+    if isinstance(last, ModelRequest):
+        return [*before, replace(last, parts=[*last.parts, *parts])]
+    return [*before, last, ModelRequest(parts=parts)]
 
 
 def _reason(error: Exception) -> str | None:

@@ -50,6 +50,24 @@ class Delivered:
 
 
 @dataclass(frozen=True)
+class Enqueued:
+    """What the capability put in a run's queue to reach its next request.
+
+    A message from the person the run acts for, or a note of what changed (ADR-0057).
+    """
+
+    id: str
+    """The queue's id for it, with which it is taken back out if no request carried it."""
+
+    seq: int | None
+    """Its place in the thread's log, or ``None`` for a note told as the run starts."""
+
+    text: str
+    steering: bool
+    """Whether it is a message from the person the run acts for; else a note."""
+
+
+@dataclass(frozen=True)
 class Session[AppDepsT]:
     """The pydantic-ai ``deps`` of one agent run.
 
@@ -87,6 +105,13 @@ class Session[AppDepsT]:
     """What is awaited once the run is on the log and before its first request: the Runner
     compacts the thread there, if it is due (ADR-0114). It never fails the run."""
 
+    turn_requests: int | None = None
+    """The turn's limit of requests to the model, whole (ADR-0118), which the Runner resolves as
+    the turn starts; ``None`` where the run is no turn of a Runner, and has pydantic-ai's own."""
+
+    requests_used: int = 0
+    """What the turn's earlier segments, before the pauses it resumed from, used of it."""
+
     delivered: Delivered = field(default_factory=Delivered, init=False, repr=False, compare=False)
     """How far the run has taken the log: to ``watch_after`` once it has started, then as far as
     its watcher delivers. The capability records it with the run's start and its end."""
@@ -96,6 +121,12 @@ class Session[AppDepsT]:
     )
     """What each of the run segment's model requests used, oldest first, as the capability
     counts them: recorded with the segment's end, however it ends (ADR-0096)."""
+
+    enqueued: list[Enqueued] = field(
+        default_factory=list[Enqueued], init=False, repr=False, compare=False
+    )
+    """What the capability queued for the run's next request, oldest first: a turn that reaches
+    its limit takes back what no request carried (ADR-0118)."""
 
     made: set[ArtifactId] = field(
         default_factory=set[ArtifactId], init=False, repr=False, compare=False
@@ -132,6 +163,8 @@ class Session[AppDepsT]:
         model: str | None = None,
         summary: bool = False,
         make_room: "Callable[[Session[AppDepsT]], Awaitable[None]] | None" = None,
+        turn_requests: int | None = None,
+        requests_used: int = 0,
     ) -> "Session[AppDepsT]":
         """Return a session for a new (or resuming) run of the thread's agent.
 
@@ -149,6 +182,8 @@ class Session[AppDepsT]:
             model: The model it asks for, by the host's name for it; ``None`` for the agent's.
             summary: Whether it is the request for a summary (ADR-0112).
             make_room: What to await before the run's first request (ADR-0114).
+            turn_requests: The turn's limit of requests to the model (ADR-0118).
+            requests_used: What the turn's earlier segments used of it.
         """
         run_id = run_id or new_run_id()
         actor = AgentActor(
@@ -165,6 +200,8 @@ class Session[AppDepsT]:
             model=model,
             summary=summary,
             make_room=make_room,
+            turn_requests=turn_requests,
+            requests_used=requests_used,
         )
 
 

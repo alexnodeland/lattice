@@ -1164,6 +1164,20 @@ class Workspace:
         await self.thread(thread_id)
         return await self._usage(thread_id)
 
+    async def turn_requests(self, person: str | None) -> int:
+        """Return the most requests to the model one turn for ``person`` may make (ADR-0118).
+
+        The setting ``turn-requests``, as it is for them in this workspace; with no person, as
+        it is for the workspace.
+
+        Raises:
+            Forbidden: If the handle's actor may not read runs.
+            TypeError: If the settings' port answers with something that isn't a number.
+        """
+        await self.check(Access(action="artifactr:read_runs"))
+        scope = self._scope
+        return await self._context.limits.turn_requests(scope.tenant_id, scope.workspace_id, person)
+
     async def thread_context(
         self,
         thread_id: ThreadId,

@@ -18,7 +18,7 @@ The router an application mounts to serve the two UIs, `app` and `admin`, beside
 moon run portalr:check            # lint, typecheck, test, plus ui-in-wheel, size, wasm (builds the UIs)
 moon run portalr:test
 moon run portalr:schema           # after changing a route or lattice's integrations
-moon run portalr:brand            # after editing the default brand kit (src/portalr/brand/)
+moon run portalr:brand            # after editing the default brand kit (src/portalr/brand/) or a mark: also redraws its icons
 moon run portalr:api              # acceptance: test app, tools, Bruno, Schemathesis; needs Docker
 ```
 
@@ -28,7 +28,7 @@ moon run portalr:api              # acceptance: test app, tools, Bruno, Schemath
 
 - **Every read is filtered by tenant,** in one module, over the shared stores ([ADR-0006](../../docs/portalr/adr/0006-shared-stores-every-read-filtered.md)). Don't query a store around it.
 - **The browser calls each package's own routes.** Don't proxy another library's API or re-declare its types here ([ADR-0001](../../docs/portalr/adr/0001-a-router-the-application-mounts.md)).
-- **Commit what the generators write.** Tests fail while `schemas/` drifts from the router (`portalr:schema`), or `web/ui/src/tokens.css` from the default brand kit (`portalr:brand`).
+- **Commit what the generators write.** Tests fail while `schemas/` drifts from the router (`portalr:schema`), or `web/ui/src/tokens.css` and `src/portalr/brand/default/install/` from the default brand kit and marks (`portalr:brand`).
 - **The budgets are tested.** `size-budget.json` (gzip ceiling per UI, [ADR-0040](../../docs/portalr/adr/0040-scenarios-against-a-generated-application-and-size-budgets.md)) and `web/wasm-allowlist.json` ([ADR-0041](../../docs/portalr/adr/0041-first-party-webassembly-in-the-apps-policy.md)) are inputs of `test`; raise a ceiling or allow a module only with a reason in the PR.
 - **The wheel's `license` expression** in `pyproject.toml` must cover the bundled JavaScript's licences (`portalr:licence-expression`); exceptions live in `web/notices/policy.json` and must each still be needed (`portalr:licence-exceptions`).
 - **Layering:** `tests/test_layering.py` lists what each module may import. portalr depends on grantr, artifactr, reflexr, relayr and lattice-core only as `pyproject.toml` declares.

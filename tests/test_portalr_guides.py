@@ -467,3 +467,30 @@ def test_the_size_budgets_are_the_adrs() -> None:
         ):
             assert budgets[ui][measure] == ceiling, (ui, measure)
             assert size <= ceiling <= size * 1.25, (ui, measure)
+
+
+def test_the_icons_the_guides_and_the_decision_describe_are_the_kits() -> None:
+    from portalr.brand.draw import SAFE_RADIUS
+    from portalr.brand.icons import SIZES
+    from portalr.brand.kit import ICON_BYTES, Icons
+    from portalr.fastapi.install import SHORT, manifest_url
+
+    guide = text("guides/white-labelling.md")
+    adr = text(
+        "adr/0119-the-portal-is-installable-from-a-manifest-and-icons-that-come-from-its-brand-kit.md"
+    )
+    named = Icons.model_validate({name: f"assets/{name}.png" for name in SIZES})
+    assert set(named.paths()) == set(SIZES) == {"192", "512", "maskable", "apple"}
+    for name, side in SIZES.items():
+        assert f"{side} by {side}" in guide, name
+    assert f"at most {ICON_BYTES // 1024} KB" in guide
+    assert f"{round(SAFE_RADIUS * 200)}% of its side" in guide
+    assert f"cut to {SHORT} characters" in adr
+    assert f"at most {SHORT} characters" in guide
+    assert f"about {SHORT} characters" in guide
+    assert "floor 0.3.0" in adr
+    assert "resvg-py>=0.3.0" in (ROOT / "packages" / "portalr" / "pyproject.toml").read_text()
+    assert manifest_url("app") in adr
+    assert manifest_url("admin") in adr
+    for place in ("Add to Home Screen", "Install app", "install icon"):
+        assert place in text("guides/app.md")

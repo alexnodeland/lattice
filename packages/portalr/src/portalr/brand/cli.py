@@ -11,8 +11,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from portalr.brand.draw import set_of
 from portalr.brand.kit import load
-from portalr.brand.tokens import DEFAULT, BrandError
+from portalr.brand.kit import paper as light_paper
+from portalr.brand.tokens import DEFAULT, JSON_BYTES, BrandError, own_bytes
 
 HERE = Path(__file__).parent
 STARTS = {
@@ -89,6 +91,48 @@ def init(folder: Path, start: str) -> str:
     )
 
 
+ICON_FILES = {
+    "192": "assets/icon-192.png",
+    "512": "assets/icon-512.png",
+    "maskable": "assets/icon-maskable.png",
+    "apple": "assets/apple-touch-icon.png",
+}
+"""Where `icons` writes each installable icon in a kit, and names it in ``brand.json``."""
+
+
+def icons(folder: Path) -> str:
+    """Draw a kit's installable icons from its light mark, on its light paper; what was done.
+
+    The four PNGs are written under ``assets/`` and named in ``brand.json``'s ``assets.icons``,
+    replacing any icons it names. It needs the ``icons`` extra, which brings resvg; the mark goes
+    through the kit's SVG allow-list before it is drawn.
+
+    Raises:
+        BrandError: If the folder holds no readable ``brand.json`` or its mark, or the mark can't
+            be drawn, saying why.
+        OSError: If a file can't be written.
+    """
+    data = own_bytes(folder / "brand.json", JSON_BYTES)
+    if data is None:
+        raise BrandError(f"{str(folder)!r}: no kit here: a kit has a brand.json")
+    try:
+        brand = json.loads(data.decode("utf-8"))
+        mark = folder / brand["assets"]["mark"]["light"]
+    except (ValueError, KeyError, TypeError):
+        raise BrandError("brand.json: no assets.mark.light to draw the icons from") from None
+    if not mark.is_file() or mark.suffix != ".svg":
+        raise BrandError(
+            f"{brand['assets']['mark']['light']}: the mark is an SVG file to draw from"
+        )
+    drawn = set_of(mark.read_bytes(), light_paper(folder)[0])
+    (folder / "assets").mkdir(exist_ok=True)
+    for name, png in drawn.items():
+        (folder / ICON_FILES[name]).write_bytes(png)
+    brand["assets"]["icons"] = ICON_FILES
+    (folder / "brand.json").write_text(json.dumps(brand, indent=2) + "\n", encoding="utf-8")
+    return f"{folder}: four icons drawn from {mark.name} under assets/, named in brand.json"
+
+
 def validate(folder: Path, *, as_json: bool) -> tuple[str, bool]:
     """Check the kit in `folder` as the portal will: what it is, or its faults, and if it passed.
 
@@ -107,12 +151,11 @@ def validate(folder: Path, *, as_json: bool) -> tuple[str, bool]:
             "name": kit.brand.name,
             "hash": kit.hash,
             "faults": [],
+            "notes": list(kit.notes),
         }
         return json.dumps(said), True
-    return (
-        f"{folder}: the kit {kit.brand.name!r} is one the portal can serve (hash {kit.hash})",
-        True,
-    )
+    served = f"{folder}: the kit {kit.brand.name!r} is one the portal can serve (hash {kit.hash})"
+    return "\n".join([served, *(f"note: {note}" for note in kit.notes)]), True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -126,6 +169,8 @@ def main(argv: list[str] | None = None) -> int:
     started = kits.add_parser("init", help="start a kit in a new folder")
     started.add_argument("folder", type=Path)
     started.add_argument("--from", dest="start", choices=sorted(STARTS), default="template")
+    drawn = kits.add_parser("icons", help="draw a kit's installable icons from its mark")
+    drawn.add_argument("folder", type=Path)
     checked = kits.add_parser("validate", help="check a kit, and say every fault")
     checked.add_argument("folder", type=Path)
     checked.add_argument(
@@ -136,6 +181,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if said.command == "init":
             done, ok = init(said.folder, said.start), True
+        elif said.command == "icons":
+            done, ok = icons(said.folder), True
         else:
             done, ok = validate(said.folder, as_json=as_json)
     except (BrandError, OSError) as error:

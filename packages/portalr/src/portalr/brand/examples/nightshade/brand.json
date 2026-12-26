@@ -15,6 +15,12 @@
       "light": "assets/mark-light.svg",
       "dark": "assets/mark-dark.svg"
     },
-    "favicon": "assets/favicon.png"
+    "favicon": "assets/favicon.png",
+    "icons": {
+      "192": "assets/icon-192.png",
+      "512": "assets/icon-512.png",
+      "maskable": "assets/icon-maskable.png",
+      "apple": "assets/apple-touch-icon.png"
+    }
   }
 }

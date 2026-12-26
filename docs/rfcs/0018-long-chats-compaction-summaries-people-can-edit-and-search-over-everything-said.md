@@ -158,16 +158,16 @@ Decided by the owner on 2026-12-24:
 - [x] grantr ADR: a person's own settings, narrowed by their workspace's ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423): [#1679](https://github.com/alexnodeland/lattice/pull/1679).
 - [x] artifactr ADR: a chat's own values, its starter's otherwise, and automatic compaction by them; the context read answers the maximum and the start in effect ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423). The values and the read: [#1702](https://github.com/alexnodeland/lattice/pull/1702). By itself: [#1711](https://github.com/alexnodeland/lattice/pull/1711). When it is full: [#1730](https://github.com/alexnodeland/lattice/pull/1730).
 - [x] portalr: the exact tokens, the maximum and the model in the chat's menu ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423): [#1663](https://github.com/alexnodeland/lattice/pull/1663).
-- [ ] portalr: the sizes in the choice of model, the settings in the chat's menu and the account's, the notice before a compaction, what a full chat says and offers, and the three commands ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423). What a full chat says: [#1744](https://github.com/alexnodeland/lattice/pull/1744).
+- [ ] portalr: the sizes in the choice of model, the settings in the chat's menu and the account's, the notice before a compaction, what a full chat says and offers, and the three commands ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423). What a full chat says: [#1744](https://github.com/alexnodeland/lattice/pull/1744). The chat's settings and the notice: [#1780](https://github.com/alexnodeland/lattice/pull/1780).
 - [ ] Summaries: written, checked, carried data, and untrusted causes. All but the causes: [#1689](https://github.com/alexnodeland/lattice/pull/1689).
 - [ ] portalr: the line, the summary, edit, redo, undo, and `/compact`.
 - [ ] The search table, the agent's three tools, and search in the chat for people.
 - [ ] `search:other-chats`.
 - [ ] The planted-facts evaluation, and the defaults it gives.
-- [ ] artifactr ADR: what a compaction keeps, by three strategies, and people's words kept as they wrote them ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423).
-- [ ] Summary lines in the forms small models write, and a turn that has no line ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423).
-- [ ] The evaluation of the three strategies, and the default it gives ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423).
-- [ ] `compact:how` and `compact:keep`, in the settings and in portalr ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423).
+- [x] artifactr ADR: what a compaction keeps, by three strategies, and people's words kept as they wrote them ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423): [#1743](https://github.com/alexnodeland/lattice/pull/1743).
+- [x] Summary lines in the forms small models write, and a turn that has no line ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423): [#1743](https://github.com/alexnodeland/lattice/pull/1743).
+- [x] The evaluation of the three strategies, and the default it gives ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423): [#1743](https://github.com/alexnodeland/lattice/pull/1743).
+- [ ] `compact:how` and `compact:keep`, in the settings and in portalr ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423). In the settings: [#1743](https://github.com/alexnodeland/lattice/pull/1743).
 
 ## Amendment (2026-12-24): a chat's own maximum, and when it compacts
 

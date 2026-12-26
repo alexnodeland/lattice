@@ -57,5 +57,14 @@
   "inbox": "tray",
   "sidebar": "sidebar-simple",
   "compose": "note-pencil",
-  "files": "files"
+  "files": "files",
+  "table": "table",
+  "slides": "presentation",
+  "chartBar": "chart-bar",
+  "appWindow": "app-window",
+  "shapes": "shapes",
+  "image": "image",
+  "cube": "cube",
+  "film": "film-strip",
+  "waveform": "waveform"
 }

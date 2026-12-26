@@ -25,6 +25,12 @@ Feature: Native files
     When they download it
     Then they have "brief.docx"
 
+  Scenario: A document is told by its first page, among the workspace's files
+    When they open the workspace's files
+    Then the document's card shows its first page
+    When they open the document from its card
+    Then its first page of 2 is drawn
+
   Scenario: A check-out opens the editor apart, and a check-in is a revision
     When they open the document
     And they check it out

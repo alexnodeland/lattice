@@ -45,7 +45,7 @@ export type PanelRenderers = {
 };
 
 /** A figure in its unit: a number grouped, and a percent sign or a unit's word after it. */
-function figureOf({ value, unit }: StatPanel): string {
+export function figureOf({ value, unit }: StatPanel): string {
   const figure = isNumber(value) ? formatNumber(value) : value;
   if (!unit) {
     return figure;

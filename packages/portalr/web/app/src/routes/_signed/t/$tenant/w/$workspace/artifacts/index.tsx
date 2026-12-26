@@ -1,17 +1,39 @@
-import { Ago, EmptyState, PageHeader, Row, RowLink, Rows } from "@portalr/ui";
+import {
+  Ago,
+  EmptyState,
+  FileCard,
+  FileCards,
+  factsOf,
+  glanceAt,
+  PageHeader,
+  RowLink,
+  SegmentedFilter,
+} from "@portalr/ui";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
+import { type FileGroup, GROUPS, groupOf, iconOf } from "../../../../../../../file-kinds";
+import { useFirstPages } from "../../../../../../../first-pages";
+import { NATIVE } from "../../../../../../../native";
+import { useNear } from "../../../../../../../near";
 import { newestFirst } from "../../../../../../../order";
+import { RENDERERS } from "../../../../../../../renderers";
 import { kindWords } from "../../../../../../../thread-artifact";
-import { titlesOf } from "../../../../../../../titles";
+import { listedOf, titleOf } from "../../../../../../../titles";
 import { Uploader } from "../../../../../../../upload";
 import { Connection, useStream, useWorkspace } from "../../../../../../../workspace";
 
-/** The workspace's artifacts, as its log holds them: each by kind, and its latest version. */
+/**
+ * The workspace's files, as its log holds them, the most recently made or changed first: each a
+ * card with a picture of what it holds (portalr ADR-0110). The URL carries the filter (`kind`), so
+ * a view is kept on reload and can be shared; finding a file by its name is the search's.
+ */
 export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/artifacts/")({
   head: ({ params, match }) => ({
     meta: [{ title: match.context.title(`Files · ${params.workspace}`) }],
   }),
+  validateSearch: ({ kind }: Record<string, unknown>): { kind?: string } =>
+    typeof kind === "string" ? { kind } : {},
   // The titles are read before the page shows, so no id turns into a title as it opens. They are
   // only names: where they can't be read, the page shows ids, and reads them again on the page.
   // What the log later says changed an artifact makes them stale (`client`'s `stale`): the page
@@ -28,63 +50,152 @@ export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/artifacts/
   component: Artifacts,
 });
 
+/** How far below the window a file's first page is read: about a row of cards. */
+const AHEAD = "200px";
+
+/** A card that says when it is first seen. */
+function SeenCard({ onSeen, ...card }: ComponentProps<typeof FileCard> & { onSeen: () => void }) {
+  const box = useRef<HTMLLIElement>(null);
+  const { seen } = useNear(box, AHEAD);
+  useEffect(() => {
+    if (seen) {
+      onSeen();
+    }
+  }, [seen, onSeen]);
+  return <FileCard ref={box} {...card} />;
+}
+
 function Artifacts() {
   const { tenant, workspace } = Route.useParams();
+  const { kind } = Route.useSearch();
   const context = Route.useRouteContext();
-  const { queries } = context;
+  const navigate = useNavigate();
   const snapshot = useWorkspace();
   const stream = useStream();
   // Titles are read from the artifacts' data, which the log doesn't carry; the loader has them.
-  const { data: read } = useQuery(queries.artifactr.artifacts(tenant, workspace));
-  const titles = titlesOf(read);
-  const listed = Object.values(snapshot.state.artifacts)
+  const { data: read } = useQuery(context.queries.artifactr.artifacts(tenant, workspace));
+  const held = useMemo(
+    () =>
+      new Map(
+        listedOf(read).map(({ id, kind, version, data }) => [
+          id,
+          {
+            id,
+            version,
+            title: titleOf(kind, data),
+            glance: glanceAt(kind, data, RENDERERS),
+            paged: NATIVE.has(kind) && (factsOf(data).pages ?? 0) > 0,
+          },
+        ]),
+      ),
+    [read],
+  );
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  const pages = useFirstPages(
+    context,
+    tenant,
+    workspace,
+    [...seen].flatMap((id) => held.get(id) ?? []),
+  );
+  const all = Object.values(snapshot.state.artifacts)
     .filter((artifact) => !artifact.archived)
     // The most recently made or changed first, as threads are by their activity.
     .sort(newestFirst);
+  const chosen = kind !== undefined && Object.hasOwn(GROUPS, kind) ? (kind as FileGroup) : "all";
+  const listed = chosen === "all" ? all : all.filter((each) => groupOf(each.kind) === chosen);
+  // Only the groups there are, and the one chosen, which may have lost its last file.
+  const groups = (Object.keys(GROUPS) as FileGroup[])
+    .map((group) => ({
+      value: group,
+      label: GROUPS[group],
+      count: all.filter((each) => groupOf(each.kind) === group).length,
+    }))
+    .filter(({ value, count }) => count > 0 || value === chosen);
   return (
-    <>
-      <PageHeader title="Files" />
-      <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the workspace" />
-      <Uploader context={context} tenant={tenant} workspace={workspace} />
-      {snapshot.status === "live" && listed.length === 0 && (
-        <EmptyState title="No files yet">
-          A file appears here when the agent makes one in a chat, when someone accepts a proposal
-          that creates one, or when someone uploads one.
-        </EmptyState>
-      )}
-      {listed.length > 0 && (
-        <Rows label="Files">
-          {listed.map((artifact) => (
-            <Row
-              key={artifact.id}
-              name={
-                <RowLink
-                  aria-describedby={`${artifact.id}-meta`}
-                  render={
-                    <Link
-                      to="/t/$tenant/w/$workspace/artifacts/$artifact"
-                      params={{ tenant, workspace, artifact: artifact.id }}
-                    />
-                  }
-                >
-                  {titles.has(artifact.id) ? (
-                    titles.get(artifact.id)
-                  ) : (
-                    <span className="font-mono">{artifact.id}</span>
-                  )}
-                </RowLink>
+    <Uploader context={context} tenant={tenant} workspace={workspace}>
+      {({ button, going, taken }) => (
+        // As wide as the other collections (portalr ADR-0087).
+        <div className="mx-auto flex w-full max-w-300 flex-col gap-6">
+          <PageHeader title="Files" actions={button} />
+          {going}
+          {(groups.length > 1 || chosen !== "all") && (
+            <SegmentedFilter<FileGroup | "all">
+              label="Show"
+              line
+              value={chosen}
+              onValueChange={(group) =>
+                void navigate({
+                  to: ".",
+                  search: group === "all" ? {} : { kind: group },
+                  replace: true,
+                })
               }
-              meta={
-                // Its kind, its version and when it was made: its id is on its page.
-                <span id={`${artifact.id}-meta`}>
-                  {kindWords(artifact.kind)} · version {artifact.version} ·{" "}
-                  <Ago at={artifact.changedAt} />
-                </span>
-              }
+              segments={[{ value: "all", label: "All", count: all.length }, ...groups]}
             />
-          ))}
-        </Rows>
+          )}
+          <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the workspace" />
+          {snapshot.status === "live" && all.length === 0 && (
+            <EmptyState title="No files yet">
+              A file appears here when the agent makes one in a chat, when someone accepts a
+              proposal that creates one, or when someone uploads one.
+            </EmptyState>
+          )}
+          {snapshot.status === "live" && all.length > 0 && listed.length === 0 && (
+            <EmptyState title="No file here">None of the files is of that kind.</EmptyState>
+          )}
+          {listed.length > 0 && (
+            <FileCards label="Files">
+              {listed.map((artifact) => {
+                const row = held.get(artifact.id);
+                const card = {
+                  icon: iconOf(artifact.kind),
+                  glance: row?.glance ?? null,
+                  name: (
+                    <RowLink
+                      aria-describedby={`${artifact.id}-meta`}
+                      className="after:rounded-(--card-radius)"
+                      render={
+                        <Link
+                          to="/t/$tenant/w/$workspace/artifacts/$artifact"
+                          params={{ tenant, workspace, artifact: artifact.id }}
+                        />
+                      }
+                    >
+                      {row?.title ?? <span className="font-mono">{artifact.id}</span>}
+                    </RowLink>
+                  ),
+                  // Its kind, and when it was made or changed: its version and id are on its page.
+                  meta: (
+                    <span
+                      id={`${artifact.id}-meta`}
+                      className="flex flex-wrap justify-between gap-x-2"
+                    >
+                      {kindWords(artifact.kind)}
+                      <span className="sr-only">, </span>
+                      <Ago at={artifact.changedAt} />
+                    </span>
+                  ),
+                };
+                return row?.paged ? (
+                  <SeenCard
+                    key={artifact.id}
+                    {...card}
+                    page={seen.has(artifact.id) ? pages.get(artifact.id) : null}
+                    onSeen={() =>
+                      setSeen((now) =>
+                        now.has(artifact.id) ? now : new Set([...now, artifact.id]),
+                      )
+                    }
+                  />
+                ) : (
+                  <FileCard key={artifact.id} {...card} />
+                );
+              })}
+            </FileCards>
+          )}
+          {taken}
+        </div>
       )}
-    </>
+    </Uploader>
   );
 }

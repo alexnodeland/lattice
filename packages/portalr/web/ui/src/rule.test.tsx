@@ -347,3 +347,11 @@ test("an edit of only whether it runs, or only its description, is a change", as
   expect(description.element().textContent).toContain("added: Quiet for now.");
   expect(await axeViolations(screen.container)).toEqual([]);
 });
+
+test("a rule at a glance is what it says it is for, and one that says nothing has none", () => {
+  const glance = (more: object) => rule.glance?.({ rule: { ...RULE, ...more } });
+  expect(glance({ description: "Page on-call.\n" })).toEqual({ lines: ["Page on-call."] });
+  expect(glance({ description: "  " })).toBeNull();
+  expect(glance({})).toBeNull();
+  expect(rule.glance?.({ rule: "none" })).toBeNull();
+});

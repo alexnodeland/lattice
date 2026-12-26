@@ -24,6 +24,8 @@ export {
   capped,
   type Data,
   Diff,
+  type Glance,
+  glanceAt,
   json,
   kindIn,
   LONGEST_TITLE,
@@ -85,11 +87,13 @@ export { DashboardView } from "./dashboard-view";
 export { Dialog, WholeDialog } from "./dialog";
 export { Disclosure } from "./disclosure";
 export { moveDraft } from "./drafts";
+export { DropAnywhere } from "./drop-anywhere";
 export { EmptyState } from "./empty-state";
 export { ErrorState } from "./error-state";
 export { failureLogged, failureSaid, signInRefused } from "./failure";
 export { FailureAlert } from "./failure-alert";
-export { FileChooser } from "./file-chooser";
+export { FileCard, FileCards } from "./file-card";
+export { FileButton, FileChooser } from "./file-chooser";
 export {
   FileHolder,
   type Holder,

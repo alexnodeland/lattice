@@ -232,6 +232,16 @@
   scrollbar-color: var(--line) transparent;
   mask-image: linear-gradient(black calc(100% - 1.5rem), transparent);
 }
+/* Cards side by side, as many as fit: two on a phone, unless the text is much larger. */
+@utility as-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+  gap: var(--space-3);
+  @media (width >= 40rem) {
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: var(--space-4);
+  }
+}
 @utility as-pinned-column {
   & th:first-child {
     position: sticky;

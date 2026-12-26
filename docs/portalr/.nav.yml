@@ -119,6 +119,7 @@ nav:
   - adr/0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md
   - adr/0106-the-message-box-is-one-line-and-one-control-holds-what-a-message-is-sent-with.md
   - adr/0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md
+  - adr/0110-the-files-page-shows-what-each-file-holds.md
 - RFCs:
   - rfcs/README.md
   - rfcs/0001-v0.1-implementation-plan.md

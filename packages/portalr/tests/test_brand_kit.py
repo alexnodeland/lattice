@@ -9,9 +9,18 @@ import pytest
 
 from portalr.brand.colour import Rgba, contrast, delta_e2000, distance, mix, saturated
 from portalr.brand.inventory import ROWS
-from portalr.brand.kit import FONT_BYTES, FONTS_BYTES, PNG_BYTES, SVG_BYTES, load, svg_faults
+from portalr.brand.kit import (
+    FONT_BYTES,
+    FONTS_BYTES,
+    ICON_BYTES,
+    PNG_BYTES,
+    SVG_BYTES,
+    load,
+    svg_faults,
+)
 from portalr.brand.tokens import SWAPPED, BrandError, layered, resolved
 from portalr.brand.validate import PAIRS, colour
+from tests.kits import without_icons
 
 EXAMPLES = Path(__file__).parents[1] / "src" / "portalr" / "brand" / "examples"
 MARK = (
@@ -628,3 +637,119 @@ def test_a_file_that_fails_as_it_is_read_is_a_fault(
 
     monkeypatch.setattr("portalr.brand.tokens.os.fdopen", failing)
     assert "brand.json: can't be read (Input/output error)" in faults(kit)
+
+
+TEMPLATE = Path(__file__).parents[1] / "src" / "portalr" / "brand" / "template"
+
+
+@pytest.fixture
+def installable(tmp_path: Path) -> Path:
+    """A copy of the template kit, which brings its four installable icons, to change."""
+    copied = tmp_path / "template"
+    shutil.copytree(TEMPLATE, copied)
+    return copied
+
+
+def test_a_kit_with_icons_serves_them_and_has_nothing_to_note(installable: Path) -> None:
+    built = load(installable)
+    assert built.notes == ()
+    assert set(built.files) >= {
+        "assets/icon-192.png",
+        "assets/icon-512.png",
+        "assets/icon-maskable.png",
+        "assets/apple-touch-icon.png",
+    }
+    assert brand(installable)["assets"]["icons"]["192"] == "assets/icon-192.png"
+
+
+def test_a_kit_without_icons_loads_and_says_what_it_lacks(tmp_path: Path) -> None:
+    built = load(without_icons(tmp_path / "bare"))
+    assert len(built.notes) == 1
+    assert "no installable icons" in built.notes[0]
+    assert "portalr brand icons" in built.notes[0]
+    assert not any(path.startswith("assets/icon") for path in built.files)
+
+
+def test_the_icons_are_part_of_the_kits_hash(installable: Path, tmp_path: Path) -> None:
+    before = load(installable).hash
+    data = brand(installable)
+    del data["assets"]["icons"]
+    write(installable, data)
+    assert load(installable).hash != before
+
+
+def set_icons(kit: Path, **paths: str) -> None:
+    data = brand(kit)
+    data["assets"]["icons"].update(paths)
+    write(kit, data)
+
+
+@pytest.mark.parametrize(
+    ("name", "key", "why"),
+    [
+        ("icon.svg", "192", "icon-192.svg: an installable icon is a PNG"),
+        ("missing.png", "192", "assets/missing.png: no such file in the kit"),
+        ("icon-512.png", "192", "the 192 icon is 192 by 192 pixels, not 512 by 512"),
+        ("icon-192.png", "512", "the 512 icon is 512 by 512 pixels, not 192 by 192"),
+        ("icon-192.png", "apple", "the apple icon is 180 by 180 pixels, not 192 by 192"),
+    ],
+)
+def test_an_icon_is_a_png_of_the_side_it_is_for(
+    installable: Path, name: str, key: str, why: str
+) -> None:
+    if name == "icon.svg":
+        (installable / "assets" / "icon-192.svg").write_text("<svg/>")
+        name = "icon-192.svg"
+    set_icons(installable, **{key: f"assets/{name}"})
+    assert why in faults(installable)
+
+
+def header(side: int, depth: int, colour: int) -> bytes:
+    """What the loader reads of a PNG: its signature and an IHDR. Not a whole file."""
+    return (
+        b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"
+        + side.to_bytes(4, "big") * 2
+        + bytes([depth, colour, 0, 0, 0])
+        + b"\0" * 8
+    )
+
+
+def test_an_icon_that_isnt_a_png_or_is_deep_or_has_alpha_where_it_mustnt_is_refused(
+    installable: Path,
+) -> None:
+    assets = installable / "assets"
+    (assets / "icon-192.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\0" * 40)
+    assert "icon-192.png: not a PNG" in faults(installable)
+    (assets / "icon-192.png").write_bytes(header(192, 16, 2))
+    assert "an icon is 8 bits to a channel" in faults(installable)
+    (assets / "icon-192.png").write_bytes(header(192, 8, 6))
+    assert load(installable).files["assets/icon-192.png"], "an `any` icon may have alpha"
+    for key, side in {"maskable": 512, "apple": 180}.items():
+        (assets / f"{key}.png").write_bytes(header(side, 8, 6))
+        set_icons(installable, **{key: f"assets/{key}.png"})
+        assert f"the {key} icon is RGB with no alpha channel" in faults(installable)
+
+
+def test_an_icon_is_held_to_its_size(installable: Path) -> None:
+    (installable / "assets" / "icon-512.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\0" * ICON_BYTES)
+    assert "icon-512.png" in faults(installable)
+
+
+def test_a_kit_names_all_four_icons_or_none(installable: Path) -> None:
+    data = brand(installable)
+    del data["assets"]["icons"]["apple"]
+    write(installable, data)
+    assert "assets.icons.apple: Field required" in faults(installable)
+
+
+def test_a_short_name_is_at_most_twelve_characters_and_a_plain_word(installable: Path) -> None:
+    data = brand(installable)
+    data["identity"]["short"] = "Acme"
+    write(installable, data)
+    assert load(installable).brand.identity.short == "Acme"
+    data["identity"]["short"] = "x" * 13
+    write(installable, data)
+    assert "identity.short" in faults(installable)
+    data["identity"]["short"] = "\u202eAcme"
+    write(installable, data)
+    assert "control, format, blank or line-break" in faults(installable)

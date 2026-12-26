@@ -120,5 +120,6 @@ Each record captures one decision: the context that forced it, the options consi
 | [0114](0114-a-chat-that-is-nearly-full-compacts-by-itself-before-a-turn-once-for-each-tenth-it-gains.md) | A chat that is nearly full compacts by itself before a turn, once for each tenth it gains | Accepted |
 | [0115](0115-a-full-chat-refuses-a-message-before-it-is-posted-and-says-which-ways-out-work.md) | A full chat refuses a message before it is posted, and says which ways out work | Accepted |
 | [0116](0116-a-chat-is-compacted-in-one-of-three-ways-and-peoples-own-words-stay-in-each.md) | A chat is compacted in one of three ways, and people's own words stay in each | Accepted |
+| [0117](0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md) | People take lines out of a summary and add their own, and every version can be put back | Proposed |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

@@ -100,6 +100,20 @@ Then("its limits say it is compacted with {string}", async ({ page }, way: strin
   await expect(options.getByText(/Set for this chat\.$/)).toBeVisible();
 });
 
+When("they have the newest {int} percent stay as it is", async ({ page }, percent: number) => {
+  const options = page.getByRole("dialog", { name: "Chat options" });
+  await options.getByRole("button", { name: /^How it is compacted/ }).click();
+  await options.getByRole("textbox", { name: "Newest part, in percent" }).fill(String(percent));
+  await options.getByRole("button", { name: "Save" }).click();
+  await expect(options.getByRole("region", { name: "Chat size" })).toBeVisible();
+  await page.keyboard.press("Escape");
+});
+
+Then("its limits say that the newest {int} percent stays", async ({ page }, percent: number) => {
+  const options = await limits(page);
+  await expect(options.getByText(`The newest ${percent}% stays as it is`)).toBeVisible();
+});
+
 When("they enter {string}", async ({ page }, line: string) => {
   const words = page.getByRole("textbox", { name: "Message" });
   await words.fill(line);

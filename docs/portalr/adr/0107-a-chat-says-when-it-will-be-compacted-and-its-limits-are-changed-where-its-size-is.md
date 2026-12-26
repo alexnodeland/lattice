@@ -64,3 +64,13 @@ A chat can be compacted in one of three ways ([artifactr ADR-0116](../../artifac
 - **The panel stays over the box as it grows.** Past the room there is it scrolls, where it used to move to the box's other side. That holds for every panel of the kit that opens from a button.
 
 How much of the chat stays (`compact:keep`) isn't there yet.
+
+## Amendment (2026-12-26): how much of the chat stays is there as well
+
+The owner decided what `compact:keep` is a share of: the chat, not the maximum ([RFC-0018](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md)). Change limits has it now, as "Newest part, in percent", from 10 to 60.
+
+- **It is folded with the three ways,** beneath them. It says how much, where they say how, and fewer chats need it than need another way.
+- **Folded, it is said only where it is the chat's own,** so that nobody has to open it to learn that this chat differs. The workspace's share is left unsaid there.
+- **What is wrong in it opens the fold,** whether it was written wrong or the server didn't take it. A form that didn't save and showed no reason would be a dead end.
+- **The least and the most are written in the portal,** as the least start is: the server tells neither.
+- **Sizes:** the add-on `chat-size` comes to about 4,530 bytes, and its ceiling is raised from 4,300 to 4,650. The first page doesn't grow.

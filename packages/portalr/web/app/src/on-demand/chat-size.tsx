@@ -24,6 +24,9 @@ import { type Compacting, NEARLY, type SizeRead, type Standing, standing } from 
 /** The earliest a chat may be set to be compacted, in percent of its maximum (lattice ADR-0051). */
 const EARLIEST = 20;
 
+/** The least and the most of a chat that may stay as it is, in percent (artifactr ADR-0116). */
+const KEPT = [10, 60] as const;
+
 /** A model as it is named here: the id a message asks for, and the picker's label. */
 type Named = Pick<OfferedModel, "id" | "label">;
 
@@ -158,7 +161,7 @@ function Bar({ stands }: { stands: Standing }) {
 /** A command that changes one of the chat's limits; null follows the settings again. */
 export type SetsLimit = { readonly type: "set_thread_setting" } & (
   | { readonly key: "context-max"; readonly model: string; readonly value: number | null }
-  | { readonly key: "compact:at"; readonly value: number | null }
+  | { readonly key: "compact:at" | "compact:keep"; readonly value: number | null }
   | { readonly key: "compact:auto"; readonly value: boolean | null }
   | { readonly key: "compact:how"; readonly value: Way | null }
 );
@@ -399,11 +402,13 @@ export function ChatLimits({
     readonly back: Parameters<typeof IconButton>[0]["icon"];
   };
 }) {
-  const { context_max: most, compact_auto: auto, compact_at: at, compact_how: how, model } = limits;
+  const { context_max: most, compact_auto: auto, compact_at: at, model } = limits;
+  const { compact_how: how, compact_keep: keep } = limits;
   const [maximum, setMaximum] = useState(most.value === null ? "" : count(most.value));
   const [on, setOn] = useState(auto.value);
   const [start, setStart] = useState(String(at.value));
   const [way, setWay] = useState(how.value);
+  const [newest, setNewest] = useState(String(keep.value));
   const [choosing, setChoosing] = useState(false);
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Limit, string>>>({});
@@ -413,6 +418,7 @@ export function ChatLimits({
 
   const tokens = whole(maximum);
   const percent = whole(start);
+  const kept = whole(newest);
   /** What was written that can't be sent, by whose field it is. */
   const wrong = () => {
     const found: Partial<Record<Limit, string>> = {};
@@ -426,7 +432,18 @@ export function ChatLimits({
     if (on && (percent === null || percent < EARLIEST || percent > at.workspace)) {
       found["compact:at"] = `Write a whole number from ${EARLIEST} to ${at.workspace}.`;
     }
+    if (kept === null || kept < KEPT[0] || kept > KEPT[1]) {
+      found["compact:keep"] = `Write a whole number from ${KEPT[0]} to ${KEPT[1]}.`;
+    }
     return found;
+  };
+
+  /** Say what was wrong, with the part that is folded open where it is in there. */
+  const say = (found: Partial<Record<Limit, string>>) => {
+    setErrors(found);
+    if (found["compact:keep"]) {
+      setChoosing(true);
+    }
   };
 
   const send = async (commands: readonly SetsLimit[]) => {
@@ -439,7 +456,7 @@ export function ChatLimits({
       }
     }
     setPending(false);
-    setErrors(failed);
+    say(failed);
     if (Object.keys(failed).length === 0) {
       onBack();
     }
@@ -449,7 +466,7 @@ export function ChatLimits({
     // The panel is drawn within the box, whose form this one's isn't.
     event.stopPropagation();
     const found = wrong();
-    setErrors(found);
+    say(found);
     if (Object.keys(found).length > 0) {
       return;
     }
@@ -463,6 +480,9 @@ export function ChatLimits({
         ? [{ type, key: "compact:at", value: percent } as const]
         : []),
       ...(way !== how.value ? [{ type, key: "compact:how", value: way } as const] : []),
+      ...(kept !== null && kept !== keep.value
+        ? [{ type, key: "compact:keep", value: kept } as const]
+        : []),
     ]);
   };
   /** The way back to the settings' value, for one that is this chat's own. */
@@ -481,6 +501,26 @@ export function ChatLimits({
   const type = "set_thread_setting";
   const reach = tokens !== null && percent !== null ? Math.ceil((tokens * percent) / 100) : null;
   const said = (...parts: (string | false | null)[]): ReactNode => parts.filter(Boolean).join(" ");
+  /** Whose way it is, under the line, or under the choices, which say themselves what each does. */
+  const whose = (
+    <>
+      <span className="text-muted text-xs">
+        {said(
+          !choosing && MEANS[way],
+          WHOSE[how.source],
+          !choosing &&
+            keep.source === "chat" &&
+            `The newest ${keep.value}% stays as it is, as set for this chat.`,
+        )}
+      </span>
+      {errors["compact:how"] && (
+        <p role="alert" className="text-fg text-sm">
+          {errors["compact:how"]}
+        </p>
+      )}
+      {follow(how.source, "how it is compacted", { type, key: "compact:how", value: null })}
+    </>
+  );
   return (
     <form onSubmit={save} noValidate className="flex flex-col gap-4">
       <div className="flex items-center gap-1">
@@ -570,17 +610,21 @@ export function ChatLimits({
             }))}
             onChange={setWay}
           />
+          <div className="flex flex-col gap-1 pt-1">{choosing && whose}</div>
+          <div className="flex flex-col gap-1 pt-3">
+            <parts.TextField
+              label="Newest part, in percent"
+              inputMode="numeric"
+              autoComplete="off"
+              value={newest}
+              onChange={(event) => setNewest(event.currentTarget.value)}
+              error={errors["compact:keep"] ?? null}
+              hint={said("How much of the chat stays as it is.", WHOSE[keep.source])}
+            />
+            {follow(keep.source, "the newest part", { type, key: "compact:keep", value: null })}
+          </div>
         </parts.Disclosure>
-        <span className="text-muted text-xs">
-          {/* Open, the choices say what each does. */}
-          {said(!choosing && MEANS[way], WHOSE[how.source])}
-        </span>
-        {errors["compact:how"] && (
-          <p role="alert" className="text-fg text-sm">
-            {errors["compact:how"]}
-          </p>
-        )}
-        {follow(how.source, "how it is compacted", { type, key: "compact:how", value: null })}
+        {!choosing && whose}
       </div>
       <parts.Button type="submit" pending={pending} className="self-end">
         Save

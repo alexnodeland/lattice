@@ -58,6 +58,7 @@ Everything said in a chat is sent to the model with each message, up to a maximu
   - **Newest part whole:** what is older is summarized.
   - **Fading with age:** what is older loses its tool results first, and is summarized later.
   - **Nothing summarized:** only old tool results are left out. The chat can still fill up, and then takes no more messages until you choose another way or start another chat.
+- **Newest part**, under the three: how much of the chat stays as it is, from 10 to 60 percent, and 40 unless somebody sets it. The last message and its answer always stay.
 
 Each says whose value it is. **Follow the settings** drops this chat's own.
 

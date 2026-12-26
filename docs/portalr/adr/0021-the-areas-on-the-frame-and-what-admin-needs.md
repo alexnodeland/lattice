@@ -1,6 +1,6 @@
 # ADR-0021: The areas on the frame, a danger colour, budget badges, and what admin's frame decides
 
-**Status:** Accepted, amended by [ADR-0036](0036-the-chart-theme-and-colour-blind-mode.md) (the chart rule) and [ADR-0039](0039-elevation-status-colour-states-and-density.md) (budget badges' colour); [ADR-0114](0114-an-admin-page-opens-on-what-it-is-about.md) (Proposed) would amend it (a day over its share of the budget has a colour)
+**Status:** Accepted, amended by [ADR-0036](0036-the-chart-theme-and-colour-blind-mode.md) (the chart rule), [ADR-0039](0039-elevation-status-colour-states-and-density.md) (budget badges' colour) and [ADR-0114](0114-an-admin-page-opens-on-what-it-is-about.md) (a day over its share of the budget has a colour)
 **Date:** 2026-10-12
 **Deciders:** Alex Nodeland
 

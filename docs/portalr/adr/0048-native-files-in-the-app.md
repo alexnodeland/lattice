@@ -1,6 +1,6 @@
 # ADR-0048: Native files in the app: the manifest, who has the file, its pages, a download, and its words compared
 
-**Status:** Accepted; [ADR-0111](0111-a-files-own-page-opens-on-the-file.md) (Proposed) would amend it (the file's section on its page)
+**Status:** Accepted, amended by [ADR-0111](0111-a-files-own-page-opens-on-the-file.md) (the file's section on its page)
 **Date:** 2026-10-17
 **Deciders:** Alex Nodeland
 

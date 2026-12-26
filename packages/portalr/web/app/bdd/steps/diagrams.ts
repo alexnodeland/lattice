@@ -111,9 +111,14 @@ When("they edit it, and draw a rectangle", async ({ page }) => {
   await dialog.getByRole("button", { name: "Edit" }).click();
   const box = await canvasOf(page).boundingBox();
   if (box === null) throw new Error("the canvas isn't drawn");
-  // A click on an empty place first, so the canvas has the keyboard.
-  await page.mouse.click(box.x + box.width - 200, box.y + box.height - 160);
-  await page.keyboard.press("r");
+  // A click on an empty place first, so the canvas has the keyboard. Edit leaves the page as it is
+  // pressed, and the dialog takes the focus back a moment later: after the click, on a busy
+  // machine, and the key is then lost. So it is pressed until the tool is the one in hand.
+  await expect(async () => {
+    await page.mouse.click(box.x + box.width - 200, box.y + box.height - 160);
+    await page.keyboard.press("r");
+    await expect(dialog.getByRole("radio", { name: "Rectangle" })).toBeChecked({ timeout: 500 });
+  }).toPass();
   await page.mouse.move(box.x + box.width - 200, box.y + box.height - 160);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width - 80, box.y + box.height - 80, { steps: 5 });

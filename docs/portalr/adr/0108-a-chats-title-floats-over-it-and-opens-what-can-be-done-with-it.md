@@ -1,0 +1,52 @@
+# ADR-0108: A chat's title floats over it and opens what can be done with it
+
+**Status:** Accepted
+**Date:** 2026-12-25
+**Deciders:** Alex Nodeland
+**Amends:** [ADR-0040](0040-scenarios-against-a-generated-application-and-size-budgets.md) (the native files' add-on's ceiling), [ADR-0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md) (what floats at the top of a phone's chat), [ADR-0085](0085-polish-one-shape-per-part-and-what-is-folded.md) (a chat's page header and its overflow), [ADR-0098](0098-a-chats-menu-says-how-full-the-chat-is-in-words-with-a-bar-for-a-picture.md) and [ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) (the chat's size leaves its menu), [ADR-0022](0022-restricting-and-sharing-a-thread.md) (where sharing is reached)
+
+## Context
+
+A chat's page started with a header: the title in the largest type, a line that said whether it is restricted, and a menu of three dots. It scrolled away with the first messages, so in a long chat nothing on the page said which chat it was, and its menu was a long way up. On a phone the header came under a bar with three more controls in it.
+
+The owner asked for more tucked away and a clearer hierarchy ([ADR-0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md)), and on 2026-12-25 approved a drawing in which the title is a pill of glass that stays at the top, with the chat passing under it.
+
+## Decision
+
+**1. A chat has no header. Its title floats at the top,** in the row where the folded panel's pill is, and stays there as the chat scrolls. It is the page's one heading, in the size of a control. A title that is too long is cut at its end: a screen reader hears it whole, and a pointer that rests on it sees it.
+
+**2. The title opens the menu:** **Share…** and **Restrict**, or **Lift restriction**, each where grantr allows it. The button's name is the title and nothing more. Someone who may do neither has the title alone, not a button that opens nothing.
+
+**3. A restricted chat has a lock before its title,** which a screen reader hears as "Restricted to the people it's shared with". It is outside the heading, so the chat's name stays its name.
+
+**4. At the row's end are what is used most:** **Share**, and the chat's **latest file** where that isn't beside the chat already. A phone has Share in the menu alone.
+
+**5. On a phone the row is the way back, the title in the middle, and the file.** The way back is **All chats**, with a count of what waits elsewhere. The search and Inbox's own button leave the row: both are one press away, behind the way back.
+
+**6. What passes under the row, or out under the message box, goes out of focus** (`as-scroll-edge`, `as-scroll-foot`): more so towards the window's edge, so that the last sharp line is one that can still be read whole.
+
+**7. The chat's size is in the message box's options and no longer in this menu.** ADR-0107 put the size there with its limits and Compact now, and a second place said the same with nothing to do about it. The kit's `Menu` loses the note and the description that only the size used.
+
+**8. The page draws the row, and the frame lends it its part.** `PageBar` is the first thing in the page. While it is shown, `SideShell` draws no row of its own and hands it what stands at the start, the folded panel's pill or a phone's way back. A chat that is still being read, or that failed, has no `PageBar`, and so has the frame's row.
+
+**9. What can't be read doesn't take the chat away.** Where who has access to it can't be read, the title is there without its menu, and a line under the row says so. A refused restriction is said in the same place, until another chat is opened.
+
+## Options considered
+
+| Option | Why not |
+|---|---|
+| **The page sends its title up into the frame's row,** through a portal | The heading would be outside `<main>`, where the focus goes after a page change, and outside the part of the page that a session replay leaves empty, so a chat's name would be recorded. A chat still loading would have an empty pill. |
+| **A header that shrinks as the chat scrolls** | Two shapes of one thing, and the page moves under the reader's finger as it changes. |
+| **The three dots beside the title** | One more control in the row, for the menu of what the title names. |
+| **Everything in the menu, and nothing at the row's end** | The latest file is what a person returns to a chat for most, and would be two presses away. |
+| **The size kept in the menu as well** | It is read each time the menu opens, and says what the options say. |
+
+## Consequences
+
+- A chat says which it is wherever the reader has scrolled, and the first message starts higher.
+- Going from a chat to the search or to Inbox is two presses on a phone, and was one.
+- Someone who may read a chat and not write in it sees no size: they have no message box. ADR-0107 already meant it for those who may write.
+- With the panel folded, its pill is in `<main>` on a chat, so "Skip to content" stops before its buttons and not after them. The heading, which screen readers go to by a key, is right after.
+- With text at twice its size in a narrow window the row wraps, rather than be wider than the page.
+- **Sizes:** the app's total stays where it was, at about 515,700 bytes, and its first page is about 500 bytes larger, at 207,700 of 212,000. What the page's loader reads ahead is in a module of its own, `chat-access.ts`, which imports nothing of the kit: with it beside the row, the row and its dialog were in the first page's bytes, 73,000 more. The native files' add-on goes from 15,000 to 16,600, for about 16,200: a part of TanStack Query that the old header shared with it is now its alone.
+- To revisit: **Rename** joins the menu once a chat can be renamed ([#1763](https://github.com/alexnodeland/lattice/issues/1763)). The latest file's button becomes the switch for the file's own pane beside the chat. Files, Automations and Inbox keep their headers for now.

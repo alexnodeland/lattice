@@ -1,8 +1,8 @@
 /**
  * A chat's size and its limits (portalr ADR-0098, ADR-0107; artifactr ADR-0108, ADR-0113), loaded
- * the first time anything shows them: the sentence and its bar in the chat's menu, the same in the
- * message box's options with the limits themselves to change, and the quiet line over the box as a
- * chat nears its start or is compacted. Each state has its own plain words; a bar is only their
+ * the first time anything shows them: the figure, its bar and its words in the message box's
+ * options, with the limits themselves to change, and the quiet line over the box as a chat nears
+ * its start or is compacted. Each state has its own plain words; a bar is only their
  * picture. Nothing in it is in the first page's bytes, and it imports nothing of the kit, whose
  * parts the page hands it: they would be a chunk every page names.
  */
@@ -10,25 +10,18 @@
 import type { OfferedModel, ThreadContext } from "@portalr/client";
 import type { Button, IconButton, Sent, Switch, TextField } from "@portalr/ui";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { DEFAULT } from "../chat-model";
 import { type Compacting, NEARLY, type SizeRead, type Standing, standing } from "../chat-standing";
 
 /** The earliest a chat may be set to be compacted, in percent of its maximum (lattice ADR-0051). */
 const EARLIEST = 20;
 
-/** A model as the sentence names it: the id a message asks for, and the picker's label. */
+/** A model as it is named here: the id a message asks for, and the picker's label. */
 type Named = Pick<OfferedModel, "id" | "label">;
 
 const count = (tokens: number) => tokens.toLocaleString("en");
 
-/**
- * A share as a person reads it, rounded so that it never claims more or less than is true: not
- * 100% unless the chat is full, not 0% unless it is empty.
- */
+/** A share as a person reads it, rounded so that it never says 100% unless the chat is full. */
 function share(fraction: number): string {
-  if (fraction > 0 && fraction < 0.005) {
-    return "less than 1%";
-  }
   if (fraction < 1 && fraction >= 0.995) {
     return "more than 99%";
   }
@@ -51,47 +44,6 @@ function countedBy({ fill, measured_model: measured }: ThreadContext, offered: r
 /** What the chat uses; "about" where part of it is an estimate, of what was said since. */
 const amount = ({ fill }: ThreadContext) =>
   `${fill.estimated_tokens !== 0 ? "about " : ""}${count(fill.used_tokens ?? 0)}`;
-
-/**
- * What a loaded read says, and the share of the maximum the bar fills, or null where it has none:
- * the tokens used, the most the chat may use, and with which model, since each has its own. A
- * model is named by its label where there is a choice of `offered` models, and otherwise not.
- */
-export function say(
-  read: ThreadContext,
-  offered: readonly Named[] = [],
-): { sentence: string; fraction: number | null } {
-  const { maximum, fraction, tight } = standing(read);
-  const name =
-    offered.length > 1
-      ? offered.find((one) => one.id === (read.model ?? DEFAULT))?.label
-      : undefined;
-  if (read.fill.basis === "not_measured") {
-    const most = !maximum
-      ? `The most ${name ?? "this one"} can read isn't known.`
-      : maximum === read.fill.window.tokens
-        ? `${name ?? "This one"} can read up to ${count(maximum)} tokens.`
-        : `This chat may use up to ${count(maximum)} tokens${name ? ` with ${name}` : ""}.`;
-    return { sentence: `Nothing has been sent to a model yet. ${most}`, fraction: null };
-  }
-  const by = countedBy(read, offered);
-  const sentences = (...said: (string | null)[]) => said.filter(Boolean).join(" ");
-  if (fraction === null || !maximum) {
-    const unknown = `The most ${name ?? "this model"} can read isn't known.`;
-    return {
-      sentence: sentences(capital(`${amount(read)} tokens used.`), unknown, by),
-      fraction: null,
-    };
-  }
-  const figure = `${amount(read)} of ${count(maximum)} tokens`;
-  const how = `(${share(fraction)})${name ? ` with ${name}` : ""}.`;
-  if (fraction > 1) {
-    const over = `Over the maximum: ${figure} ${how}`;
-    return { sentence: sentences(over, "The next message may fail.", by), fraction };
-  }
-  const state = fraction === 1 ? "Full: " : tight ? "Nearly full: " : "";
-  return { sentence: sentences(capital(`${state}${figure} used ${how}`), by), fraction };
-}
 
 /** When the chat is compacted, in words; null where the server says nothing of limits. */
 export function starts({ limits }: ThreadContext, { auto, at, start, near }: Standing) {
@@ -157,13 +109,12 @@ export function warning({ near, start, used, fraction }: Standing): string | nul
   }
 }
 
-/** The sentence while it is read, and when it can't be. */
+/** What is said while it is read, and when it can't be. */
 export const LOADING = "Checking how full this chat is…";
 export const FAILED = "How full this chat is couldn't be read.";
 
 /**
- * The bar, the picture of a sentence beside it, which assistive technology skips: a menu owns
- * items, and a meter or a live region in it is not allowed (portalr ADR-0098). Its mark stands
+ * The bar, the picture of the words beside it, which assistive technology skips. Its mark stands
  * where the chat is compacted by itself, or, where nothing says, where it is nearly full.
  */
 function Bar({ stands }: { stands: Standing }) {
@@ -191,26 +142,6 @@ function Bar({ stands }: { stands: Standing }) {
           style={{ left: `${mark}%` }}
         />
       )}
-    </div>
-  );
-}
-
-/** How full the chat is, in its menu. `id` is the sentence's, which the menu describes itself by. */
-export function ChatMeter({
-  size: { read, failed },
-  offered,
-  id,
-}: {
-  size: SizeRead;
-  offered: readonly Named[];
-  id: string;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <p id={id} className="text-fg text-xs">
-        {read ? say(read, offered).sentence : failed ? FAILED : LOADING}
-      </p>
-      {read && <Bar stands={standing(read)} />}
     </div>
   );
 }

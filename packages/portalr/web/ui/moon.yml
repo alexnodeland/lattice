@@ -41,3 +41,9 @@ tasks:
       - '/packages/portalr/web/app/excalidraw.ts'
       - '/packages/portalr/web/app/src/diagram*'
       - '/packages/portalr/web/app/src/on-demand/canvas*'
+    options:
+      # In CI it has stopped partway and said nothing until its job's half hour was up, twice in one
+      # day (2026-12-26). It takes under four minutes there: past ten it is stuck, and what it
+      # printed as it went says at which test.
+      timeout: 600
+      outputStyle: 'stream'

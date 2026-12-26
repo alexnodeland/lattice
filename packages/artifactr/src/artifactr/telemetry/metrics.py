@@ -153,7 +153,7 @@ RUNS = _artifactr(
     "artifactr.runs",
     "counter",
     "{run}",
-    "Run segments recorded as ended or paused, by status, and a failure's reason.",
+    "Run segments recorded as ended or paused, by status, and a failure's or a stop's reason.",
     RUN_STATUS,
     RUN_REASON,
 )

@@ -236,6 +236,7 @@ async def test_a_person_lists_and_sets_only_their_own_settings_through_the_catal
         "compact:at",
         "compact:how",
         "compact:keep",
+        "turn-requests",
     ]
     set_ = await _call(bound, "grantr.set_my_setting", as_bob, key="compact:at", value=50)
     assert (set_["person"]["value"], set_["effective"]) == (50, 50)
@@ -247,6 +248,7 @@ async def test_a_person_lists_and_sets_only_their_own_settings_through_the_catal
         ("compact:at", 50),
         ("compact:how", "newest"),
         ("compact:keep", 40),
+        ("turn-requests", 50),
     ]
     alices = await _call(bound, "grantr.list_my_settings")
     assert [(s["key"], s["person"]) for s in alices["settings"]] == [
@@ -254,6 +256,7 @@ async def test_a_person_lists_and_sets_only_their_own_settings_through_the_catal
         ("compact:at", None),
         ("compact:how", None),
         ("compact:keep", None),
+        ("turn-requests", None),
     ], "an owner reads their own, not Bob's"
     # No argument names another person: a call that tries is refused before it runs.
     for other in ({"user": "bob"}, {"person": "bob"}, {"by": {"kind": "user", "id": "bob"}}):

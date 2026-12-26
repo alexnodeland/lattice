@@ -1,6 +1,6 @@
 import type { Artifactr } from "@portalr/client";
 import { expect, test } from "vitest";
-import { retryOf, threadLog } from "./thread-log";
+import { goOnOf, retryOf, threadLog } from "./thread-log";
 
 const message = (id: string, by: string): Artifactr.Message => ({
   id,
@@ -41,6 +41,7 @@ const run = (change: Partial<Artifactr.Run>): Artifactr.Run => ({
   ended: 3,
   error: null,
   reason: null,
+  limit: null,
   prompt: ["m1"],
   actsFor: "alice",
   questions: [],
@@ -204,4 +205,35 @@ test("each compaction is a line where the log has it, and the last that stands i
   // The one that was undone is no later compaction: the one before it is in effect again.
   expect(latest(first, { ...second, undone: true })).toEqual([true, true]);
   expect(of(first)).toContainEqual({ ...first, kind: "compacted", latest: true });
+});
+
+const limited = (change: Partial<Artifactr.Run> = {}) =>
+  run({ status: "stopped", reason: "turn_requests", limit: 50, ...change });
+
+test("Go on is for the latest turn, if it reached its limit, and only until a message follows it", () => {
+  const runs = { run_1: limited() };
+  expect(goOnOf(thread(message("m1", "alice")), runs)).toEqual({
+    run: "run_1",
+    id: "msg_go_on_run_1",
+  });
+  // A message after its end, anyone's, starts the next turn: there is nothing to go on from.
+  const after = { ...message("m2", "bob"), seq: 4 };
+  expect(goOnOf(thread(message("m1", "alice"), after), runs)).toBeNull();
+  // The agent's own message while the turn ran came before its end.
+  const during = { ...message("m2", "alice"), seq: 2 };
+  expect(goOnOf(thread(message("m1", "alice"), during), runs)).not.toBeNull();
+});
+
+test("Go on is for no other end, nor for a turn another has followed", () => {
+  const plain = { run_1: run({ status: "stopped" }) };
+  expect(goOnOf(thread(message("m1", "alice")), plain)).toBeNull();
+  const failed = { run_1: run({ reason: "turn_requests" }) };
+  expect(goOnOf(thread(message("m1", "alice")), failed)).toBeNull();
+  const going = {
+    run_1: limited(),
+    run_2: run({ id: "run_2", status: "running", started: 5, ended: null }),
+  };
+  expect(goOnOf(thread(message("m1", "alice")), going)).toBeNull();
+  const unended = { run_1: limited({ ended: null }) };
+  expect(goOnOf(thread(message("m1", "alice")), unended)).toBeNull();
 });

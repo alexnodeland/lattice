@@ -34,7 +34,13 @@ PACKAGES = {
 }
 """Each package that ships a wheel, by its directory, and the module it installs, in release order.
 stackr ships none."""
-EXPECTED: dict[str, tuple[str, str]] = {}
+EXPECTED: dict[str, tuple[str, str]] = {
+    "artifactr": (
+        "it imports TURN_REQUESTS from lattice_core.settings, which lattice-core-ai has from the"
+        " release after 0.24.1: its floor rises to that one, once it is published",
+        "cannot import name 'TURN_REQUESTS' from 'lattice_core.settings'",
+    ),
+}
 """The packages whose floors are known to be too low: why, and what the import says when it fails
 so. A package goes on it, and comes off as its floor is raised (lattice ADR-0029)."""
 CHECK = """

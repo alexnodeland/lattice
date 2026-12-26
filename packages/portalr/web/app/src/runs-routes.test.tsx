@@ -167,3 +167,27 @@ test("a turn whose time in the log isn't one leaves its start blank", async () =
   expect(second.screen.getByText("Invalid Date").elements()).toHaveLength(0);
   expect(second.screen.getByRole("time").elements()).toHaveLength(0);
 });
+
+test("a turn that stopped at its limit of requests says so, and a stop of a person's stays Stopped", async () => {
+  const ended = (run: string, extra: Record<string, unknown>) => [
+    { type: "run_started", run_id: run, thread_id: "thr_1" },
+    { type: "run_ended", run_id: run, thread_id: "thr_1", status: "stopped", ...extra },
+  ];
+  const log = [
+    { type: "thread_created", thread_id: "thr_1", title: "Launch" },
+    ...ended("run_1", { reason: "turn_requests", limit: 50 }),
+    ...ended("run_2", {}),
+  ].map((event, index) => ({
+    type: "event",
+    seq: index + 1,
+    id: `evt_${index + 1}`,
+    ts: "2026-10-23T09:00:00Z",
+    workspace_id: "notes",
+    actor: { kind: "user", id: "alice" },
+    event,
+  }));
+  const { screen } = await open("/t/acme/w/notes/runs", serve, () => null, { artifactrLog: log });
+  const turns = screen.getByRole("table", { name: "Turns" });
+  await expect.element(turns.getByText("Reached its limit")).toBeVisible();
+  await expect.element(turns.getByText("Stopped")).toBeVisible();
+});

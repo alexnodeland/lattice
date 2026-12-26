@@ -791,6 +791,20 @@ test("a run's status is announced in words", async () => {
   expect(done?.textContent).toBe("Done");
 });
 
+test("a run stopped at its limit of requests says so, and a person's stop stays Stopped", async () => {
+  const screen = await render(
+    <>
+      <RunStatus status="stopped" limited />
+      <RunStatus status="stopped" limited={false} />
+      <RunStatus status="stopped" />
+    </>,
+  );
+  const [limited, stopped, bare] = screen.getByRole("status").elements();
+  expect(limited?.textContent).toBe("Reached its limit");
+  expect(stopped?.textContent).toBe("Stopped");
+  expect(bare?.textContent).toBe("Stopped");
+});
+
 test("the message list takes a caller's classes", async () => {
   const screen = await render(<Messages className="gap-8">{null}</Messages>);
   const list = screen.getByRole("list").element();

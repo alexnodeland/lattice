@@ -1,6 +1,6 @@
 # ADR-0114: A chat that is nearly full compacts by itself before a turn, once for each tenth it gains
 
-**Status:** Proposed
+**Status:** Accepted, amended by [0117](0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md) (its mark starts afresh after an undo)
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 
@@ -79,4 +79,4 @@ What is freed is counted without the artifacts the chat follows, which ADR-0110'
 2. [x] The client's types, and a run's `compacting`
 3. [x] A full chat refuses the message ([ADR-0115](0115-a-full-chat-refuses-a-message-before-it-is-posted-and-says-which-ways-out-work.md))
 4. [ ] Room inside a running turn
-5. [ ] The portal shows it
+5. [x] The portal shows it (portalr [ADR-0107](../../portalr/adr/0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md), [ADR-0117](../../portalr/adr/0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md))

@@ -1,6 +1,6 @@
 # ADR-0111: A file's own page opens on the file
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0048](0048-native-files-in-the-app.md) (the native file's section on its page), [ADR-0049](0049-checking-a-native-file-out-and-in.md) and [ADR-0055](0055-every-kind-inline-and-a-native-file-read-and-edited-in-its-thread.md) (where a check-out starts, and where the editor is on this page), [ADR-0054](0054-readable-revisions.md) (how many revisions are listed, and their name), [ADR-0085](0085-polish-one-shape-per-part-and-what-is-folded.md) (the page's header and its overflow) and [ADR-0040](0040-scenarios-against-a-generated-application-and-size-budgets.md) (the app's total ceiling)

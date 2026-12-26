@@ -1,6 +1,6 @@
 # ADR-0115: A full chat refuses a message before it is posted, and says which ways out work
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 

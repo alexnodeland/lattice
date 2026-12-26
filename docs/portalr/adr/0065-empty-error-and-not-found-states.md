@@ -1,6 +1,6 @@
 # ADR-0065: Empty, error and not-found states
 
-**Status:** Accepted, amended by [ADR-0068](0068-where-the-focus-goes-and-one-not-found.md) (a not-found that stands in for a page is the `NotFound` heading); [ADR-0113](0113-automations-say-what-they-are-for-and-a-page-that-cant-be-read-keeps-its-frame.md) (Proposed) would amend it (where a workspace's page that failed is shown)
+**Status:** Accepted, amended by [ADR-0068](0068-where-the-focus-goes-and-one-not-found.md) (a not-found that stands in for a page is the `NotFound` heading) and [ADR-0113](0113-automations-say-what-they-are-for-and-a-page-that-cant-be-read-keeps-its-frame.md) (where a workspace's page that failed is shown)
 **Date:** 2026-10-21
 **Deciders:** Alex Nodeland
 

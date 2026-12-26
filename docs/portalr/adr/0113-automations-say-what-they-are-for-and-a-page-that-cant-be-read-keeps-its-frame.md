@@ -1,6 +1,6 @@
 # ADR-0113: Automations say what they are for, and a page that can't be read keeps its frame
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md) (how Automations and Runs lead to each other, and what a failed page shows), [ADR-0085](0085-polish-one-shape-per-part-and-what-is-folded.md) (what is folded on an automation's page), [ADR-0065](0065-empty-error-and-not-found-states.md) (where a workspace's page that failed is shown) and [ADR-0017](0017-the-artifacts-and-proposals-areas.md) (how a stage that an automation leaves out is drawn)

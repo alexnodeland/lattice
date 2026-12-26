@@ -1,6 +1,6 @@
 # ADR-0101: A full chat says so above the words it didn't take, with the ways out that work
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Implements:** the portal's part of [artifactr ADR-0115](../../artifactr/adr/0115-a-full-chat-refuses-a-message-before-it-is-posted-and-says-which-ways-out-work.md), for [RFC-0018](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md)'s [amendment](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts) ([#1423](https://github.com/alexnodeland/lattice/issues/1423))
@@ -55,4 +55,4 @@ The card is `app/src/on-demand/full-chat.tsx`, loaded as the first message is re
 2. [x] The strip while a turn compacts the chat
 3. [x] The notice from 10 points before a compaction, and the meter's mark where it starts ([ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md))
 4. [x] The chat's settings, in the box's options rather than its menu (ADR-0107)
-5. [ ] The account's settings, and the sizes in the choice of model
+5. [ ] The account's settings, and the sizes in the choice of model. The sizes: [#1833](https://github.com/alexnodeland/lattice/pull/1833)

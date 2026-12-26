@@ -1,6 +1,6 @@
 # ADR-0049: Checking a native file out and in: the editor on its own origin, an upload with its progress, and a retry that is safe
 
-**Status:** Accepted, amended 2026-10-23 (the chooser's own button); [ADR-0111](0111-a-files-own-page-opens-on-the-file.md) (Proposed) would amend it (where a check-out starts)
+**Status:** Accepted, amended 2026-10-23 (the chooser's own button) and by [ADR-0111](0111-a-files-own-page-opens-on-the-file.md) (where a check-out starts)
 **Date:** 2026-10-17
 **Deciders:** Alex Nodeland
 

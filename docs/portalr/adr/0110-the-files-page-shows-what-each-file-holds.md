@@ -1,6 +1,6 @@
 # ADR-0110: The Files page shows what each file holds
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0017](0017-the-artifacts-and-proposals-areas.md) (what a kind's renderer says) and [ADR-0085](0085-polish-one-shape-per-part-and-what-is-folded.md) (the page's upload zone)

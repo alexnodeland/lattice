@@ -3398,7 +3398,7 @@ wheels = [
 
 [[package]]
 name = "portalr"
-version = "0.43.0"
+version = "0.44.0"
 source = { editable = "packages/portalr" }
 dependencies = [
     { name = "fastapi" },
@@ -5203,7 +5203,7 @@ wheels = [
 
 [[package]]
 name = "stackr"
-version = "0.16.0"
+version = "0.17.0"
 source = { virtual = "packages/stackr" }
 
 [package.dev-dependencies]

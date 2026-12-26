@@ -552,6 +552,126 @@
         },
         "events": []
       }
+    },
+    {
+      "name": "a thread is renamed, and its event keeps the old name",
+      "actor": {
+        "kind": "user",
+        "id": "alice",
+        "name": "Alice"
+      },
+      "given": {
+        "threads": [
+          {
+            "id": "thr_1",
+            "title": "Quick question",
+            "mode": "edit"
+          }
+        ]
+      },
+      "command": {
+        "type": "rename_thread",
+        "thread_id": "thr_1",
+        "title": "Launch plan"
+      },
+      "expect": {
+        "outcome": {
+          "type": "recorded"
+        },
+        "events": [
+          {
+            "type": "thread_renamed",
+            "thread_id": "thr_1",
+            "title": "Launch plan",
+            "previous": "Quick question"
+          }
+        ],
+        "threads": [
+          {
+            "id": "thr_1",
+            "title": "Launch plan"
+          }
+        ]
+      }
+    },
+    {
+      "name": "renaming to the same name records nothing",
+      "actor": {
+        "kind": "user",
+        "id": "alice",
+        "name": "Alice"
+      },
+      "given": {
+        "threads": [
+          {
+            "id": "thr_1",
+            "title": "Quick question",
+            "mode": "edit"
+          }
+        ]
+      },
+      "command": {
+        "type": "rename_thread",
+        "thread_id": "thr_1",
+        "title": "Quick question"
+      },
+      "expect": {
+        "outcome": {
+          "type": "recorded"
+        },
+        "events": []
+      }
+    },
+    {
+      "name": "renaming folds a name to one line",
+      "actor": {
+        "kind": "user",
+        "id": "alice",
+        "name": "Alice"
+      },
+      "given": {
+        "threads": [
+          {
+            "id": "thr_1",
+            "title": "Quick question",
+            "mode": "edit"
+          }
+        ]
+      },
+      "command": {
+        "type": "rename_thread",
+        "thread_id": "thr_1",
+        "title": "  Launch \n  plan "
+      },
+      "expect": {
+        "outcome": {
+          "type": "recorded"
+        },
+        "events": [
+          {
+            "type": "thread_renamed",
+            "title": "Launch plan"
+          }
+        ]
+      }
+    },
+    {
+      "name": "renaming a missing thread is rejected",
+      "actor": {
+        "kind": "user",
+        "id": "alice",
+        "name": "Alice"
+      },
+      "command": {
+        "type": "rename_thread",
+        "thread_id": "thr_9",
+        "title": "Launch plan"
+      },
+      "expect": {
+        "rejection": {
+          "type": "not_found"
+        }
+      }
     }
   ]
 }

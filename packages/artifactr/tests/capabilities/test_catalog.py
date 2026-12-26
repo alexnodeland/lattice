@@ -216,6 +216,26 @@ async def test_threads_are_started_their_mode_set_and_feedback_given(
     assert given == "Recorded helpfulness feedback on the thread."
 
 
+async def test_a_thread_is_renamed_and_a_name_that_isnt_one_line_of_up_to_80_is_refused(
+    provider: ArtifactrCatalogProvider, workspaces: Workspaces
+) -> None:
+    started = await run(provider, "artifactr.create_thread", title="Quick question")
+    thread_id = started.removeprefix("Started thread ").rstrip(".")
+    said = await run(
+        provider, "artifactr.rename_thread", thread_id=thread_id, title="  Launch \n plan "
+    )
+    assert said == f"Thread {thread_id} is named 'Launch plan'."
+    assert (await (await opened(workspaces)).thread(thread_id)).title == "Launch plan"
+    for title in ("", "x" * 81):
+        with pytest.raises(ValidationError):
+            await run(provider, "artifactr.rename_thread", thread_id=thread_id, title=title)
+    with pytest.raises(ValidationError):  # empty once its whitespace is folded
+        await run(provider, "artifactr.rename_thread", thread_id=thread_id, title=" \n ")
+    with pytest.raises(CommandRejected) as refused:
+        await run(provider, "artifactr.rename_thread", thread_id="thr_nope", title="x")
+    assert refused.value.payload()["type"] == "not_found"
+
+
 async def test_a_running_run_is_stopped_and_one_that_isnt_refused(
     provider: ArtifactrCatalogProvider, gate: Gate
 ) -> None:

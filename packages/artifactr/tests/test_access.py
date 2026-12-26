@@ -304,6 +304,8 @@ FRAMES: dict[str, tuple[dict[str, Any], list[str]]] = {
     "post_message": ({"thread_id": THREAD, "content": "hi"}, ["artifactr:post_message"]),
     "set_focus": ({"thread_id": THREAD, "artifact_ids": []}, ["artifactr:set_focus"]),
     "set_thread_mode": ({"thread_id": THREAD, "mode": "suggest"}, ["artifactr:set_thread_mode"]),
+    # Whoever may write in a thread may rename it: it asks what a message does.
+    "rename_thread": ({"thread_id": THREAD, "title": "Launch plan"}, ["artifactr:post_message"]),
     "set_thread_setting": (
         {"thread_id": THREAD, "key": "compact:auto", "value": False},
         ["artifactr:set_thread_setting"],

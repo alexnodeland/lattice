@@ -11,6 +11,7 @@ from typing import Annotated, Final, Literal, Self
 from pydantic import (
     AfterValidator,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     JsonValue,
@@ -181,6 +182,31 @@ class SetThreadMode(_Command):
     mode: ThreadMode
 
 
+THREAD_TITLE_MAX: Final = 80
+"""The most characters of a chat's name, the length the portal cuts the first line of a chat's
+first message to."""
+
+
+def _one_line(value: object) -> object:
+    """A name as it is kept: one line, its whitespace folded to single spaces."""
+    return " ".join(value.split()) if isinstance(value, str) else value
+
+
+ThreadTitle = Annotated[
+    str, BeforeValidator(_one_line), Field(min_length=1, max_length=THREAD_TITLE_MAX)
+]
+"""A name a person gives a chat: one line of up to :data:`THREAD_TITLE_MAX` characters, never
+empty, with its whitespace folded. It is the length of the name after that."""
+
+
+class RenameThread(_Command):
+    """Change a thread's name. Whoever may post in it may."""
+
+    type: Literal["rename_thread"] = "rename_thread"
+    thread_id: ThreadId
+    title: ThreadTitle
+
+
 class SetThreadSetting(_Command):
     """Set one of a thread's own limits, or let it follow the settings again (ADR-0113).
 
@@ -335,6 +361,7 @@ Command = Annotated[
     | PostMessage
     | SetFocus
     | SetThreadMode
+    | RenameThread
     | SetThreadSetting
     | CompactThread
     | EditSummary

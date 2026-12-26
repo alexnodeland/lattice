@@ -29,6 +29,7 @@ export const COMMANDS = [
   "artifactr.read_file",
   "artifactr.read_run",
   "artifactr.read_thread",
+  "artifactr.rename_thread",
   "artifactr.respond_to_proposal",
   "artifactr.set_focus",
   "artifactr.set_thread_mode",

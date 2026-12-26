@@ -23,6 +23,7 @@ from artifactr.core import (
     ProposeChange,
     Proposed,
     Recorded,
+    RenameThread,
     Resolved,
     RespondToProposal,
     RunId,
@@ -75,6 +76,7 @@ def command_attributes(
             | PostMessage()
             | SetFocus()
             | SetThreadMode()
+            | RenameThread()
             | SetThreadSetting()
             | CompactThread()
             | EditSummary()

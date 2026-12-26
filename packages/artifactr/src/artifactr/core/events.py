@@ -67,6 +67,16 @@ class ThreadModeChanged(_Event):
     mode: ThreadMode
 
 
+class ThreadRenamed(_Event):
+    """A thread was given another name. The envelope says who, and when."""
+
+    type: Literal["thread_renamed"] = "thread_renamed"
+    thread_id: ThreadId
+    title: str
+    previous: str
+    """The name it had, so the log reads what was changed without looking back for it."""
+
+
 class ThreadSettingChanged(_Event):
     """One of a thread's own limits was set, or follows the settings again (ADR-0113).
 
@@ -627,6 +637,7 @@ class UnknownEvent(BaseModel):
 KnownEvent = (
     ThreadCreated
     | ThreadModeChanged
+    | ThreadRenamed
     | ThreadSettingChanged
     | ThreadCompacted
     | FocusChanged
@@ -671,6 +682,7 @@ def scope_of(event: KnownEvent) -> tuple[ThreadId | None, RunId | None]:
 Event = Annotated[
     Annotated[ThreadCreated, Tag("thread_created")]
     | Annotated[ThreadModeChanged, Tag("thread_mode_changed")]
+    | Annotated[ThreadRenamed, Tag("thread_renamed")]
     | Annotated[ThreadSettingChanged, Tag("thread_setting_changed")]
     | Annotated[ThreadCompacted, Tag("thread_compacted")]
     | Annotated[FocusChanged, Tag("focus_changed")]

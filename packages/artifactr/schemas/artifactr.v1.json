@@ -688,6 +688,7 @@
               "give_feedback": "#/$defs/GiveFeedback",
               "post_message": "#/$defs/PostMessage",
               "propose_change": "#/$defs/ProposeChange",
+              "rename_thread": "#/$defs/RenameThread",
               "respond_to_proposal": "#/$defs/RespondToProposal",
               "set_focus": "#/$defs/SetFocus",
               "set_thread_mode": "#/$defs/SetThreadMode",
@@ -727,6 +728,9 @@
             },
             {
               "$ref": "#/$defs/SetThreadMode"
+            },
+            {
+              "$ref": "#/$defs/RenameThread"
             },
             {
               "$ref": "#/$defs/SetThreadSetting"
@@ -1384,6 +1388,9 @@
             },
             {
               "$ref": "#/$defs/ThreadModeChanged"
+            },
+            {
+              "$ref": "#/$defs/ThreadRenamed"
             },
             {
               "$ref": "#/$defs/ThreadSettingChanged"
@@ -2760,6 +2767,34 @@
       "title": "Recorded",
       "type": "object"
     },
+    "RenameThread": {
+      "additionalProperties": false,
+      "description": "Change a thread's name. Whoever may post in it may.",
+      "properties": {
+        "thread_id": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "title": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "type": {
+          "const": "rename_thread",
+          "default": "rename_thread",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thread_id",
+        "title",
+        "type"
+      ],
+      "title": "RenameThread",
+      "type": "object"
+    },
     "ReplayComplete": {
       "description": "Every event up to ``up_to_seq`` has been replayed; what follows is live.",
       "properties": {
@@ -3863,6 +3898,36 @@
       "title": "ThreadModeChanged",
       "type": "object"
     },
+    "ThreadRenamed": {
+      "description": "A thread was given another name. The envelope says who, and when.",
+      "properties": {
+        "previous": {
+          "title": "Previous",
+          "type": "string"
+        },
+        "thread_id": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "type": {
+          "const": "thread_renamed",
+          "default": "thread_renamed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thread_id",
+        "title",
+        "previous",
+        "type"
+      ],
+      "title": "ThreadRenamed",
+      "type": "object"
+    },
     "ThreadSettingChanged": {
       "description": "One of a thread's own limits was set, or follows the settings again (ADR-0113).\n\nA chat's settings are everyone's in it, so it says to what, as a person's own never does.",
       "properties": {
@@ -4172,6 +4237,7 @@
               "thread_compacted",
               "thread_created",
               "thread_mode_changed",
+              "thread_renamed",
               "thread_setting_changed",
               "tool_called",
               "tool_returned"

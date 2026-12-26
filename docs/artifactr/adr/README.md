@@ -122,6 +122,6 @@ Each record captures one decision: the context that forced it, the options consi
 | [0116](0116-a-chat-is-compacted-in-one-of-three-ways-and-peoples-own-words-stay-in-each.md) | A chat is compacted in one of three ways, and people's own words stay in each | Accepted, amended by 0117 |
 | [0117](0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md) | People take lines out of a summary and add their own, and every version can be put back | Accepted, amended 2026-12-26 |
 | [0118](0118-a-chat-is-renamed-by-whoever-may-write-in-it-and-its-log-keeps-the-name-it-had.md) | A chat is renamed by whoever may write in it, and its log keeps the name it had | Proposed |
-| [0118](0118-a-turn-that-reaches-its-limit-of-requests-stops-keeps-its-work-and-says-so.md) | A turn that reaches its limit of requests stops, keeps its work and says so | Proposed |
+| [0119](0119-a-turn-that-reaches-its-limit-of-requests-stops-keeps-its-work-and-says-so.md) | A turn that reaches its limit of requests stops, keeps its work and says so | Proposed |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

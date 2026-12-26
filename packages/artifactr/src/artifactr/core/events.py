@@ -572,7 +572,7 @@ class DeferredAnswered(_Event):
 
 TURN_REQUESTS: Final = "turn_requests"
 """The reason of a ``run_ended`` whose turn reached its limit of requests to the model: it is
-stopped, and its messages are kept (ADR-0118)."""
+stopped, and its messages are kept (ADR-0119)."""
 
 
 class RunEnded(_Event):
@@ -591,7 +591,7 @@ class RunEnded(_Event):
     """Why a failed run failed, when a capability or the runner said, such as
     ``guardrail_blocked``, ``model_stalled`` for a model that sent nothing for too long, or
     ``abandoned`` for a run whose claim lapsed. For a run that was stopped: ``turn_requests``, a
-    turn that reached its limit of requests to the model, whose work is kept (ADR-0118)."""
+    turn that reached its limit of requests to the model, whose work is kept (ADR-0119)."""
     limit: int | None = None
     """For ``turn_requests``, the limit the turn reached: the setting's value as the turn began,
     which the setting may since have left. ``None`` for every other end, and in events recorded

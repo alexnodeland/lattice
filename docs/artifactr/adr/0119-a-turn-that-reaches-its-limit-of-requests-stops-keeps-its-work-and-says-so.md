@@ -1,4 +1,4 @@
-# ADR-0118: A turn that reaches its limit of requests stops, keeps its work and says so
+# ADR-0119: A turn that reaches its limit of requests stops, keeps its work and says so
 
 **Status:** Proposed
 **Date:** 2026-12-26

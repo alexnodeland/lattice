@@ -106,7 +106,7 @@ class Session[AppDepsT]:
     compacts the thread there, if it is due (ADR-0114). It never fails the run."""
 
     turn_requests: int | None = None
-    """The turn's limit of requests to the model, whole (ADR-0118), which the Runner resolves as
+    """The turn's limit of requests to the model, whole (ADR-0119), which the Runner resolves as
     the turn starts; ``None`` where the run is no turn of a Runner, and has pydantic-ai's own."""
 
     requests_used: int = 0
@@ -126,7 +126,7 @@ class Session[AppDepsT]:
         default_factory=list[Enqueued], init=False, repr=False, compare=False
     )
     """What the capability queued for the run's next request, oldest first: a turn that reaches
-    its limit takes back what no request carried (ADR-0118)."""
+    its limit takes back what no request carried (ADR-0119)."""
 
     made: set[ArtifactId] = field(
         default_factory=set[ArtifactId], init=False, repr=False, compare=False
@@ -182,7 +182,7 @@ class Session[AppDepsT]:
             model: The model it asks for, by the host's name for it; ``None`` for the agent's.
             summary: Whether it is the request for a summary (ADR-0112).
             make_room: What to await before the run's first request (ADR-0114).
-            turn_requests: The turn's limit of requests to the model (ADR-0118).
+            turn_requests: The turn's limit of requests to the model (ADR-0119).
             requests_used: What the turn's earlier segments used of it.
         """
         run_id = run_id or new_run_id()

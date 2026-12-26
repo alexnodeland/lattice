@@ -206,7 +206,7 @@ export interface Live {
 
 /**
  * The `reason` of a run stopped at its limit of requests to the model, which keeps its work
- * (artifactr ADR-0118).
+ * (artifactr ADR-0119).
  */
 export const TURN_REQUESTS = "turn_requests";
 
@@ -243,7 +243,7 @@ export interface Run {
   readonly reason: string | null;
   /**
    * For a run stopped at its limit of requests to the model (`reason` `turn_requests`, artifactr
-   * ADR-0118), the limit it had: the setting may have changed since. Null for any other end.
+   * ADR-0119), the limit it had: the setting may have changed since. Null for any other end.
    */
   readonly limit: number | null;
   /** The messages its first start carried out, oldest first: what started it. */

@@ -1165,7 +1165,7 @@ class Workspace:
         return await self._usage(thread_id)
 
     async def turn_requests(self, person: str | None) -> int:
-        """Return the most requests to the model one turn for ``person`` may make (ADR-0118).
+        """Return the most requests to the model one turn for ``person`` may make (ADR-0119).
 
         The setting ``turn-requests``, as it is for them in this workspace; with no person, as
         it is for the workspace.

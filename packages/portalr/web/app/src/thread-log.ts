@@ -272,7 +272,7 @@ export interface GoOn {
 export const GO_ON = "Go on.";
 
 /**
- * Whether the chat's latest turn reached its limit of requests (artifactr ADR-0118), so that
+ * Whether the chat's latest turn reached its limit of requests (artifactr ADR-0119), so that
  * "Go on" is offered for it: only the latest, and only until the chat has a message after it, from
  * anyone, since that message starts the next turn. Null otherwise.
  */

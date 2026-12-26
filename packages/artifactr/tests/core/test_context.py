@@ -608,7 +608,7 @@ def test_a_run_the_thread_kept_nothing_of_measures_nothing_of_what_it_kept(
 
 
 def test_a_run_stopped_at_its_limit_of_requests_kept_its_messages_and_counts() -> None:
-    """The history keeps all of its messages (ADR-0118), so the next request carries them."""
+    """The history keeps all of its messages (ADR-0119), so the next request carries them."""
     kept = (started(), ended(step(4_000, 0)))
     limit = ended(step(9_900, 0), run_id="r2", status="stopped", reason="turn_requests")
     assert thread_usage(log(*kept, started("r2"), limit), kept=True).measured_tokens == 9_900

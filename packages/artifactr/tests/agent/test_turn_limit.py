@@ -1,4 +1,4 @@
-"""A turn's limit of requests to the model, which stops it with its work kept (ADR-0118)."""
+"""A turn's limit of requests to the model, which stops it with its work kept (ADR-0119)."""
 
 import contextlib
 import json

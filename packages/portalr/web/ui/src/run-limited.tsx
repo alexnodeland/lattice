@@ -1,7 +1,7 @@
 /**
  * A turn that reached its limit of requests to the model, in its chat: what happened in a
  * sentence, that its work is kept, and, for the chat's latest turn, a way to go on (artifactr
- * ADR-0118).
+ * ADR-0119).
  */
 
 import { Alert } from "./alert";

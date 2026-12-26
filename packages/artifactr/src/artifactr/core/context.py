@@ -120,7 +120,7 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
 
     With ``kept``, a run that failed or was stopped counts nothing: the thread's history keeps
     none of its messages, so the next request may be far shorter than its last one was. One
-    that reached its limit of requests was stopped and kept them all (ADR-0118), so it counts.
+    that reached its limit of requests was stopped and kept them all (ADR-0119), so it counts.
     """
     asked: dict[RunId, str | None] = {}
     measured: tuple[StepUsage, str | None, RunId] | None = None

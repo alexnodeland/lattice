@@ -1486,7 +1486,7 @@ class Runner[AppDepsT]:
     ) -> tuple[int, int]:
         """The turn's limit of requests to the model, and what its earlier segments used of it.
 
-        The limit is the setting's value for whom the turn acts for, as the turn begins (ADR-0118);
+        The limit is the setting's value for whom the turn acts for, as the turn begins (ADR-0119);
         a chat's own limits don't change it. A turn that resumes after a pause has used the
         requests of the segments before it, which their ``run_paused`` events count. Neither may
         fail the turn, as a failure before it takes its message would plan it again on every
@@ -1891,7 +1891,7 @@ class Runner[AppDepsT]:
                     raise
                 except TurnRequestsReached:
                     # Stopped with its work kept, which is neither a failure, that raises an
-                    # alert, nor a completion, that is judged (ADR-0118).
+                    # alert, nor a completion, that is judged (ADR-0119).
                     outcome = "stopped"
                     span.set_attribute(TURN_REASON, TURN_REQUESTS)
                     await self._withdraw(session, _LIMITED)

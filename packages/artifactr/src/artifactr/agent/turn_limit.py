@@ -1,4 +1,4 @@
-"""A turn's limit of requests to the model, which ends it with its work kept (ADR-0118).
+"""A turn's limit of requests to the model, which ends it with its work kept (ADR-0119).
 
 pydantic-ai ends a run that reaches its ``request_limit`` with ``UsageLimitExceeded``, which it
 also raises for tokens, cost and tool calls, and which an application's own agent, or a sub-agent,

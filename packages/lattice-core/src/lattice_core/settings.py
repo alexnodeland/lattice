@@ -739,7 +739,7 @@ COMPACT_KEEP: Final = "compact:keep"
 
 TURN_REQUESTS: Final = "turn-requests"
 """The setting that says the most requests to the model one turn of a chat may make, across its
-pauses (artifactr ADR-0118): the operator's value is the ceiling, and a tenant, a workspace or a
+pauses (artifactr ADR-0119): the operator's value is the ceiling, and a tenant, a workspace or a
 person may only lower it."""
 
 CONTEXT_MAX: Final = "context-max"

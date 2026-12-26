@@ -1470,7 +1470,7 @@ const MEANS: Readonly<Record<Artifactr.Thread["mode"], string>> = {
 
 /**
  * How a run is going, announced as it changes. A turn stopped at its limit of requests says so,
- * not "Stopped", which a person's stop is (artifactr ADR-0118).
+ * not "Stopped", which a person's stop is (artifactr ADR-0119).
  */
 export function RunStatus({
   status,

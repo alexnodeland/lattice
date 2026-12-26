@@ -93,7 +93,7 @@ TURN_OUTCOME: Final = "artifactr.turn.outcome"
 
 TURN_REASON: Final = "artifactr.turn.reason"
 """Why a turn that was stopped ended, where it has a typed reason: ``turn_requests``, a turn that
-reached its limit of requests to the model and kept its work (ADR-0118)."""
+reached its limit of requests to the model and kept its work (ADR-0119)."""
 
 RUN_STATUS: Final = "artifactr.run.status"
 """How a run segment ended: ``completed``, ``paused``, ``stopped`` or ``failed``."""

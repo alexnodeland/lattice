@@ -470,7 +470,7 @@ async def test_without_settings_the_defaults_port_is_asked() -> None:
     assert (await _said(ws, "t1")).compact_at.value == 55
 
 
-# ─── a turn's requests (ADR-0118) ─────────────────────────────────────────────
+# ─── a turn's requests (ADR-0119) ─────────────────────────────────────────────
 
 
 async def test_a_turns_requests_are_the_settings_for_the_person_it_acts_for() -> None:

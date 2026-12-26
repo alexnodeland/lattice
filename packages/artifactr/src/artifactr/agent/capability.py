@@ -301,7 +301,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
     async def _stop_at_limit(
         self, ctx: Context, reached: TurnRequestsReached, captured: Sequence[ModelMessage]
     ) -> None:
-        """End a turn that reached its limit of requests: stopped, with its work kept (ADR-0118).
+        """End a turn that reached its limit of requests: stopped, with its work kept (ADR-0119).
 
         The run's messages up to there are saved as a finished run's are: the last are the results
         of the tools of its last response, which all ran before the limit was checked. What no

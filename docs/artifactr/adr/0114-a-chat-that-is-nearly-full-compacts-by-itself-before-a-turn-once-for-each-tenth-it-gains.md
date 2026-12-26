@@ -1,6 +1,6 @@
 # ADR-0114: A chat that is nearly full compacts by itself before a turn, once for each tenth it gains
 
-**Status:** Accepted
+**Status:** Accepted, amended by [0117](0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md) (its mark starts afresh after an undo)
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 

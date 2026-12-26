@@ -160,7 +160,7 @@ Decided by the owner on 2026-12-24:
 - [x] portalr: the exact tokens, the maximum and the model in the chat's menu ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423): [#1663](https://github.com/alexnodeland/lattice/pull/1663).
 - [ ] portalr: the sizes in the choice of model, the settings in the chat's menu and the account's, the notice before a compaction, what a full chat says and offers, and the three commands ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423). What a full chat says: [#1744](https://github.com/alexnodeland/lattice/pull/1744). The chat's settings and the notice: [#1780](https://github.com/alexnodeland/lattice/pull/1780). The commands: [#1821](https://github.com/alexnodeland/lattice/pull/1821). The sizes: [#1833](https://github.com/alexnodeland/lattice/pull/1833).
 - [ ] Summaries: written, checked, carried data, and untrusted causes. All but the causes: [#1689](https://github.com/alexnodeland/lattice/pull/1689).
-- [ ] artifactr ADR: taking a line out of a summary, adding one, redo and undo, and who may ([Amendment](#amendment-2026-12-26-how-much-stays-and-what-editing-a-summary-is), #1423).
+- [ ] artifactr: taking a line out of a summary, adding one, redo and undo, and who may ([artifactr ADR-0117](../artifactr/adr/0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md), #1423).
 - [ ] portalr: the line, the summary, edit, redo, undo, and `/compact`. `/compact`: [#1821](https://github.com/alexnodeland/lattice/pull/1821). The line, and the summary to read: [#1835](https://github.com/alexnodeland/lattice/pull/1835).
 - [ ] The search table, the agent's three tools, and search in the chat for people.
 - [ ] `search:other-chats`.
@@ -310,10 +310,11 @@ Two answers from the owner, now that the first parts are built, and what the lin
 - **Editing a summary is taking a line out, or adding one.** When this was proposed, a summary was free text. Each of its lines now rests on a quote that is checked letter for letter, so a line with a quote is never reworded. A person may take one out, or add one in their own words, which is marked as theirs.
 - **Redo with a note, undo, and every version kept** stay as proposed.
 - **Only people who may edit the chat do any of it,** never an agent or a connected app, though both may have a chat compacted. What an agent has read somewhere mustn't become what people are said to have decided.
-- **An ADR says how, before any code.**
+- **[artifactr ADR-0117](../artifactr/adr/0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md) says how.** An undo that the next message would reverse offers both steps in one press: stop compacting this chat by itself, and undo.
 - **The line in the chat** says "Older messages are summarized for the agent". "Earlier" would be untrue of the newest turns, which stay whole just above it. A line of the summary shows its quote and doesn't link to its message, which the log doesn't name ([portalr ADR-0117](../portalr/adr/0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md)).
 
 | Question | Decision, by the owner on 2026-12-26 |
 |---|---|
 | How much of a chat stays word for word? | A share of the chat |
 | What is editing a summary? | Taking lines out and adding one's own, and never rewording one that has a quote |
+| What does undo do where the chat would be compacted again at once? | It says so, and offers to stop that for this chat and undo, in one press |

@@ -1,6 +1,6 @@
 # ADR-0117: People take lines out of a summary and add their own, and every version can be put back
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 

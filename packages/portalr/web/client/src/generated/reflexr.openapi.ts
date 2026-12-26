@@ -1223,6 +1223,11 @@ export interface components {
             cursor: number;
             /** Dead Letters */
             dead_letters: number;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
             /** Enabled */
             enabled: boolean;
             /** Generation */

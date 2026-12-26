@@ -90,6 +90,7 @@ from artifactr.core.errors import (
 from artifactr.core.events import (
     PEOPLES_SECTIONS,
     SECTIONS,
+    TURN_REQUESTS,
     WORKSPACE_SCOPED,
     AddedLine,
     AppEvent,
@@ -297,6 +298,7 @@ __all__ = [
     "STRATEGIES",
     "TARGET_KINDS",
     "THREAD_TITLE_MAX",
+    "TURN_REQUESTS",
     "WORKSPACE_SCOPED",
     "AboveCeiling",
     "ActiveRun",

@@ -77,8 +77,9 @@ from artifactr.agent.shown import (
     unfollowed_told,
 )
 from artifactr.agent.tools import ARTIFACT_ARGUMENT, artifact_text, artifact_tools
-from artifactr.agent.turn_limit import TURN_REQUESTS, TurnRequestsReached
+from artifactr.agent.turn_limit import TurnRequestsReached
 from artifactr.core import (
+    TURN_REQUESTS,
     Artifact,
     ArtifactCreated,
     ArtifactId,

@@ -1,32 +1,58 @@
 """A turn's limit of requests to the model, which stops it with its work kept (ADR-0118)."""
 
+import contextlib
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import httpx2
 import pytest
 from pydantic_ai import (
     Agent,
+    DeferredToolRequests,
     FunctionToolset,
     ModelMessage,
     ModelMessagesTypeAdapter,
     ModelRequest,
     ModelResponse,
+    RunContext,
     ToolReturnPart,
+    UserPromptPart,
 )
+from pydantic_ai.exceptions import UsageLimitExceeded
+from pydantic_ai.usage import UsageLimits
 
-from artifactr.agent import ArtifactWorkspace, Runner, Session, TurnRequestsReached
-from artifactr.core import CreateThread, RunEnded, RunStarted, SetFocus
+from artifactr.agent import (
+    DEFAULT_REQUESTS,
+    ArtifactWorkspace,
+    EndedTurn,
+    Runner,
+    Session,
+    TurnRequestsReached,
+    function_model,
+)
+from artifactr.core import (
+    Actor,
+    AnswerDeferred,
+    CreateThread,
+    ExternalAgentActor,
+    RunEnded,
+    RunStarted,
+    SetFocus,
+    Thread,
+    UserActor,
+)
 from artifactr.workspace import InMemoryStorage, Limits, Workspace, Workspaces
 from lattice_core.litellm import litellm_model
-from lattice_core.settings import TURN_REQUESTS, SettingsDefaults
+from lattice_core.settings import KNOWN_SETTINGS, TURN_REQUESTS, SettingsDefaults, Value
 from tests.agent.conftest import (
     ALICE,
     Gate,
     MakeRunner,
     Script,
+    ask,
     call,
+    in_words,
     make_agent,
     say,
     settle,
@@ -90,6 +116,11 @@ async def test_a_turn_that_reaches_its_limit_is_stopped_with_its_work_kept(
     last = saved[-1]
     assert isinstance(last, ModelRequest)
     assert [p.content for p in last.parts if isinstance(p, ToolReturnPart)] == ["pong"]
+
+    kept, _ = await ws.kept_context(thread.id)
+    latest = await ws.thread_usage(thread.id)
+    assert kept.measured_tokens == latest.measured_tokens, "the thread kept what it measured"
+    assert kept.measured_tokens
 
     sent = started(await runner.send(ws, thread.id, "Go on."))
     await sent.wait()
@@ -200,3 +231,290 @@ async def test_a_message_posted_as_the_turn_stops_starts_the_next_turn(
         ("message", True),
         ("message", False),
     ], "the message that came meanwhile began a turn of its own"
+
+
+# ─── only the turn's own limit ends a turn this way ───────────────────────────
+
+
+def _delegating(limits: str) -> FunctionToolset[Session[Gate]]:
+    """A tool that asks a sub-agent for an answer, as an application's own agent may: ``limits``
+    says how it is run, with the turn's usage and limits, with its own limit, or on its own."""
+    tools = FunctionToolset[Session[Gate]]()
+    sub = Agent(function_model(lambda messages, info: say("Done.")))
+
+    @tools.tool
+    async def delegate(ctx: RunContext[Session[Gate]]) -> str:
+        """Ask the sub-agent."""
+        match limits:
+            case "turn's":
+                run = sub.run("Help.", usage=ctx.usage, usage_limits=ctx.usage_limits)
+            case "own request limit":
+                run = sub.run("Help.", usage=ctx.usage, usage_limits=UsageLimits(request_limit=1))
+            case "own token limit":
+                limit = UsageLimits(total_tokens_limit=1)
+                run = sub.run("Help.", usage=ctx.usage, usage_limits=limit)
+            case _:
+                run = sub.run("Help.")
+        return (await run).output
+
+    return tools
+
+
+async def _delegation(limits: str, requests: int, steps: int) -> tuple[Script, Workspace, Thread]:
+    ws = await _workspace(requests)
+    thread = await ws.create_thread("Launch")
+    script = Script(*[call("delegate", f"call_{i}") for i in range(1, steps + 1)], say("Fine."))
+    runner = Runner(make_agent(script, tools=[_delegating(limits)]), app=Gate())
+    try:
+        await started(await runner.send(ws, thread.id, "Delegate.")).wait()
+    finally:
+        await runner.drain()
+        await runner.aclose()
+    return script, ws, thread
+
+
+async def test_a_sub_agent_that_shares_the_turns_usage_counts_into_its_limit() -> None:
+    with pytest.raises(TurnRequestsReached) as reached:
+        await _delegation("turn's", requests=3, steps=2)
+    assert reached.value.limit == 3
+
+
+async def _ends(ws: Workspace, thread: Thread) -> list[RunEnded]:
+    return [e.event for e in await ws.read(threads={thread.id}) if isinstance(e.event, RunEnded)]
+
+
+async def test_a_sub_agent_that_shares_the_usage_counts_its_requests() -> None:
+    ws = await _workspace(3)
+    thread = await ws.create_thread("Launch")
+    script = Script(call("delegate", "call_1"), call("delegate", "call_2"), say("Fine."))
+    runner = Runner(make_agent(script, tools=[_delegating("turn's")]), app=Gate())
+    handle = started(await runner.send(ws, thread.id, "Delegate."))
+    with pytest.raises(TurnRequestsReached):
+        await handle.wait()
+    [ended] = await _ends(ws, thread)
+    assert (ended.status, ended.reason) == ("stopped", "turn_requests")
+    assert ended.usage is not None
+    assert ended.usage.requests == 3, "its own two, and the sub-agent's first"
+    sent = started(await runner.send(ws, thread.id, "Go on."))
+    await sent.wait()
+    last = script.requests[-1][-1]
+    assert isinstance(last, ModelRequest)
+    assert [type(p) for p in last.parts] == [ToolReturnPart, UserPromptPart]
+    assert [p.content for p in last.parts if isinstance(p, UserPromptPart)] == ["Go on."]
+    assert [p.tool_call_id for p in last.parts if isinstance(p, ToolReturnPart)] == ["call_2"], (
+        "the call the limit cut short is closed, and the turn goes on from there"
+    )
+
+
+@pytest.mark.parametrize("limits", ["own request limit", "own token limit"])
+async def test_a_limit_of_a_sub_agents_own_fails_the_run_as_before(limits: str) -> None:
+    ws = await _workspace(50)
+    thread = await ws.create_thread("Launch")
+    script = Script(call("delegate", "call_1"), say("Fine."))
+    runner = Runner(make_agent(script, tools=[_delegating(limits)]), app=Gate())
+    handle = started(await runner.send(ws, thread.id, "Delegate."))
+    with pytest.raises(UsageLimitExceeded) as raised:
+        await handle.wait()
+    await runner.drain()
+    await runner.aclose()
+    assert not isinstance(raised.value, TurnRequestsReached)
+    [ended] = await _ends(ws, thread)
+    assert (ended.status, ended.reason, ended.limit) == ("failed", None, None)
+    assert await ws.history(thread.id) == [], "a failed turn keeps none of its messages"
+
+
+async def test_a_sub_agent_with_a_usage_of_its_own_is_not_counted() -> None:
+    script, ws, thread = await _delegation("alone", requests=2, steps=1)
+    assert len(script.requests) == 2, "the turn's two requests, and the sub-agent's besides"
+    [ended] = await _ends(ws, thread)
+    assert (ended.status, ended.usage and ended.usage.requests) == ("completed", 2)
+
+
+async def test_an_applications_own_usage_limit_error_fails_the_run_as_before() -> None:
+    ws = await _workspace(50)
+    thread = await ws.create_thread("Launch")
+    tools = FunctionToolset[Session[Gate]]()
+
+    @tools.tool_plain
+    def spend() -> str:
+        """Run over a budget of the application's own."""
+        raise UsageLimitExceeded("The request limit of 50 requests is the turn's, it says.")
+
+    runner = Runner(make_agent(Script(call("spend")), tools=[tools]), app=Gate())
+    handle = started(await runner.send(ws, thread.id, "Spend."))
+    with pytest.raises(UsageLimitExceeded):
+        await handle.wait()
+    await runner.drain()
+    await runner.aclose()
+    [ended] = await _ends(ws, thread)
+    assert (ended.status, ended.reason) == ("failed", None), "the words of a message tell nothing"
+
+
+# ─── across a turn's pauses ───────────────────────────────────────────────────
+
+
+async def _paused(requests: int, *steps: ModelResponse) -> tuple[Script, Workspace, Thread, Any]:
+    """A chat whose turn made two requests and paused, asking which day, answered."""
+    ws = await _workspace(requests)
+    thread = await ws.create_thread("Launch")
+    script = Script(call("ping", "call_1"), ask("call_2"), *steps)
+    agent = make_agent(script, tools=[_ping()], ask=True, output_type=[str, DeferredToolRequests])
+    runner = Runner(agent, app=Gate())
+    paused = started(await runner.send(ws, thread.id, "Ping, then ask."))
+    await paused.wait()
+    answer = AnswerDeferred(run_id=paused.run_id, tool_call_id="call_2", answer=in_words("Monday"))
+    return script, ws, thread, (runner, await runner.answer(ws, answer))
+
+
+async def test_the_limit_holds_across_a_pause() -> None:
+    script, ws, thread, (runner, sent) = await _paused(
+        4, call("ping", "call_3"), call("ping", "call_4"), say("never reached")
+    )
+    with pytest.raises(TurnRequestsReached) as reached:
+        await started(sent).wait()
+    await runner.drain()
+    await runner.aclose()
+    assert len(script.requests) == 4, "two before the pause, two after: not four more"
+    assert reached.value.limit == 4
+    ends = await _ends(ws, thread)
+    assert [(e.status, e.reason, e.limit) for e in ends] == [("stopped", "turn_requests", 4)]
+    assert ends[0].usage is not None
+    assert ends[0].usage.requests == 2, "a segment's usage counts from its resumption"
+
+
+async def test_a_turn_resumed_with_nothing_left_ends_at_once_with_the_answers_kept() -> None:
+    script, ws, thread, (runner, sent) = await _paused(2, say("never reached"))
+    with pytest.raises(TurnRequestsReached):
+        await started(sent).wait()
+    await runner.drain()
+    await runner.aclose()
+    assert len(script.requests) == 2, "the resumed run sent no request"
+    [ended] = await _ends(ws, thread)
+    assert (ended.status, ended.reason, ended.limit) == ("stopped", "turn_requests", 2)
+    kept = [m for chunk in await ws.history(thread.id) for m in _messages(chunk.messages)]
+    last = kept[-1]
+    assert isinstance(last, ModelRequest)
+    assert [p.tool_call_id for p in last.parts if isinstance(p, ToolReturnPart)] == ["call_2"], (
+        "the answer the person gave is in the history"
+    )
+
+
+# ─── whose limit ──────────────────────────────────────────────────────────────
+
+BOB = UserActor(id="bob", name="Bob")
+
+
+class Layers:
+    """Settings that lower ``turn-requests`` for Bob alone, asked for each person the port is."""
+
+    def __init__(self, *, fail: Exception | None = None, answer: Value | None = None) -> None:
+        self.asked: list[tuple[str | None, tuple[str, ...]]] = []
+        self.fail, self.answer = fail, answer
+
+    async def values(
+        self,
+        tenant_id: str,
+        workspace_id: str | None,
+        person_id: str | None,
+        keys: Sequence[str],
+        /,
+    ) -> Mapping[str, Value]:
+        self.asked.append((person_id, tuple(keys)))
+        if self.fail is not None:
+            raise self.fail
+        if self.answer is not None:
+            return {TURN_REQUESTS: self.answer}
+        return {TURN_REQUESTS: 2 if person_id == "bob" else 3}
+
+
+async def _turn_of(actor: Actor, settings: Layers) -> RunEnded:
+    ws = await Workspaces(InMemoryStorage(), limits=Limits(settings)).open("t", "w", actor=ALICE)
+    thread = await ws.create_thread("Launch")
+    script = Script(*_pings(5), say("Done."))
+    runner = Runner(make_agent(script, tools=[_ping()]), app=Gate())
+    handle = started(await runner.send(ws.as_actor(actor), thread.id, "Ping."))
+    with contextlib.suppress(TurnRequestsReached):
+        await handle.wait()
+    await runner.drain()
+    await runner.aclose()
+    [ended] = await _ends(ws, thread)
+    return ended
+
+
+async def test_a_turn_has_the_limit_of_whom_it_acts_for() -> None:
+    settings = Layers()
+    assert (await _turn_of(ALICE, settings)).limit == 3
+    assert (await _turn_of(BOB, settings)).limit == 2
+    asked = [person for person, keys in settings.asked if keys == (TURN_REQUESTS,)]
+    assert asked == ["alice", "bob"], "each turn asks for its own person, and for this setting"
+
+
+async def test_a_client_acting_for_a_person_has_their_limit() -> None:
+    client = ExternalAgentActor(client_id="claude", on_behalf_of=BOB)
+    assert (await _turn_of(client, Layers())).limit == 2
+
+
+async def test_a_client_acting_for_no_one_has_the_workspaces_limit() -> None:
+    settings = Layers()
+    assert (await _turn_of(ExternalAgentActor(client_id="claude"), settings)).limit == 3
+    assert [person for person, keys in settings.asked if keys == (TURN_REQUESTS,)] == [None]
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [Layers(fail=RuntimeError("the store is down")), Layers(answer="many"), Layers(answer=True)],
+    ids=["the port fails", "not a number", "a switch"],
+)
+async def test_a_limit_that_cant_be_read_is_the_default_and_never_fails_the_turn(
+    settings: Layers, caplog: pytest.LogCaptureFixture
+) -> None:
+    ended = await _turn_of(ALICE, settings)
+    assert (ended.status, ended.limit) == ("completed", None), "the turn ran, with 50 requests"
+    assert ended.usage is not None
+    assert ended.usage.requests == 6
+    assert "couldn't be read, so it has 50" in caplog.text
+
+
+# ─── what reads a turn's end ──────────────────────────────────────────────────
+
+
+class Collected:
+    """A turn evaluator that keeps the turns it is given."""
+
+    def __init__(self) -> None:
+        self.outcomes: list[str] = []
+
+    def submit(self, turn: EndedTurn) -> None:
+        self.outcomes.append(turn.outcome)
+
+
+async def test_the_evaluators_are_told_it_was_stopped_not_completed() -> None:
+    ws = await _workspace(2)
+    thread = await ws.create_thread("Launch")
+    judged = Collected()
+    runner = Runner(
+        make_agent(Script(*_pings(2), say("Unreached.")), tools=[_ping()]),
+        app=Gate(),
+        evaluators=[judged],
+    )
+    with pytest.raises(TurnRequestsReached):
+        await started(await runner.send(ws, thread.id, "Ping.")).wait()
+    await runner.drain()
+    await runner.aclose()
+    assert judged.outcomes == ["stopped"], "a turn it did not finish is not one to score"
+
+
+async def test_a_turn_near_its_limit_is_not_warned_of_the_librarys_own() -> None:
+    """pydantic-ai warns at 40 requests of its default 50; warnings are errors in these tests."""
+    ws = await _workspace(50)
+    thread = await ws.create_thread("Launch")
+    script = Script(*_pings(45), say("Done."))
+    runner = Runner(make_agent(script, tools=[_ping()]), app=Gate())
+    await started(await runner.send(ws, thread.id, "Ping a lot.")).wait()
+    await runner.drain()
+    await runner.aclose()
+    assert len(script.requests) == 46
+
+
+def test_what_a_turn_has_where_its_setting_cant_be_read_is_what_lattice_core_declares() -> None:
+    assert KNOWN_SETTINGS[TURN_REQUESTS].default == DEFAULT_REQUESTS

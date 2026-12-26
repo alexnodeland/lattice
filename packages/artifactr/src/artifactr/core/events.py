@@ -570,6 +570,11 @@ class DeferredAnswered(_Event):
     approved: bool | None = None
 
 
+TURN_REQUESTS: Final = "turn_requests"
+"""The reason of a ``run_ended`` whose turn reached its limit of requests to the model: it is
+stopped, and its messages are kept (ADR-0118)."""
+
+
 class RunEnded(_Event):
     """An agent run ended."""
 
@@ -591,6 +596,17 @@ class RunEnded(_Event):
     """For ``turn_requests``, the limit the turn reached: the setting's value as the turn began,
     which the setting may since have left. ``None`` for every other end, and in events recorded
     before."""
+
+    @property
+    def kept(self) -> bool:
+        """Whether the thread's history keeps this run's messages.
+
+        It does if the run completed, or reached its limit of requests. A run stopped or failed
+        otherwise loses them.
+        """
+        return self.status == "completed" or (
+            self.status == "stopped" and self.reason == TURN_REQUESTS
+        )
 
 
 # ─── feedback ─────────────────────────────────────────────────────────────────

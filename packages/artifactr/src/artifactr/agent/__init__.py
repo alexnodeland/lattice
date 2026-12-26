@@ -50,14 +50,14 @@ from artifactr.agent.tools import (
     list_artifacts_text,
     submit,
 )
-from artifactr.agent.turn_limit import TURN_REQUESTS, TurnLimits, TurnRequestsReached
+from artifactr.agent.turn_limit import DEFAULT_REQUESTS, TurnLimits, TurnRequestsReached
 from lattice_core.models import is_local_model
 
 __all__ = [
     "ARTIFACT_ARGUMENT",
     "ARTIFACT_TOOLS",
     "ASK_USER",
-    "TURN_REQUESTS",
+    "DEFAULT_REQUESTS",
     "USE_MODEL",
     "ArtifactDraft",
     "ArtifactWorkspace",

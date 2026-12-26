@@ -1174,6 +1174,7 @@ class Workspace:
             Forbidden: If the handle's actor may not read runs.
             TypeError: If the settings' port answers with something that isn't a number.
         """
+        _check_text(person)
         await self.check(Access(action="artifactr:read_runs"))
         scope = self._scope
         return await self._context.limits.turn_requests(scope.tenant_id, scope.workspace_id, person)

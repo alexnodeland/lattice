@@ -42,6 +42,7 @@ from lattice_core.settings import (
     COMPACT_KEEP,
     CONTEXT_MAX,
     KNOWN_SETTINGS,
+    TURN_REQUESTS,
     AmountMap,
     FailedRead,
     SettingsDefaults,
@@ -467,3 +468,32 @@ async def test_a_reason_to_refuse_comes_after_every_other() -> None:
 async def test_without_settings_the_defaults_port_is_asked() -> None:
     ws = await _open(Limits(SettingsDefaults(KNOWN, operator={COMPACT_AT: 55})))
     assert (await _said(ws, "t1")).compact_at.value == 55
+
+
+# ─── a turn's requests (ADR-0118) ─────────────────────────────────────────────
+
+
+async def test_a_turns_requests_are_the_settings_for_the_person_it_acts_for() -> None:
+    port = Port({TURN_REQUESTS: 40}, {"bob": {TURN_REQUESTS: 7}})
+    limits = _limits(port)
+    assert await limits.turn_requests("t", "w", "bob") == 7
+    assert await limits.turn_requests("t", "w", "alice") == 40, "the workspace's, as theirs"
+    assert await limits.turn_requests("t", "w", None) == 40
+    assert port.asked == ["bob", "alice", None]
+
+
+async def test_a_turns_requests_are_what_lattice_core_declares_where_nothing_says() -> None:
+    assert await _limits().turn_requests("t", "w", "bob") == 50, "no port"
+    unknown = _limits(Port(unknown=[TURN_REQUESTS]))
+    assert await unknown.turn_requests("t", "w", "bob") == 50, "a port that has no such setting"
+
+
+@pytest.mark.parametrize("answer", ["fifty", True, 2.5])
+async def test_a_turns_requests_are_a_number(answer: Any) -> None:
+    class Odd(Port):
+        @override
+        async def values(self, *_: Any) -> Mapping[str, Value]:
+            return {TURN_REQUESTS: answer}
+
+    with pytest.raises(TypeError, match=TURN_REQUESTS):
+        await _limits(Odd()).turn_requests("t", "w", None)

@@ -18,14 +18,11 @@ from typing import Final
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.usage import RunUsage, UsageLimits
 
-__all__ = ["DEFAULT_REQUESTS", "TURN_REQUESTS", "TurnLimits", "TurnRequestsReached"]
+__all__ = ["DEFAULT_REQUESTS", "TurnLimits", "TurnRequestsReached"]
 
 DEFAULT_REQUESTS: Final = 50
 """What lattice-core declares for ``turn-requests``, which a test holds equal: what a turn has
 where its settings can't be read."""
-
-TURN_REQUESTS: Final = "turn_requests"
-"""The reason of a ``run_ended`` whose turn reached its limit of requests: stopped, work kept."""
 
 
 class TurnRequestsReached(UsageLimitExceeded):

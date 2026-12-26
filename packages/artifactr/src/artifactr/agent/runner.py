@@ -124,16 +124,12 @@ from artifactr.agent.summary import (
     sources,
     unseen,
 )
-from artifactr.agent.turn_limit import (
-    DEFAULT_REQUESTS,
-    TURN_REQUESTS,
-    TurnLimits,
-    TurnRequestsReached,
-)
+from artifactr.agent.turn_limit import DEFAULT_REQUESTS, TurnLimits, TurnRequestsReached
 from artifactr.core import (
     ASK_USER,
     NOTHING_NEW,
     NOTHING_TO_CLEAR,
+    TURN_REQUESTS,
     Actor,
     AgentActor,
     AnswerDeferred,

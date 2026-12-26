@@ -1,4 +1,4 @@
-import { allowedIn, filedBy, thumbs, useMe, workspaceOf } from "@portalr/client";
+import { allowedIn, filedBy, TURN_REQUESTS, thumbs, useMe, workspaceOf } from "@portalr/client";
 import {
   Ago,
   CommandButton,
@@ -82,7 +82,7 @@ function Runs() {
   const turnParts: RunParts[] = turnRuns.map((run) => ({
     key: run.id,
     name: `Turn ${run.id}`,
-    status: <RunStatus status={run.status} reason={run.reason} />,
+    status: <RunStatus status={run.status} limited={run.reason === TURN_REQUESTS} />,
     title: (
       <span data-portalr-replay="block">
         <TextLink

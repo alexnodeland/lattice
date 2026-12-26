@@ -794,8 +794,8 @@ test("a run's status is announced in words", async () => {
 test("a run stopped at its limit of requests says so, and a person's stop stays Stopped", async () => {
   const screen = await render(
     <>
-      <RunStatus status="stopped" reason="turn_requests" />
-      <RunStatus status="stopped" reason={null} />
+      <RunStatus status="stopped" limited />
+      <RunStatus status="stopped" limited={false} />
       <RunStatus status="stopped" />
     </>,
   );

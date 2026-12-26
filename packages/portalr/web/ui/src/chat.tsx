@@ -4,7 +4,7 @@
  */
 
 import { Field } from "@base-ui/react/field";
-import { type Artifactr, type ArtifactrV1, type Thumb, TURN_REQUESTS } from "@portalr/client";
+import type { Artifactr, ArtifactrV1, Thumb } from "@portalr/client";
 import {
   type DragEvent,
   type FormEvent,
@@ -1474,13 +1474,14 @@ const MEANS: Readonly<Record<Artifactr.Thread["mode"], string>> = {
  */
 export function RunStatus({
   status,
-  reason = null,
+  limited = false,
 }: {
   status: Artifactr.Run["status"];
-  reason?: string | null;
+  /** Whether it stopped at its limit of requests (the run's reason is `turn_requests`). */
+  limited?: boolean;
 }) {
   const [tone, words] =
-    status === "stopped" && reason === TURN_REQUESTS
+    status === "stopped" && limited
       ? (["stopped", "Reached its limit"] as const)
       : RUN_STATUS[status];
   return (

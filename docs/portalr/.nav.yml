@@ -126,6 +126,7 @@ nav:
   - adr/0112-what-waits-in-the-inbox-is-answered-in-the-inbox.md
   - adr/0113-automations-say-what-they-are-for-and-a-page-that-cant-be-read-keeps-its-frame.md
   - adr/0114-an-admin-page-opens-on-what-it-is-about.md
+  - adr/0115-a-setting-is-a-line-that-says-what-applies-and-opens-to-change-it.md
   - adr/0116-the-message-box-runs-a-line-that-is-a-command.md
   - adr/0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md
 - RFCs:

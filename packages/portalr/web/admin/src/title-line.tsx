@@ -41,8 +41,17 @@ function Held() {
 }
 
 /** A page's top, with the place for what acts on the page. */
-export function Top({ title, meta }: { title: string; meta: string }) {
-  return <PageHeader title={title} meta={meta} actions={<Held />} />;
+export function Top({
+  title,
+  meta,
+  focus = false,
+}: {
+  title: string;
+  meta: string;
+  /** Whether the title takes the focus as the page appears. */
+  focus?: boolean;
+}) {
+  return <PageHeader title={title} meta={meta} actions={<Held />} focus={focus} />;
 }
 
 /** A section's title, with the place for what acts on the section. */

@@ -1,12 +1,14 @@
 import { expect, test } from "vitest";
 import {
   amountsOf,
+  brieflyIn,
   labelOf,
   nameOf,
   numberOf,
   refusedWhy,
   said,
   sayIn,
+  sectionsOf,
   settersOf,
   settingRowsOf,
 } from "./settings";
@@ -49,8 +51,71 @@ test("a setting is named by what it limits, by its key, never the key itself", (
     "Kinds the agent edits directly in Auto",
   );
   expect(nameOf(state({ key: "new:one", description: "Days logs are kept." }))).toBe(
-    "Days logs are kept.",
+    "Days logs are kept",
   );
+});
+
+test("a line has a value in few words: as it is, one or two names, or how many of how many", () => {
+  const of = (universe: string[] | null, type = "amounts", labels = {}) =>
+    ({ ...RANGE, type, universe, labels }) as Parameters<typeof brieflyIn>[0];
+  const some = of(["read", "write", "run_code", "outbound"], "superset", { run_code: "runs code" });
+  expect(brieflyIn(RANGE, 64_000)).toBe("64,000");
+  expect([brieflyIn(RANGE, true), brieflyIn(RANGE, false)]).toEqual(["On", "Off"]);
+  expect(brieflyIn(some, [])).toBe("None");
+  expect(brieflyIn(some, ["run_code", "write"])).toBe("runs code, write");
+  expect(brieflyIn(some, ["read", "run_code", "write"])).toBe("3 of 4");
+  // A tool's label is its risk, which doesn't say which tool it is.
+  expect(brieflyIn(of(["get_view"], "subset", { get_view: "reads" }), ["get_view"])).toBe(
+    "get_view",
+  );
+  expect(brieflyIn(of(["fast", "standard"]), {})).toBe("None");
+  expect(brieflyIn(of(["fast", "standard"]), { fast: 64_000 })).toBe("1 of 2");
+  // What no kind lists any more still counts, and never as more than there are.
+  expect(brieflyIn(of(null), { gone: 1 })).toBe("1 of 1");
+});
+
+test("a choice is called the same on its line, in its list and in every sentence, its own words beneath", () => {
+  const kind: Parameters<typeof brieflyIn>[0] = {
+    ...RANGE,
+    type: "choice",
+    universe: ["newest", "words"],
+    labels: { newest: "The newest part stays whole", words: "Nothing is ever summarized" },
+    rule: "nearest",
+  };
+  const [row] = settingRowsOf(
+    [state({ key: "compact:how", kind, tenant: null, ceiling: "newest", effective: "words" })],
+    false,
+    (id) => id,
+  );
+  expect(row).toMatchObject({
+    brief: "Nothing summarized",
+    effective: "Nothing summarized",
+    ceiling: "Yours to choose here. Unset, it is Newest part whole: the operator's value.",
+    choiceLines: { newest: "The newest part stays whole", words: "Nothing is ever summarized" },
+  });
+  expect(row?.kind.labels?.newest).toBe("Newest part whole");
+  // A choice with no short names keeps the registry's, and says them once.
+  const [other] = settingRowsOf(
+    [state({ key: "new:one", kind, tenant: null, ceiling: "newest", effective: "words" })],
+    false,
+    (id) => id,
+  );
+  expect([other?.brief, other?.choiceLines]).toEqual(["Nothing is ever summarized", {}]);
+});
+
+test("the settings are in sections in the page's order, and what no section holds is last", () => {
+  const keys = ["new:one", "connect-tools:solidcraft", "compact:next", "taint:ask", "context-max"];
+  const rows = settingRowsOf(
+    keys.map((key) => state({ key })),
+    false,
+    (id) => id,
+  );
+  expect(sectionsOf(rows).map(({ title, rows: held }) => [title, held.map((r) => r.key)])).toEqual([
+    ["Chats", ["compact:next", "context-max"]],
+    ["Once an agent has read something from outside", ["taint:ask"]],
+    ["Connected apps", ["connect-tools:solidcraft"]],
+    ["Other", ["new:one"]],
+  ]);
 });
 
 test("a clamped value says why: the settings now allow more, or less", () => {
@@ -107,6 +172,31 @@ test("a superset is at least the layer above's, and clamped when more is asked f
   expect(nameOf(state({ key: "admin-high:different-approver" }))).toBe(
     "Admin actions a second person approves",
   );
+});
+
+test("a long list that applies whole isn't said again as the most there may be", () => {
+  const offered = (ceiling: string[], effective: string[]) =>
+    settingRowsOf(
+      [
+        state({
+          key: "connect-tools:freecad",
+          kind: {
+            type: "subset",
+            low: null,
+            high: null,
+            universe: ["a", "b", "c", "d"],
+            rule: "narrows",
+          },
+          ceiling,
+          effective,
+        }),
+      ],
+      false,
+      (id) => id,
+    )[0]?.ceiling;
+  expect(offered(["a", "b", "c"], ["a", "b", "c"])).toBe("At most these: the operator's value.");
+  expect(offered(["a", "b", "c"], ["a", "b"])).toBe("At most a, b, c: the operator's value.");
+  expect(offered(["a", "b"], ["a", "b"])).toBe("At most a, b: the operator's value.");
 });
 
 test("a value is said as a number, or names, or none", () => {

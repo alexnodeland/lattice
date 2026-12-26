@@ -9,7 +9,28 @@ When("they open Settings for the tenant", async ({ page }) => {
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("Settings");
   await expect(heading).toBeFocused();
-  await expect(page.getByRole("list", { name: "Settings on the tenant" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Connected apps, on the tenant" })).toBeVisible();
+});
+
+/** A setting's line: its name, and in few words what applies. */
+const lineOf = (page: Page, name: string) =>
+  page
+    .getByRole("main")
+    .getByRole("button")
+    .and(page.locator("[aria-expanded]"))
+    .filter({
+      has: page.getByText(name, { exact: true }),
+    });
+
+When("they open {string}", async ({ page }, name: string) => {
+  const line = lineOf(page, name);
+  await expect(line).toHaveAttribute("aria-expanded", "false");
+  await line.click();
+  await expect(line).toHaveAttribute("aria-expanded", "true");
+});
+
+Then("the line of {string} says {int}", async ({ page }, name: string, value: number) => {
+  await expect(lineOf(page, name).getByText(`${value}`, { exact: true })).toBeVisible();
 });
 
 When("they lower {string} to {int}", async ({ page }, name: string, value: number) => {

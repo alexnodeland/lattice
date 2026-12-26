@@ -10,6 +10,7 @@ import { choose } from "@portalr/ui/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { open as opened } from "./test/admin";
+import { unfold } from "./test/unfold";
 
 type Row = { value: number | null; version: number; by: { kind: "user"; id: string }; at: string };
 
@@ -290,6 +291,7 @@ test("where grantr doesn't allow narrowing them, they're not on the rail, nor fo
 
 test("each setting is named by what it limits, with what applies, its ceiling and who set it", async () => {
   const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "FreeCAD's tries an hour");
   const field = screen.getByRole("textbox", { name: "FreeCAD's tries an hour" });
   await expect.element(field).toHaveValue("");
   await expect
@@ -299,8 +301,97 @@ test("each setting is named by what it limits, with what applies, its ceiling an
   expect(screen.getByText(KEY).elements()).toHaveLength(0);
 });
 
+test("each setting is one line with what applies, in its section, and opens to its field", async () => {
+  names = true;
+  tiersListed = true;
+  rows.set("notes", { value: 12, version: 1, by: { kind: "user", id: "alice" }, at });
+  const { screen } = await open("/t/acme/settings?workspace=notes");
+  const headings = () =>
+    screen
+      .getByRole("main")
+      .getByRole("heading", { level: 2 })
+      .elements()
+      .map((one) => one.textContent);
+  await expect.poll(headings).toEqual(["Approvals", "Connected apps"]);
+  const lines = screen
+    .getByRole("list", { name: "Connected apps, in notes" })
+    .getByRole("button", { expanded: false });
+  expect(lines.elements().map((one) => one.textContent)).toEqual([
+    "FreeCAD's tries an hourSet here12",
+    "FreeCAD's toolsget_objects, get_view",
+  ]);
+  // Nothing can be changed, and nothing asks to be, until a line is opened.
+  expect(screen.getByRole("textbox").elements()).toHaveLength(0);
+  expect(screen.getByRole("button", { name: /^Save/ }).elements()).toHaveLength(0);
+  await unfold(screen, "FreeCAD's tries an hour");
+  await expect.element(screen.getByRole("textbox")).toHaveValue("12");
+  await expect.element(screen.getByRole("button", { name: /^Save/ })).toBeVisible();
+  await unfold(screen, "FreeCAD's tries an hour");
+  await expect.element(screen.getByRole("textbox")).not.toBeInTheDocument();
+});
+
+test("Save stands out once there is something to save", async () => {
+  const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "FreeCAD's tries an hour");
+  const save = screen.getByRole("button", { name: "Save FreeCAD's tries an hour" });
+  await expect.element(save).toBeVisible();
+  const fill = () => getComputedStyle(save.element()).backgroundColor;
+  const quiet = fill();
+  const field = screen.getByRole("textbox", { name: "FreeCAD's tries an hour" });
+  await field.fill("12");
+  await expect.poll(fill).not.toBe(quiet);
+  await field.fill("");
+  await expect.poll(fill).toBe(quiet);
+});
+
+test("a refusal opens its setting again where the reader closed it meanwhile", async () => {
+  rows.set("", { value: 20, version: 1, by: { kind: "user", id: "alice" }, at });
+  let answer = () => {};
+  held = new Promise((resolve) => {
+    answer = resolve;
+  });
+  const { screen } = await open("/t/acme/settings?workspace=notes");
+  await unfold(screen, "FreeCAD's tries an hour");
+  await screen.getByRole("textbox", { name: "FreeCAD's tries an hour" }).fill("25");
+  await screen.getByRole("button", { name: "Save FreeCAD's tries an hour" }).click();
+  await unfold(screen, "FreeCAD's tries an hour");
+  await expect.element(screen.getByRole("textbox")).not.toBeInTheDocument();
+  answer();
+  await expect.element(screen.getByText(/wasn't changed: it may be at most 20 here/)).toBeVisible();
+});
+
+test("a change someone else made first opens its setting again too", async () => {
+  racing = true;
+  let answer = () => {};
+  held = new Promise((resolve) => {
+    answer = resolve;
+  });
+  const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "FreeCAD's tries an hour");
+  await screen.getByRole("textbox", { name: "FreeCAD's tries an hour" }).fill("15");
+  await screen.getByRole("button", { name: "Save FreeCAD's tries an hour" }).click();
+  await unfold(screen, "FreeCAD's tries an hour");
+  await expect.element(screen.getByRole("textbox")).not.toBeInTheDocument();
+  answer();
+  await expect.element(screen.getByText(/was changed by someone else/)).toBeVisible();
+});
+
+test.each([
+  [1280, true],
+  [390, false],
+])("at %i pixels Where is on the title's line: %s", async (px, beside) => {
+  await page.viewport(px, 900);
+  const { screen } = await open("/t/acme/settings");
+  const title = screen.getByRole("heading", { level: 1, name: "Settings" });
+  const where = screen.getByRole("combobox", { name: "Where" });
+  await expect.element(where).toBeVisible();
+  const [a, b] = [title, where].map((one) => one.element().getBoundingClientRect());
+  expect((b?.top ?? 0) < (a?.bottom ?? 0)).toBe(beside);
+});
+
 test("a value is lowered at the version read, said, and the focus stays where it was", async () => {
   const { screen } = await open("/t/acme/settings?workspace=notes");
+  await unfold(screen, "FreeCAD's tries an hour");
   const field = screen.getByRole("textbox", { name: "FreeCAD's tries an hour" });
   // The status is there, empty, before anything is said, so what is said is announced.
   await expect.element(field).toBeVisible();
@@ -341,6 +432,7 @@ test("a value sent again while it is under way is sent once", async () => {
     answer = resolve;
   });
   const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "FreeCAD's tries an hour");
   const field = screen.getByRole("textbox", { name: "FreeCAD's tries an hour" });
   await field.fill("12");
   (field.element() as HTMLElement).focus();
@@ -358,6 +450,7 @@ test("a value sent again while it is under way is sent once", async () => {
 test("a raise is refused on the field, in the page's words, naming the ceiling and who set it", async () => {
   rows.set("", { value: 20, version: 1, by: { kind: "user", id: "alice" }, at });
   const { screen } = await open("/t/acme/settings?workspace=notes");
+  await unfold(screen, "FreeCAD's tries an hour");
   await expect
     .element(screen.getByText("Applies: 20. At most 20: the tenant's value."))
     .toBeVisible();
@@ -380,6 +473,7 @@ test("a raise is refused on the field, in the page's words, naming the ceiling a
 test("a change someone made first is said, focused, and the setting shown as it is now", async () => {
   racing = true;
   const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "FreeCAD's tries an hour");
   await screen.getByRole("textbox", { name: "FreeCAD's tries an hour" }).fill("9");
   await screen.getByRole("button", { name: "Save FreeCAD's tries an hour" }).click();
   const told = screen.getByText(/was changed by someone else since you read it/);
@@ -400,6 +494,7 @@ test("a value the operator has since lowered below is said not to apply, and unk
   rows.set("", { value: 90, version: 2, by: { kind: "user", id: "alice" }, at });
   unknown = ["connect-per-hour:retired"];
   const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "FreeCAD's tries an hour");
   await expect
     .element(
       screen.getByText("What is set here doesn't apply: 60 does, as no more is allowed now."),
@@ -413,7 +508,9 @@ test("a value the operator has since lowered below is said not to apply, and unk
 test("the level is chosen in the address", async () => {
   const { screen, router } = await open("/t/acme/settings");
   await choose(screen, "Where", "Workspace plans");
-  await expect.element(screen.getByRole("list", { name: "Settings in plans" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("list", { name: "Connected apps, in plans" }))
+    .toBeVisible();
   expect(router.state.location.search).toEqual({ workspace: "plans" });
 });
 
@@ -423,6 +520,7 @@ test("two submits in one tick send once", async () => {
     answer = resolve;
   });
   const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "FreeCAD's tries an hour");
   await screen.getByRole("textbox", { name: "FreeCAD's tries an hour" }).fill("12");
   const form = (
     screen.getByRole("textbox", { name: "FreeCAD's tries an hour" }).element() as HTMLInputElement
@@ -441,6 +539,7 @@ test("a late answer doesn't take the focus from where the reader moved to", asyn
     answer = resolve;
   });
   const { screen } = await open("/t/acme/settings?workspace=notes");
+  await unfold(screen, "FreeCAD's tries an hour");
   await screen.getByRole("textbox", { name: "FreeCAD's tries an hour" }).fill("25");
   await screen.getByRole("button", { name: "Save FreeCAD's tries an hour" }).click();
   const elsewhere = screen.getByRole("combobox", { name: "Where" });
@@ -454,6 +553,7 @@ test("a late answer doesn't take the focus from where the reader moved to", asyn
 
 test("the same refusal twice takes the field's focus again", async () => {
   const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "FreeCAD's tries an hour");
   const field = screen.getByRole("textbox", { name: "FreeCAD's tries an hour" });
   const save = screen.getByRole("button", { name: "Save FreeCAD's tries an hour" });
   await field.fill("lots");
@@ -469,6 +569,7 @@ test("an unset after someone else's change leaves the field empty", async () => 
   rows.set("", { value: 7, version: 1, by: { kind: "user", id: "alice" }, at });
   sameValueRace = true;
   const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "FreeCAD's tries an hour");
   const field = screen.getByRole("textbox", { name: "FreeCAD's tries an hour" });
   await field.fill("9");
   await screen.getByRole("button", { name: "Save FreeCAD's tries an hour" }).click();
@@ -483,6 +584,7 @@ test("an unset after someone else's change leaves the field empty", async () => 
 test("a workspace's tools are checked, each with its risk, and those the tenant leaves out can't be", async () => {
   names = true;
   const { screen } = await open("/t/acme/settings?workspace=notes");
+  await unfold(screen, "FreeCAD's tools");
   const group = screen.getByRole("group", { name: "FreeCAD's tools" });
   const view = group.getByRole("checkbox", { name: "get_view (reads)" });
   await expect.element(view).toBeChecked();
@@ -505,6 +607,7 @@ test("a workspace's tools are checked, each with its risk, and those the tenant 
 test("a workspace adds tiers that need approval, and can't take out those the tenant asks for", async () => {
   tiersListed = true;
   const { screen } = await open("/t/acme/settings?workspace=notes");
+  await unfold(screen, "Tiers that need approval");
   const group = screen.getByRole("group", { name: "Tiers that need approval" });
   await expect
     .element(group)
@@ -532,6 +635,7 @@ test("a tool set here that the tenant no longer offers isn't checked, and is lef
   names = true;
   tools.set("notes", { value: ["create_object", "get_view"], version: 2 });
   const { screen } = await open("/t/acme/settings?workspace=notes");
+  await unfold(screen, "FreeCAD's tools");
   const group = screen.getByRole("group", { name: "FreeCAD's tools" });
   await expect
     .element(group.getByRole("checkbox", { name: "create_object (edits)" }))
@@ -546,6 +650,7 @@ test("a refused change of tools is said on the group, and its first box takes th
   names = true;
   refusingTools = true;
   const { screen } = await open("/t/acme/settings?workspace=notes");
+  await unfold(screen, "FreeCAD's tools");
   await screen.getByRole("button", { name: "Save FreeCAD's tools" }).click();
   const group = screen.getByRole("group", { name: "FreeCAD's tools" });
   await expect
@@ -560,6 +665,7 @@ test("tools someone changed first are said, and what was tried stays checked", a
   names = true;
   racingTools = true;
   const { screen } = await open("/t/acme/settings?workspace=notes");
+  await unfold(screen, "FreeCAD's tools");
   const group = screen.getByRole("group", { name: "FreeCAD's tools" });
   await group.getByRole("checkbox", { name: "get_objects (reads)" }).click();
   await screen.getByRole("button", { name: "Save FreeCAD's tools" }).click();
@@ -576,16 +682,16 @@ test("tools someone changed first are said, and what was tried stays checked", a
 test("a tenant's admin has every workspace, past the 99 a read asks about", async () => {
   many = true;
   const { screen } = await open("/t/acme/settings?workspace=w219");
-  await expect.element(screen.getByRole("list", { name: "Settings in w219" })).toBeVisible();
+  await expect.element(screen.getByRole("list", { name: "Connected apps, in w219" })).toBeVisible();
 });
 
 test("a workspace's admin past the 99 is told where to change the rest", async () => {
   many = true;
   const { screen } = await open("/t/acme/settings", ["grantr:manage_settings@w100"]);
-  await expect.element(screen.getByRole("list", { name: "Settings in w100" })).toBeVisible();
+  await expect.element(screen.getByRole("list", { name: "Connected apps, in w100" })).toBeVisible();
   await expect
-    .element(screen.getByRole("combobox", { name: "Where" }))
-    .toHaveAccessibleDescription(/Only the first 99 workspaces by name are checked here/);
+    .element(screen.getByText(/^Only the first 99 workspaces by name are checked here/))
+    .toBeVisible();
 });
 
 test("a workspace the tenant doesn't have is said not to exist", async () => {
@@ -597,7 +703,9 @@ test("a workspace's admin finds Settings, and only the workspaces they administe
   const { screen, router } = await open("/t/acme", ["grantr:manage_settings@plans"]);
   const rail = screen.getByRole("navigation", { name: "Tenant" });
   await rail.getByRole("link", { name: "Settings" }).click();
-  await expect.element(screen.getByRole("list", { name: "Settings in plans" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("list", { name: "Connected apps, in plans" }))
+    .toBeVisible();
   expect(router.state.location.pathname).toBe("/t/acme/settings");
   await screen.getByRole("combobox", { name: "Where" }).click();
   // The list opens after the click resolves, a frame or more later: read once it has.

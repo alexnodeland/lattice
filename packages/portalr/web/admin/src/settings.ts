@@ -5,7 +5,7 @@
  * applies instead.
  */
 
-import { type createQueries, type GrantrApi, type Names, workspaceOf } from "@portalr/client";
+import { type createQueries, type GrantrApi, type Names, WAYS, workspaceOf } from "@portalr/client";
 import { actor } from "./audit";
 import { numbers } from "./format";
 
@@ -25,6 +25,10 @@ export interface SettingRow {
   readonly name: string;
   readonly description: string;
   readonly kind: SettingState["kind"];
+  /** What each of a choice's names means, where its name here is a short one of admin's. */
+  readonly choiceLines: Readonly<Record<string, string>>;
+  /** What applies at this level, in as few words as a line has room for. */
+  readonly brief: string;
   /** What applies at this level, said, and as it is. */
   readonly effective: string;
   readonly effectiveValue: Value;
@@ -76,6 +80,38 @@ export function said(value: Said): string {
 export const sayIn = (kind: SettingState["kind"], value: Said): string =>
   (typeof value === "string" && kind.type === "choice" && kind.labels?.[value]) || said(value);
 
+/**
+ * A value in as few words as a setting's line has room for: a switch, a number or a choice as it
+ * is, one or two names in words, and more of them, or numbers for each name, as how many of how
+ * many. The setting says it in full once it is opened.
+ */
+export function brieflyIn(kind: SettingState["kind"], value: Said): string {
+  if (typeof value === "boolean") {
+    return value ? "On" : "Off";
+  }
+  if (typeof value === "number" || typeof value === "string") {
+    return sayIn(kind, value);
+  }
+  const names = isNames(value) ? value : Object.keys(value);
+  if (names.length === 0) {
+    return "None";
+  }
+  // A superset's labels say what each name is; a subset's, such as a tool's, only its risk.
+  const words = kind.type === "superset" ? kind.labels : undefined;
+  return isNames(value) && names.length < 3
+    ? names.map((name) => words?.[name] ?? name).join(", ")
+    : `${names.length} of ${Math.max(names.length, kind.universe?.length ?? 0)}`;
+}
+
+/**
+ * What each name of a choice is called here, by its setting's key: the registry's own words for it
+ * are a sentence, which is said beneath once the setting is opened. A test holds that every choice
+ * lattice-core declares has them.
+ */
+const CHOICES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "compact:how": WAYS,
+};
+
 const SETTERS = {
   default: "the default",
   operator: "the operator's value",
@@ -94,9 +130,9 @@ const LABELS: Readonly<Record<string, string>> = {
   "agent-writes:direct": "Kinds the agent edits directly in Auto",
   "approve:tiers": "Tiers that need approval",
   "approve-within": "Minutes an approval waits for an answer",
-  "taint:ask": "Calls a tainted run needs approval for",
-  "taint:narrow": "Calls a tainted run may make only narrowed",
-  "taint:deny": "Calls a tainted run may not make",
+  "taint:ask": "Calls that then need approval",
+  "taint:narrow": "Calls that may then be made only narrowed",
+  "taint:deny": "Calls that may then not be made",
   "admin-high:different-approver": "Admin actions a second person approves",
   "compact:auto": "Compact a long chat by itself",
   "compact:at": "How full a chat gets, in percent, before it is compacted",
@@ -105,8 +141,38 @@ const LABELS: Readonly<Record<string, string>> = {
   "context-max": "Most tokens a chat may use, for each model",
 };
 
-/** A setting's name: its label, or, for one this admin doesn't know yet, its sentence. */
-export const nameOf = (state: SettingState): string => LABELS[state.key] ?? state.description;
+/**
+ * The page's sections, in order, each with how the keys it holds begin: by its start, so another
+ * app's settings, or another of a chat's, joins its section without a change here.
+ */
+const SECTIONS: readonly (readonly [title: string, starts: readonly string[]])[] = [
+  ["Chats", ["compact:", "context-max"]],
+  ["Approvals", ["approve", "admin-high:", "agent-writes:"]],
+  ["Once an agent has read something from outside", ["taint:"]],
+  ["Connected apps", ["connect-"]],
+];
+
+/** The rows in their sections, each in grantr's order; what no section holds is under "Other". */
+export function sectionsOf(
+  rows: readonly SettingRow[],
+): { readonly title: string; readonly rows: readonly SettingRow[] }[] {
+  const titled = rows.map((row) => ({
+    row,
+    title:
+      SECTIONS.find(([, starts]) => starts.some((start) => row.key.startsWith(start)))?.[0] ??
+      "Other",
+  }));
+  return [...SECTIONS.map(([title]) => title), "Other"]
+    .map((title) => ({
+      title,
+      rows: titled.filter((each) => each.title === title).map((each) => each.row),
+    }))
+    .filter((section) => section.rows.length > 0);
+}
+
+/** A setting's name: its label, or, for one this admin doesn't know yet, its sentence, less its stop. */
+export const nameOf = (state: SettingState): string =>
+  LABELS[state.key] ?? state.description.replace(/\.$/u, "");
 
 /**
  * Why what is set here doesn't apply: the settings now allow no less than it, or a layer above,
@@ -133,6 +199,7 @@ function clampedOf(state: SettingState, value: Value): string {
  * How far a level may go: at most the layer above's, or, for a superset, at least it; a switch
  * may be turned off, and on only where the layer above leaves it on; amounts are held for the
  * names the layer above has. A preference may be anything, whatever the layer above chose.
+ * A long list of names is "these" where it is the one just said to apply.
  */
 function boundOf(state: SettingState): string {
   const by = SETTERS[state.ceiling_set_by];
@@ -147,7 +214,9 @@ function boundOf(state: SettingState): string {
   if (state.kind.type === "amounts" && Object.keys(state.ceiling).length === 0) {
     return `Nothing above sets a maximum: ${by}.`;
   }
-  return `${state.kind.type === "superset" ? "At least" : "At most"} ${said(state.ceiling)}: ${by}.`;
+  const { ceiling } = state;
+  const same = isNames(ceiling) && ceiling.length > 2 && said(ceiling) === said(state.effective);
+  return `${state.kind.type === "superset" ? "At least" : "At most"} ${same ? "these" : said(ceiling)}: ${by}.`;
 }
 
 /** Each setting at a level as the page shows it, with who set it there named as `names` does. */
@@ -156,13 +225,20 @@ export function settingRowsOf(
   workspace: boolean,
   names: Names,
 ): SettingRow[] {
-  return states.map((state) => {
+  return states.map((declared) => {
+    const short = CHOICES[declared.key];
+    const labels = declared.kind.labels ?? {};
+    const state = short
+      ? { ...declared, kind: { ...declared.kind, labels: { ...labels, ...short } } }
+      : declared;
     const here = workspace ? state.workspace : state.tenant;
     return {
       key: state.key,
       name: nameOf(state),
       description: state.description,
       kind: state.kind,
+      choiceLines: short ? labels : {},
+      brief: brieflyIn(state.kind, state.effective),
       effective: sayIn(state.kind, state.effective),
       effectiveValue: state.effective,
       ceiling: boundOf(state),

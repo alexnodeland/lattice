@@ -59,3 +59,22 @@ test("what is deleted, or isn't an element, isn't drawn", () => {
   expect(glance(undefined)).toBeNull();
   expect(glance("elements")).toBeNull();
 });
+
+test("a drawing of many long strokes is thinned to what a card can show", () => {
+  const stroke = (row: number) => ({
+    type: "freedraw",
+    x: 0,
+    y: row,
+    width: 1_999,
+    height: 1,
+    points: Array.from({ length: 2_000 }, (_, at) => [at, at % 2]),
+  });
+  const strokes = Array.from({ length: 200 }, (_, row) => [`s${row}`, stroke(row)] as const);
+  const seen = glance(Object.fromEntries(strokes));
+  const { path, box } = seen as { path: string; box: string };
+  expect(path.length).toBeLessThan(60_000);
+  // Each still runs from its first point to its last.
+  expect(path.match(/M/g)).toHaveLength(200);
+  expect(path.startsWith("M0 0L")).toBe(true);
+  expect(box).toBe("0 0 1999 200");
+});

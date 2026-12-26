@@ -11,7 +11,7 @@ import {
 } from "@portalr/ui";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type FileGroup, GROUPS, groupOf, iconOf } from "../../../../../../../file-kinds";
 import { useFirstPages } from "../../../../../../../first-pages";
 import { NATIVE } from "../../../../../../../native";
@@ -53,15 +53,18 @@ export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/artifacts/
 /** How far below the window a file's first page is read: about a row of cards. */
 const AHEAD = "200px";
 
-/** A card that says when it is first seen. */
-function SeenCard({ onSeen, ...card }: ComponentProps<typeof FileCard> & { onSeen: () => void }) {
+/** A card that says, by its file's id, when it comes near the window and when it leaves. */
+function NearCard({
+  id,
+  onNear,
+  ...card
+}: ComponentProps<typeof FileCard> & { id: string; onNear: (id: string, near: boolean) => void }) {
   const box = useRef<HTMLLIElement>(null);
-  const { seen } = useNear(box, AHEAD);
+  const { near } = useNear(box, AHEAD);
   useEffect(() => {
-    if (seen) {
-      onSeen();
-    }
-  }, [seen, onSeen]);
+    onNear(id, near);
+    return () => onNear(id, false);
+  }, [id, near, onNear]);
   return <FileCard ref={box} {...card} />;
 }
 
@@ -90,12 +93,15 @@ function Artifacts() {
       ),
     [read],
   );
-  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
-  const pages = useFirstPages(
-    context,
-    tenant,
-    workspace,
-    [...seen].flatMap((id) => held.get(id) ?? []),
+  const [near, setNear] = useState<ReadonlySet<string>>(new Set());
+  const onNear = useCallback(
+    (id: string, now: boolean) =>
+      setNear((held) =>
+        held.has(id) === now
+          ? held
+          : new Set(now ? [...held, id] : [...held].filter((each) => each !== id)),
+      ),
+    [],
   );
   const all = Object.values(snapshot.state.artifacts)
     .filter((artifact) => !artifact.archived)
@@ -103,6 +109,13 @@ function Artifacts() {
     .sort(newestFirst);
   const chosen = kind !== undefined && Object.hasOwn(GROUPS, kind) ? (kind as FileGroup) : "all";
   const listed = chosen === "all" ? all : all.filter((each) => groupOf(each.kind) === chosen);
+  const pages = useFirstPages(
+    context,
+    tenant,
+    workspace,
+    // In the order they are shown.
+    listed.flatMap(({ id }) => (near.has(id) ? (held.get(id) ?? []) : [])),
+  );
   // Only the groups there are, and the one chosen, which may have lost its last file.
   const groups = (Object.keys(GROUPS) as FileGroup[])
     .map((group) => ({
@@ -177,15 +190,12 @@ function Artifacts() {
                   ),
                 };
                 return row?.paged ? (
-                  <SeenCard
+                  <NearCard
                     key={artifact.id}
+                    id={artifact.id}
                     {...card}
-                    page={seen.has(artifact.id) ? pages.get(artifact.id) : null}
-                    onSeen={() =>
-                      setSeen((now) =>
-                        now.has(artifact.id) ? now : new Set([...now, artifact.id]),
-                      )
-                    }
+                    page={near.has(artifact.id) ? pages.get(artifact.id) : null}
+                    onNear={onNear}
                   />
                 ) : (
                   <FileCard key={artifact.id} {...card} />

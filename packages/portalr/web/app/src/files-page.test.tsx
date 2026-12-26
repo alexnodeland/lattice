@@ -1,7 +1,7 @@
 /**
  * The Files page (portalr ADR-0110): each file a card with a picture of what it holds, a filter by
- * the kinds there are, kept in the address, and native files' first pages, read only as they are
- * seen, two at a time, and no more once the server says to wait.
+ * the kinds there are, kept in the address, and native files' first pages, read only while they are
+ * in sight, two at a time, so many a minute, and no more once the server says to wait.
  */
 
 import { afterEach, expect, test, vi } from "vitest";
@@ -11,6 +11,7 @@ import { AT, manifest, PNG } from "./test/files";
 import { ALICE, at, serve } from "./test/log";
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -167,27 +168,90 @@ test("once the server says to wait, no more first pages are asked for", async ()
   answer(new Response(PNG));
   await expect.poll(() => asked).toHaveLength(3);
   answer(new Response("{}", { status: 429, headers: { "Retry-After": "1" } }));
-  // Every card not answered shows what is known of its file.
-  for (const id of ["b", "c", "d"]) {
+  // One already on its way may still come; the others show what is known of their files.
+  answer(new Response(PNG));
+  for (const id of ["b", "d"]) {
     await expect.element(screen.getByText(`Outline of ${id}`)).toBeVisible();
   }
+  await expect.poll(() => document.querySelectorAll("li img")).toHaveLength(2);
   await new Promise((done) => setTimeout(done, 1_300));
   expect(asked).toHaveLength(3);
 });
 
-test("a file out of sight isn't read until it is scrolled to", async () => {
-  await page.viewport(1280, 900);
+/** A page of many documents, whose first pages come at once; `asked` has each one's file. */
+async function many(count: number) {
+  // A few cards at a time.
+  await page.viewport(700, 400);
   const asked: string[] = [];
-  const held = Array.from({ length: 40 }, (_, index) => document_(`doc${index}`));
-  const { screen } = await files(held, {
-    paged: async (path) => {
-      asked.push(/files\/(\w+)/.exec(path)?.[1] ?? "");
-      return new Response(PNG);
+  const opened = await files(
+    Array.from({ length: count }, (_, index) => document_(`doc${index}`)),
+    {
+      paged: async (path) => {
+        asked.push(/files\/(\w+)/.exec(path)?.[1] ?? "");
+        return new Response(PNG);
+      },
     },
-  });
-  await expect.poll(() => asked).toContain("doc7");
+  );
+  const to = (id: string) =>
+    opened.screen
+      .getByRole("link", { name: `${id}.docx` })
+      .element()
+      .scrollIntoView();
+  await expect.element(opened.screen.getByRole("link", { name: "doc0.docx" })).toBeVisible();
+  return { ...opened, asked, to };
+}
+
+test("a file out of sight isn't read until it is scrolled to, nor one that was scrolled past", async () => {
+  const { asked, to } = await many(60);
+  await expect.poll(() => asked).toContain("doc1");
+  to("doc59");
+  await expect.poll(() => asked).toContain("doc59");
+  expect(asked).not.toContain("doc30");
+});
+
+test("a page scrolled from end to end asks for fifteen in a minute, and shows the rest's outlines", async () => {
+  const { screen, router, asked, to } = await many(60);
+  for (let at = 0; at < 60; at += 1) {
+    to(`doc${at}`);
+    // Each in its turn, until there is no more room in the minute.
+    await expect.poll(() => asked.length >= 15 || asked.includes(`doc${at}`)).toBe(true);
+  }
+  await expect.element(screen.getByText("Outline of doc59")).toBeVisible();
   await aMoment();
-  expect(asked).not.toContain("doc39");
-  screen.getByRole("link", { name: "doc39.docx" }).element().scrollIntoView();
-  await expect.poll(() => asked).toContain("doc39");
+  expect(asked).toHaveLength(15);
+  expect(new Set(asked).size).toBe(15);
+  // Coming back within the minute doesn't start another fifteen.
+  await router.navigate({ to: "/t/acme/w/notes/chats" } as never);
+  await expect.element(screen.getByRole("heading", { level: 1, name: "Chats" })).toBeVisible();
+  await router.navigate({ to: PAGE } as never);
+  await expect.element(screen.getByRole("link", { name: "doc0.docx" })).toBeVisible();
+  await aMoment();
+  expect(asked).toHaveLength(15);
+});
+
+test("the pages there was no room for are asked for once the minute is over", async () => {
+  const { screen, asked, to } = await many(60);
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  for (let at = 0; asked.length < 15; at += 1) {
+    to(`doc${at}`);
+    await expect.poll(() => asked.length >= 15 || asked.includes(`doc${at}`)).toBe(true);
+  }
+  to("doc59");
+  await expect.element(screen.getByText("Outline of doc59")).toBeVisible();
+  vi.advanceTimersByTime(60_000);
+  await expect.poll(() => asked).toContain("doc59");
+});
+
+test("a page that failed is asked for again on the next visit", async () => {
+  await page.viewport(1280, 900);
+  let fails = true;
+  const { screen, router } = await files([document_("quote"), note], {
+    paged: async () => (fails ? new Response("{}", { status: 500 }) : new Response(PNG)),
+  });
+  await expect.element(screen.getByText("Outline of quote")).toBeVisible();
+  fails = false;
+  await router.navigate({ to: "/t/acme/w/notes/chats" } as never);
+  await expect.element(screen.getByRole("heading", { level: 1, name: "Chats" })).toBeVisible();
+  await router.navigate({ to: PAGE } as never);
+  await expect.poll(() => document.querySelectorAll("li img")).toHaveLength(1);
 });

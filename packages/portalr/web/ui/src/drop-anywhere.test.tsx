@@ -16,9 +16,17 @@ function carried(...files: File[]) {
   return data;
 }
 
-/** A drag's event on an element, and whether something said it was handled. */
-const drag = (on: Element, type: string, dataTransfer: DataTransfer) =>
-  !on.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+/** A drag's event on an element, amid the window, and whether something said it was handled. */
+const drag = (on: Element, type: string, dataTransfer: DataTransfer, at = { x: 50, y: 50 }) =>
+  !on.dispatchEvent(
+    new DragEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: at.x,
+      clientY: at.y,
+      dataTransfer,
+    }),
+  );
 
 const one = () => carried(new File(["a"], "one.docx"));
 
@@ -28,12 +36,24 @@ test("files dragged over the window say what a drop does, until they leave", asy
   expect(said.elements()).toHaveLength(0);
   drag(document.body, "dragenter", one());
   await expect.element(said).toBeVisible();
-  // Entering what is inside before leaving what is outside is one drag still.
-  drag(screen.container, "dragenter", one());
+  // Going from one element to another is one drag still, whichever is said first.
   drag(document.body, "dragleave", one());
+  drag(screen.container, "dragenter", one());
   await expect.element(said).toBeVisible();
-  drag(screen.container, "dragleave", one());
+  drag(screen.container, "dragleave", one(), { x: 50, y: 0 });
   await expect.element(said).not.toBeInTheDocument();
+});
+
+test("a drag that ends without a word is over once it is silent, and one held still is not", async () => {
+  const screen = await render(<DropAnywhere label="Drop to upload" onFile={() => undefined} />);
+  const said = screen.getByText("Drop to upload");
+  drag(document.body, "dragenter", one());
+  for (let held = 0; held < 4; held += 1) {
+    await new Promise((done) => setTimeout(done, 350));
+    drag(document.body, "dragover", one());
+  }
+  expect(said.elements()).toHaveLength(1);
+  await expect.element(said, { timeout: 3_000 }).not.toBeInTheDocument();
 });
 
 test("each file dropped is given, and the browser doesn't open it", async () => {

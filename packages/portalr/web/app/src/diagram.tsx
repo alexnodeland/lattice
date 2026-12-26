@@ -44,17 +44,29 @@ const isNumber = (value: unknown): value is number =>
 /** A length or a place in a drawing, to a tenth: finer is more bytes than it shows. */
 const near = (value: number) => Math.round(value * 10) / 10;
 
-/** The most elements that a glance draws. */
+/** The most elements that a glance draws, and the most points of a line's that it goes through. */
 const DRAWN = 200;
+const THROUGH_AT_MOST = 24;
 
 type Point = readonly [number, number];
 
 /** The kinds of element drawn through points of their own, from where they start. */
 const THROUGH = new Set<unknown>(["arrow", "line", "freedraw"]);
 
+/** Some of a long line's points, evenly, with its first and last: a stroke may have thousands. */
+function thinned(points: readonly unknown[]): readonly unknown[] {
+  const last = points.length - 1;
+  return last < THROUGH_AT_MOST
+    ? points
+    : Array.from(
+        { length: THROUGH_AT_MOST },
+        (_, at) => points[Math.round((at * last) / (THROUGH_AT_MOST - 1))],
+      );
+}
+
 /** A line's points, where they stand in the drawing. */
 const pointsOf = (points: unknown, x: number, y: number): readonly Point[] =>
-  (Array.isArray(points) ? points : []).flatMap((point) =>
+  thinned(Array.isArray(points) ? points : []).flatMap((point) =>
     Array.isArray(point) && isNumber(point[0]) && isNumber(point[1])
       ? [[x + point[0], y + point[1]] as const]
       : [],
@@ -78,7 +90,7 @@ function outline(type: unknown, x: number, y: number, width: number, height: num
 /** A diagram at a glance: its elements' outlines as one path, and the box that they fill. */
 function drawn(data: Data): Glance | null {
   let path = "";
-  const [xs, ys]: [number[], number[]] = [[], []];
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const { type, x, y, width = 0, height = 0, points } of live(data).slice(0, DRAWN)) {
     if (!(isNumber(x) && isNumber(y) && isNumber(width) && isNumber(height))) {
       continue;
@@ -95,15 +107,17 @@ function drawn(data: Data): Glance | null {
     path += THROUGH.has(type)
       ? `M${corners.map((point) => point.map(near).join(" ")).join("L")}`
       : outline(type, x, y, width, height);
-    xs.push(...corners.map(([across]) => across));
-    ys.push(...corners.map(([, down]) => down));
+    for (const [across, down] of corners) {
+      left = Math.min(left, across);
+      top = Math.min(top, down);
+      right = Math.max(right, across);
+      bottom = Math.max(bottom, down);
+    }
   }
   if (path === "") {
     return null;
   }
-  const [left, top] = [Math.min(...xs), Math.min(...ys)];
-  const box = [left, top, Math.max(...xs) - left, Math.max(...ys) - top];
-  return { path, box: box.map(near).join(" ") };
+  return { path, box: [left, top, right - left, bottom - top].map(near).join(" ") };
 }
 
 /** The canvas, once its add-on has loaded; until then, or where it won't, why. */

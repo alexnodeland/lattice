@@ -1,6 +1,6 @@
 # ADR-0017: The Artifacts and Proposals areas: renderers by kind, and diffs by revision
 
-**Status:** Accepted
+**Status:** Accepted; [ADR-0110](0110-the-files-page-shows-what-each-file-holds.md) (Proposed) would amend it (what a kind's renderer says)
 **Date:** 2026-10-12
 **Deciders:** Alex Nodeland
 

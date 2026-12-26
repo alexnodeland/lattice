@@ -74,6 +74,7 @@ export {
   RunStrip,
   Streaming,
   Thumbs,
+  useThumbItems,
 } from "./chat";
 export { Checkbox, type CheckboxChoice, CheckboxGroup } from "./checkbox";
 export { ChoiceList, type ChoiceOption } from "./choice-list";
@@ -99,7 +100,6 @@ export {
   PageCompare,
   type PagePair,
   type PageShown,
-  PageStrip,
 } from "./file-pages";
 export { PageViewer, SheetTable, sheetsOf } from "./file-preview";
 export { Heading } from "./heading";

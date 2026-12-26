@@ -70,7 +70,7 @@ export function FileHolder({ holder, now = new Date() }: { holder: Holder; now?:
 }
 
 /**
- * One page as the strip shows it: its image, while it is read, or that it couldn't be, saying why
+ * One page as it is shown: its image, while it is read, or that it couldn't be, saying why
  * where `said` does, with a button to try again where `onRetry` is given.
  */
 export type PageShown =
@@ -114,43 +114,6 @@ function Page({ shown, name }: { shown: PageShown; name: string }) {
         )}
       </figcaption>
     </figure>
-  );
-}
-
-/**
- * A file's pages, rendered by its app, each in a box of a page's proportions with its number
- * beneath, side by side as the width allows. Only the pages given are shown; with `onMore`, a
- * button shows more of the `total`. Each image is named by its page, as its caption says.
- */
-export function PageStrip({
-  label,
-  pages,
-  total,
-  onMore,
-  className,
-}: {
-  /** What the pages are of, such as "Pages of version 3". */
-  label: string;
-  pages: readonly PageShown[];
-  total: number;
-  onMore?: (() => void) | undefined;
-  className?: string;
-}) {
-  return (
-    <section aria-label={label} className={cn("flex flex-col gap-3", className)}>
-      <ol className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3">
-        {pages.map((shown) => (
-          <li key={shown.page}>
-            <Page shown={shown} name={`Page ${shown.page} of ${total}`} />
-          </li>
-        ))}
-      </ol>
-      {onMore && pages.length < total && (
-        <Button variant="secondary" size="sm" className="self-start" onClick={onMore}>
-          Show more pages
-        </Button>
-      )}
-    </section>
   );
 }
 

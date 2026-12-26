@@ -1,6 +1,6 @@
 /**
  * A native file's parts as the app's pages place them, each drawn by the native files' add-on,
- * `on-demand/files` (portalr ADR-0044), loaded the first time a page shows one. A file's section
+ * `on-demand/files` (portalr ADR-0044), loaded the first time a page shows one. A file's own page
  * reads its status as the add-on loads, not after, so the two come together. While it loads, the
  * place says so; where it won't, why, with a way to try again. A revision's words say nothing
  * either way: the file's section says it once for the page.
@@ -41,15 +41,11 @@ function WithFiles({
   return files === null ? loading : draw(files);
 }
 
-export function NativeFile(props: ComponentProps<Files["NativeFile"]>) {
+/** A native file on its own page, where it is in sight at once: its status is read as it loads. */
+export function NativeFile(props: ComponentProps<Files["NativeInline"]>) {
   const { context, tenant, workspace, artifact } = props.place;
   usePrefetchQuery(context.queries.files.status(tenant, workspace, artifact));
-  return (
-    <WithFiles
-      loading={<Reading>Loading the file…</Reading>}
-      draw={(files) => <files.NativeFile {...props} />}
-    />
-  );
+  return <NativeInline {...props} />;
 }
 
 export const NativeInline = (props: ComponentProps<Files["NativeInline"]>) => (

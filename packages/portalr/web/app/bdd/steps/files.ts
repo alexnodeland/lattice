@@ -15,7 +15,7 @@ const DOCUMENT = "keep the document the assistant drafted";
 /** The brief as the assistant drafts it, paragraph by paragraph. */
 const BRIEF = ["Brief", "Brief starts on Monday.", "Who comes.", "What to bring."];
 
-/** The document's own section of its page. */
+/** The document, on its page: its views, who has it, and checking it out and in. */
 const file = (page: Page) => page.getByRole("region", { name: "The file" });
 
 /** A file of the stand-in for WordCraft, as a person saves one from it: its paragraphs, as JSON. */
@@ -74,9 +74,14 @@ When("they ask the assistant to revise the document", async ({ page, scenario })
 });
 
 Then("its outline reads:", async ({ page }, lines: DataTable) => {
-  await expect(page.getByRole("region", { name: "Outline" }).getByRole("listitem")).toHaveText(
-    lines.raw().flat(),
-  );
+  // One of the file's views, beside its pages, which it opens on.
+  await file(page).getByRole("radio", { name: "Outline" }).click();
+  await expect(
+    file(page)
+      .getByRole("list", { name: /^Outline of / })
+      .getByRole("listitem"),
+  ).toHaveText(lines.raw().flat());
+  await file(page).getByRole("radio", { name: "Pages" }).click();
 });
 
 Then("its first page of {int} is drawn", async ({ page }, pages: number) => {
@@ -107,12 +112,30 @@ Then("it is checked out by them", async ({ page }) => {
 
 When("they download it", async ({ page, scenario }) => {
   const download = page.waitForEvent("download");
-  await file(page).getByRole("button", { name: "Download", exact: true }).click();
+  // In the row at the page's top, with its title, so not in the file's own box.
+  await page.getByRole("button", { name: "Download", exact: true }).click();
   scenario.downloaded = (await download).suggestedFilename();
 });
 
 Then("they have {string}", ({ scenario }, name: string) => {
   expect(scenario.downloaded).toBe(name);
+});
+
+When("they follow the version at the page's top", async ({ page }) => {
+  await page.getByRole("link", { name: /^Version \d+$/ }).click();
+});
+
+Then("its versions are in view, on the same page", async ({ page, scenario }) => {
+  const document = started(scenario.document, DOCUMENT);
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${document}#versions$`));
+  const versions = page.getByRole("heading", { level: 2, name: "Versions" });
+  await expect(versions).toBeInViewport();
+  // Below the row that floats at the page's top, not behind it.
+  const [row, at] = await Promise.all([
+    page.getByRole("heading", { level: 1 }).boundingBox(),
+    versions.boundingBox(),
+  ]);
+  expect(at?.y).toBeGreaterThanOrEqual((row?.y ?? 0) + (row?.height ?? 0));
 });
 
 /** The hosted editor's address, which the scenarios' script names. */
@@ -223,14 +246,14 @@ Then("the file says {string}", async ({ page }, text: string) => {
 
 Then("its latest version is {int}", async ({ page }, version: number) => {
   await page.reload();
-  await expect(page.getByText(new RegExp(`word_document · v${version}\\b`))).toBeVisible();
+  await expect(page.getByRole("link", { name: `Version ${version}`, exact: true })).toBeVisible();
 });
 
 When("they accept the assistant's proposal there", async ({ page }) => {
   const proposal = page.getByRole("region", { name: /^Proposal:/ });
   await expect(proposal).toContainText("You have the file checked out");
   await proposal.getByRole("button", { name: "Accept" }).click();
-  await expect(page.getByText(/word_document · v2\b/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Version 2", exact: true })).toBeVisible();
 });
 
 Then(

@@ -1,6 +1,6 @@
 # ADR-0040: Scenarios against a generated application, and size budgets
 
-**Status:** Accepted, amended by [ADR-0044](0044-highlighting-and-math-on-demand.md) (an add-on's chunks have a budget of their own), [ADR-0051](0051-mini-apps-the-sandboxed-frame-and-its-bridge.md) (the app's total raised to 520 kB, for mini apps), [ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) (the app's total raised from 515 to 526 kB) and [ADR-0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) (the native files' add-on raised from 15 to 16.6 kB)
+**Status:** Accepted, amended by [ADR-0044](0044-highlighting-and-math-on-demand.md) (an add-on's chunks have a budget of their own), [ADR-0051](0051-mini-apps-the-sandboxed-frame-and-its-bridge.md) (the app's total raised to 520 kB, for mini apps), [ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) (the app's total raised from 515 to 526 kB), [ADR-0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) (the native files' add-on raised from 15 to 16.6 kB) and [ADR-0111](0111-a-files-own-page-opens-on-the-file.md) (the app's total raised from 526 to 537 kB)
 **Date:** 2026-10-16
 **Deciders:** Alex Nodeland
 
@@ -73,3 +73,7 @@ The diff an approval shows is plain, not highlighted, so admin loads no highligh
 ## Amendment (2026-12-25)
 
 A chat's size and its limits ([ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md)) take the app's `total` to 515,673 gzipped bytes, over its ceiling of 515,000. It is raised to 526,000, which leaves the 2% of headroom that a ceiling near its size is given. The app's `initial` doesn't grow, and no other of these ceilings moved. Sizes at the time: app 207.2 / 515.7 / 88.3 kB, admin 221.8 / 610.2 / 114.4 kB. Ceilings: app 212 / 526 / 100 kB, admin 230 / 620 / 140 kB.
+
+## Amendment (2026-12-25, a file's own page)
+
+The Files page ([ADR-0110](0110-the-files-page-shows-what-each-file-holds.md)), a chat's title and its pane, and a file's own page ([ADR-0111](0111-a-files-own-page-opens-on-the-file.md)) together take the app's `total` to 525,021 gzipped bytes, 0.2% under its ceiling of 526,000. It is raised to 537,000, for 2.3% of headroom. No other of these ceilings moved. Sizes at the time: app 208.3 / 525.0 / 88.3 kB, admin 222.4 / 611.1 / 114.4 kB. Ceilings: app 212 / 537 / 100 kB, admin 230 / 620 / 140 kB.

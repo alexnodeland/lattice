@@ -131,7 +131,7 @@ export function ActionsMenu({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
-  const { pending, thumb, why } = useThumbs(onThumbs ?? NO_THUMBS);
+  const thumbs = useThumbItems(given, onThumbs);
   return (
     <div className="flex min-w-0 flex-col items-end gap-1">
       {/* Unseen, it shows once the keyboard reaches it, never as an invisible stop. */}
@@ -141,31 +141,39 @@ export function ActionsMenu({
           icon={glyphs.more}
           {...(open !== undefined && { open })}
           {...(onOpenChange && { onOpenChange })}
-          items={[
-            ...items,
-            ...(onThumbs
-              ? [
-                  // The one already given is given: choosing it again sends nothing.
-                  {
-                    label: "Helpful",
-                    checked: given?.up === true,
-                    disabled: pending,
-                    onSelect: () => given?.up !== true && thumb(true),
-                  },
-                  {
-                    label: "Not helpful",
-                    checked: given?.up === false,
-                    disabled: pending,
-                    onSelect: () => given?.up !== false && thumb(false),
-                  },
-                ]
-              : []),
-          ]}
+          items={[...items, ...thumbs.items]}
         />
       </span>
-      {onThumbs && why(given)}
+      {thumbs.why}
     </div>
   );
+}
+
+/**
+ * Thumbs on something as items of a menu, checked as they stand, and what is said under it: the
+ * "why" once one is given. Neither, where the reader may give none. For a menu that is the page's
+ * own, such as its title's (`BarTitle`); a row of actions has `ActionsMenu`.
+ */
+export function useThumbItems(
+  given: Thumb | null,
+  onThumbs: GiveThumbs | undefined,
+): { readonly items: readonly MenuItem[]; readonly why: ReactNode } {
+  const { pending, thumb, why } = useThumbs(onThumbs ?? NO_THUMBS);
+  if (!onThumbs) {
+    return { items: [], why: null };
+  }
+  const item = (label: string, up: boolean): MenuItem => ({
+    label,
+    checked: given?.up === up,
+    disabled: pending,
+    // The one already given is given: choosing it again sends nothing.
+    onSelect: () => {
+      if (given?.up !== up) {
+        void thumb(up);
+      }
+    },
+  });
+  return { items: [item("Helpful", true), item("Not helpful", false)], why: why(given) };
 }
 
 const NO_THUMBS: GiveThumbs = async () => ({ outcome: "done" });

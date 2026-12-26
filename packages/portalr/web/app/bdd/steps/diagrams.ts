@@ -210,9 +210,9 @@ When("they open the diagram's page", async ({ page }) => {
 Then(
   "its versions {int} and {int} are by {string}",
   async ({ page }, first: number, second: number, who: string) => {
-    const revisions = page.getByRole("list", { name: "Revisions" });
+    const versions = page.getByRole("list", { name: "Versions" });
     for (const version of [first, second]) {
-      await expect(revisions.getByRole("listitem", { name: `Version ${version}` })).toContainText(
+      await expect(versions.getByRole("listitem", { name: `Version ${version}` })).toContainText(
         `by ${who}`,
       );
     }

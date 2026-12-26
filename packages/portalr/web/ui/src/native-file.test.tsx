@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import { LONGEST_TITLE } from "./artifacts";
-import { FileHolder, PageCompare, PageStrip } from "./file-pages";
+import { FileHolder, PageCompare } from "./file-pages";
 import { factsOf, fileSize, nativeFile } from "./native-file";
 import { axeViolations } from "./test/axe";
-import { FAILED, MANIFEST, NOW, PAGES, UNTIL } from "./test/native-file";
+import { MANIFEST, NOW, PAGES, UNTIL } from "./test/native-file";
 
 const renderer = nativeFile();
 
@@ -107,24 +107,6 @@ test("who has a file is said in words beside a shape, and announced", async () =
   ]);
   expect(said[4]).toContain(String(new Date(UNTIL).getFullYear()));
   expect(screen.container.querySelector("time")?.getAttribute("datetime")).toBe(UNTIL);
-});
-
-test("pages are named by their number, and say when they are read or couldn't be", async () => {
-  let more = 0;
-  const screen = await render(
-    <div>
-      <PageStrip label="Pages" pages={PAGES} total={4} onMore={() => (more += 1)} />
-      <PageStrip label="Pages of version 1" pages={FAILED} total={1} onMore={() => undefined} />
-    </div>,
-  );
-  await expect.element(screen.getByRole("img", { name: "Page 1 of 4" })).toBeVisible();
-  await expect.element(screen.getByText("Page 3 of 4, being read")).toBeInTheDocument();
-  await expect.element(screen.getByText("This page couldn't be shown.")).toBeVisible();
-  const buttons = screen.getByRole("button", { name: "Show more pages" });
-  expect(buttons.elements()).toHaveLength(1);
-  await buttons.click();
-  expect(more).toBe(1);
-  expect(await axeViolations(screen.container)).toEqual([]);
 });
 
 test("two versions' pages side by side, each row saying whether it changed", async () => {

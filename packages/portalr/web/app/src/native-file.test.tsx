@@ -1,11 +1,11 @@
 /**
- * A native file's artifact page, over a stubbed server (portalr ADR-0048): its manifest, who has
- * it, its pages as images, a download, its words compared on demand, and, where its app is off in
+ * A native file's own page, over a stubbed server (portalr ADR-0048, ADR-0111): its pages to read,
+ * what it is, who has it, a download, its words compared on demand, and, where its app is off in
  * the workspace, that it is only read here.
  */
 
-import { afterEach, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { wordsChanged } from "./native";
 import { holderOf } from "./native-file";
 import { open } from "./test/app";
@@ -47,20 +47,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("a native file shows its manifest, who has it, and its pages", async () => {
+test("a native file opens on its first page, saying once what it is and who has it", async () => {
   const { screen } = await open("/t/acme/w/notes/artifacts/doc_1", serving());
   await expect.element(screen.getByRole("heading", { name: "brief.docx" })).toBeVisible();
-  await expect.element(screen.getByText("Word document · 48 kB · 2 pages")).toBeVisible();
   await expect
-    .element(screen.getByRole("status").getByText("Available to check out"))
+    .element(screen.getByText("Word document · 48 kB · 2 pages · by You", { exact: true }))
     .toBeVisible();
-  const page = screen.getByRole("img", { name: "Page 1 of 2" });
+  const file = screen.getByRole("region", { name: "The file" });
+  await expect.element(file.getByRole("status").getByText("Available to check out")).toBeVisible();
+  // Said above it, so not again in it.
+  expect(file.getByText(/48 kB/).elements()).toHaveLength(0);
+  const page = file.getByRole("img", { name: "Page 1 of 2" });
   await expect.element(page).toBeVisible();
   expect(page.element().getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
-  await expect.element(screen.getByText("This page couldn't be shown.")).toBeVisible();
+  await file.getByRole("button", { name: "Next page" }).click();
+  await expect.element(file.getByText(/This page couldn't be shown/)).toBeVisible();
 });
 
-test("a long file's pages are shown a few at a time", async () => {
+test("a long file's pages are read one at a time, as each is turned to", async () => {
   const { screen, fetched } = await open(
     "/t/acme/w/notes/artifacts/doc_1",
     serving(null, true, {}, 6),
@@ -69,12 +73,28 @@ test("a long file's pages are shown a few at a time", async () => {
     fetched.mock.calls
       .map(([input]) => new URL((input as Request).url).pathname)
       .filter((path) => path.includes("/pages/")).length;
-  await expect.element(screen.getByText("Page 4 of 6")).toBeInTheDocument();
-  expect(asked()).toBe(4);
-  await screen.getByRole("button", { name: "Show more pages" }).click();
-  await expect.element(screen.getByText("Page 6 of 6")).toBeInTheDocument();
-  expect(asked()).toBe(6);
-  expect(screen.getByRole("button", { name: "Show more pages" }).elements()).toHaveLength(0);
+  await expect.element(screen.getByText("Page 1 of 6")).toBeVisible();
+  await expect.poll(asked).toBe(1);
+  await screen.getByRole("button", { name: "Next page" }).click();
+  await expect.element(screen.getByText("Page 2 of 6")).toBeVisible();
+  await expect.poll(asked).toBe(2);
+});
+
+test("the row's version leads to the versions, under the file", async () => {
+  // Short, since the page the server draws here is a small one.
+  await page.viewport(1280, 360);
+  onTestFinished(() => page.viewport(414, 896));
+  const { screen, router } = await open("/t/acme/w/notes/artifacts/doc_1", serving());
+  await expect.element(screen.getByRole("img", { name: "Page 1 of 2" })).toBeVisible();
+  const versions = screen.getByRole("heading", { name: "Versions" });
+  const top = () => versions.element().getBoundingClientRect().top;
+  expect(top()).toBeGreaterThan(window.innerHeight);
+  await screen.getByRole("link", { name: "Version 2" }).click();
+  await expect.poll(top).toBeLessThan(window.innerHeight - 40);
+  // Under the row that floats over the page, not behind it.
+  const row = screen.getByRole("heading", { level: 1 }).element().getBoundingClientRect();
+  expect(top()).toBeGreaterThanOrEqual(row.bottom);
+  expect(router.state.location.pathname).toBe("/t/acme/w/notes/artifacts/doc_1");
 });
 
 test("an agent's edit holding the file is said as one", async () => {
@@ -87,12 +107,15 @@ test("an agent's edit holding the file is said as one", async () => {
     .toBeVisible();
 });
 
-test("a status that can't be read says so, under the section's heading", async () => {
+test("a status that can't be read says so, in the file's place", async () => {
   const { screen } = await open("/t/acme/w/notes/artifacts/doc_1", async (request, path) =>
     path === FILE ? new Response("gone", { status: 400 }) : serving()(request, path),
   );
-  await expect.element(screen.getByRole("heading", { name: "The file" })).toBeVisible();
-  await expect.element(screen.getByText(/The file's status couldn't be read/)).toBeVisible();
+  await expect
+    .element(
+      screen.getByRole("region", { name: "The file" }).getByText(/This file couldn't be read/),
+    )
+    .toBeVisible();
 });
 
 test("a revision's words are compared when asked", async () => {
@@ -101,9 +124,9 @@ test("a revision's words are compared when asked", async () => {
     fetched.mock.calls.filter(([input]) =>
       new URL((input as Request).url).pathname.endsWith("/text"),
     ).length;
-  // The revisions are closed until one is opened (portalr ADR-0085).
+  // The versions are closed until one is opened (portalr ADR-0085).
   await screen
-    .getByRole("list", { name: "Revisions" })
+    .getByRole("list", { name: "Versions" })
     .getByRole("button", { name: /^Version/ })
     .first()
     .click();
@@ -211,18 +234,19 @@ test("a download keeps the focus while it goes, says so politely, and is tried a
   await expect.element(button).toBeVisible();
   (button.element() as HTMLElement).focus();
   await userEvent.keyboard("{Enter}");
-  const going = screen.getByRole("button", { name: "Downloading…" });
-  await expect.element(going).toHaveFocus();
-  await expect.element(going).toHaveAttribute("aria-disabled", "true");
+  await expect.element(button).toHaveAttribute("aria-busy", "true");
+  await expect.element(button).toHaveAttribute("aria-disabled", "true");
+  await expect.element(button).toHaveFocus();
   // Pressed again while it goes, it starts nothing more.
   await userEvent.keyboard("{Enter}");
   await expect
-    .element(screen.getByRole("status").filter({ hasText: "Downloading…" }))
+    .element(screen.getByRole("status").filter({ hasText: "Downloading…" }).first())
     .toBeInTheDocument();
   release();
   await expect
     .element(screen.getByText("The file wasn't downloaded. Try again in a moment."))
     .toBeVisible();
   expect(asked).toBe(2);
-  await expect.element(screen.getByRole("button", { name: "Download" })).toHaveFocus();
+  await expect.element(button).not.toHaveAttribute("aria-busy");
+  await expect.element(button).toHaveFocus();
 });

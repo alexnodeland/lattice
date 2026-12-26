@@ -1,7 +1,7 @@
 {
   "app": {
     "initial": 212000,
-    "total": 526000,
+    "total": 537000,
     "largest": 100000,
     "addons": {
       "highlight": { "total": 177000, "largest": 53000 },

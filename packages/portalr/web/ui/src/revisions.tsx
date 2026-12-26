@@ -12,7 +12,17 @@
 
 import { Tabs } from "@base-ui/react/tabs";
 import type { Change, Granularity } from "@portalr/client/diff";
-import { createContext, type ReactNode, use, useEffect, useId, useMemo, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import { type AppHost, AppHostContext, MINI_APPS, stillWhy } from "./app-frame";
 import {
   type Data,
@@ -138,6 +148,9 @@ export function changedSaid(
   const listed = each.length === 1 ? each[0] : `${each.slice(0, -1).join(", ")} and ${each.at(-1)}`;
   return `Changed ${listed}`;
 }
+
+/** How many versions are listed at first: the latest, which most often answer what changed. */
+const AT_FIRST = 3;
 
 /** Which revision's preview runs, of a list's: one at a time. */
 const RunningRevision = createContext<{
@@ -461,9 +474,9 @@ function Revision({
 }
 
 /**
- * An artifact's revisions, newest first, whatever order they come in: all closed until one is
- * opened, each with what it changed since the previous kept version. `compare` is `client`'s
- * `changes`.
+ * An artifact's versions, newest first, whatever order they come in: the latest few, then all of
+ * them once asked for; all closed until one is opened, each with what it changed since the
+ * previous kept version. `compare` is `client`'s `changes`.
  */
 export function Revisions({
   id,
@@ -492,6 +505,8 @@ export function Revisions({
   // another.
   const latest = revisions.reduce((most, revision) => Math.max(most, revision.version), 0);
   const [opened, setOpened] = useState<number | null>(null);
+  const [all, setAll] = useState(false);
+  const list = useRef<HTMLOListElement>(null);
   // Each revision beside the one before; what changed is worked out as each is shown or opened.
   const shown = useMemo(() => {
     const ordered = [...revisions].sort((a, b) => a.version - b.version);
@@ -510,8 +525,8 @@ export function Revisions({
   }, [revisions, renderers]);
   return (
     <RunningRevision value={running}>
-      <ol aria-label="Revisions" className="flex flex-col gap-3">
-        {shown.map(({ revision, before, renderer, pair }) => (
+      <ol ref={list} aria-label="Versions" className="flex flex-col gap-3">
+        {(all ? shown : shown.slice(0, AT_FIRST)).map(({ revision, before, renderer, pair }) => (
           <Revision
             key={revision.version}
             id={id}
@@ -528,6 +543,20 @@ export function Revisions({
           />
         ))}
       </ol>
+      {!all && shown.length > AT_FIRST && (
+        <Button
+          variant="secondary"
+          size="sm"
+          className="self-start"
+          onClick={() => {
+            // The button goes: the focus goes on to the first version it shows.
+            flushSync(() => setAll(true));
+            list.current?.children[AT_FIRST]?.querySelector("button")?.focus();
+          }}
+        >
+          Show all {shown.length} versions
+        </Button>
+      )}
     </RunningRevision>
   );
 }

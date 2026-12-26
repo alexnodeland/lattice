@@ -69,14 +69,14 @@ async function shown(
 const openNewest = () =>
   userEvent.click(
     browser
-      .getByRole("list", { name: "Revisions" })
+      .getByRole("list", { name: "Versions" })
       .getByRole("button", { name: /^Version/ })
       .first(),
   );
 
 test("newest first, all closed until one is opened, each saying who, when and what", async () => {
   const screen = await shown(APP_REVISIONS, { open: false });
-  const list = screen.getByRole("list", { name: "Revisions" });
+  const list = screen.getByRole("list", { name: "Versions" });
   const latest = list.getByRole("listitem").nth(0);
   const first = list.getByRole("listitem").nth(1);
   await expect.element(latest).toHaveAccessibleName("Version 2");
@@ -349,6 +349,35 @@ test("archived while its preview runs, an app's revision stops it and gives up t
     .toHaveAttribute("aria-selected", "true");
   expect(latest.getByRole("tab", { name: "Preview" }).elements()).toHaveLength(0);
   expect(screen.container.querySelector("iframe")).toBeNull();
+});
+
+test("the latest three are listed, then all of them once asked for, the focus going on to the next", async () => {
+  const first = APP_REVISIONS[0] as RevisionShown;
+  const screen = await shown(
+    [1, 2, 3, 4, 5].map((version) => ({ ...first, version })),
+    { open: false },
+  );
+  const listed = () =>
+    screen
+      .getByRole("listitem", { name: /^Version/ })
+      .elements()
+      .map((item) => item.textContent?.slice(0, 9));
+  expect(listed()).toEqual(["Version 5", "Version 4", "Version 3"]);
+  await userEvent.click(screen.getByRole("button", { name: "Show all 5 versions" }));
+  expect(listed()).toHaveLength(5);
+  // The button is gone, so the focus is on the first version it showed.
+  await expect.element(screen.getByRole("button", { name: /^Version 2/ })).toHaveFocus();
+  expect(screen.getByRole("button", { name: /^Show all/ }).elements()).toHaveLength(0);
+});
+
+test("three versions or fewer are all listed, with nothing more to ask for", async () => {
+  const first = APP_REVISIONS[0] as RevisionShown;
+  const screen = await shown(
+    [1, 2, 3].map((version) => ({ ...first, version })),
+    { open: false },
+  );
+  expect(screen.getByRole("listitem", { name: /^Version/ }).elements()).toHaveLength(3);
+  expect(screen.getByRole("button", { name: /^Show all/ }).elements()).toHaveLength(0);
 });
 
 test("revisions read again, with the same data, are not compared again", async () => {

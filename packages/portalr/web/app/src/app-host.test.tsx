@@ -296,7 +296,7 @@ test("an app whose first read fails says so", async () => {
     .toBeVisible();
 });
 
-test("the artifact's actions are a menu at its head, thumbs on it checked as given", async () => {
+test("what can be done with a file is its title's menu, thumbs on it checked as given", async () => {
   const sent: { type: string }[] = [];
   const { screen } = await open(
     "/t/acme/w/notes/artifacts/app_1",
@@ -309,7 +309,7 @@ test("the artifact's actions are a menu at its head, thumbs on it checked as giv
       return null;
     },
   );
-  await screen.getByRole("button", { name: "File actions" }).click();
+  await screen.getByRole("heading", { level: 1 }).getByRole("button").click();
   await screen.getByRole("menuitemcheckbox", { name: "Helpful" }).click();
   expect(sent.at(-1)).toMatchObject({
     type: "give_feedback",

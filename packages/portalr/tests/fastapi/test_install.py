@@ -13,7 +13,7 @@ import pytest
 
 from grantr.grants import Grants
 from portalr.brand.icons import SIZES, header
-from portalr.fastapi import Site
+from portalr.fastapi import Site, install, ui
 from portalr.fastapi.install import SHORT, head, look, manifest, short
 from portalr.fastapi.ui import NO_CACHE, UnbrandableIndex, branded
 from portalr.invites import Invite
@@ -279,9 +279,14 @@ def test_every_word_of_the_head_is_escaped() -> None:
     assert html.escape(hostile) in text
 
 
-def test_an_index_that_has_no_head_is_refused_for_a_portal_with_no_kit_too() -> None:
+def test_an_index_that_has_no_head_is_left_as_it_was_built_for_a_portal_with_no_kit() -> None:
+    assert branded("<title>x</title>", None, "app") == "<title>x</title>"
     with pytest.raises(UnbrandableIndex):
-        branded("<title>x</title>", None, "app")
+        branded("<title>x</title>", KIT.kit, "app")
+
+
+def test_the_uis_module_still_names_where_the_portal_is_mounted() -> None:
+    assert ui.MOUNT == install.MOUNT
 
 
 async def test_a_kit_says_its_own_short_name_for_the_app_and_admin_keeps_its_cut(

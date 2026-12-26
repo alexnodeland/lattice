@@ -1,6 +1,6 @@
 # ADR-0119: The portal is installable from a manifest and icons that come from its brand kit
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-26 (see Amendment)
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 **Implements:** the manifest of [#1425](https://github.com/alexnodeland/lattice/issues/1425), without its service worker and its iPhone hint, which come with web push ([#952](https://github.com/alexnodeland/lattice/issues/952))
@@ -76,3 +76,7 @@ The deployment's names and colours decide the install, so they are the kit's; th
 2. [x] `assets.icons`, its checks, `identity.short`, and `portalr brand icons` with resvg.
 3. [x] The guides: adding the portal to a phone or a desktop, and a kit's icons.
 4. [ ] The service worker and the iPhone hint, with web push (#952).
+
+## Amendment (2026-12-26): without a kit, a page that can't be filled in is served as it was built
+
+The consequence above, that a page with no single `<title>` and `</head>` fails the start for a portal with no kit too, doesn't hold. The check of a generated application found it before this was released: an application made from the template before now would have stopped starting if its page had no head, for something it never asked for. Such a page is served as it was built, and that portal can't be installed. With a kit it still fails the start, as its name and look would be missing from the page.

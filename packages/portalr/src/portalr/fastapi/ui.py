@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 
 from portalr.brand.icons import SIZES
 from portalr.brand.kit import Kit
+from portalr.fastapi import install
 from portalr.fastapi.install import DEFAULT_ICONS, Look, head, look, manifest
 from portalr.fastapi.site import Site
 
@@ -88,6 +89,9 @@ def ui_router(site: Site, root: Path) -> APIRouter:
         _own_icons(router)
     return router
 
+
+MOUNT: Final = install.MOUNT
+"""Where an application mounts portalr's router, which the UIs' builds are made for."""
 
 TYPES: Final = {
     ".css": "text/css; charset=utf-8",
@@ -171,12 +175,17 @@ def branded(index: str, kit: Kit | None, ui: str) -> str:
     declares again under a selector, colour-blind mode's palettes and admin's density, still wins
     there. Every word is escaped, and placed as text, never read as a pattern.
 
+    An index that hasn't one ``<title>`` and one ``</head>`` can't be filled in, as a comment or a
+    script holding either could put the deployment where the page never reads it. Without a kit it
+    is left as it was built: it is portalr's own page still, which can't be installed.
+
     Raises:
-        UnbrandableIndex: If the index hasn't one ``<title>`` and one ``</head>``, as a comment or a
-            script holding either could put the deployment where the page never reads it.
+        UnbrandableIndex: If such an index is to have a kit, whose name it wouldn't show.
     """
     title = re.search(r"<title>[^<]*</title>", index)
     if title is None or index.count("<title>") != 1 or index.count("</head>") != 1:
+        if kit is None:
+            return index
         raise UnbrandableIndex(f"the {ui} UI's index has no single <title> and </head>")
     installed = look(kit, ui)
     named = f"<title>{html.escape(installed.name)}</title>"
@@ -192,8 +201,8 @@ def _serve(
         return FileResponse(path, headers={**headers, "Cache-Control": cache})
 
     index = built / "index.html"
-    # The index is read and branded once, as the application starts: a build the deployment can't
-    # be put in fails the start, as a kit with a fault does.
+    # The index is read and branded once, as the application starts: a build a kit can't be put in
+    # fails the start, as a kit with a fault does.
     page: tuple[str, str] | None = None
     if index.is_file():
         text = branded(index.read_text(encoding="utf-8"), kit, name)

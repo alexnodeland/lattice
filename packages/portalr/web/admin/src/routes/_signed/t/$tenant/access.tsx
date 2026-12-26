@@ -36,7 +36,8 @@ function Parts({ children }: { children: ReactNode }) {
   return (
     <>
       <Top title="Access" meta="Who may see and do what in the tenant" />
-      {/* The switch with the part's toolbar close under it, one group (portalr ADR-0085). */}
+      {/* The switch with what the part shows close under it, one group (portalr ADR-0085); the
+          part's actions are on the title's line (portalr ADR-0114). */}
       <div className="flex flex-col gap-4">
         <PageSwitch label="Access">
           {PARTS.filter(({ reads }) => allowed.has(reads)).map(({ part, label }) => (

@@ -4,7 +4,7 @@
  * each state of Loki and of Prometheus.
  */
 
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { open as opened } from "./test/admin";
 
@@ -224,6 +224,28 @@ test("the health window changes the charts' step, which is said", async () => {
   expect(reads.findLast((read) => read.path === "/portalr/v1/metrics")?.query.get("step")).toBe(
     "7200",
   );
+});
+
+test("on the narrowest phone each section's control is still on its title's line, and nothing goes past the edge", async () => {
+  await page.viewport(320, 700);
+  onTestFinished(() => page.viewport(414, 896));
+  const { screen } = await open("/t/acme/logs");
+  const window = screen.getByRole("radiogroup", { name: "Health window" });
+  await expect.element(window).toBeVisible();
+  for (const [title, control] of [
+    ["Health", window],
+    ["Logs", screen.getByRole("button", { name: "Find…" })],
+  ] as const) {
+    const line = screen
+      .getByRole("heading", { level: 2, name: title })
+      .element()
+      .getBoundingClientRect();
+    const at = control.element().getBoundingClientRect();
+    expect(at.top).toBeLessThan(line.bottom);
+    expect(at.bottom).toBeGreaterThan(line.top);
+    expect(at.right).toBeLessThanOrEqual(320);
+  }
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
 });
 
 test("a list that isn't all of them says so", async () => {

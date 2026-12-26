@@ -1,9 +1,9 @@
 /**
  * A tracker, adapted from Tremor's Tracker (Apache-2.0; see NOTICE): a row of blocks, one for
  * each day, say, each in the mark of its level, such as a day's spend against its share of a
- * budget. A block's height is its level, so it is read without a colour; its colour says only
- * whether it is over, in the kit's orange for what is bad, or not, in the first of a chart's inks
- * (portalr ADR-0114). Each level is named in a legend, each block in a title, and the figures are
+ * budget. A block's height is its level, so it is read without a colour. One that is over is in the
+ * kit's orange for what is bad, and hatched whatever the mode; the rest are in the first of a
+ * chart's inks (portalr ADR-0114). Each level is named in a legend, each block in a title, and the figures are
  * a table beneath, for those who read them rather than look.
  */
 
@@ -29,13 +29,13 @@ export interface Block {
 
 /**
  * The levels' marks, the least first: a line at the foot, half the height, most of it, and, over,
- * all of it. Under forced colours, where a ground goes, each keeps its own, in the system's.
+ * all of it, hatched. Under forced colours, where a ground goes, each keeps its own, in the system's.
  */
 const MARKS = [
   "h-0.5 bg-edge",
   "h-1/2 bg-(--chart-1)",
   "h-3/4 bg-(--chart-1)",
-  "h-full bg-bad",
+  "h-full bg-bad as-hatched",
 ] as const;
 
 /** A level's mark, by its place: past the last, the least's. */

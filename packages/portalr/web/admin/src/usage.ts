@@ -98,7 +98,8 @@ export interface WorkspaceShare {
   readonly key: string;
   readonly name: string;
   readonly spend: number;
-  readonly tokens: number;
+  /** Its tokens; none where LiteLLM's two sums don't say how many: spend with no count beside it. */
+  readonly tokens: number | null;
   readonly share: number;
 }
 
@@ -115,12 +116,17 @@ export function sharesOf(usage: Usage): WorkspaceShare[] {
   });
   const [days, tagged] = [sum(usage.days), sum(usage.workspaces)];
   const rest = days.spend - tagged.spend;
-  const parts = [...usage.workspaces]
+  const parts: Omit<WorkspaceShare, "share">[] = [...usage.workspaces]
     .sort((a, b) => b.spend - a.spend)
     .map(({ workspace, spend, tokens }) => ({ key: workspace, name: workspace, spend, tokens }));
   if (usage.complete && rest >= CENT) {
-    const tokens = Math.max(0, days.tokens - tagged.tokens);
-    parts.push({ key: "~untagged", name: "No workspace", spend: rest, tokens });
+    const tokens = days.tokens - tagged.tokens;
+    parts.push({
+      key: "~untagged",
+      name: "No workspace",
+      spend: rest,
+      tokens: tokens > 0 ? tokens : null,
+    });
   }
   const whole = parts.reduce((all, part) => all + part.spend, 0);
   return parts.map((part) => ({ ...part, share: whole > 0 ? part.spend / whole : 0 }));

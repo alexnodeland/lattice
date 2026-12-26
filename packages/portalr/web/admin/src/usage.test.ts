@@ -89,6 +89,12 @@ test("each workspace's share, the most first, and last what no workspace's tag h
     { key: "notes", name: "notes", spend: 1, tokens: 100, share: 1 / 6 },
     { key: "~untagged", name: "No workspace", spend: 2, tokens: 200, share: 1 / 3 },
   ]);
+  // Where the days' tokens leave none over for it, how many it took isn't known: not "0".
+  const counted = {
+    ...usage,
+    workspaces: [{ workspace: "notes", spend: 1, tokens: 600 }],
+  };
+  expect(sharesOf(counted).at(-1)).toMatchObject({ name: "No workspace", spend: 5, tokens: null });
   // Less than a cent over is a rounding, not a part.
   const tagged = { ...usage, workspaces: [{ workspace: "notes", spend: 6.001, tokens: 1 }] };
   expect(sharesOf(tagged)).toEqual([

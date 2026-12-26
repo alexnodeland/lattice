@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test } from "vitest";
-import { page } from "vitest/browser";
+import { commands, page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Tracker } from "./tracker";
 
@@ -78,6 +78,7 @@ test("a level is a height, and only the one over its budget is in another colour
     [...screen.container.querySelectorAll<HTMLElement>("[data-level] > div")].map((mark) => ({
       height: mark.getBoundingClientRect().height,
       colour: getComputedStyle(mark).backgroundColor,
+      hatched: getComputedStyle(mark).backgroundImage.includes("repeating-linear-gradient"),
     }));
   const apart = () => {
     const [none, under, near, over] = drawn();
@@ -90,6 +91,12 @@ test("a level is a height, and only the one over its budget is in another colour
     expect(over.height - near.height).toBeGreaterThanOrEqual(8);
     expect(near.colour).toBe(under.colour);
     expect(over.colour).not.toBe(near.colour);
+    expect([none, under, near, over].map((mark) => mark.hatched)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
   };
   apart();
   document.documentElement.dataset.cvd = "";
@@ -97,6 +104,13 @@ test("a level is a height, and only the one over its budget is in another colour
     delete document.documentElement.dataset.cvd;
   });
   apart();
+  // Where the system chooses the colours, one is over by its hatch as well as its height.
+  onTestFinished(() => commands.forcedColors(false));
+  await commands.forcedColors(true);
+  await expect.poll(() => matchMedia("(forced-colors: active)").matches).toBe(true);
+  const forced = drawn();
+  expect(new Set(forced.map((mark) => mark.colour)).size).toBe(1);
+  expect(forced.map((mark) => mark.hatched)).toEqual([false, false, false, true]);
   // The legend's marks are the row's own, so a name is found by its height too.
   const legend = [...screen.container.querySelectorAll<HTMLElement>("li > span > span")];
   const heights = legend.map((mark) => mark.getBoundingClientRect().height);

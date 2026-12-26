@@ -218,6 +218,15 @@
   mask-image: linear-gradient(transparent, black 0.5rem, black calc(100% - 0.5rem), transparent);
 }
 
+/* A fill hatched over by the surface, so it is told from the fills beside it without its colour. */
+@utility as-hatched {
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0 3px,
+    color-mix(in srgb, transparent, var(--surface) calc(var(--chart-hatched) * 100%)) 3px 6px
+  );
+}
+
 /*
  * What scrolls sideways on a phone shows it: a shadow at each edge that is scrolled past, drawn
  * by the stylesheet alone (the covers scroll with the content, the shadows don't). The covers are

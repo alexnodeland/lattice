@@ -224,7 +224,8 @@ function Workspaces({ usage, listed, more }: { usage: Usage; listed: boolean; mo
             key: "tokens",
             label: "Tokens",
             numeric: true,
-            cell: (place) => numbers.format(place.tokens),
+            absent: "Not known",
+            cell: (place) => (place.tokens === null ? null : numbers.format(place.tokens)),
           },
         ]}
         items={sharesOf(usage)}

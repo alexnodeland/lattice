@@ -9,6 +9,8 @@ from hypothesis import strategies as st
 from lattice_core.settings import (
     COMPACT_AT,
     COMPACT_AUTO,
+    COMPACT_HOW,
+    COMPACT_KEEP,
     CONTEXT_MAX,
     KNOWN_SETTINGS,
     TIERS,
@@ -57,6 +59,8 @@ def test_exactly_the_chats_settings_are_a_persons() -> None:
     assert {k for k, s in SPREAD.items() if s.lowest == "person"} == {
         COMPACT_AUTO,
         COMPACT_AT,
+        COMPACT_HOW,
+        COMPACT_KEEP,
         CONTEXT_MAX,
     }
 
@@ -311,8 +315,13 @@ def test_a_failed_read_answers_what_the_setting_declares() -> None:
     )
 
 
-def test_only_the_two_numbers_of_a_chat_fail_to_the_base() -> None:
-    assert {k for k, s in SPREAD.items() if s.fails_to == "base"} == {COMPACT_AT, CONTEXT_MAX}
+def test_only_a_chats_numbers_and_preferences_fail_to_the_base() -> None:
+    assert {k for k, s in SPREAD.items() if s.fails_to == "base"} == {
+        COMPACT_AT,
+        COMPACT_HOW,
+        COMPACT_KEEP,
+        CONTEXT_MAX,
+    }
 
 
 # ─── the port ─────────────────────────────────────────────────────────────────────────────

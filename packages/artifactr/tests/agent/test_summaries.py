@@ -6,7 +6,9 @@ is answered in words (or with a call, or an error); every other request is the a
 """
 
 import json
+import re
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -42,11 +44,14 @@ from artifactr.agent.compaction import (
 from artifactr.agent.shown import ties, without
 from artifactr.agent.summary import (
     MIN_QUOTE,
+    MOST_LINES,
     Source,
     carried,
     check,
     instruction,
     known,
+    listed,
+    replies,
     sources,
 )
 from artifactr.core import (
@@ -77,9 +82,10 @@ from artifactr.core import (
 )
 from artifactr.core.visibility import seen_thread
 from artifactr.sql import SqlStorage, create_schema
-from artifactr.workspace import InMemoryStorage, Workspace, Workspaces
+from artifactr.workspace import HistoryChunk, InMemoryStorage, Workspace, Workspaces
 from tests.agent.conftest import (
     ALICE,
+    NEWEST_TWO,
     Gate,
     MakeRunner,
     Script,
@@ -100,6 +106,9 @@ BOB = UserActor(id="bob", name="Bob")
 
 BEFORE = [read_plan(), "Read.", "Nothing wrong.", "Looks fine.", "Not yet."]
 """The five requests of four turns, the first of which reads the plan and so takes two."""
+
+SHORTLY = [read_plan(), "Read.", "No.", "Fine.", "Not yet."]
+"""The same with replies too short to say how any began, so that only a model's lines can."""
 
 PROMPTS = ["Read it.", "Is anything wrong?", "Look again.", "Is it done yet?"]
 """Four turns: the first reads the plan, and the first two are the ones a compaction covers."""
@@ -194,7 +203,8 @@ async def test_a_summary_is_asked_for_as_the_threads_own_next_request_and_change
     assert 'The person wants the plan checked for mistakes (said: "Is anything wrong?")' in first
     assert "Never ship without a review" not in first, "a quote nobody said is dropped"
     assert "The plan holds" not in first, "a decision quoted from the agent's reply is dropped"
-    assert "Read it." not in chat.body(7), "what the summary covers is not sent"
+    assert "Read it." not in user_texts(chat.sent[6]), "what the summary covers is no message"
+    assert "- Read it.\\n- Is anything wrong?" in chat.body(7), "people's words are kept beside it"
     assert "Look again." in chat.body(7), "and the two newest turns are"
     assert LEFT_OUT not in chat.body(7)
     later = {user_texts(body)[0] for body in chat.sent[6:]}
@@ -213,6 +223,7 @@ async def test_what_the_summary_cost_and_which_lines_were_dropped_are_recorded(
     assert [(line.section, line.origin) for line in event.lines] == [
         ("goal", "person"),
         ("facts", "tool"),
+        ("replies", "agent"),
     ]
     assert event.note == "keep the budget"
     assert event.summarizes_to is not None
@@ -305,7 +316,7 @@ async def test_the_first_turn_that_stays_keeps_its_message_where_it_was_told_of_
 async def test_a_failed_empty_or_wholly_dropped_summary_leaves_what_clearing_gave(
     chat: Chat, answer: str, reason: str
 ) -> None:
-    chat.script += [*BEFORE, answer, "Yes."]
+    chat.script += [*SHORTLY, answer, "Yes."]
     await four_turns(chat)
     await chat.compact()
     await chat.say("And now?")
@@ -315,6 +326,23 @@ async def test_a_failed_empty_or_wholly_dropped_summary_leaves_what_clearing_gav
     assert reason in event.reason
     assert chat.body(7).count(LEFT_OUT) == 1, "the first turn's read, cleared as before"
     assert "Read it." in chat.body(7), "and nothing is summarized"
+
+
+@pytest.mark.parametrize("answer", ["", 'goal | The plan | "this was never said by anyone"'])
+async def test_where_no_line_of_the_models_is_kept_what_needs_no_model_still_stands(
+    chat: Chat, answer: str
+) -> None:
+    """How the agent's replies began, and what people wrote: both are copied by code (ADR-0116)."""
+    chat.script += [*BEFORE, answer, "Yes."]
+    await four_turns(chat)
+    await chat.compact()
+    await chat.say("And now?")
+    await chat.client.aclose()
+    [event] = compacted(await chat.ws.read())
+    assert {(line.section, line.origin) for line in event.lines} == {("replies", "agent")}
+    assert event.summarizes_to is not None
+    assert event.reason == "no line the model wrote was kept", "and the event says so"
+    assert "<people-said>" in chat.body(7)
 
 
 async def test_with_nothing_to_clear_and_no_summary_the_command_is_refused_and_says_why(
@@ -337,7 +365,7 @@ async def test_a_chat_long_enough_that_clearing_frees_nothing_is_still_summarize
     chat: Chat,
 ) -> None:
     chat.script += [
-        "One.",
+        "One. " * 60,
         "Two.",
         "Three.",
         "Four.",
@@ -397,7 +425,7 @@ async def test_a_second_compaction_keeps_the_first_ones_lines_and_asks_about_the
         [
             'goal | Is anything wrong? is repeated | "Is anything wrong?"',
             'goal | The person asks it to look again | "Look again."',
-            'facts | The plan has eight steps | "Step 8: the crew of 8 signs the survey"',
+            'facts | The plan looks fine | "Looks fine."',
         ]
     )
     chat.script += [
@@ -429,15 +457,20 @@ async def test_a_second_compaction_keeps_the_first_ones_lines_and_asks_about_the
     assert chat.starts_afresh(summaries=[6, 10]) == [7, 11], "one changed start each"
     assert chat.extends(10)
     asked = json.dumps(chat.sent[9]["messages"][-1])
-    assert "already covers what came before it" in asked
+    assert "What stands before message 1, the summary among it, is kept as it is" in asked
+    assert re.findall(r'\\n\d+\. \\"(.*?)\\"', asked) == [
+        "Look again.",
+        "Is it done yet?",
+        "And now?",
+    ], "only what the first summary doesn't cover, and none of what stays"
     held = (await chat.ws.thread(chat.thread.id)).compaction
     assert held is not None
     assert held.lines[: len(first.lines)] == first.lines, (
         "the first compaction's lines, as they are"
     )
-    assert [line.text for line in held.lines[len(first.lines) :]] == [
+    assert [line.text for line in held.lines[len(first.lines) :] if line.text] == [
         "The person asks it to look again",
-        "The plan has eight steps",
+        "The plan looks fine",
     ]
     events = compacted(await chat.ws.read())
     assert events[1].dropped[0].reason == "its quote is in no message", (
@@ -651,15 +684,52 @@ def test_a_line_may_have_a_bullet_a_bar_in_its_statement_and_marks_around_its_qu
     assert kept[0].quote == "the cost is 5 dollars"
 
 
-def test_an_instruction_names_where_the_lines_stop_and_what_was_asked_to_be_kept() -> None:
-    plain = instruction("", None, earlier=False)
-    assert "Leave out the newest two turns." in plain
+def test_an_instruction_goes_through_the_messages_by_number_and_says_what_to_keep() -> None:
+    plain = instruction("", ["Read it.", "Is anything wrong?"], earlier=False)
+    assert '1. "Read it."\n2. "Is anything wrong?"\n' in plain
+    assert "Start with message 1 and end with message 2:" in plain
     assert "What the person asked you to keep" not in plain
-    full = instruction(" the budget ", "Look again.", earlier=True)
-    assert 'Cover everything before the message that begins "Look again."' in full
-    assert "write no line for that" in full
-    assert "What the person asked you to keep: the budget" in full
+    assert "What stands before message 1" not in plain
+    assert "lines at most" not in plain
+    full = instruction(" the budget ", ["Look again."], earlier=True)
+    assert "What stands before message 1, the summary among it, is kept as it is" in full
+    assert "What the person asked you to keep: the budget\n" in full
     assert "do not call any tool" in full
+
+
+def test_no_more_lines_are_asked_for_than_a_model_writes_in_one_answer() -> None:
+    fits, over = (instruction("", ["Hello."] * n, earlier=False) for n in (40, 41))
+    assert "lines at most" not in fits
+    assert f"Write {MOST_LINES} lines at most: choose what matters most" in over
+
+
+def test_a_quote_cut_short_with_dots_is_kept_without_them_and_must_still_be_there() -> None:
+    found = [Source("the cost is 5 dollars, in total", "person")]
+    answer = '''fact | It costs 5 | "the cost is 5 dollars..."
+limit | No more than 5 | "… 5 dollars, in total …"
+facts | It costs 6 | "the cost ... in total"
+facts | It costs 7 | "the cost is 7 dollars..."'''
+    kept, dropped = check(answer, found)
+    assert [(line.section, line.quote) for line in kept] == [
+        ("facts", "the cost is 5 dollars"),
+        ("limits", "5 dollars, in total"),
+    ]
+    assert [line.reason for line in dropped] == ["its quote is in no message"] * 2
+
+
+def test_the_section_for_replies_is_not_one_a_model_may_write() -> None:
+    found = [Source("Nothing is wrong with it.", "agent")]
+    kept, dropped = check('replies | It holds | "Nothing is wrong with it."', found)
+    assert (kept, [line.reason for line in dropped]) == ([], ["not in the form"])
+    assert "replies" not in instruction("", ["Hello."], earlier=False).partition("sections are")[2]
+
+
+@pytest.mark.parametrize("number", ["3 | ", "3. | ", "3) | ", "message 3 | ", "- 3 | ", ""])
+def test_the_number_a_line_begins_with_is_taken_off_and_not_believed(number: str) -> None:
+    found = [Source("the cost is 5 dollars, in total", "person")]
+    kept, dropped = check(f'{number}Facts | It costs 5 | "the cost is 5 dollars"', found)
+    assert dropped == []
+    assert [(line.section, line.text) for line in kept] == [("facts", "It costs 5")]
 
 
 # ─── hidden artifacts (pin 3) ─────────────────────────────────────────────────
@@ -673,7 +743,9 @@ async def test_what_a_summary_says_of_an_artifact_is_hidden_with_it() -> None:
         person = acting_for(actor) or actor
         return Visibility(artifacts=frozenset({"n2"}) if person == BOB else frozenset())
 
-    workspaces = Workspaces(InMemoryStorage(), types=[Note, Checklist], hidden=hidden)
+    workspaces = Workspaces(
+        InMemoryStorage(), types=[Note, Checklist], hidden=hidden, limits=NEWEST_TWO
+    )
     alice = await workspaces.open("tenant", "ws", actor=ALICE)
     bob = await workspaces.open("tenant", "ws", actor=BOB)
     thread = await alice.create_thread("Launch")
@@ -881,14 +953,14 @@ def test_a_summary_ends_between_turns_by_the_run_that_made_the_first_message_kep
 
     chunks = [turn("r1", "one"), turn("r2", "two"), turn("r3", "three")]
     assert cover_of(chunks[:2], None) is None, "two turns are all kept"
-    assert cover_of(chunks, None) == Cover("r2", "two")
+    assert cover_of(chunks, None) == Cover("r2")
     at = boundary_index([m for c in chunks for m in c], "r2")
     assert at == 2
     covered = Compaction(
         compaction_id="cmp_1", clears_to=datetime(1970, 1, 1, tzinfo=UTC), summarizes_to="r2"
     )
     assert cover_of(chunks, covered) is None, "nothing newer is old enough"
-    assert cover_of([*chunks, turn("r4", "four")], covered) == Cover("r3", "three")
+    assert cover_of([*chunks, turn("r4", "four")], covered) == Cover("r3")
     unstamped = [turn(None, "one"), turn(None, "two"), turn(None, "three")]
     result = cover_of(unstamped, None)
     assert result is not None
@@ -918,16 +990,15 @@ async def test_a_chat_whose_history_has_no_run_ids_is_cleared_and_says_why(
 ) -> None:
     chat.script += BEFORE
     await four_turns(chat)
-    real = runner_module.history_chunks
+    real = Workspace.history
 
-    async def unstamped(workspace: Workspace, thread_id: str) -> list[list[ModelMessage]]:
-        chunks = await real(workspace, thread_id)
-        for chunk in chunks:
-            for message in chunk:
-                message.run_id = None
-        return chunks
+    async def unstamped(ws: Workspace, thread_id: str) -> list[HistoryChunk]:
+        return [
+            replace(chunk, messages=re.sub(rb'"run_id":"[^"]+"', b'"run_id":null', chunk.messages))
+            for chunk in await real(ws, thread_id)
+        ]
 
-    monkeypatch.setattr(runner_module, "history_chunks", unstamped)
+    monkeypatch.setattr(Workspace, "history", unstamped)
     await chat.compact()
     await chat.client.aclose()
     [event] = compacted(await chat.ws.read())
@@ -944,7 +1015,7 @@ async def sql_workspace(request: pytest.FixtureRequest, tmp_path: Path) -> Async
     async with empty_database(request.param, tmp_path) as database:
         engine = database.engine()
         await create_schema(engine)
-        yield await Workspaces(SqlStorage(engine)).open("t", "w", actor=ALICE)
+        yield await Workspaces(SqlStorage(engine), limits=NEWEST_TWO).open("t", "w", actor=ALICE)
 
 
 async def test_a_summary_is_kept_in_sql_and_read_back_by_the_next_request(
@@ -960,7 +1031,7 @@ async def test_a_summary_is_kept_in_sql_and_read_back_by_the_next_request(
     await chat.compact()
     held = (await ws.thread(thread.id)).compaction
     assert held is not None
-    assert [line.section for line in held.lines] == ["goal", "facts"]
+    assert [line.section for line in held.lines] == ["goal", "facts", "replies"]
     assert held.usage is not None
     assert held.usage.input_tokens == 1234
     assert held.carries[0].kind == "artifact"
@@ -1058,22 +1129,60 @@ def test_a_blank_line_in_an_answer_is_no_line() -> None:
     assert (kept, dropped) == ([], [])
 
 
-def test_where_the_first_message_kept_begins_is_said_when_it_has_a_prompt_to_quote() -> None:
-    def turn(run: str, first: ModelMessage) -> list[ModelMessage]:
-        return [first, ModelResponse(parts=[TextPart("ok")], run_id=run)]
+def _turn(prompt: Any, *replies_: str, run: str = "r1") -> list[ModelMessage]:
+    return [
+        ModelRequest(parts=[UserPromptPart(prompt)], run_id=run),
+        *(ModelResponse(parts=[TextPart(text)], run_id=run) for text in replies_),
+    ]
 
-    plain = ModelRequest(parts=[UserPromptPart("  Look   at\n the plan ")], run_id="r2")
-    listed = ModelRequest(parts=[UserPromptPart([TextContent("words")])], run_id="r2")
-    blank = ModelRequest(parts=[UserPromptPart("  ")], run_id="r2")
-    older = [ModelRequest(parts=[UserPromptPart("one")], run_id="r1")]
-    newer = [ModelRequest(parts=[UserPromptPart("three")], run_id="r3")]
-    for first, upto in ((plain, "Look at the plan"), (listed, None), (blank, None)):
-        chunks = [
-            turn("r1", older[0]),
-            turn("r2", first),
-            turn("r3", newer[0]),
-        ]
-        assert cover_of(chunks, None) == Cover("r2", upto)
+
+def test_what_a_person_wrote_is_listed_by_how_it_begins_and_nothing_else_is() -> None:
+    told = ModelRequest(parts=[UserPromptPart("<workspace-changes>\nBob changed it.")])
+    messages = [
+        ModelResponse(parts=[TextPart("A reply comes first.")]),
+        *_turn("  Look   at\n the plan ", "Yes."),
+        told,
+        *_turn([TextContent("In a list.")], "Yes."),
+        *_turn("x" * 100, "Yes."),
+        *_turn("  ", "Yes."),
+    ]
+    assert listed(messages) == [
+        "(no words)",
+        "Look at the plan",
+        "In a list.",
+        "x" * 60,
+        "(no words)",
+    ]
+    assert listed([]) == []
+
+
+def test_a_summary_at_the_start_is_not_a_message_to_go_through() -> None:
+    line = SummaryLine(section="goal", text="Look", quote="Look at it.", origin="person")
+    held = Compaction(
+        compaction_id="cmp_1",
+        clears_to=datetime(1970, 1, 1, tzinfo=UTC),
+        summarizes_to="r2",
+        lines=(line,),
+    )
+    sent = view([*_turn("One.", "Yes."), *_turn("Two.", "Yes.", run="r2")], held, frozenset())
+    assert is_summary(sent[0])
+    assert listed(sent) == ["Two."]
+    assert replies(sent, []) == ()
+
+
+def test_a_reply_no_line_quotes_is_kept_by_how_it_begins() -> None:
+    covered = [
+        *_turn("One?", "I am looking now.", "The hall is booked. It costs 5."),
+        *_turn("Two?", "The coach is at nine. Bring water."),
+        *_turn("Three?", "Done."),
+        *_turn("Four?", "y" * 300),
+        *_turn("Five?"),
+    ]
+    quoted = SummaryLine(section="facts", text="Water", quote="Bring water.", origin="agent")
+    assert [(line.section, line.text, line.quote) for line in replies(covered, [quoted])] == [
+        ("replies", "", "The hall is booked."),
+        ("replies", "", "y" * 200),
+    ], "the last reply of a turn, unless a line quotes it or it is too short to say anything"
 
 
 async def test_a_question_that_has_an_answer_is_not_carried_and_one_without_is(
@@ -1236,7 +1345,7 @@ async def test_a_boundary_the_model_is_not_sent_leaves_what_clearing_gave(
     assert len(chat.sent) == 5
 
 
-def test_a_turn_that_starts_with_a_reply_has_nothing_to_quote_but_is_still_a_place_to_end() -> None:
+def test_a_turn_that_starts_with_a_reply_is_still_a_place_to_end() -> None:
     reply = ModelResponse(parts=[TextPart("first")], run_id="r2")
     follow = ModelRequest(parts=[UserPromptPart("then")], run_id="r2")
     chunks: list[list[ModelMessage]] = [
@@ -1244,4 +1353,4 @@ def test_a_turn_that_starts_with_a_reply_has_nothing_to_quote_but_is_still_a_pla
         [reply, follow],
         [ModelRequest(parts=[UserPromptPart("three")], run_id="r3")],
     ]
-    assert cover_of(chunks, None) == Cover("r2", None)
+    assert cover_of(chunks, None) == Cover("r2")

@@ -304,9 +304,17 @@ FRAMES: dict[str, tuple[dict[str, Any], list[str]]] = {
     ),
     "compact_thread": (
         {"thread_id": THREAD},
-        # The Runner reads the thread, asks the action, then reads the history to cut it: a
-        # thread with nothing to clear is refused there, and the workspace asks again to commit.
-        ["artifactr:read_threads", "artifactr:compact_thread", "artifactr:read_history"],
+        # The Runner reads the thread, asks the action, then reads which model answers next, how
+        # full the thread is for it and the history, to cut it: a thread with nothing to clear is
+        # refused there, and the workspace asks again to commit.
+        [
+            "artifactr:read_threads",
+            "artifactr:compact_thread",
+            "artifactr:read_runs",
+            "artifactr:read_threads",
+            "artifactr:read_events",
+            "artifactr:read_history",
+        ],
     ),
     "answer_deferred": (
         {"run_id": RUN, "tool_call_id": "q1", "answer": "Monday"},

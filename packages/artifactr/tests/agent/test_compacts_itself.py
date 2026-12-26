@@ -26,6 +26,7 @@ from artifactr.agent.session import history_chunks
 from artifactr.core import (
     Actor,
     AnswerDeferred,
+    Carried,
     CompactThread,
     Envelope,
     RunEnded,
@@ -64,7 +65,15 @@ from lattice_core.settings import (
     context_max,
     registry,
 )
-from tests.agent.conftest import ALICE, Gate, asking, in_words, settle, started
+from tests.agent.conftest import (
+    ALICE,
+    KEEPS_LITTLE,
+    Gate,
+    asking,
+    in_words,
+    settle,
+    started,
+)
 from tests.agent.test_shown import FAILS, LEFT_OUT, Step, chunks
 from tests.artifact_types import Checklist, Note
 from tests.databases import SQL_BACKENDS, empty_database
@@ -187,7 +196,7 @@ class Room:
             hidden=self._hidden,
             authorize=self._authorize,
             limits=Limits(
-                settings,
+                settings or KEEPS_LITTLE,
                 context_max=context_max(("large", "local", "small"), high=1_000_000),
                 window_of=self._window,
                 own_model=own_model,
@@ -249,7 +258,7 @@ class Room:
             choice = {"index": 0, "delta": thought, "finish_reason": None}
             answered.insert(0, {**answered[0], "choices": [choice]})
         if self.counts:
-            wrote = 5 + self.thinks
+            wrote = max(5, estimate_tokens(step) if isinstance(step, str) else 0) + self.thinks
             usage: dict[str, Any] = {
                 "prompt_tokens": prompt,
                 "completion_tokens": wrote,
@@ -404,6 +413,11 @@ async def with_salaries(make: MakeRoom, **how: Any) -> Room:
 # ─── what is hidden stays hidden (written first) ──────────────────────────────
 
 
+def as_read(body: dict[str, Any]) -> str:
+    """A request's messages as text, with a line's end as a space and not as ``\\n``."""
+    return json.dumps(body["messages"]).replace("\\n", " ")
+
+
 @pytest.mark.parametrize("follows", [True, False], ids=["followed", "not-followed"])
 @pytest.mark.parametrize("by", [ALICE, BOB], ids=["alice", "bob"])
 async def test_what_is_hidden_from_one_is_neither_shown_to_them_nor_lost_to_another(
@@ -430,14 +444,14 @@ async def test_what_is_hidden_from_one_is_neither_shown_to_them_nor_lost_to_anot
     await room.runner.drain()
     bob = await room.as_(BOB)
     shown = {
-        "request": [json.dumps(room.sent[-1]["messages"])],
+        "request": [as_read(room.sent[-1])],
         "live": live + (frames if by == BOB else []),
         "log": [envelope.model_dump_json() for envelope in await bob.read()],
         "context": [(await bob.thread_context(room.thread.id)).model_dump_json()],
         "thread": [(await bob.thread(room.thread.id)).model_dump_json()],
     }
     if by == BOB:  # the request for the summary, and his turn's own
-        shown["request"] += [json.dumps(room.sent[n - 1]["messages"]) for n in (room.asked[0],)]
+        shown["request"] += [as_read(room.sent[room.asked[0] - 1])]
     for where, texts in shown.items():
         for word in ("n2", "Salaries", "earns 100", "may be missing"):
             assert not any(word in text for text in texts), (where, word)
@@ -507,7 +521,9 @@ async def test_a_thread_is_summarized_before_the_turn_that_would_fill_it(make: M
     assert event.usage is not None
     assert "conversation-summary" in first
     assert "Point 4 is settled. word" in first, "the newest two turns stay whole"
-    assert "Point 3 is settled. word" not in first
+    begins, said, after = re.split("<people-said>|</people-said>", first)
+    assert "Point 3 is settled. word" in said, "of the turn before, what a person said"
+    assert "Point 3 is settled. word" not in begins + after
     log = [envelope.event.type for envelope in await room.log()][-4:]
     assert log == ["run_started", "thread_compacted", "message_posted", "run_ended"]
     assert await room.used() <= START - TENTH
@@ -911,7 +927,7 @@ async def test_a_summary_that_comes_to_nothing_leaves_the_clearing_and_the_turn(
     make: MakeRoom, writes: Writes, why: str
 ) -> None:
     room = await make(writes=writes, liveness=SHORT if writes is hangs else None)
-    await room.turn(1_400, ("look_up", {"tokens": 1_050}), "It says 7.")
+    await room.turn(1_400, ("look_up", {"tokens": 1_050}), "Seven.")
     for _ in range(4):
         await room.turn(1_300)
     assert len(room.asked) == 1
@@ -925,11 +941,11 @@ async def test_a_summary_that_comes_to_nothing_leaves_the_clearing_and_the_turn(
     assert (await room.log())[-1].event.type == "run_ended"
 
 
-@pytest.mark.parametrize("unnamed", [False, True], ids=["two-turns", "no-run-id"])
+@pytest.mark.parametrize("unnamed", [False, True], ids=["one-turn", "no-run-id"])
 async def test_where_there_is_no_place_to_end_a_summary_no_model_is_asked(
     make: MakeRoom, monkeypatch: pytest.MonkeyPatch, *, unnamed: bool
 ) -> None:
-    """The newest two turns stay whole, and a summary ends at a message that says its run."""
+    """The newest turn stays whole, and a summary ends at a message that says its run."""
     room = await make()
     if unnamed:
         for _ in range(5):
@@ -937,8 +953,7 @@ async def test_where_there_is_no_place_to_end_a_summary_no_model_is_asked(
         nowhere = Cover(None, reason="the first message that stays carries no run id")
         monkeypatch.setattr("artifactr.agent.full.cover_of", lambda *_: nowhere)
     else:
-        for _ in range(2):
-            await room.turn(3_800)
+        await room.turn(3_800, words(9, 3_800))
     assert await room.used() + 1_000 >= START
     run = await room.begin(1_000)
     frames = await _frames(room, run.run_id)
@@ -947,14 +962,22 @@ async def test_where_there_is_no_place_to_end_a_summary_no_model_is_asked(
     assert "compacting" not in {event["type"] for event in frames}
 
 
-async def too_long(_room: Room, _body: str) -> str:
-    """A line may only be so long, and there may be any number of them."""
-    return "\n".join(f'goal | {n} {"so " * 180} | "Point 1 is settled"' for n in range(30))
+@pytest.fixture
+def much_is_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    """So many calls await approval that listing them takes more than a summary frees."""
+
+    async def carried(*_: object) -> tuple[Carried, ...]:
+        return tuple(
+            Carried(kind="approval", id=f"call_{n}", tool="send_a_letter") for n in range(400)
+        )
+
+    monkeypatch.setattr("artifactr.agent.runner.carried", carried)
 
 
+@pytest.mark.usefixtures("much_is_open")
 async def test_a_summary_too_long_to_make_room_is_not_kept(make: MakeRoom) -> None:
-    room = await make(writes=too_long)
-    await room.turn(1_400, ("look_up", {"tokens": 1_050}), "It says 7.")
+    room = await make()
+    await room.turn(1_400, ("look_up", {"tokens": 1_050}), "Seven.")
     for _ in range(4):
         await room.turn(1_300)
     assert len(room.asked) == 1
@@ -965,19 +988,43 @@ async def test_a_summary_too_long_to_make_room_is_not_kept(make: MakeRoom) -> No
     assert "conversation-summary" not in json.dumps(room.sent[-1]["messages"])
 
 
-@pytest.mark.parametrize("writes", [too_long, nothing], ids=["too-long", "nothing"])
-@pytest.mark.parametrize("cleared", [0, 300], ids=["nothing-to-clear", "too-little-to-clear"])
-async def test_a_try_that_frees_less_than_a_tenth_changes_nothing(
-    make: MakeRoom, writes: Writes, cleared: int
-) -> None:
-    room = await make(writes=writes)
-    first: tuple[Step, ...] = (("look_up", {"tokens": cleared}), "It says 7.") if cleared else ()
+async def _makes_no_room(room: Room, cleared: int) -> None:
+    first: tuple[Step, ...] = (("look_up", {"tokens": cleared}), "Seven.") if cleared else ()
     await room.turn(1_400, *first)
     for _ in range(5):
         await room.turn(1_400)
     assert len(room.asked) == 1
     assert await room.compactions() == []
     assert room.starts_afresh() == []
+
+
+@pytest.mark.parametrize("cleared", [0, 300], ids=["nothing-to-clear", "too-little-to-clear"])
+@pytest.mark.usefixtures("much_is_open")
+async def test_a_summary_that_frees_less_than_a_tenth_changes_nothing(
+    make: MakeRoom, cleared: int
+) -> None:
+    await _makes_no_room(await make(), cleared)
+
+
+@pytest.mark.parametrize("cleared", [0, 300], ids=["nothing-to-clear", "too-little-to-clear"])
+async def test_a_try_that_frees_less_than_a_tenth_changes_nothing(
+    make: MakeRoom, cleared: int
+) -> None:
+    await _makes_no_room(await make(writes=nothing), cleared)
+
+
+async def test_a_long_summary_is_cut_to_its_share_and_not_thrown_away(make: MakeRoom) -> None:
+    """A line may only be so long, and there may be any number of them."""
+
+    async def much(_room: Room, _body: str) -> str:
+        return "\n".join(f'goal | {n} {"so " * 180} | "Point 1 is settled"' for n in range(30))
+
+    room = await make(writes=much)
+    for _ in range(6):
+        await room.turn(1_400)
+    [event] = await room.compactions()
+    assert (len(event.lines), event.reason) == (30, "")
+    assert await room.used() <= START - TENTH
 
 
 @pytest.mark.parametrize("clears", [True, False], ids=["clears", "nothing-to-clear"])

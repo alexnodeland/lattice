@@ -36,9 +36,10 @@ PACKAGES = {
 stackr ships none."""
 EXPECTED: dict[str, tuple[str, str]] = {
     "artifactr": (
-        "it imports FailedRead from lattice_core.settings, which lattice-core-ai has from the"
-        " release after 0.21.1: its floor rises to that one, once it is published",
-        "cannot import name 'FailedRead' from 'lattice_core.settings'",
+        "it imports COMPACT_HOW, COMPACT_KEEP and FailedRead from lattice_core.settings, which"
+        " lattice-core-ai has from the release after 0.21.1: its floor rises to that one, once it"
+        " is published",
+        "cannot import name 'COMPACT_HOW' from 'lattice_core.settings'",
     ),
     "grantr": (
         "it imports Choice and FailedRead from lattice_core.settings, which lattice-core-ai has"

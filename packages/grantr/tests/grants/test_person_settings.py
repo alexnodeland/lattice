@@ -27,6 +27,8 @@ from grantr.grants import Grants, InMemoryStorage, Storage
 from lattice_core.settings import (
     COMPACT_AT,
     COMPACT_AUTO,
+    COMPACT_HOW,
+    COMPACT_KEEP,
     CONTEXT_MAX,
     KNOWN_SETTINGS,
     AmountMap,
@@ -320,7 +322,7 @@ async def test_one_tenants_persons_are_its_own(storage: Storage) -> None:
 async def test_a_person_sees_only_the_settings_they_may_set(storage: Storage) -> None:
     grants = await _grants(storage)
     keys = [s.key for s in (await grants.person_settings("acme", by=CAROL)).settings]
-    assert keys == [COMPACT_AUTO, COMPACT_AT, CONTEXT_MAX]
+    assert keys == [COMPACT_AUTO, COMPACT_AT, COMPACT_HOW, COMPACT_KEEP, CONTEXT_MAX]
     with pytest.raises(Forbidden, match="connect-per-hour:freecad is set by the workspace alone"):
         await grants.set_person_setting("acme", LIMIT, 1, by=CAROL)
     with pytest.raises(Invalid, match="there is no such setting"):

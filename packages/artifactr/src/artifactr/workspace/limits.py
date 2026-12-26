@@ -11,6 +11,7 @@ from contextlib import suppress
 from typing import Final
 
 from artifactr.core import (
+    STRATEGIES,
     Ceiling,
     NotFound,
     SetThreadSetting,
@@ -27,6 +28,8 @@ from lattice_core.context import UNKNOWN_WINDOW, ContextWindow
 from lattice_core.settings import (
     COMPACT_AT,
     COMPACT_AUTO,
+    COMPACT_HOW,
+    COMPACT_KEEP,
     CONTEXT_MAX,
     KNOWN_SETTINGS,
     AmountMap,
@@ -42,11 +45,12 @@ WindowOf = Callable[[str | None], Awaitable[ContextWindow]]
 """What a model holds, in tokens, or unknown: the host's answer for a model by the name a message
 gives it, and for ``None``, the agent's own (ADR-0108)."""
 
-_DECLARED: Final = {key: KNOWN_SETTINGS[key] for key in (COMPACT_AUTO, COMPACT_AT)}
-"""lattice-core's own two. ``context-max`` is each application's, over the models it offers."""
+_OURS: Final = (COMPACT_AUTO, COMPACT_AT, COMPACT_HOW, COMPACT_KEEP)
+_DECLARED: Final = {key: KNOWN_SETTINGS[key] for key in _OURS}
+"""lattice-core's own. ``context-max`` is each application's, over the models it offers."""
 
 
-_KEYS: Final = (COMPACT_AUTO, COMPACT_AT, CONTEXT_MAX)
+_KEYS: Final = (*_OURS, CONTEXT_MAX)
 _NO_MAXIMUM: Final = AmountMap()
 """What ``context-max`` is where no layer sets one, and where the application declares none."""
 
@@ -174,12 +178,24 @@ class Limits:
         found = await self._ask(tenant_id, workspace_id, person, _KEYS)
         auto = found.get(COMPACT_AUTO, _DECLARED[COMPACT_AUTO].default)
         at = found.get(COMPACT_AT, _DECLARED[COMPACT_AT].default)
+        how = found.get(COMPACT_HOW, _DECLARED[COMPACT_HOW].default)
+        keep = found.get(COMPACT_KEEP, _DECLARED[COMPACT_KEEP].default)
         most = found.get(CONTEXT_MAX, _NO_MAXIMUM)
         if not isinstance(auto, bool) or isinstance(at, bool) or not isinstance(at, int):
             raise TypeError(f"{COMPACT_AUTO} is on or off, and {COMPACT_AT} a number")
+        if not isinstance(how, str) or how not in STRATEGIES:
+            raise TypeError(f"{COMPACT_HOW} is one of {', '.join(STRATEGIES)}")
+        if isinstance(keep, bool) or not isinstance(keep, int):
+            raise TypeError(f"{COMPACT_KEEP} is a number")
         if not isinstance(most, Mapping):
             raise TypeError(f"{CONTEXT_MAX} is a number for each model")
-        values = SettingValues(auto, at, None if model is None else most.get(model))
+        values = SettingValues(
+            auto,
+            at,
+            None if model is None else most.get(model),
+            compact_how=how,
+            compact_keep=keep,
+        )
         return values, isinstance(found, FailedRead)
 
     async def _ask(

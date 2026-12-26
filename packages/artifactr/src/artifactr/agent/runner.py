@@ -104,8 +104,6 @@ from artifactr.agent.compaction import (
     Cover,
     Written,
     boundary_index,
-    cover_of,
-    cut_of,
     is_summary,
     view,
 )
@@ -113,9 +111,18 @@ from artifactr.agent.full import Compactable, Fullness
 from artifactr.agent.live import FanoutChannel, forward_live
 from artifactr.agent.liveness import Liveness, watched
 from artifactr.agent.results import CommandKey, CommandResults, InMemoryCommandResults
-from artifactr.agent.session import Session, Trigger, history_chunks, last_seen, load_history
+from artifactr.agent.session import Session, Trigger, last_seen, load_history
 from artifactr.agent.shown import ties
-from artifactr.agent.summary import carried, check, instruction, known, sources, unseen
+from artifactr.agent.summary import (
+    carried,
+    check,
+    instruction,
+    known,
+    listed,
+    replies,
+    sources,
+    unseen,
+)
 from artifactr.core import (
     ASK_USER,
     NOTHING_NEW,
@@ -155,6 +162,7 @@ from artifactr.core import (
     SystemActor,
     TenantId,
     Thread,
+    ThreadContext,
     ThreadFull,
     ThreadId,
     UserActor,
@@ -827,10 +835,10 @@ class Runner[AppDepsT]:
         """Leave a thread's old tool results out of what its agent is sent, from its next request.
 
         Where to cut needs the thread's history, which core doesn't read, so it is worked out
-        here, once, and committed with the command (ADR-0110). The newest two turns keep their
-        results. Nothing is deleted, and nothing about a run changes: an active run reads the
-        thread at each request, so it takes the compaction from its next, and a paused run's
-        answer still matches its call.
+        here, once, and committed with the command (ADR-0110). The newest part stays whole, as
+        much of it as ``compact:keep`` says (ADR-0116). Nothing is deleted, and nothing about a
+        run changes: an active run reads the thread at each request, so it takes the compaction
+        from its next, and a paused run's answer still matches its call.
 
         Raises:
             NotFound: If the thread is missing, or hidden from the caller.
@@ -839,32 +847,26 @@ class Runner[AppDepsT]:
         """
         thread = await workspace.thread(command.thread_id)
         await workspace.check(Access(action=_COMPACT, thread_id=thread.id))
-        chunks = await history_chunks(workspace, thread.id)
-        covers = cover_of(chunks, thread.compaction)
-        clears = cut_of(chunks, thread.compaction, command.compaction_id)
+        runs = await workspace.runs(thread_id=thread.id)
+        asked = runs[-1].model if runs else None
+        context = await workspace.thread_context(thread.id, model=asked)
+        saved = await workspace.history(thread.id)
+        what = Compactable(thread, saved, context, command.compaction_id)
         nothing = NOTHING_TO_CLEAR if thread.compaction is None else NOTHING_NEW
-        if covers is None and clears is None:
+        if what.covers is None and what.clearing is None:
             raise InvalidState(nothing)
         ids = await known(workspace)
-        runs = await workspace.runs(thread_id=thread.id)
-        model = self._model_of(runs[-1].model if runs else None)
+        model = self._model_of(asked)
         written = (
             None
-            if covers is None
+            if what.covers is None
             else await self._written(
-                workspace, thread, chunks, covers, ids, model=model, note=command.note
+                workspace, thread, what.chunks, what.covers, ids, model=model, note=command.note
             )
         )
         if written is not None and not written.lines:
-            await self._not_kept(workspace, thread)
-        cut = cut_of(
-            chunks,
-            thread.compaction,
-            command.compaction_id,
-            covers=covers,
-            written=written,
-            carries=await carried(workspace, thread, ids),
-        )
+            await _runner(workspace).save_cursor(_unkept(thread.id), what.newest_old)
+        cut = what.cut(written, await carried(workspace, thread, ids))
         if cut is None:
             assert written is not None, "with no summary asked for, clearing was found above"
             raise InvalidState(f"{nothing}, and no summary was kept: {written.reason}")
@@ -882,19 +884,26 @@ class Runner[AppDepsT]:
         try:
             assert isinstance(turn.prompt, str), "a new turn's prompt is its message"
             context = await workspace.thread_context(thread_id, model=turn.model)
-            due = compaction_due(context, message=estimate_tokens(turn.prompt))
+            message = estimate_tokens(turn.prompt)
+            due = compaction_due(context, message=message)
             if due is not None:
                 recording = Access(action="artifactr:record", thread_id=thread_id)
                 await _runner(workspace).check(recording)
                 full = await self._fullness(workspace, thread_id, turn.prompt, turn.model)
-                await self._compact_itself(turn, session, due, full)
+                await self._compact_itself(turn, session, context, due, full, message)
         except Exception:
             logger.exception(
                 "compacting thread %s by itself failed, and its turn goes on without", thread_id
             )
 
     async def _compact_itself(
-        self, turn: "_Turn", session: Session[AppDepsT], due: CompactionDue, full: Fullness | None
+        self,
+        turn: "_Turn",
+        session: Session[AppDepsT],
+        context: ThreadContext,
+        due: CompactionDue,
+        full: Fullness | None,
+        message: int,
     ) -> None:
         """Compact a thread that is due, if there is a cut that is worth it.
 
@@ -903,7 +912,7 @@ class Runner[AppDepsT]:
         thread = await session.workspace.thread(session.thread_id)
         saved = await session.workspace.history(thread.id)
         command = CompactThread(thread_id=thread.id)
-        what = Compactable(thread, saved, command.compaction_id)
+        what = Compactable(thread, saved, context, command.compaction_id, message=message)
         cut = await self._worth_it(turn, session, due, full, thread, what)
         if cut is None:
             return
@@ -1033,7 +1042,8 @@ class Runner[AppDepsT]:
         usage, context = await acting.kept_context(thread_id, model=model)
         if usage.compacted or full_for(context, message) is None:
             return None
-        what = Compactable(await acting.thread(thread_id), await acting.history(thread_id))
+        thread, saved = await acting.thread(thread_id), await acting.history(thread_id)
+        what = Compactable(thread, saved, context, message=message)
         unkept = await _runner(acting).cursor(_unkept(thread_id))
         return what.fullness(usage, context, message, unkept=unkept)
 
@@ -1073,11 +1083,6 @@ class Runner[AppDepsT]:
             if await workspace.may_set(on):
                 yield "turn_on_automatic"
 
-    async def _not_kept(self, workspace: Workspace, thread: Thread) -> None:
-        """Remember that a summary someone asked for came to nothing, and of how much."""
-        what = Compactable(thread, await workspace.history(thread.id))
-        await _runner(workspace).save_cursor(_unkept(thread.id), what.newest_old)
-
     async def _least(self, workspace: Workspace, command: SetThreadSetting) -> BelowLeast | None:
         """Why a thread's own maximum can't be that low, where the least that would do is known.
 
@@ -1086,7 +1091,7 @@ class Runner[AppDepsT]:
         read as no lower than what the thread can be brought to.
         """
         thread_id, value = command.thread_id, command.value
-        if command.key != "context-max" or value is None:
+        if command.key != "context-max" or not isinstance(value, int):
             return None
         agent = AgentActor(thread_id=thread_id, on_behalf_of=acting_for(workspace.actor))
         acting = workspace.as_actor(agent)
@@ -1097,7 +1102,8 @@ class Runner[AppDepsT]:
             most = context.limits.context_max
             if context.fill.basis != "measured" or (most.value is not None and value >= most.value):
                 return None
-            what = Compactable(await acting.thread(thread_id), await acting.history(thread_id))
+            thread, saved = await acting.thread(thread_id), await acting.history(thread_id)
+            what = Compactable(thread, saved, context, least=True)
             unkept = await _runner(workspace).cursor(_unkept(thread_id))
         except NotFound:
             return None  # the commit says so
@@ -1154,7 +1160,7 @@ class Runner[AppDepsT]:
         if at is None:
             return Written(reason="the message the summary ends at is not one the model is sent")
         covered = sent[:at]
-        asked = instruction(note, covers.upto, earlier=is_summary(sent[0]))
+        asked = instruction(note, listed(covered), earlier=is_summary(sent[0]))
         name = model or self._agent.model
         label = getattr(name, "model_name", "") if name is not None else ""
         limit = self._liveness.limits(label)[0]
@@ -1177,7 +1183,9 @@ class Runner[AppDepsT]:
         found = sources(covered, await asyncio.to_thread(ties, covered, ids))
         had = {artifact for artifacts in shows.values() for artifact in artifacts}
         lines, dropped = check(response.text or "", found, had)
+        # Where the model wrote nothing that can be kept, what needs no model still stands.
         reason = "" if lines else "no line the model wrote was kept"
+        lines = [*lines, *replies(covered, lines)]
         ends = None if thread.compaction is None else thread.compaction.summarizes_to
         left_out = await asyncio.to_thread(unseen, history, ends, covers.run_id, withheld)
         return Written(

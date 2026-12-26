@@ -24,10 +24,23 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from artifactr.agent import ArtifactWorkspace, RunHandle, Runner, Sent, Session, function_model
 from artifactr.core import Envelope, Run, RunStatus, Thread, ThreadId, UserActor
-from artifactr.workspace import HistoryChunk, InMemoryStorage, Scope, Workspace, Workspaces
+from artifactr.workspace import (
+    HistoryChunk,
+    InMemoryStorage,
+    Limits,
+    Scope,
+    Workspace,
+    Workspaces,
+)
+from lattice_core.settings import COMPACT_KEEP, SettingsDefaults
 from tests.artifact_types import Checklist, Note
 
 ALICE = UserActor(id="alice", name="Alice")
+
+KEEPS_LITTLE = SettingsDefaults(operator={COMPACT_KEEP: 10})
+NEWEST_TWO = Limits(KEEPS_LITTLE)
+"""Limits by which the newest two turns of a chat of a few short ones stay whole when it is
+compacted, and no more: 40% of it, the default, may be most of them (ADR-0116)."""
 
 Step = ModelResponse | Callable[[list[ModelMessage]], ModelResponse]
 
@@ -317,7 +330,7 @@ def storage() -> InMemoryStorage:
 
 @pytest.fixture
 async def ws(storage: InMemoryStorage) -> Workspace:
-    return await Workspaces(storage).open("tenant", "ws", actor=ALICE)
+    return await Workspaces(storage, limits=NEWEST_TWO).open("tenant", "ws", actor=ALICE)
 
 
 @pytest.fixture

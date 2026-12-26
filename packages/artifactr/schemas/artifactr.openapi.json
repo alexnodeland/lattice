@@ -773,6 +773,17 @@
             "title": "Form",
             "type": "integer"
           },
+          "how": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How"
+          },
           "left_out": {
             "default": [],
             "items": {
@@ -842,6 +853,17 @@
                 "type": "null"
               }
             ]
+          },
+          "words_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words From"
           }
         },
         "required": [
@@ -3055,12 +3077,14 @@
       },
       "SetThreadSetting": {
         "additionalProperties": false,
-        "description": "Set one of a thread's own limits, or let it follow the settings again (ADR-0113).\n\nOne at a time, so that two people who change different ones don't undo each other's. It is\nbounded by what the workspace allows, and a maximum by what its model can read too; a value\npast either is refused with the most that may be set.",
+        "description": "Set one of a thread's own limits, or let it follow the settings again (ADR-0113).\n\nOne at a time, so that two people who change different ones don't undo each other's. It is\nbounded by what the workspace allows, and a maximum by what its model can read too; a value\npast either is refused with the most that may be set. How it is compacted is a preference,\nwhich the workspace doesn't bound (ADR-0116).",
         "properties": {
           "key": {
             "enum": [
               "compact:auto",
               "compact:at",
+              "compact:how",
+              "compact:keep",
               "context-max"
             ],
             "title": "Key",
@@ -3098,6 +3122,14 @@
                 "type": "integer"
               },
               {
+                "enum": [
+                  "newest",
+                  "fade",
+                  "words"
+                ],
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -3111,6 +3143,36 @@
           "type"
         ],
         "title": "SetThreadSetting",
+        "type": "object"
+      },
+      "ShareInEffect": {
+        "description": "How much of a chat stays when it is compacted, and who says so.",
+        "properties": {
+          "source": {
+            "enum": [
+              "model",
+              "workspace",
+              "starter",
+              "chat"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "integer"
+          },
+          "workspace": {
+            "title": "Workspace",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value",
+          "source",
+          "workspace"
+        ],
+        "title": "ShareInEffect",
         "type": "object"
       },
       "StepUsage": {
@@ -3188,6 +3250,46 @@
         "title": "StopRun",
         "type": "object"
       },
+      "StrategyInEffect": {
+        "description": "How a chat is compacted, and who says so.",
+        "properties": {
+          "source": {
+            "enum": [
+              "model",
+              "workspace",
+              "starter",
+              "chat"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "enum": [
+              "newest",
+              "fade",
+              "words"
+            ],
+            "title": "Value",
+            "type": "string"
+          },
+          "workspace": {
+            "enum": [
+              "newest",
+              "fade",
+              "words"
+            ],
+            "title": "Workspace",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "source",
+          "workspace"
+        ],
+        "title": "StrategyInEffect",
+        "type": "object"
+      },
       "SummaryLine": {
         "description": "One line of a summary: a statement, and the quote from the conversation it rests on.\n\nA line is data and is never rewritten (ADR-0112). Someone from whom one of ``artifacts`` is\nhidden doesn't read the line, and someone from whom one of ``read`` is hidden reads its quote\nalone: the model that wrote the statement had read it.",
         "properties": {
@@ -3198,6 +3300,11 @@
             },
             "title": "Artifacts",
             "type": "array"
+          },
+          "faded": {
+            "default": false,
+            "title": "Faded",
+            "type": "boolean"
           },
           "origin": {
             "enum": [
@@ -3226,7 +3333,8 @@
               "decided",
               "limits",
               "open",
-              "facts"
+              "facts",
+              "replies"
             ],
             "title": "Section",
             "type": "string"
@@ -3448,6 +3556,17 @@
             "title": "Form",
             "type": "integer"
           },
+          "how": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How"
+          },
           "left_out": {
             "default": [],
             "items": {
@@ -3524,6 +3643,17 @@
                 "type": "null"
               }
             ]
+          },
+          "words_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words From"
           }
         },
         "required": [
@@ -3630,6 +3760,22 @@
           "compact_auto": {
             "$ref": "#/components/schemas/SwitchInEffect"
           },
+          "compact_how": {
+            "$ref": "#/components/schemas/StrategyInEffect",
+            "default": {
+              "source": "workspace",
+              "value": "newest",
+              "workspace": "newest"
+            }
+          },
+          "compact_keep": {
+            "$ref": "#/components/schemas/ShareInEffect",
+            "default": {
+              "source": "workspace",
+              "value": 40,
+              "workspace": 40
+            }
+          },
           "context_max": {
             "$ref": "#/components/schemas/MaximumInEffect"
           },
@@ -3724,6 +3870,9 @@
                 "type": "integer"
               },
               {
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -3763,6 +3912,33 @@
               }
             ],
             "title": "Compact Auto"
+          },
+          "compact_how": {
+            "anyOf": [
+              {
+                "enum": [
+                  "newest",
+                  "fade",
+                  "words"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compact How"
+          },
+          "compact_keep": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compact Keep"
           },
           "context_max": {
             "additionalProperties": {

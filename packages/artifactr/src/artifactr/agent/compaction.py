@@ -22,7 +22,7 @@ from pydantic_ai import (
     ModelRequestPart,
     ModelResponse,
     ModelResponsePart,
-    RetryPromptPart,
+    RetryFeedbackPart,
     SystemPromptPart,
     TextContent,
     TextPart,
@@ -166,6 +166,7 @@ def _left_out(part: ModelRequestPart, compaction: Compaction | None) -> ModelReq
     if (
         compaction is None
         or not isinstance(part, ToolReturnPart)
+        or part.outcome == "retried"
         or part.tool_name in PEOPLES_WORDS
         or part.timestamp > compaction.clears_to
     ):
@@ -218,11 +219,14 @@ def said_in(part: ModelRequestPart | ModelResponsePart) -> Iterable[tuple[str, O
 
     A person's words are a prompt they wrote and what they answered to a question. What the
     application told the agent of the workspace, what changed in it, and every tool's result are
-    not.
+    not. A call that was refused, for the model to try again, is nobody's: it quotes what the model
+    sent, and so would a question of the agent's own that was refused.
     """
     match part:
         case TextPart(content=text):
             yield text, "agent"
+        case ToolReturnPart(outcome="retried"):
+            pass
         case ToolReturnPart(tool_name=tool) if tool in PEOPLES_WORDS:
             yield "\n".join(_strings(part.content)), "person"
         case ToolReturnPart():
@@ -280,11 +284,12 @@ def _unanswering(message: ModelMessage) -> ModelMessage:
     """The first message that stays, without what answered calls made before it.
 
     There are some where the turn before ended with them, as one that was stopped does: they are
-    merged into the next turn's first request, and a provider refuses an answer to no call.
+    merged into the next turn's first request, and a provider refuses an answer to no call. What a
+    model was told of an answer that couldn't be used goes with that answer.
     """
     if isinstance(message, ModelResponse):
         return message
-    parts = [p for p in message.parts if not isinstance(p, ToolReturnPart | RetryPromptPart)]
+    parts = [p for p in message.parts if not isinstance(p, ToolReturnPart | RetryFeedbackPart)]
     return message if len(parts) == len(message.parts) else replace(message, parts=parts)
 
 
@@ -381,7 +386,7 @@ def _goes_on(chunk: Sequence[ModelMessage]) -> bool:
     """
     first = next((m for m in chunk if isinstance(m, ModelRequest)), None)
     return first is not None and any(
-        isinstance(part, ToolReturnPart | RetryPromptPart) for part in first.parts
+        isinstance(part, ToolReturnPart | RetryFeedbackPart) for part in first.parts
     )
 
 
@@ -778,13 +783,14 @@ def _words_from(
 
 
 def _results(chunks: Iterable[Sequence[ModelMessage]]) -> Iterable[ToolReturnPart]:
+    """What the tools returned: not a call that was refused, which is never cleared."""
     return (
         part
         for chunk in chunks
         for message in chunk
         if isinstance(message, ModelRequest)
         for part in message.parts
-        if isinstance(part, ToolReturnPart)
+        if isinstance(part, ToolReturnPart) and part.outcome != "retried"
     )
 
 
@@ -801,7 +807,7 @@ def _text(message: ModelMessage) -> str:
     return "\n".join(text for part in message.parts if (text := _part_text(part)))
 
 
-def _part_text(part: object) -> str:
+def _part_text(part: ModelRequestPart | ModelResponsePart) -> str:
     match part:
         case SystemPromptPart(content=text) | TextPart(content=text):
             return text
@@ -815,8 +821,8 @@ def _part_text(part: object) -> str:
             )
         case ToolReturnPart() as returned:
             return returned.model_response_str()
-        case RetryPromptPart() as retry:
-            return retry.model_response()
+        case RetryFeedbackPart() as feedback:
+            return feedback.model_response()
         case ToolCallPart() as called:
             return called.args_as_json_str()
         case _:

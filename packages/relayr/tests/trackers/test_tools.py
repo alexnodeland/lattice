@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 from pydantic_ai import Agent, ModelMessage, ModelResponse, TextPart, ToolCallPart
-from pydantic_ai.messages import RetryPromptPart, ToolReturnPart
+from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai.models.function import AgentInfo
 
 import reflexr.workspace as r
@@ -26,9 +26,8 @@ def script(steps: list[Step]) -> tuple[Any, list[str]]:
     def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         for part in messages[-1].parts:
             if isinstance(part, ToolReturnPart):
-                returned.append(str(part.content))
-            elif isinstance(part, RetryPromptPart):
-                returned.append(f"retry: {part.model_response()}")
+                told = "retry: " if part.outcome == "retried" else ""
+                returned.append(f"{told}{part.content}")
         step = next(calls, None)
         if step is None:
             return ModelResponse(parts=[TextPart("Done.")])
@@ -85,12 +84,12 @@ async def test_an_agent_files_and_changes_items_through_its_tools(
     [filed, *rest] = returned
     assert filed == "Filed as OPS-1: https://tracker.test/ops/1"
     assert rest[:6] == [
-        "retry: invalid\n\nFix the errors and try again.",
+        "retry: invalid",
         "Done.",
-        "retry: invalid\n\nFix the errors and try again.",
-        "retry: no item is filed by incident/9; file one first\n\nFix the errors and try again.",
+        "retry: invalid",
+        "retry: no item is filed by incident/9; file one first",
         "Done.",
-        "retry: invalid\n\nFix the errors and try again.",
+        "retry: invalid",
     ]
     read = json.loads(rest[6])
     assert (read["title"], read["state"], read["priority"]) == (
@@ -99,8 +98,8 @@ async def test_an_agent_files_and_changes_items_through_its_tools(
         "urgent",
     )
     assert rest[7:] == [
-        "retry: invalid\n\nFix the errors and try again.",
-        "retry: the item incident/7 filed was deleted\n\nFix the errors and try again.",
+        "retry: invalid",
+        "retry: the item incident/7 filed was deleted",
         "A person deleted the item incident/7 filed; it isn't filed again.",
     ]
     assert capability.get_instructions().startswith("You can file items")
@@ -113,9 +112,7 @@ async def test_an_agent_whose_rule_may_not_write_is_told(
     capability = TrackerCapability(connector(ledger, tracker, tenant, clock, allowlists={}))
     agent = Agent(model, deps_type=r.Reaction[None], capabilities=[capability], retries=5)
     await agent.run("A deploy failed.", deps=await runs.reaction())
-    assert returned == [
-        "retry: ops:file may not write to its tracker\n\nFix the errors and try again."
-    ]
+    assert returned == ["retry: ops:file may not write to its tracker"]
     assert tracker.created == 0
 
 
@@ -132,6 +129,6 @@ async def test_an_agent_refused_may_file_by_the_same_key_again(
     agent = Agent(model, deps_type=r.Reaction[None], capabilities=[capability], retries=5)
     await agent.run("A deploy failed.", deps=await runs.reaction())
     assert returned == [
-        "retry: invalid\n\nFix the errors and try again.",
+        "retry: invalid",
         "Filed as OPS-1: https://tracker.test/ops/1",
     ]

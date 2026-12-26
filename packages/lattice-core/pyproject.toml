@@ -42,8 +42,9 @@ otel = [
 langfuse = ["langfuse>=4.15,<5", "opentelemetry-sdk>=1.45"]
 litellm = ["pydantic-ai-slim[openai]>=2.51", "httpx2>=2.7", "opentelemetry-api>=1.45"]
 # The agents bridge offers capabilities as a toolset rebuilt at each run step, and defers a call for
-# an approval with ApprovalRequired's metadata, given back as the call resumes.
-agents = ["pydantic-ai-slim>=2.53"]
+# an approval with ApprovalRequired's metadata, given back as the call resumes. From 2.60 a call sent
+# back to be tried again is a result whose outcome says so, which is how Enforced knows what was read.
+agents = ["pydantic-ai-slim>=2.60"]
 # The conformance harness under pytest, for an adapter's own CI: a parametrized case per check.
 conformance = ["pytest>=8.4"]
 

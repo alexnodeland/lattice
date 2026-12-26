@@ -15,7 +15,6 @@ from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
     ModelResponse,
-    RetryPromptPart,
     ToolReturnPart,
 )
 from pydantic_ai.models import ModelRequestContext
@@ -228,7 +227,6 @@ def _only_echoes(messages: Sequence[ModelMessage], echo_tools: Collection[str]) 
         if isinstance(message, ModelRequest)
         for part in message.parts
         if isinstance(part, ToolReturnPart)
-        or (isinstance(part, RetryPromptPart) and part.tool_name is not None)
     ]
     return bool(tools) and all(tool in echo_tools for tool in tools)
 

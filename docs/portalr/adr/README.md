@@ -72,9 +72,9 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0064](0064-the-frames-edges.md) | The frame's edges | Accepted |
 | [0065](0065-empty-error-and-not-found-states.md) | Empty, error and not-found states | Accepted, amended by 0068; 0113 (Proposed) would amend it |
 | [0066](0066-the-style-census-enforced.md) | The style census, enforced | Accepted |
-| [0067](0067-settings-in-admin.md) | Settings in admin | Accepted, amended by 0069 |
+| [0067](0067-settings-in-admin.md) | Settings in admin | Accepted, amended by 0069 and 0115 |
 | [0068](0068-where-the-focus-goes-and-one-not-found.md) | Where the focus goes, and one not-found | Accepted, amended by 0079 |
-| [0069](0069-a-connected-apps-tools-chosen-in-admin-and-a-way-in-for-workspace-admins.md) | A connected app's tools chosen in admin, and a way in for a workspace's admins | Accepted |
+| [0069](0069-a-connected-apps-tools-chosen-in-admin-and-a-way-in-for-workspace-admins.md) | A connected app's tools chosen in admin, and a way in for a workspace's admins | Accepted, amended by 0115 |
 | [0070](0070-a-servers-words-never-reach-a-reader.md) | A server's words never reach a reader | Accepted |
 | [0071](0071-adoption-the-tenants-read-and-page.md) | Adoption, the tenant's read and page | Accepted |
 | [0072](0072-a-diagrams-card-and-its-canvas-to-look-at.md) | A diagram's card, and its canvas to look at | Accepted |
@@ -119,7 +119,8 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0111](0111-a-files-own-page-opens-on-the-file.md) | A file's own page opens on the file | Proposed |
 | [0112](0112-what-waits-in-the-inbox-is-answered-in-the-inbox.md) | What waits in the Inbox is answered in the Inbox | Proposed |
 | [0113](0113-automations-say-what-they-are-for-and-a-page-that-cant-be-read-keeps-its-frame.md) | Automations say what they are for, and a page that can't be read keeps its frame | Proposed |
-| [0114](0114-an-admin-page-opens-on-what-it-is-about.md) | An admin page opens on what it is about | Proposed |
+| [0114](0114-an-admin-page-opens-on-what-it-is-about.md) | An admin page opens on what it is about | Proposed, amended by 0115 |
+| [0115](0115-a-setting-is-a-line-that-says-what-applies-and-opens-to-change-it.md) | A setting is a line that says what applies, and opens to change it | Accepted |
 | [0116](0116-the-message-box-runs-a-line-that-is-a-command.md) | The message box runs a line that is a command, and sends every other | Proposed |
 | [0117](0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md) | A chat says where it was compacted, and opens what its agent reads there | Proposed |
 

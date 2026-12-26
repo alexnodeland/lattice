@@ -751,7 +751,9 @@ class Runner[AppDepsT]:
         Call it for each workspace as the application starts. A process that died holding a
         thread, or between an ask and its claim, left what was asked for no one to take
         (ADR-0070). A thread whose dead holder's claim has not lapsed yet is looked at again
-        once it could have. It acts as the Runner, as a hand-over does, and asks nothing of the
+        once it could have. Give it a keeper's handle
+        (:meth:`~artifactr.workspace.Workspaces.keeper`), which finds what was left in every
+        chat. It acts as the Runner, as a hand-over does, and asks nothing of the
         handle's actor; a thread hidden from the Runner is not swept. A thread whose turn fails
         to start is logged, and the others are still taken. A closed runner takes none. Returns
         the runs it started.

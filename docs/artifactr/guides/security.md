@@ -38,7 +38,7 @@ Finer rules come from the library itself:
 - **Type allowlist.** `Workspaces(storage, types=[...])` rejects creating any artifact type not listed, even one registered elsewhere in the process.
 - **Proposals need a second participant.** A proposal must be answered by someone other than its author, so an agent cannot approve its own change, a person cannot approve their own through an agent's run or an MCP client acting for them, and cannot approve in person what their own client proposed.
 - **Run facts belong to the agent.** Only a thread's own agent, or the system, may record facts about that thread's runs; clients cannot forge `run_started` or `tool_returned`.
-- **Attribution cannot be borrowed.** A handle acts as the actor it was opened for. The agent's handle is derived from yours with `as_actor`, and only your code chooses the actor.
+- **Attribution cannot be borrowed.** A handle acts as the actor it was opened for. The agent's handle is derived from yours with `acting_in`, and only your code chooses the actor.
 
 ### Checking what a command carries
 

@@ -163,6 +163,7 @@ nav:
     - adr/0118-a-chat-is-renamed-by-whoever-may-write-in-it-and-its-log-keeps-the-name-it-had.md
     - adr/0119-a-turn-that-reaches-its-limit-of-requests-stops-keeps-its-work-and-says-so.md
     - adr/0120-a-request-its-provider-didnt-count-leaves-a-chats-size-unknown-and-the-chat-says-so.md
+    - adr/0122-a-handle-says-whose-private-chats-it-reads-apart-from-whom-it-acts-as.md
   - RFCs:
     - rfcs/README.md
     - rfcs/0001-v0.1-implementation-plan.md

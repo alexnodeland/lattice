@@ -64,7 +64,30 @@ A first version gave the lines 15 in 100 of the room and no more. A test with ei
 
 ## The test
 
-The three are being compared on long chats with a small and a larger local model. What came of it goes here before this is merged, and decides the default.
+The rule for the default was written before the answers were compared. A new way ships as the default if, on chats it was not tuned on, it is ahead of the released way over two models together, and surely not more than 5 points of 100 behind it with either.
+
+**The first round failed the first design.** Over eight chats, `newest` was 26 points better than the released way with a small model (4B, 4-bit) and 11 worse with a larger one (35B, mixture of experts). Lines had been dropped after a few compactions, while the turns kept whole left room unused. How the room is shared was changed for that. `words` ended above its room in 20 compactions of 20, so it was not tested again: it never summarizes, and says when the chat is full.
+
+**The second round decided it,** on 25 and 26 December 2026. Its eight new chats, of 44 to 90 turns, were written by agents that were not told what was compared. This code compacted them, twice with each model: 100 compactions for each way, at the same turns and down to the same 7,200 tokens of 16,000. After each, the model was asked what is going on now, what people had said, changed and laid down, what the agent had said, and what its tools had read. Code graded the 6,978 answers. An agent that knew neither the way nor the grade judged 60 of them, and agreed with the code on what counts as right for all 60.
+
+| Right answers, of 100 | `newest` | `fade` | As released | Nothing compacted |
+|---|---|---|---|---|
+| Larger model | 93 | 91 | 81 | 99 |
+| ... what people said | 94 | 91 | 92 | 99 |
+| ... what the agent said | 88 | 88 | 56 | 98 |
+| ... what tools read | 90 | 83 | 88 | 98 |
+| Small model | 75 | 75 | 34 | 95 |
+| Answers made up, larger and small | 30 and 74 | 30 and 96 | 62 and 132 | 6 and 16 |
+| Compactions that ended above the room, of 100 | 1 | 1 | 13 | |
+| Median wait, larger and small | 46 s and 28 s | 48 s and 27 s | 63 s and 90 s | |
+
+Made-up answers are of about 1,165 for each way and model, and of about 585 with nothing compacted.
+
+- **`newest` is the default.** It is 27 points better than the released way over both models (90% interval 21 to 31, over the chats), 12 with the larger (7 to 16) and 41 with the small (34 to 48).
+- **The released way isn't offered.** It is ahead in no group by more than the test can tell.
+- **`fade` stays a choice.** It ties with `newest` overall, and is 6 points behind on what tools read with the larger model.
+- **It isn't as good as not compacting:** 5 points behind with the larger model and 19 with the small one.
+- **What the test doesn't show.** Its chats and its answers are written by models, both models are of one family, and the larger model's lead at the third compaction and later rests on four chats (7 points, -2 to 17). The test let every way write at most 3,000 tokens, where the code sets no limit. The released way reached that in 30 compactions of 100. Without those, `newest` is still ahead by 18 points (11 to 25), and by 12 with the larger model.
 
 ## Consequences
 

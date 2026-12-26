@@ -57,7 +57,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0049](0049-checking-a-native-file-out-and-in.md) | Checking a native file out and in: the editor on its own origin, an upload with its progress, and a retry that is safe | Accepted |
 | [0050](0050-a-native-files-proposals-and-the-pilots-scenarios.md) | A native file's proposals: outdated, never rebased, and compared page by page; and the check-out pilot's scenarios | Accepted; amended by [0089](0089-a-native-files-proposal-says-what-it-does-in-its-thread.md) |
 | [0051](0051-mini-apps-the-sandboxed-frame-and-its-bridge.md) | Mini apps: the sandboxed frame and its bridge | Accepted, amended by 0084 |
-| [0052](0052-artifacts-inline-in-their-thread.md) | Artifacts inline in their thread, a mini app first | Accepted |
+| [0052](0052-artifacts-inline-in-their-thread.md) | Artifacts inline in their thread, a mini app first | Accepted, amended by 0109 |
 | [0053](0053-the-chats-questions-tool-calls-sides-failures-and-streaming.md) | The chat's questions, tool calls, sides, failures and streaming | Accepted, amended by 0079, 0080, 0081 and 0083 |
 | [0054](0054-readable-revisions.md) | Readable revisions: per kind, in parts, one preview running | Accepted |
 | [0055](0055-every-kind-inline-and-a-native-file-read-and-edited-in-its-thread.md) | Every kind inline in its thread, and a native file read and edited there | Accepted, amended by 0084 |
@@ -66,7 +66,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0058](0058-a-new-version-offered-to-a-stale-tab.md) | A new version offered to a stale tab | Accepted |
 | [0059](0059-link-variants-breadcrumbs-and-the-skip-link.md) | Link variants, breadcrumbs, and the skip link | Accepted, amended by 0080 |
 | [0060](0060-list-rows.md) | List rows: a name, a quieter line beneath it, and an end | Accepted |
-| [0061](0061-icon-buttons-and-the-inline-artifacts-header.md) | Icon buttons, and the inline artifact's header | Accepted |
+| [0061](0061-icon-buttons-and-the-inline-artifacts-header.md) | Icon buttons, and the inline artifact's header | Accepted, amended by 0109 |
 | [0062](0062-badges-and-headings.md) | Badges and headings | Accepted, amended by 0080 |
 | [0063](0063-disclosures.md) | Disclosures | Accepted |
 | [0064](0064-the-frames-edges.md) | The frame's edges | Accepted |
@@ -92,7 +92,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0084](0084-several-portal-origins-an-allow-list-aliases-and-a-union-policy.md) | Several portal origins: an allow-list, aliases, and a union policy | Accepted |
 | [0085](0085-polish-one-shape-per-part-and-what-is-folded.md) | Polish: one shape per part, and what is folded | Accepted, amended by 0087, 0092, 0106 and 0108; 0110 (Proposed) would amend it |
 | [0086](0086-the-composer-chooses-the-model-of-the-next-turn.md) | The composer chooses the model of the next turn | Accepted, amended by 0087 and 0106 |
-| [0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) | A command-first layout: a top bar, a palette, a table and a split view | Accepted, amended by 0092, 0105 and 0106 |
+| [0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) | A command-first layout: a top bar, a palette, a table and a split view | Accepted, amended by 0092, 0105, 0106 and 0109 |
 | [0088](0088-connected-apps-opened-from-the-admin-and-the-palette.md) | Connected apps, opened from the admin and the palette | Accepted |
 | [0089](0089-a-native-files-proposal-says-what-it-does-in-its-thread.md) | A native file's proposal says what it does, in its thread too | Accepted; amended by [0091](0091-a-native-files-proposal-opens-on-its-first-changed-page.md) |
 | [0090](0090-a-native-files-editor-takes-a-phones-whole-window.md) | A native file's editor takes a phone's whole window | Accepted |
@@ -113,7 +113,8 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md) | The app's frame is a side panel, and a phone's places are along its foot | Accepted, amended by 0108 |
 | [0106](0106-the-message-box-is-one-line-and-one-control-holds-what-a-message-is-sent-with.md) | The message box is one line, and one control holds what a message is sent with | Accepted, amended by 0107 |
 | [0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) | A chat says when it will be compacted, and its limits are changed where its size is | Accepted, amended by 0108 |
-| [0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) | A chat's title floats over it and opens what can be done with it | Accepted |
+| [0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) | A chat's title floats over it and opens what can be done with it | Accepted, amended by 0109 |
+| [0109](0109-a-file-is-read-in-a-pane-beside-its-chat-and-is-one-box-wherever-it-is.md) | A file is read in a pane beside its chat, and is one box wherever it is | Accepted |
 | [0110](0110-the-files-page-shows-what-each-file-holds.md) | The Files page shows what each file holds | Proposed |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

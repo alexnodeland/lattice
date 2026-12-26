@@ -68,5 +68,6 @@
   "film": "film-strip",
   "waveform": "waveform",
   "lock": "lock-simple",
-  "userPlus": "user-plus"
+  "userPlus": "user-plus",
+  "splitView": "square-split-horizontal"
 }

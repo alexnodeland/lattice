@@ -9,9 +9,31 @@ import { Then, When } from "./fixtures";
 import { signIn } from "./people";
 import { posted } from "./threads";
 
-/** A diagram's card in the thread: in its log, or, from 1100 pixels, beside it (portalr ADR-0087). */
+/** A file's card in the chat, which holds it beside the chat too (portalr ADR-0109). */
 export const card = (page: Page, name: string) =>
   page.getByRole("main").getByRole("listitem", { name });
+
+/** The pane beside a chat, with a file in it. */
+const pane = (page: Page, name: string | RegExp = /, beside the chat$/) =>
+  page.getByRole("region", {
+    name: typeof name === "string" ? `${name}, beside the chat` : name,
+  });
+
+Then("{string} is beside the chat", async ({ page }, name: string) => {
+  await expect(pane(page, name)).toBeVisible();
+});
+
+When("they close what is beside the chat", async ({ page }) => {
+  await pane(page).getByRole("button", { name: "Close", exact: true }).click();
+});
+
+Then("nothing is beside the chat", async ({ page }) => {
+  await expect(pane(page)).toHaveCount(0);
+});
+
+When("they put {string} beside the chat", async ({ page }, name: string) => {
+  await card(page, name).getByRole("button", { name: "Show beside the chat" }).click();
+});
 
 /** What the page asks for, and what its policy refuses, from before the canvas opens. */
 const seen = new WeakMap<Page, { requests: string[]; violations: string[] }>();

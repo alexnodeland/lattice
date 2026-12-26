@@ -4,8 +4,9 @@
  * and stopped when it is archived or mini apps are switched off.
  */
 
-import { afterEach, expect, test, vi } from "vitest";
-import { open } from "./test/app";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { deliver, open } from "./test/app";
 import { AT, FLAGS } from "./test/files";
 
 const APPS = "http://127.0.0.1:9";
@@ -450,6 +451,80 @@ test("an app updated by a call is shown again beneath it, at its latest version,
   versions = [...versions, revision("app_1", 3, "Dice")];
   await queryClient.invalidateQueries();
   await expect.element(updated.getByText(/Version 3\./)).toBeVisible();
+});
+
+test("an app beside the chat fills the window in its own full view, the side panel's place too", async () => {
+  await page.viewport(1280, 800);
+  onTestFinished(() => page.viewport(414, 896));
+  const { screen } = await open(
+    "/t/acme/w/notes/threads/thr_1",
+    threaded(() => Response.json([revision("app_1", 1, "Dice")])),
+    undefined,
+    { apps: APPS, artifactrLog: updating().filter(({ seq }) => seq < 6) },
+  );
+  const pane = screen.getByRole("region", { name: "Dice, beside the chat" });
+  await pane.getByRole("button", { name: "Full view" }).click();
+  const full = screen.getByRole("dialog", { name: "Dice" });
+  await expect.element(full).toBeVisible();
+  const box = full.element().getBoundingClientRect();
+  expect([box.left, box.top, box.width, box.height]).toEqual([0, 0, 1280, 800]);
+  // Over the panel at the start, the title's row, the chat, and the pane's own row.
+  for (const [x, y] of [
+    [40, 400],
+    [300, 30],
+    [500, 760],
+    [1240, 30],
+  ] as const) {
+    expect(full.element().contains(document.elementFromPoint(x, y)), `${x}, ${y}`).toBe(true);
+  }
+  await screen.getByRole("button", { name: "Back to the page" }).click();
+  await expect.element(pane).toBeVisible();
+});
+
+test("an app updated while it is beside the chat stays there, and the focus with it", async () => {
+  await page.viewport(1280, 800);
+  onTestFinished(() => page.viewport(414, 896));
+  let versions = [revision("app_1", 1, "Dice")];
+  const [before, after] = [updating(), updating(["ok", "Done: app_1 is now at version 2."])];
+  const { screen } = await open(
+    "/t/acme/w/notes/threads/thr_1",
+    threaded(() => Response.json(versions)),
+    undefined,
+    { apps: APPS, artifactrLog: before.filter(({ seq }) => seq < 7) },
+  );
+  const pane = screen.getByRole("region", { name: "Dice, beside the chat" });
+  await expect.element(pane.getByText(/Version 1\./)).toBeVisible();
+  const [box, close] = [pane.element(), pane.getByRole("button", { name: "Close" })];
+  close.element().focus();
+  versions = [...versions, revision("app_1", 2, "Dice")];
+  for (const event of after.filter(({ seq }) => seq >= 7)) {
+    deliver(event);
+  }
+  await expect.element(pane.getByText(/Version 2\./)).toBeVisible();
+  // It moved in the chat, to the call that updated it, and not on the screen.
+  await expect.element(screen.getByText(/Version 1\. A newer version runs below\./)).toBeVisible();
+  expect(pane.element()).toBe(box);
+  await expect.element(close).toHaveFocus();
+  expect(screen.container.querySelectorAll("iframe")).toHaveLength(1);
+});
+
+test("an app made in another chat and updated in this one can be beside this one", async () => {
+  await page.viewport(1280, 800);
+  onTestFinished(() => page.viewport(414, 896));
+  const elsewhere = updating(["ok", "Done: app_1 is now at version 2."]).map((entry) =>
+    entry.seq === 4 ? { ...entry, event: { ...entry.event, thread_id: "thr_0" } } : entry,
+  );
+  const { screen } = await open(
+    "/t/acme/w/notes/threads/thr_1",
+    threaded(() => Response.json([revision("app_1", 2, "Dice")])),
+    undefined,
+    { apps: APPS, artifactrLog: elsewhere },
+  );
+  const pane = screen.getByRole("region", { name: "Dice, beside the chat" });
+  await expect.element(pane).toBeVisible();
+  await pane.getByRole("button", { name: "Close" }).click();
+  await screen.getByRole("button", { name: "Show beside the chat" }).click();
+  await expect.element(pane).toBeVisible();
 });
 
 test("an app updated twice runs in its newest card alone; each before says its version", async () => {

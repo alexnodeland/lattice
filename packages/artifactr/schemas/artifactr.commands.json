@@ -1654,6 +1654,69 @@
       ],
       "tenant_wide": false,
       "toolset": "core"
+    },
+    "artifactr.undo_compaction": {
+      "capability": {
+        "description": "Put back what a thread's agent read before it was compacted, or before a change of that.",
+        "effects": [],
+        "gate": {
+          "action": "artifactr:compact_thread",
+          "different_approver": false,
+          "integration": null
+        },
+        "input_schema": {
+          "additionalProperties": false,
+          "description": "Which compaction of a thread to undo, or change of its summary, and to what.",
+          "properties": {
+            "of": {
+              "description": "The version in effect that was read: another by then refuses it.",
+              "title": "Of",
+              "type": "string"
+            },
+            "thread_id": {
+              "description": "The thread.",
+              "title": "Thread Id",
+              "type": "string"
+            },
+            "to": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The version to put back, or none for the messages whole.",
+              "title": "To"
+            }
+          },
+          "required": [
+            "thread_id",
+            "of"
+          ],
+          "type": "object"
+        },
+        "limits": [],
+        "name": "artifactr.undo_compaction",
+        "output_schema": null,
+        "provider": "command",
+        "reversibility": "compensable",
+        "risk_class": null,
+        "tier": "write",
+        "version": "1.0.0"
+      },
+      "exposure": {
+        "reason": "what a person's agent reads is put back by a person"
+      },
+      "resource": null,
+      "route": "/portalr/app/t/{tenant}/w/{workspace}/threads/{thread_id}",
+      "surfaces": [
+        "portalr"
+      ],
+      "tenant_wide": false,
+      "toolset": "core"
     }
   },
   "listed": {

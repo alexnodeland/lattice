@@ -163,7 +163,8 @@ class Compactable:
             return False
         window, used = context.fill.window.tokens, context.counted_tokens or 0
         older = listed([message for i in self._old for message in self.chunks[i]])
-        asked = instruction("", older, earlier=self._in_effect is not None)
+        earlier = self._in_effect is not None and self._in_effect.summarizes_to is not None
+        asked = instruction("", older, earlier=earlier)
         return window is None or used + estimate_tokens(asked) < window
 
     def carried(self, usage: ThreadUsage) -> int:

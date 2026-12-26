@@ -471,7 +471,7 @@ export interface components {
          */
         CommandFrame: {
             /** Command */
-            command: components["schemas"]["CreateArtifact"] | components["schemas"]["EditArtifact"] | components["schemas"]["ArchiveArtifact"] | components["schemas"]["ProposeChange"] | components["schemas"]["RespondToProposal"] | components["schemas"]["CreateThread"] | components["schemas"]["PostMessage"] | components["schemas"]["SetFocus"] | components["schemas"]["SetThreadMode"] | components["schemas"]["SetThreadSetting"] | components["schemas"]["CompactThread"] | components["schemas"]["EditSummary"] | components["schemas"]["AnswerDeferred"] | components["schemas"]["GiveFeedback"] | components["schemas"]["StopRun"] | components["schemas"]["WatchRun"] | components["schemas"]["WatchArtifact"] | components["schemas"]["UnwatchArtifact"];
+            command: components["schemas"]["CreateArtifact"] | components["schemas"]["EditArtifact"] | components["schemas"]["ArchiveArtifact"] | components["schemas"]["ProposeChange"] | components["schemas"]["RespondToProposal"] | components["schemas"]["CreateThread"] | components["schemas"]["PostMessage"] | components["schemas"]["SetFocus"] | components["schemas"]["SetThreadMode"] | components["schemas"]["SetThreadSetting"] | components["schemas"]["CompactThread"] | components["schemas"]["EditSummary"] | components["schemas"]["UndoCompaction"] | components["schemas"]["AnswerDeferred"] | components["schemas"]["GiveFeedback"] | components["schemas"]["StopRun"] | components["schemas"]["WatchRun"] | components["schemas"]["WatchArtifact"] | components["schemas"]["UnwatchArtifact"];
             /** Command Id */
             command_id: string;
             /**
@@ -601,6 +601,7 @@ export interface components {
              */
             tokens_before: number;
             told_under?: components["schemas"]["CompactionId"] | null;
+            undone_at?: components["schemas"]["CompactionId"] | null;
             usage?: components["schemas"]["StepUsage"] | null;
             /** Words From */
             words_from?: string | null;
@@ -1799,6 +1800,7 @@ export interface components {
              * @constant
              */
             type: "thread_compacted";
+            undone_at?: components["schemas"]["CompactionId"] | null;
             usage?: components["schemas"]["StepUsage"] | null;
             /** Words From */
             words_from?: string | null;
@@ -2017,6 +2019,24 @@ export interface components {
              */
             kind: "turn";
             run_id: components["schemas"]["RunId"];
+        };
+        /**
+         * UndoCompaction
+         * @description Put back what a thread's agent read before a compaction, or a change of one (ADR-0117).
+         *
+         *     Only a person may. It names an earlier version, or none for the messages whole, and is itself
+         *     undone by naming the version it replaced. What people added to the summary since goes with it.
+         */
+        UndoCompaction: {
+            compaction_id?: components["schemas"]["CompactionId"];
+            of: components["schemas"]["CompactionId"];
+            thread_id: components["schemas"]["ThreadId"];
+            to?: components["schemas"]["CompactionId"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "undo_compaction";
         };
         /**
          * UnknownEvent

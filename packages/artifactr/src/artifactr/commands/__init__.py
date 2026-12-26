@@ -48,6 +48,7 @@ from artifactr.commands.arguments import (
     ReadThreadArguments,
     RunArguments,
     SettingArguments,
+    UndoCompactionArguments,
 )
 from lattice_core.capabilities import Capability, Effect, Gate, JsonObject, Reversibility, Tier
 from lattice_core.commands import Command, Exposure, NotExposed, Surface, Toolset
@@ -298,7 +299,7 @@ _SPECS: Final[tuple[_Spec, ...]] = (
         "Nothing is deleted, and people's words and the newest two turns are never touched.",
         "artifactr:compact_thread",
         CompactArguments,
-        reversibility="irreversible",  # until a compaction can be undone (RFC-0018)
+        reversibility="irreversible",  # to an app: only a person undoes it (ADR-0117)
         route=f"{HERE}/threads/{{thread_id}}",
     ),
     _Spec(
@@ -307,6 +308,15 @@ _SPECS: Final[tuple[_Spec, ...]] = (
         "artifactr:compact_thread",
         EditSummaryArguments,
         exposure=NotExposed(reason="a summary is corrected by a person, never a model"),
+        route=f"{HERE}/threads/{{thread_id}}",
+        surfaces=frozenset({"portalr"}),
+    ),
+    _Spec(
+        "artifactr.undo_compaction",
+        "Put back what a thread's agent read before it was compacted, or before a change of that.",
+        "artifactr:compact_thread",
+        UndoCompactionArguments,
+        exposure=NotExposed(reason="what a person's agent reads is put back by a person"),
         route=f"{HERE}/threads/{{thread_id}}",
         surfaces=frozenset({"portalr"}),
     ),

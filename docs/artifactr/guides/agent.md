@@ -144,8 +144,35 @@ result = await runner.execute(
 - **A line with a quote is never reworded,** since the quote would no longer support it. Take it out and add your own.
 - **It names the version that was read.** If someone has changed the summary meanwhile, it is refused with `reason: not_in_effect`: read it again.
 - **What someone can't read, they can't take out.** A line that is hidden from them is `not_found`, and one of which they see the quote alone is refused with `reason: withheld`. Both stay as they are for the others.
-- **It erases nothing.** The version before is in the log, and the messages are in the chat.
+- **It erases nothing.** The version before is in the log, and can be put back ([below](#undoing-a-compaction)); the messages are in the chat.
 - **A provider's cache is lost once for each edit,** so send several changes together.
+
+### Undoing a compaction
+
+`UndoCompaction` puts back what the agent read before: an earlier version of the summary, or the messages whole ([ADR-0117](../adr/0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md)):
+
+```python
+from artifactr.core import UndoCompaction
+
+result = await runner.execute(
+    workspace,
+    UndoCompaction(thread_id=thread_id, of=compaction.compaction_id, to=compaction.made_from),
+)
+```
+
+- **`to` is any version the chat has had,** by its `compaction_id`, or `None` for the messages whole. An edit's `made_from` is the version before it. An undo is a version too, so it can be undone. `Workspace.version` reads one, as its caller may see it.
+- **A version comes back whole,** also what is hidden from the person who asks. Lines that people added since aren't in it, so say how many go before you ask someone to confirm.
+- **The next request begins as one did under that version,** artifacts included, and what changed in them since is told at its end. A provider that still has that start in its cache serves it from there.
+- **Only a person may,** as with an edit, and `of` is the version that was read: another in effect by then is `not_in_effect`, and a version that is in effect already is `already`.
+- **One that makes the chat longer may be refused,** with a `reason`:
+
+  | `reason` | Why | What helps |
+  |---|---|---|
+  | `busy` | A turn is running, and what it has read isn't counted until it ends | Wait for it, or stop it |
+  | `no_room` | The chat would be too full to answer another message | A higher maximum, or a model that holds more |
+  | `would_compact` | The chat compacts by itself, and would again before its next turn | Set `compact:auto` off, then undo |
+
+- **A chat that was full is full again,** and refuses a message as before the compaction. What came back is an estimate until the next request is counted.
 
 ### How long a chat may get
 

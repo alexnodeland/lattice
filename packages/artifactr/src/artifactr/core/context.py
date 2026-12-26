@@ -8,7 +8,8 @@ too.
 
 import math
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict
@@ -24,8 +25,8 @@ from artifactr.core.events import (
     SummaryLine,
     ThreadCompacted,
 )
-from artifactr.core.ids import RunId
-from artifactr.core.limits import ThreadLimits, TooFull
+from artifactr.core.ids import CompactionId, RunId
+from artifactr.core.limits import ThreadLimits, TooFull, reply_room
 from lattice_core.context import (
     BYTES_PER_TOKEN,
     ContextFill,
@@ -77,8 +78,8 @@ class ThreadUsage(BaseModel):
     is no such thing."""
     changed_tokens: int = 0
     """What people's changes of the thread's summary added to it since that request, less what they
-    took out (ADR-0117). Each is measured before and after, so a thread is as well known after one
-    as before it."""
+    took out, and what undoing a compaction put back (ADR-0117). Each is measured before and
+    after, so a thread is as well known after one as before it."""
     answer_tokens: int = 0
     """Of ``measured_tokens``, that request's answer, where the provider didn't say that any of it
     was reasoning; 0 where it did. A model that thinks may have thought for some of it, which the
@@ -102,14 +103,20 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
     what it estimated it took out. That is taken off until a request is counted again, and the
     count, which holds the instructions and the tools, stays the basis. An estimate may be well
     over in some languages, so the whole is never put below the messages the compaction leaves.
-    With no request counted, those messages are all that is known. A run that began before the
-    compaction and ended after it counts as a request after it; one whose last request was sent
-    before is counted high, the safe side.
+    With no request counted, those messages are all that is known.
 
     A person's change of the summary (ADR-0117) is counted apart too, since it doesn't make the
-    thread's size unknown, as a compaction does. One made while a run was under way counts as in
-    its last request, which may be a little low: too low lets a message through, and too high
-    could refuse every message there is.
+    thread's size unknown, as a compaction does.
+
+    What was done to the thread while a run was under way is told by when its last request was
+    sent. After that, the count is of the thread as it was before, so it is as if it was done
+    after the run. Before it, the count has it. A compaction may still have been a moment too late
+    to be read by that request, so the size isn't taken as known by it.
+
+    An undo makes the size known again, unless what it puts back comes of a compaction since the
+    count: the thread is then what was counted, but for what the estimates say it has more or less
+    of. So whether it is known goes by which version it is, and not by which is longer: or going
+    back to one a line shorter would let any message into a full thread.
 
     With ``kept``, a run that failed or was stopped counts nothing: the thread's history keeps
     none of its messages, so the next request may be far shorter than its last one was.
@@ -117,53 +124,84 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
     asked: dict[RunId, str | None] = {}
     measured: tuple[StepUsage, str | None, RunId] | None = None
     said: list[str] = []
-    active: set[RunId] = set()
-    crossed: set[RunId] = set()  # the active runs someone compacted the thread during
-    compacted = False
-    since = 0  # how many of `said` were there at the last compaction
-    freed = left = 0  # what compactions took out since the count, and what the last one left
-    changed = 0  # what people's changes of the summary added since the count
+    during: dict[RunId, list[tuple[datetime, ThreadCompacted]]] = {}  # by each active run
+    since = _Since()
     for envelope in envelopes:
         event = envelope.event
         if isinstance(event, RunStarted):
             asked[event.run_id] = event.model
-            active.add(event.run_id)
-            crossed.discard(event.run_id)  # it goes on: its next request is after the compaction
+            during[event.run_id] = []  # one that goes on: its next request is after all of them
         elif isinstance(event, RunEnded | RunPaused):
-            active.discard(event.run_id)
+            versions = during.pop(event.run_id, [])
             lost = kept and isinstance(event, RunEnded) and event.status != "completed"
             steps = () if event.usage is None or lost else event.usage.steps
             requests = [step for step in steps if step.duration_ms is not None]
             if requests:
-                measured = (requests[-1], asked.get(event.run_id), event.run_id)
-                said, since, freed, left, changed = [], 0, 0, 0, 0
-                compacted = event.run_id in crossed
+                last = requests[-1]
+                measured = (last, asked.get(event.run_id), event.run_id)
+                said, since = [], _Since()
+                sent = envelope.ts - timedelta(milliseconds=last.duration_ms or 0)
+                for at, version in versions:
+                    since.takes(version, said=0, counted=at <= sent)
         elif isinstance(event, ThreadCompacted):
-            freed += event.tokens_before - event.tokens_after
-            since, left = len(said), event.tokens_after
-            if event.change is not None:
-                changed += event.tokens_after - event.tokens_before
-                continue
-            if event.automatic is None:  # by itself, it comes before its run's first request
-                crossed |= active
-            compacted = True
+            since.takes(event, said=len(said))
+            for versions in during.values():
+                versions.append((envelope.ts, event))
         elif isinstance(event, MessagePosted):
             said.append(event.content)
-    least = left + estimate_tokens(*said[since:])
+    least = since.left + estimate_tokens(*said[since.said :])
     if measured is None:
         return ThreadUsage(estimated_tokens=least)
     last, model, run_id = measured
     carried = max(last.output_tokens - last.reasoning_tokens, 0)
     tokens = last.input_tokens + carried
+    unknown = since.latest in since.compacted
     return ThreadUsage(
         measured_tokens=tokens,
         measured_model=model,
         run_id=run_id,
-        estimated_tokens=max(estimate_tokens(*said) - freed, least - tokens),
-        compacted=compacted,
-        changed_tokens=changed,
+        estimated_tokens=max(estimate_tokens(*said) - since.freed, least - tokens),
+        compacted=unknown,
+        changed_tokens=since.edited if unknown else -since.freed,
         answer_tokens=0 if last.reasoning_tokens else carried,
     )
+
+
+@dataclass
+class _Since:
+    """What compactions, and changes of them, did to a thread since its last request's count."""
+
+    latest: CompactionId | None = None
+    """The version in effect, if any was made since."""
+
+    compacted: set[CompactionId] = field(default_factory=set[CompactionId])
+    """The versions that come of a compaction since: with one of them, the size isn't known."""
+
+    said: int = 0
+    """How many messages of those since were there as the version in effect was made."""
+
+    left: int = 0
+    """The tokens of the messages that it left."""
+
+    freed: int = 0
+    edited: int = 0
+    """What people's edits of the summary added, which ``freed`` has too."""
+
+    def takes(self, event: ThreadCompacted, *, said: int, counted: bool = False) -> None:
+        """Take one more version. ``counted`` is one the last request was sent after."""
+        self.latest = event.compaction_id
+        if counted:  # but perhaps not read by it, unless it made room for its own run
+            unknown = event.change != "edited" and event.automatic is None
+        else:
+            unknown = event.change is None
+        if unknown or event.made_from in self.compacted:
+            self.compacted.add(self.latest)
+        if counted:
+            return
+        self.said, self.left = said, event.tokens_after
+        more = event.tokens_after - event.tokens_before
+        self.freed -= more
+        self.edited += more if event.change == "edited" else 0
 
 
 class ThreadContext(BaseModel):
@@ -191,8 +229,8 @@ class ThreadContext(BaseModel):
     full. ``None`` where nothing measured it, or there is no maximum."""
 
     changed_tokens: int = 0
-    """What people's changes of its summary added since the last measured request, less what they
-    took out (ADR-0117). ``fill``'s estimated part has it too."""
+    """What people's changes of its summary, and undoing a compaction, added since the last
+    measured request, less what they took out (ADR-0117). ``fill``'s estimated part has it too."""
 
     @property
     def counted_tokens(self) -> int | None:
@@ -283,6 +321,19 @@ def takes_more(context: ThreadContext, more: int) -> bool:
     """
     known, used = _known(context, 0), context.fill.used_tokens
     return known is None or used is None or replace(known, used=used).takes_one(-more)
+
+
+def would_compact(context: ThreadContext, more: int) -> bool:
+    """Whether a thread this many tokens longer would be compacted by itself at its next message.
+
+    That is one as long as what is kept for a reply, as for :func:`takes_more`; and where the
+    thread's size or its limits aren't known, none would.
+    """
+    limits, used = context.limits, context.fill.used_tokens
+    if limits is None or not limits.compact_auto.value or used is None:
+        return False
+    start, most = limits.compact_at.tokens, limits.context_max.value
+    return start is not None and most is not None and used + more + reply_room(most) >= start
 
 
 def _known(context: ThreadContext, message: int) -> TooFull | None:

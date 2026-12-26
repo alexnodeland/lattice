@@ -45,6 +45,7 @@ from artifactr.core import (
     SetThreadSetting,
     SystemActor,
     TenantId,
+    UndoCompaction,
     UserActor,
     WorkspaceId,
 )
@@ -212,6 +213,10 @@ TWICE_METHODS = {
         lambda ws: ws.watch(ARTIFACT),
         ["artifactr:read_artifacts", "artifactr:edit_artifact"],
     ),
+    "version": (
+        lambda ws: ws.version(THREAD, "cmp_none"),
+        ["artifactr:read_threads", "artifactr:read_events"],
+    ),
     "thread_usage": (
         lambda ws: ws.thread_usage(THREAD),
         ["artifactr:read_threads", "artifactr:read_events"],
@@ -307,6 +312,11 @@ FRAMES: dict[str, tuple[dict[str, Any], list[str]]] = {
         {"thread_id": THREAD, "of": "cmp_none", "adds": ["Ask Dana first."]},
         # The Runner reads the thread and asks, and the workspace asks again to commit: whoever may
         # have a summary made may correct it.
+        ["artifactr:read_threads", "artifactr:compact_thread", "artifactr:compact_thread"],
+    ),
+    "undo_compaction": (
+        {"thread_id": THREAD, "of": "cmp_none"},
+        # As an edit is asked about: whoever may have a summary made may undo it.
         ["artifactr:read_threads", "artifactr:compact_thread", "artifactr:compact_thread"],
     ),
     "compact_thread": (
@@ -533,6 +543,9 @@ def test_what_only_the_runner_says_of_a_compaction_is_no_field_of_the_command() 
     edit = set(EditSummary.model_fields)
     assert edit == {"type", "thread_id", "of", "compaction_id", "takes_out", "adds"}
     assert not set(SAID) & edit, "nor whether what is added fits, or when it was"
+    undo = set(UndoCompaction.model_fields)
+    assert undo == {"type", "thread_id", "of", "to", "compaction_id"}
+    assert not set(SAID) & undo, "nor what a version it puts back says"
 
 
 @pytest.mark.parametrize("name", sorted({*SAID, "reason"}))

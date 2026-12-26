@@ -214,6 +214,7 @@ async def test_a_model_that_misses_an_edits_text_three_times_still_finishes_its_
     log = await ws.read()
     returned = [event_as(e, ToolReturned) for e in log if isinstance(e.event, ToolReturned)]
     assert [each.status for each in returned] == ["retry", "retry", "retry", "ok"]
+    assert "it is there once without the white space at its ends" in returned[0].summary
     assert (await ws.get(Note, "n1")).data.text == new
     assert event_as(log[-1], RunEnded).status == "completed"
 

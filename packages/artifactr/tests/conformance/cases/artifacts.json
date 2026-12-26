@@ -894,7 +894,7 @@
       "expect": {
         "rejection": {
           "type": "patch_failed",
-          "message": "the anchor 'Sunday' is not found"
+          "message": "the anchor 'Sunday' is not found. Copy it exactly from the text as it is now"
         }
       }
     },

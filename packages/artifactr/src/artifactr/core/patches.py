@@ -91,9 +91,18 @@ def _replace_once(text: str, edit: TextEdit) -> str:
         return edit.new
     count = text.count(edit.old)
     if count != 1:
-        problem = "not found" if count == 0 else f"ambiguous: it occurs {count} times"
-        raise PatchFailed(f"the anchor {_preview(edit.old)} is {problem}")
+        raise PatchFailed(f"the anchor {_preview(edit.old)} is {_problem(text, edit.old, count)}")
     return text.replace(edit.old, edit.new, 1)
+
+
+def _problem(text: str, anchor: str, count: int) -> str:
+    """Why an anchor doesn't name one place, and what would: a model acts on what it is told."""
+    if count > 1:
+        return f"ambiguous: it occurs {count} times. Include more of the text around it"
+    bare = anchor.strip()
+    if bare and text.count(bare) == 1:
+        return "not found, but it is there once without the white space at its ends"
+    return "not found. Copy it exactly from the text as it is now"
 
 
 def diff(old: dict[str, JsonValue], new: dict[str, JsonValue]) -> JsonPatch:

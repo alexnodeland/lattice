@@ -194,7 +194,7 @@ test("a state with no figure has words only: nothing sent, an unknown size, an e
 test("a chat whose model doesn't count says so in words, with no figure, bar or mark", async () => {
   const screen = await render(meter(uncounted()));
   const words =
-    "This model doesn't say how many tokens it uses, so how full this chat is isn't known, and it isn't compacted by itself.";
+    "The model that answered last didn't say how many tokens it used, so how full this chat is isn't known, and it isn't compacted by itself.";
   await expect.element(screen.getByText(words)).toBeVisible();
   expect(UNCOUNTED).toBe(words);
   expect(screen.container.textContent).not.toMatch(/\d+%|About \d|of 32,000/);

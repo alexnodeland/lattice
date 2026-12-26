@@ -8,7 +8,7 @@ What a chat does when its model answers and doesn't say how many tokens the requ
 
 ## Context
 
-Some providers leave `usage` out of a streamed answer; a local server does so unless the request asks for it. artifactr recorded such a request with 0 input tokens and took that for a count. The chat then said it was 0% full however long it was, never compacted by itself, and nothing said why. Treating 0 as "not measured" alone would not do: the portal would say "Nothing has been sent to a model yet" in a chat of many turns, and the read, which looks back through the log for the last count, would go through the whole log: 16 pages instead of 1 for a chat of 1,000 turns.
+Some providers leave `usage` out of a streamed answer, and a local server does unless the request asks for it. lattice's requests do ask, and stackr's gateway passes that on, so this is a server, or another gateway, that answers without one all the same. artifactr recorded such a request with 0 input tokens and took that for a count. The chat then said it was 0% full however long it was, never compacted by itself, and nothing said why. Treating 0 as "not measured" alone would not do: the portal would say "Nothing has been sent to a model yet" in a chat of many turns, and the read, which looks back through the log for the last count, would go through the whole log: 16 pages instead of 1 for a chat of 1,000 turns.
 
 ## Decision
 
@@ -18,7 +18,7 @@ Some providers leave `usage` out of a streamed answer; a local server does so un
 
 **3. No estimate stands in for the count.** `estimated_tokens` stays in the read, of the messages since the last run ended only, and is said to be of a part of the chat. Nothing decides by it: the chat is not compacted by itself, no message is refused as too much, no setting is refused as below what the chat needs. Compacting when a person asks still works, since it needs no size.
 
-**4. The portal says so in words.** "This model doesn't say how many tokens it uses, so how full this chat is isn't known, and it isn't compacted by itself." in place of a figure, a bar, a ring and the line over the box. Compact now stays offered. The line where a chat was compacted still says about how much it saved, an estimate on both sides.
+**4. The portal says so in words.** "The model that answered last didn't say how many tokens it used, so how full this chat is isn't known, and it isn't compacted by itself." in place of a figure, a bar, a ring and the line over the box. It says so of the model that answered last, not of the one chosen for the next message, which may count. Compact now stays offered. The line where a chat was compacted still says about how much it saved, an estimate on both sides.
 
 **5. The guides say how to get a count,** for the gateway and for each local server they name.
 

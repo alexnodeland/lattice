@@ -229,7 +229,7 @@ test("a chat whose model doesn't count says so, offers Compact now, and has no r
   await expect
     .element(
       panel.getByText(
-        "This model doesn't say how many tokens it uses, so how full this chat is isn't known, and it isn't compacted by itself.",
+        "The model that answered last didn't say how many tokens it used, so how full this chat is isn't known, and it isn't compacted by itself.",
       ),
     )
     .toBeVisible();

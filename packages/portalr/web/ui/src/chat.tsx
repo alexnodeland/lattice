@@ -29,11 +29,11 @@ import { CopyButton } from "./copy-button";
 import { Disclosure } from "./disclosure";
 import { draftKey, store, stored } from "./drafts";
 import { endedBy, readAskForm } from "./form-schema";
-import { useFullView } from "./full-view";
 import { unhidden } from "./hidden";
 import { Icon } from "./icon";
 import { IconButton } from "./icon-button";
 import { glyphs } from "./icons";
+import { card } from "./inline-artifact";
 import { FeatureOff, useFormLock } from "./integrations";
 import { Markdown } from "./markdown";
 import { Menu, type MenuItem } from "./menu";
@@ -50,8 +50,6 @@ import { useCoarsePointer } from "./touch";
 import { TYPE } from "./type";
 
 export { unhidden } from "./hidden";
-
-const card = "flex flex-col gap-2 rounded-(--card-radius) as-card p-(--card-pad) text-sm phone:p-3";
 
 /** A button that sends one command, waits while it is in flight, and says why one wasn't done. */
 export function CommandButton({
@@ -575,82 +573,6 @@ export function Messages({ children, className }: { children: ReactNode; classNa
         </div>
       )}
     </div>
-  );
-}
-
-/**
- * An artifact shown in the thread it was made in, where it was made, as its kind's renderer draws
- * it, with a way to its own page (`open`): one per artifact, at its latest version. With `kind`,
- * it is named above what it draws, and has a full view of its own, which fills the window as a
- * modal dialog and keeps what is drawn as it is, a form's answers included; an app, which names
- * itself and has its own, takes neither (portalr ADR-0055).
- */
-export function InlineArtifact({
-  name,
-  kind,
-  open,
-  actions,
-  children,
-}: {
-  /** What it is called, which names it in the log. */
-  name: string;
-  /** Icon buttons of its own, such as a file's download, set in its header before its page's. */
-  actions?: ReactNode;
-  /** What kind of thing it is, as people say it, such as "Note" or "Word document". */
-  kind?: string;
-  /**
-   * The link to its own page, where it has its history, such as the router's: drawn as the card's
-   * "Open its page", in its header with its kind, or under it without (portalr ADR-0061).
-   */
-  open: ReactElement | null;
-  children: ReactNode;
-}) {
-  const { full, setFull, box, back } = useFullView();
-  if (kind === undefined) {
-    return (
-      <li aria-label={name} className={card}>
-        {children}
-        {open && (
-          <ButtonLink size="sm" render={open} className="self-start">
-            Open its page
-          </ButtonLink>
-        )}
-      </li>
-    );
-  }
-  return (
-    <li aria-label={name} className={card}>
-      <div
-        ref={box}
-        className={cn(
-          "flex min-w-0 flex-col gap-3",
-          full && "fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-paper p-4 sm:p-6",
-        )}
-        {...(full && { role: "dialog", "aria-modal": true, "aria-label": name })}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <p className="flex min-w-0 flex-col gap-0.5">
-            <span className={TYPE.note}>{kind}</span>
-            <span className={cn(TYPE.label, "break-words")}>{name}</span>
-          </p>
-          <span className="flex shrink-0 items-center gap-1">
-            {/* In the full view, the way back alone (portalr ADR-0061). */}
-            {!full && actions}
-            {open && !full && (
-              <IconButton label="Open its page" icon={glyphs.fileText} render={open} />
-            )}
-            <IconButton
-              ref={back}
-              escapeThrough={full}
-              label={full ? "Back to the page" : "Full view"}
-              icon={full ? glyphs.minimize2 : glyphs.maximize2}
-              onClick={() => setFull(!full)}
-            />
-          </span>
-        </div>
-        <div className={cn("min-w-0", full && "mx-auto w-full max-w-5xl")}>{children}</div>
-      </div>
-    </li>
   );
 }
 

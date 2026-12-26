@@ -9,9 +9,10 @@
 import { expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { InlineArtifact, Messages, Thumbs } from "./chat";
+import { Messages, Thumbs } from "./chat";
 import { IconButton } from "./icon-button";
 import { glyphs } from "./icons";
+import { InlineArtifact } from "./inline-artifact";
 
 /** The tooltip open now, named `name`: its popup, the innermost element that says it is open. */
 function tooltip(name: string): Element | null {

@@ -167,7 +167,10 @@ export function SideShell({
     <div
       className={cn(
         "min-h-dvh",
-        shown && wide && "grid grid-cols-[var(--rail-width)_minmax(0,1fr)]",
+        // What is fixed at the window's end reckons its room from how much the panel takes.
+        shown &&
+          wide &&
+          "grid grid-cols-[var(--rail-width)_minmax(0,1fr)] [--frame-start:var(--rail-width)]",
       )}
     >
       <SkipLink />

@@ -53,6 +53,7 @@ export function ChatTop({
   id,
   allowed,
   file,
+  pane,
 }: {
   tenant: string;
   workspace: string;
@@ -62,8 +63,12 @@ export function ChatTop({
   id: string;
   /** What grantr allows the reader on the chat. */
   allowed: ReadonlySet<string>;
-  /** The chat's latest file, where it isn't beside the chat already. */
+  /** The chat's latest file, if it has one. */
   file: Artifactr.Artifact | undefined;
+  /** The pane beside the chat, where the window has room for it: its button is in the row. */
+  pane:
+    | { open: boolean; onToggle: () => void; ref: RefObject<HTMLButtonElement | null> }
+    | undefined;
 }) {
   const { commands, queryClient, queries, config } = useRouteContext({ from: "/_signed" });
   const phone = usePhone();
@@ -124,7 +129,16 @@ export function ChatTop({
                 onClick={shareFrom(share)}
               />
             )}
-            {file && (
+            {file && pane && (
+              <IconButton
+                ref={pane.ref}
+                label="File beside the chat"
+                icon={glyphs.fileText}
+                aria-pressed={pane.open}
+                onClick={pane.onToggle}
+              />
+            )}
+            {file && !pane && (
               <IconButton
                 label="Latest file"
                 icon={glyphs.fileText}

@@ -318,8 +318,9 @@ export function Running({
       (rejection) => setFailure(unsaved(rejection)),
     );
     keeper.current = kept;
+    const source = element.contentWindow;
     const bridge = new Bridge({
-      source: element.contentWindow,
+      source,
       origin,
       post: (message) => element.contentWindow?.postMessage(message, origin),
       state: kept,
@@ -408,6 +409,12 @@ export function Running({
     addEventListener("message", heard);
     // Its page loaded, so a sandbox listens: given the app, if its ready was missed, and timed.
     const loaded = () => {
+      if (element.contentWindow !== source) {
+        // Moved in the page, as its card moves down a chat when the app is updated, the frame has
+        // a new window, which this bridge doesn't hear: a new frame, and a bridge of its own.
+        setRun((now) => ({ ...now, count: now.count + 1 }));
+        return;
+      }
       bridge.give();
       time();
     };

@@ -14,6 +14,7 @@ import {
   Alert,
   AppHostContext,
   ArtifactContent,
+  type Beside,
   FiredContext,
   FormHostContext,
   factsOf,
@@ -32,7 +33,7 @@ import { useFormHost } from "./form-host";
 import { KillSwitch } from "./kill-switch";
 import { fields, NATIVE } from "./native";
 import { RENDERERS } from "./renderers";
-import { titleOf } from "./titles";
+import { titleOf, untitled } from "./titles";
 
 /** What people call an artifact of a kind: a native file by its type, any other by its kind. */
 export function kindName(kind: string, data: Readonly<Record<string, unknown>>): string {
@@ -65,6 +66,7 @@ export function ThreadArtifact({
   superseded,
   fired = null,
   waiting = null,
+  beside,
 }: {
   context: Context;
   tenant: string;
@@ -78,6 +80,8 @@ export function ThreadArtifact({
   fired?: string | null;
   /** The thread's open proposals that would change it: the first's id, and how many. */
   waiting?: { first: string; count: number } | null;
+  /** The pane beside the chat, where the window has room for one (portalr ADR-0109). */
+  beside?: Beside | undefined;
 }) {
   const { queries } = context;
   const apps = useAppHost(context, tenant, workspace);
@@ -96,6 +100,13 @@ export function ThreadArtifact({
       params={{ tenant, workspace, artifact: artifact.id }}
     />
   );
+  const all = (
+    <Link
+      to="/t/$tenant/w/$workspace/artifacts/$artifact"
+      params={{ tenant, workspace, artifact: artifact.id }}
+      hash="revisions"
+    />
+  );
   const native = NATIVE.get(artifact.kind);
   // Where a native file puts its download, in the header beside its page and its full view,
   // once it is read and served (portalr ADR-0061).
@@ -104,6 +115,8 @@ export function ThreadArtifact({
     <InlineArtifact
       name={name}
       open={open}
+      beside={beside}
+      {...(latest && { version: { shown: latest.version, all } })}
       {...(native && { actions: <span ref={setActions} className="contents" /> })}
       {...(artifact.kind !== "app" && latest && { kind: kindName(latest.kind, latest.data) })}
     >
@@ -155,7 +168,8 @@ export function ThreadArtifact({
               )}
               <ArtifactContent
                 kind={latest.kind}
-                data={latest.data}
+                // Its name is over it, so its first heading doesn't say it again.
+                data={untitled(latest.data, titleOf(latest.kind, latest.data))}
                 // The version is the read's, which the app's state and a form's submission are
                 // written on; archiving is the log's, which arrives before the read again, so an
                 // archived app stops at once.

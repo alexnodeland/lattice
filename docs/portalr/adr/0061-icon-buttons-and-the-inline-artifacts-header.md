@@ -1,6 +1,6 @@
 # ADR-0061: Icon buttons, and the inline artifact's header
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0109](0109-a-file-is-read-in-a-pane-beside-its-chat-and-is-one-box-wherever-it-is.md) (in a wide window, the header's button for the pane)
 **Date:** 2026-10-21
 **Deciders:** Alex Nodeland
 

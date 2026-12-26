@@ -62,7 +62,6 @@ export {
   CommandButton,
   Composer,
   type GiveThumbs,
-  InlineArtifact,
   Message,
   Messages,
   ModeSwitch,
@@ -107,6 +106,7 @@ export { Heading } from "./heading";
 export { Icon } from "./icon";
 export { IconButton } from "./icon-button";
 export { type Glyph, glyphs } from "./icons";
+export { type Beside, InlineArtifact } from "./inline-artifact";
 export { IntegrationList, type IntegrationRow, type IntegrationSource } from "./integration-list";
 export { IntegrationsContext, type IsEnabled } from "./integrations";
 export { type Column, ItemTable } from "./item-table";
@@ -155,6 +155,7 @@ export { SignIn } from "./sign-in";
 export { Reading, Skeleton } from "./skeleton";
 export { StatCard } from "./stat-card";
 export { StatusBadge, type Tone } from "./status-badge";
+export { useStoredSetting } from "./stored-setting";
 export { principalOf } from "./submission-id";
 export { Switch } from "./switch";
 export { type Choice, Switcher, TenantSwitcher } from "./switcher";

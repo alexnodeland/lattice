@@ -1,7 +1,7 @@
 /**
  * An approval waiting as its thread opens is in the window, its Deny and Approve neither covered
- * by the composer's dock nor missing beside it, at every width (portalr ADR-0087): in one column
- * the dock stays in the flow under the card; from 1100 pixels the card floats in the pane's corner.
+ * by the composer's dock nor by a file beside the chat, at every width (portalr ADR-0087, ADR-0109):
+ * the dock stays in the flow under the card.
  */
 
 import { afterEach, expect, test, vi } from "vitest";
@@ -95,6 +95,10 @@ for (const width of [320, 393, 430, 768, 1024, 1100, 1440]) {
     const card = screen.getByRole("region", { name: "Approve publish?" });
     await expect.element(card).toBeInTheDocument();
     await expect.element(screen.getByText("Two months free.").first()).toBeInTheDocument();
+    // From 1100 pixels the file is beside the chat, which must not take the approval's room.
+    expect(screen.getByRole("region", { name: /beside the chat$/ }).elements()).toHaveLength(
+      width >= 1100 ? 1 : 0,
+    );
     for (const name of ["Approve", "Deny"]) {
       const button = card.getByRole("button", { name }).element() as HTMLElement;
       await expect.poll(() => reachable(button), { timeout: 5_000 }).toBe(true);

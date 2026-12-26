@@ -11,6 +11,7 @@ import {
   ASK_FORM,
   ASK_USER,
   askedOf,
+  type Beside,
   Button,
   ButtonLink,
   Composer,
@@ -39,6 +40,7 @@ import {
   ThumbBar,
   Tray,
   useLoaded,
+  useStoredSetting,
   type Waiting,
 } from "@portalr/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -81,12 +83,20 @@ const ACTIONS = [
 const threadOf = (workspace: string, thread: string) =>
   ({ kind: "thread", workspace, id: thread }) as const;
 
-/** From this width a thread's artifact, and an approval, sit beside it (portalr ADR-0087). */
+/** From this width a chat has a pane beside it, for one of its files (portalr ADR-0109). */
 const SPLIT = "(min-width: 1100px)";
 const splitChanges = (changed: () => void) => {
   const query = matchMedia(SPLIT);
   query.addEventListener("change", changed);
   return () => query.removeEventListener("change", changed);
+};
+
+/** Whether the person closed the pane, in this browser, as the side panel stays folded. */
+const PANE = {
+  key: "portalr:file-pane",
+  parse: (stored: string | null) => stored !== "closed",
+  serialise: (open: boolean) => (open ? null : "closed"),
+  apply: () => undefined,
 };
 
 /**
@@ -135,6 +145,10 @@ function Chat() {
   const thread = threads[id];
   const { posting, post } = usePosting(thread?.messages);
   const wide = useSyncExternalStore(splitChanges, () => matchMedia(SPLIT).matches);
+  const [paneOpen, setPaneOpen] = useStoredSetting(PANE);
+  // The file someone put in the pane, and in which chat: another chat starts at its latest.
+  const [put, setPut] = useState({ thread: "", artifact: "" });
+  const paneButton = useRef<HTMLButtonElement>(null);
   // Files dropped on the composer, for the uploader it holds (portalr ADR-0080).
   const [dropped, setDropped] = useState<FileList | null>(null);
   // The model the next message names, or null for the default (portalr ADR-0086): the models are
@@ -301,17 +315,9 @@ function Chat() {
   const inline = Object.values(artifacts).filter(
     (artifact) => artifact.threadId === id && rendererFor(artifact.kind, RENDERERS).inline,
   );
-  // Wide, the thread's latest artifact and what waits for approval sit beside it, in a pane of
-  // their own, the approval's Deny and Approve in its corner (portalr ADR-0087).
   const approvals = active.flatMap((run) =>
     run.requests.flatMap((request) => (request.kind === "approval" ? [{ run, request }] : [])),
   );
-  const latest = inline.reduce<(typeof inline)[number] | undefined>(
-    (newest, artifact) => (newest && newest.seq > artifact.seq ? newest : artifact),
-    undefined,
-  );
-  const beside = wide ? latest : undefined;
-  const split = beside !== undefined || (wide && approvals.length > 0);
 
   const give = (message: Artifactr.Message) => (up: boolean, comment: string | null) =>
     stream.send({
@@ -372,6 +378,32 @@ function Chat() {
     artifacts,
     proposed.filter((proposal) => proposal.status !== "open"),
   );
+  // Wide, one of the files drawn in the chat is read in a pane beside it (portalr ADR-0109): the one
+  // put there, or else the latest. From the log, so what the pane holds is always drawn.
+  const drawn = log.flatMap((entry) =>
+    entry.kind === "artifact" && !entry.superseded ? [entry.artifact] : [],
+  );
+  const latest = drawn.at(-1);
+  const given = drawn.find((each) => put.thread === id && each.id === put.artifact) ?? latest;
+  const beside = wide && paneOpen ? given : undefined;
+  /** The pane as one of the chat's files has it, where there is room for one. */
+  const besideFor = (artifact: string): Beside | undefined => {
+    const keep = () => setPut({ thread: id, artifact });
+    return wide
+      ? {
+          shown: beside?.id === artifact,
+          onShow: () => {
+            keep();
+            setPaneOpen(true);
+          },
+          onWrite: keep,
+          onClose: () => {
+            setPaneOpen(false);
+            paneButton.current?.focus();
+          },
+        }
+      : undefined;
+  };
   // The thread's latest turn, if it failed, can be tried again by whoever may post.
   const retry = allowed.has("artifactr:post_message") ? retryOf(thread, runs, me) : null;
   const latestRequest = active.flatMap((run) => run.requests).at(-1);
@@ -421,7 +453,7 @@ function Chat() {
       // An approval waiting holds the window's foot, over what is above it, with the composer's
       // dock in the flow under it, so Deny and Approve are never off screen or covered (ADR-0087).
       className={
-        request.kind === "approval" && !split
+        request.kind === "approval"
           ? "as-afloat sticky bottom-0 z-10 rounded-(--card-radius) outline-none"
           : "outline-none"
       }
@@ -523,12 +555,12 @@ function Chat() {
       };
     }),
   ];
-  const chat = (
+  return (
     <section
       aria-labelledby="thread"
       data-portalr-replay="block"
       // The composer at the window's foot, under however few messages (portalr ADR-0087).
-      className="flex min-w-0 flex-1 flex-col gap-6"
+      className={`flex min-w-0 flex-1 flex-col gap-6 ${beside ? "as-beside-pane" : ""}`}
     >
       <ChatTop
         key={id}
@@ -538,9 +570,18 @@ function Chat() {
         workspace={workspace}
         thread={id}
         allowed={allowed}
-        file={beside ? undefined : latest}
+        file={latest}
+        pane={
+          wide
+            ? {
+                open: beside !== undefined,
+                onToggle: () => setPaneOpen(!paneOpen),
+                ref: paneButton,
+              }
+            : undefined
+        }
       />
-      <div className={`flex flex-1 flex-col gap-6 ${split ? "" : "mx-auto w-full max-w-190"}`}>
+      <div className="mx-auto flex w-full max-w-190 flex-1 flex-col gap-6">
         <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the chat" />
         <Messages>
           {log.map((entry) => {
@@ -579,9 +620,11 @@ function Chat() {
               case "proposal":
                 return <ProposalLine key={entry.proposal.id} proposal={entry.proposal} />;
               case "artifact":
-                return entry.artifact === beside ? null : (
+                return (
                   <ThreadArtifact
-                    key={entry.updatedBy ? `call:${entry.updatedBy}` : `art:${entry.artifact.id}`}
+                    // The one that is live is the same card as it moves down to an update, so
+                    // beside the chat, or in full view, it stays there, and the focus with it.
+                    key={entry.superseded ? `was:${entry.seq}` : `art:${entry.artifact.id}`}
                     context={context}
                     me={me}
                     tenant={tenant}
@@ -589,7 +632,9 @@ function Chat() {
                     artifact={entry.artifact}
                     fired={firedOf(Object.values(proposals), entry.artifact.id)}
                     waiting={waitingOn(entry.artifact.id)}
-                    {...(entry.superseded && { superseded: entry.superseded })}
+                    {...(entry.superseded
+                      ? { superseded: entry.superseded }
+                      : { beside: besideFor(entry.artifact.id) })}
                   />
                 );
               case "partial":
@@ -662,7 +707,7 @@ function Chat() {
             {[
               // An approval waits in its own card, which holds the window's foot (ADR-0085).
               ...run.requests
-                .filter((request) => request.kind === "approval" && !split)
+                .filter((request) => request.kind === "approval")
                 .map((request) => ({ request, by: undefined })),
               // A form stays where it was asked once it is answered, until its run ends, and says by whom.
               ...run.answered
@@ -674,10 +719,7 @@ function Chat() {
         {canPost && (
           // While an approval waits in the column, the dock stays in the flow under it, so it never
           // covers Deny and Approve (portalr ADR-0087).
-          <ComposerDock
-            pinned={approvals.length === 0 || split}
-            className="mt-auto flex flex-col gap-2"
-          >
+          <ComposerDock pinned={approvals.length === 0} className="mt-auto flex flex-col gap-2">
             <Tray waiting={waiting} reach={arrived ? latestRequest?.tool_call_id : undefined} />
             {active.filter((run) => run.status === "running").map(strip)}
             {full?.thread === id && full.model === model && (
@@ -786,35 +828,6 @@ function Chat() {
         )}
       </div>
     </section>
-  );
-  return split ? (
-    <div className="grid flex-1 grid-cols-2 gap-8">
-      {chat}
-      <aside
-        aria-label="Beside the chat"
-        className="sticky top-(--header-clearance) -my-6 flex self-start h-[calc(100dvh-var(--header-clearance))] flex-col gap-4 overflow-y-auto border-line border-s py-6 ps-8"
-      >
-        {beside && (
-          <ul>
-            <ThreadArtifact
-              context={context}
-              me={me}
-              tenant={tenant}
-              workspace={workspace}
-              artifact={beside}
-              waiting={waitingOn(beside.id)}
-            />
-          </ul>
-        )}
-        {approvals.length > 0 && (
-          <div className="sticky bottom-0 mt-auto ms-auto flex w-full max-w-md as-afloat flex-col gap-2">
-            {approvals.map(({ run, request }) => asked(run, request, undefined))}
-          </div>
-        )}
-      </aside>
-    </div>
-  ) : (
-    chat
   );
 }
 

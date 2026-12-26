@@ -1,6 +1,6 @@
 # ADR-0052: Artifacts inline in their thread, a mini app first
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0109](0109-a-file-is-read-in-a-pane-beside-its-chat-and-is-one-box-wherever-it-is.md) (a file's place in a wide window)
 **Date:** 2026-10-20
 **Deciders:** Alex Nodeland
 

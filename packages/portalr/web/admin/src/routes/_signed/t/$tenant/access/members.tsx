@@ -108,6 +108,7 @@ function Members() {
           {
             key: "kind",
             label: "Kind",
+            plain: true,
             cell: (member) => <span className="first-letter:uppercase">{KIND[member.kind]}</span>,
           },
         ]}

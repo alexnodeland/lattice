@@ -175,3 +175,59 @@ test("a column of figures sits at the end of its cells, on its digits", async ()
   const header = screen.getByRole("columnheader", { name: "Spend" }).element();
   expect(getComputedStyle(header).textAlign).toBe("end");
 });
+
+test("on a phone a card's actions are at the end of its heading's line, and what says itself has no label", async () => {
+  await page.viewport(390, 844);
+  onTestFinished(() => page.viewport(414, 896));
+  const screen = await render(
+    <ItemTable
+      caption="Members"
+      columns={[
+        { key: "member", label: "Member", cell: (member) => member.id },
+        { key: "kind", label: "Kind", plain: true, cell: (member) => member.kind },
+      ]}
+      items={members}
+      keyOf={(member) => member.id}
+      actions={(member) => <button type="button">Remove {member.id}</button>}
+      empty={{ title: "No members yet", body: "People appear here once invited." }}
+    />,
+  );
+  const card = screen.getByRole("listitem", { name: "ci" });
+  const [heading, action] = [
+    card.getByRole("heading", { name: "ci" }),
+    card.getByRole("button", { name: "Remove ci" }),
+  ].map((one) => one.element().getBoundingClientRect());
+  const box = card.element().getBoundingClientRect();
+  expect(action?.top).toBeLessThan(heading?.bottom ?? 0);
+  expect(box.right - (action?.right ?? 0)).toBeLessThan(32);
+  // Its label is kept for those who hear the page.
+  const label = card.getByText("Kind", { exact: true }).element();
+  expect(label.tagName).toBe("DT");
+  expect(label.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+  await expect.element(card.getByText("service principal")).toBeVisible();
+});
+
+test("a table says what a cell with nothing in it is, and a card leaves it out", async () => {
+  const table = (
+    <ItemTable
+      caption="Settings"
+      columns={[
+        { key: "name", label: "Setting", cell: (setting) => setting.name },
+        { key: "by", label: "Changed", absent: "Not set here", cell: (setting) => setting.by },
+      ]}
+      items={[{ name: "Region", by: null }]}
+      keyOf={(setting) => setting.name}
+      empty={{ title: "No settings", body: "None yet." }}
+    />
+  );
+  await page.viewport(1024, 768);
+  onTestFinished(() => page.viewport(414, 896));
+  const screen = await render(table);
+  await expect
+    .element(screen.getByRole("row", { name: "Region" }).getByRole("cell"))
+    .toHaveTextContent("Not set here");
+  await page.viewport(390, 844);
+  const card = screen.getByRole("listitem", { name: "Region" });
+  await expect.element(card).toBeVisible();
+  expect(card.getByText("Changed").elements()).toHaveLength(0);
+});

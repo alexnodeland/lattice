@@ -6,7 +6,7 @@ import {
   duration,
   EmptyState,
   ItemTable,
-  Moment,
+  Minute,
   PageHeader,
   SegmentedFilter,
   TextField,
@@ -153,7 +153,7 @@ function Traces() {
           {
             key: "at",
             label: "Began",
-            cell: (trace) => <Moment at={startedAt(trace.start_ns)} />,
+            cell: (trace) => <Minute at={startedAt(trace.start_ns)} />,
           },
           {
             key: "took",

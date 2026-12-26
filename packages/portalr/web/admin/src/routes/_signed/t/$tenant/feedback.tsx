@@ -8,7 +8,7 @@ import {
   ItemTable,
   LineChart,
   MAX_SERIES,
-  Moment,
+  Minute,
   PageHeader,
   SegmentedFilter,
   SelectField,
@@ -272,7 +272,12 @@ function Comments({ comments }: { comments: readonly Comment[] }) {
       columns={[
         { key: "comment", label: "Comment", cell: (comment) => comment.text },
         { key: "workspace", label: "Workspace", cell: (comment) => comment.workspace ?? "–" },
-        { key: "at", label: "When", cell: (comment) => <Moment at={comment.timestamp} /> },
+        {
+          key: "at",
+          label: "When",
+          plain: true,
+          cell: (comment) => <Minute at={comment.timestamp} />,
+        },
         {
           key: "trace",
           label: "Trace",

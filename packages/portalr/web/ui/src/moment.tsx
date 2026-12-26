@@ -62,13 +62,14 @@ export function Ago({ at, now = new Date() }: { at: string; now?: Date }) {
 const MINUTE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /**
- * A `<time>` to the minute, in the reader's zone, with how long ago, or how soon, on hover: for
- * what is planned, where a second says nothing.
+ * A `<time>` to the minute, in the reader's zone, with how long ago, or how soon, and the moment to
+ * the second on hover: for what is planned, and for a log read down its times, where a second says
+ * nothing until two changes are compared.
  */
 export function Minute({ at, now = new Date() }: { at: string; now?: Date }) {
   const when = new Date(at);
   return (
-    <time dateTime={at} title={ago(when, now)}>
+    <time dateTime={at} title={`${ago(when, now)}, ${when.toLocaleString()}`}>
       {MINUTE.format(when)}
     </time>
   );

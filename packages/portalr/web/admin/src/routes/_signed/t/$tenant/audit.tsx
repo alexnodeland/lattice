@@ -4,7 +4,7 @@ import {
   EmptyState,
   FailureAlert,
   ItemTable,
-  Moment,
+  Minute,
   PageHeader,
   SelectField,
   TextField,
@@ -72,8 +72,8 @@ function Audit() {
         caption="Audit log"
         columns={[
           { key: "change", label: "Change", cell: (entry) => said(entry.event, names) },
-          { key: "by", label: "By", cell: (entry) => actor(entry.by, names) },
-          { key: "at", label: "When", cell: (entry) => <Moment at={entry.at} /> },
+          { key: "by", label: "By", plain: true, cell: (entry) => actor(entry.by, names) },
+          { key: "at", label: "When", plain: true, cell: (entry) => <Minute at={entry.at} /> },
         ]}
         items={entries}
         keyOf={(entry) => String(entry.seq)}

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.1](https://github.com/alexnodeland/lattice/compare/grantr-v0.21.0...grantr-v0.21.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** require the lattice-core that artifactr and grantr import ([#1858](https://github.com/alexnodeland/lattice/issues/1858)) ([275f41a](https://github.com/alexnodeland/lattice/commit/275f41a270e31cbc44ec3f16bc480445bd94e19d))
+
 ## [0.21.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.20.0...grantr-v0.21.0) (2026-12-26)
 
 

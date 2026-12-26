@@ -39,7 +39,8 @@ async function restrict(page: Page) {
 
 When("they open the chat they started", async ({ page, scenario }) => {
   const thread = started(scenario.thread);
-  await (await everyChat(page)).getByRole("link", { name: thread, exact: true }).click();
+  // Its link says more where the chat needs them, or changed since they read it.
+  await (await everyChat(page)).getByRole("link", { name: new RegExp(`^${thread}\\b`) }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(thread);
 });
 

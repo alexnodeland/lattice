@@ -123,6 +123,7 @@ nav:
   - adr/0109-a-file-is-read-in-a-pane-beside-its-chat-and-is-one-box-wherever-it-is.md
   - adr/0110-the-files-page-shows-what-each-file-holds.md
   - adr/0111-a-files-own-page-opens-on-the-file.md
+  - adr/0112-what-waits-in-the-inbox-is-answered-in-the-inbox.md
 - RFCs:
   - rfcs/README.md
   - rfcs/0001-v0.1-implementation-plan.md

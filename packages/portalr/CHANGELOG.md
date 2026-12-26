@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.52.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.51.0...portalr-v0.52.0) (2026-12-26)
+
+
+### Features
+
+* **artifactr:** a chat whose model doesn't count its tokens says so, in place of 0% ([#1893](https://github.com/alexnodeland/lattice/issues/1893)) ([b41dcb0](https://github.com/alexnodeland/lattice/commit/b41dcb0b12285c8f7a697826424781d49e6750e8))
+
 ## [0.51.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.50.0...portalr-v0.51.0) (2026-12-26)
 
 

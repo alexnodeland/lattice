@@ -206,7 +206,7 @@ async def _recover(workspaces: Workspaces, runner: Runner[None]) -> None:
     after = None
     while page := await workspaces.list(TENANT, actor=SystemActor(), after=after):
         for workspace_id in page:
-            await runner.recover(await workspaces.open(TENANT, workspace_id, actor=SystemActor()))
+            await runner.recover(await workspaces.keeper(TENANT, workspace_id, actor=SystemActor()))
         after = page[-1]
 
 

@@ -313,8 +313,9 @@ class Collaboration:
 
         async def recover() -> None:
             try:
-                workspace = await self.workspaces.open(tenant_id, workspace_id, actor=SystemActor())
-                await self.runner.recover(workspace)
+                # A keeper finds what was left in private chats too.
+                keeper = await self.workspaces.keeper(tenant_id, workspace_id, actor=SystemActor())
+                await self.runner.recover(keeper)
             except Exception:
                 LOGGER.exception("recovering workspace %s of %s failed", workspace_id, tenant_id)
                 self._recovered.discard(key)  # so the workspace's next open tries again

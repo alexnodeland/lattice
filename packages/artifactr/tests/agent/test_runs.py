@@ -309,7 +309,7 @@ async def test_what_a_run_failed_with_is_recorded_without_its_secrets(
 async def test_a_run_left_running_is_abandoned_when_its_thread_is_next_claimed(
     ws: Workspace, thread: Thread, gate: Gate
 ) -> None:
-    left = ws.as_actor(AgentActor(thread_id=thread.id, run_id="run_left"))
+    left = ws.acting_in(AgentActor(thread_id=thread.id, run_id="run_left"), thread.id)
     await left.record(RunStarted(run_id="run_left", thread_id=thread.id))  # then its process died
     runner = make_runner(make_agent(Script(say("On it."))), gate)
     handle = started(await runner.send(ws, thread.id, "Are you there?"))
@@ -331,7 +331,7 @@ async def test_a_run_left_running_is_abandoned_when_its_thread_is_next_claimed(
 async def test_recover_abandons_a_run_a_dead_process_left_running(
     ws: Workspace, thread: Thread, gate: Gate
 ) -> None:
-    left = ws.as_actor(AgentActor(thread_id=thread.id, run_id="run_left"))
+    left = ws.acting_in(AgentActor(thread_id=thread.id, run_id="run_left"), thread.id)
     await left.record(RunStarted(run_id="run_left", thread_id=thread.id))  # then its process died
     runner = make_runner(make_agent(Script()), gate)
     assert await runner.recover(ws) == [], "nothing was asked for: no turn starts"
@@ -365,7 +365,7 @@ async def _left_by_a_holder(
     storage = InMemoryStorage(clock=clock)
     ws = await Workspaces(storage).open("tenant", "ws", actor=ALICE)
     thread = await ws.create_thread("Launch")
-    left = ws.as_actor(AgentActor(thread_id=thread.id, run_id="run_left"))
+    left = ws.acting_in(AgentActor(thread_id=thread.id, run_id="run_left"), thread.id)
     await left.record(RunStarted(run_id="run_left", thread_id=thread.id))
     scope = Scope(tenant_id=ws.tenant_id, workspace_id=ws.workspace_id)
     assert await storage.acquire_lease(scope, f"thread:{thread.id}", holder, ttl)
@@ -425,7 +425,7 @@ async def test_a_sweep_waiting_to_look_again_is_cancelled_as_the_runner_closes(
 async def test_recover_leaves_a_run_another_process_holds(
     ws: Workspace, thread: Thread, gate: Gate
 ) -> None:
-    running = ws.as_actor(AgentActor(thread_id=thread.id, run_id="run_live"))
+    running = ws.acting_in(AgentActor(thread_id=thread.id, run_id="run_live"), thread.id)
     runner = make_runner(make_agent(Script()), gate)
     async with ws.claim_thread(thread.id, holder="run_live"):
         await running.record(RunStarted(run_id="run_live", thread_id=thread.id))
@@ -447,7 +447,7 @@ async def test_recover_leaves_this_processs_own_runs(
 async def test_a_run_whose_claim_is_held_is_not_abandoned(
     ws: Workspace, thread: Thread, gate: Gate
 ) -> None:
-    running = ws.as_actor(AgentActor(thread_id=thread.id, run_id="run_live"))
+    running = ws.acting_in(AgentActor(thread_id=thread.id, run_id="run_live"), thread.id)
     runner = make_runner(make_agent(Script()), gate)
     async with ws.claim_thread(thread.id, holder="run_live"):
         await running.record(RunStarted(run_id="run_live", thread_id=thread.id))
@@ -515,7 +515,7 @@ class StaleRunningReads(InMemoryStorage):
 async def test_a_run_that_ended_meanwhile_is_left_as_it_ended(gate: Gate) -> None:
     ws = await Workspaces(StaleRunningReads()).open("tenant", "ws", actor=ALICE)
     thread = await ws.create_thread()
-    agent = ws.as_actor(AgentActor(thread_id=thread.id, run_id="run_done"))
+    agent = ws.acting_in(AgentActor(thread_id=thread.id, run_id="run_done"), thread.id)
     await agent.record(RunStarted(run_id="run_done", thread_id=thread.id))
     await agent.record(RunEnded(run_id="run_done", thread_id=thread.id, status="completed"))
     runner = make_runner(make_agent(Script(say("On it."))), gate)
@@ -568,7 +568,7 @@ async def test_an_abandoned_run_calls_no_more_tools(
     async with asyncio.timeout(5):
         await gate.entered.wait()
     abandoned = RunEnded(run_id=handle.run_id, thread_id=thread.id, status="failed")
-    await ws.as_actor(SystemActor(name="runner")).record(abandoned)
+    await ws.acting_in(SystemActor(name="runner"), thread.id).record(abandoned)
     gate.release.set()  # the tool already running finishes
     with pytest.raises(InvalidState, match="is failed"):
         await handle.wait()

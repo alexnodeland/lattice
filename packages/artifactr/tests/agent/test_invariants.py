@@ -733,7 +733,7 @@ async def test_i3_a_claim_that_lapses_as_its_run_starts_leaves_one_run(
 async def test_i1_a_reply_whose_claim_another_holder_took_answers_nothing(
     ws: Workspace, thread: Thread
 ) -> None:
-    agent = ws.as_actor(AgentActor(thread_id=thread.id, run_id="run_1"))
+    agent = ws.acting_in(AgentActor(thread_id=thread.id, run_id="run_1"), thread.id)
     await agent.record(RunStarted(run_id="run_1", thread_id=thread.id))
     question = DeferredRequest(
         tool_call_id="q1", tool_name="ask_user", kind="question", args=asking("Which day?")

@@ -10,7 +10,8 @@ import { expect, onTestFinished, test } from "vitest";
 import { commands, page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { AppFrame, type AppHost, AppHostContext, type ReadApp } from "./app-frame";
-import { InlineArtifact, Messages } from "./chat";
+import { Messages } from "./chat";
+import { InlineArtifact } from "./inline-artifact";
 import { IntegrationsContext } from "./integrations";
 import { dark } from "./test/colours";
 

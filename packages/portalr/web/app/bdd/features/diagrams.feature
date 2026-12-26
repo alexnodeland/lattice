@@ -61,3 +61,14 @@ Feature: Diagrams
     And their canvas says "bob" is here
     When the other window closes
     Then the canvas says no one else is here
+
+  Scenario: What the agent made is beside its chat, until the person closes it
+    When they start the chat "Architecture"
+    And they post "draw the stack"
+    And they accept the diagram the assistant proposed
+    Then "Stack" is beside the chat
+    When they close what is beside the chat
+    Then the diagram "Stack" is shown with 10 elements
+    And nothing is beside the chat
+    When they put "Stack" beside the chat
+    Then "Stack" is beside the chat

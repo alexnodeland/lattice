@@ -179,6 +179,20 @@
     mask-image: linear-gradient(transparent, black 60%);
   }
 }
+/*
+ * The pane at the window's end that holds a file beside its chat (portalr ADR-0109), as tall as the
+ * window less the gutters: 45% of the room the frame leaves (`--frame-start`). The chat is
+ * `as-beside-pane`, which leaves the pane that room, reckoned back from inside the page's padding.
+ */
+@utility as-file-pane {
+  position: fixed;
+  inset-block: var(--space-3);
+  inset-inline-end: var(--space-3);
+  width: calc((100% - var(--frame-start, 0px)) * 0.45);
+}
+@utility as-beside-pane {
+  margin-inline-end: calc((100% + var(--space-4) * 4) * 0.45 + var(--space-3));
+}
 /* Glass that is itself the card of what it holds, as the tray over the composer is. */
 @utility as-held {
   & > * {

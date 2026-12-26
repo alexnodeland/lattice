@@ -54,6 +54,7 @@ export { sidebar } from "./sidebar";
 export { slidersHorizontal } from "./slidersHorizontal";
 export { slides } from "./slides";
 export { sparkles } from "./sparkles";
+export { splitView } from "./splitView";
 export { square } from "./square";
 export { squareCheck } from "./squareCheck";
 export { table } from "./table";

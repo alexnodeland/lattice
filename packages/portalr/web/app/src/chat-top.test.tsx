@@ -280,17 +280,64 @@ test("where grantr can't be asked who may read the lists, the chat opens all the
   await expect.element(title).not.toBeInTheDocument();
 });
 
-test("the latest file is a press away where it isn't beside the chat, and not offered where it is", async () => {
+test("in a narrow window the latest file is a press away, on its own page", async () => {
   await page.viewport(1000, 800);
-  const made = [...LOG, file(3, "note_0"), file(4, "note_1")];
-  const { screen } = await chat({}, made);
-  const latest = screen.getByRole("link", { name: "Latest file" });
-  await expect.element(latest).toHaveAttribute("href", `${HOME}/artifacts/note_1`);
-  await page.viewport(1280, 800);
+  const { screen } = await chat({}, [...LOG, file(3, "note_0"), file(4, "note_1")]);
   await expect
-    .element(screen.getByRole("complementary", { name: "Beside the chat" }))
-    .toBeVisible();
-  await expect.element(latest).not.toBeInTheDocument();
+    .element(screen.getByRole("link", { name: "Latest file" }))
+    .toHaveAttribute("href", `${HOME}/artifacts/note_1`);
+  expect(screen.getByRole("region", { name: /beside the chat$/ }).elements()).toHaveLength(0);
+  expect(screen.getByRole("button", { name: "File beside the chat" }).elements()).toHaveLength(0);
+  expect(screen.getByRole("button", { name: "Show beside the chat" }).elements()).toHaveLength(0);
+});
+
+test("in a wide one it is beside the chat, until it is closed, which this browser keeps", async () => {
+  await page.viewport(1280, 800);
+  const made = [...LOG, file(3, "note_0"), file(4, "note_1")];
+  const first = await chat({}, made);
+  const { screen } = first;
+  const pane = screen.getByRole("region", { name: /beside the chat$/ });
+  const button = screen.getByRole("button", { name: "File beside the chat" });
+  await expect.element(pane).toBeVisible();
+  await expect.element(button).toHaveAttribute("aria-pressed", "true");
+  await pane.getByRole("button", { name: "Close" }).click();
+  await expect.element(pane).not.toBeInTheDocument();
+  await expect.element(button).toHaveAttribute("aria-pressed", "false");
+  await expect.element(button).toHaveFocus();
+  expect(localStorage.getItem("portalr:file-pane")).toBe("closed");
+  await button.click();
+  await expect.element(pane).toBeVisible();
+  // The button only opens it: the focus stays where the person is.
+  await expect.element(button).toHaveFocus();
+  expect(localStorage.getItem("portalr:file-pane")).toBeNull();
+});
+
+test("where the person closed it before, a chat opens without it", async () => {
+  await page.viewport(1280, 800);
+  localStorage.setItem("portalr:file-pane", "closed");
+  const { screen } = await chat({}, [...LOG, file(3, "note_1")]);
+  await expect
+    .element(screen.getByRole("button", { name: "File beside the chat" }))
+    .toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("region", { name: /beside the chat$/ }).elements()).toHaveLength(0);
+});
+
+test("what is beside the chat is the latest file, until another is put there", async () => {
+  await page.viewport(1280, 800);
+  const { screen } = await chat({}, [...LOG, file(3, "note_0"), file(4, "note_1")]);
+  const page_ = screen
+    .getByRole("region", { name: /beside the chat$/ })
+    .getByRole("link", { name: "Open its page" });
+  await expect.element(page_).toHaveAttribute("href", `${HOME}/artifacts/note_1`);
+  await screen.getByRole("button", { name: "Show beside the chat" }).click();
+  await expect.element(page_).toHaveAttribute("href", `${HOME}/artifacts/note_0`);
+  await expect
+    .element(
+      screen
+        .getByRole("region", { name: /beside the chat$/ })
+        .getByRole("button", { name: "Close" }),
+    )
+    .toHaveFocus();
 });
 
 test("a chat with no file has no way to one", async () => {

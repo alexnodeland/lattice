@@ -1,11 +1,12 @@
-import { useState } from "react";
-import { expect, test } from "vitest";
+import { type ComponentProps, useRef, useState } from "react";
+import { expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { json, markdown } from "./artifacts";
-import { InlineArtifact, Messages } from "./chat";
+import { Messages } from "./chat";
 import { IconButton } from "./icon-button";
 import { glyphs } from "./icons";
+import { InlineArtifact } from "./inline-artifact";
 import { nativeFile } from "./native-file";
 import { axeViolations } from "./test/axe";
 import { UI_RENDERERS } from "./ui-renderers";
@@ -177,4 +178,139 @@ test("every kind the kit draws is shown in its thread; one shown as JSON isn't",
     ["app", true],
   ]);
   expect(json.inline).toBeUndefined();
+});
+
+/** The router's link to a file's versions, which takes its words from where it is put. */
+function All({ children, ...props }: ComponentProps<"a">) {
+  return (
+    <a href="#plan-versions" {...props}>
+      {children}
+    </a>
+  );
+}
+
+/** A chat with a pane beside it, two files in the chat, and a button of the page's own. */
+/** With no kind, as an app has none, the first is drawn as an app is. */
+function WithPane({ kind }: { kind: string | null }) {
+  const [there, setThere] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const beside = (name: string) => ({
+    shown: there === name,
+    onShow: () => setThere(name),
+    onWrite: () => {},
+    onClose: () => {
+      setThere(null);
+      button.current?.focus();
+    },
+  });
+  return (
+    <main className={there === null ? "" : "as-beside-pane"}>
+      <button ref={button} type="button">
+        File beside the chat
+      </button>
+      <Messages>
+        <InlineArtifact
+          name="Plan"
+          {...(kind !== null && { kind })}
+          open={<a href="#plan" aria-label="the router's link" />}
+          version={{ shown: 3, all: <All /> }}
+          beside={beside("Plan")}
+        >
+          <Draft />
+          <iframe title="An app" srcDoc="<p>Running</p>" data-testid="frame" />
+        </InlineArtifact>
+        <InlineArtifact name="Budget" kind="Note" open={null} beside={beside("Budget")}>
+          <p>Forty pounds</p>
+        </InlineArtifact>
+      </Messages>
+    </main>
+  );
+}
+
+for (const kind of ["Form", null]) {
+  test(`what is in a file goes on as it moves beside the chat, fills the window and comes back${kind ? "" : ", an app's too"}`, async () => {
+    await page.viewport(1280, 800);
+    onTestFinished(() => page.viewport(414, 896));
+    const screen = await render(<WithPane kind={kind} />);
+    const draft = screen.getByRole("textbox", { name: "Draft" });
+    const frame = screen.getByTestId("frame").element() as HTMLIFrameElement;
+    await expect.poll(() => frame.contentDocument?.body.textContent).toBe("Running");
+    let loads = 0;
+    frame.addEventListener("load", () => {
+      loads += 1;
+    });
+    // What the app holds in its own page, which a load would take with it.
+    (frame.contentDocument as Document).body.dataset.count = "7";
+    await draft.fill("half an answer");
+    const field = draft.element();
+    const entry = screen.getByRole("listitem", { name: "Plan" });
+    await entry.getByRole("button", { name: "Show beside the chat" }).click();
+    const pane = screen.getByRole("region", { name: "Plan, beside the chat" });
+    await expect.element(pane).toBeVisible();
+    // The focus went with it, and its place in the chat is a card that says where it is.
+    await expect.element(pane.getByRole("button", { name: "Close" })).toHaveFocus();
+    await expect.element(entry.getByText(/beside the chat$/i)).toBeVisible();
+    const card = entry.getByRole("button", { name: /^Plan .*Full view$/ });
+    if (kind) {
+      await card.click();
+      const full = screen.getByRole("dialog", { name: "Plan" });
+      await expect.element(full.getByRole("button", { name: "Back to the page" })).toHaveFocus();
+      await userEvent.keyboard("{Escape}");
+    } else {
+      // An app's full view is its own, with its own way back: its card opens no other.
+      expect(card.elements()).toHaveLength(0);
+    }
+    await expect.element(pane).toBeVisible();
+    await pane.getByRole("button", { name: "Close" }).click();
+    await expect.element(pane).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "File beside the chat" }))
+      .toHaveFocus();
+    // The same field, with its words, and the same page in the frame.
+    expect(draft.element()).toBe(field);
+    await expect.element(draft).toHaveValue("half an answer");
+    expect([loads, frame.contentDocument?.body.dataset.count]).toEqual([0, "7"]);
+  });
+}
+
+test("the pane is at the window's end, as tall as the window less its gutters, with its row in reach as it scrolls", async () => {
+  await page.viewport(1280, 800);
+  onTestFinished(() => page.viewport(414, 896));
+  const screen = await render(<WithPane kind="Form" />);
+  await screen
+    .getByRole("listitem", { name: "Plan" })
+    .getByRole("button", { name: "Show beside the chat" })
+    .click();
+  const pane = screen.getByRole("region", { name: "Plan, beside the chat" });
+  const box = pane.element().getBoundingClientRect();
+  expect([box.top, innerHeight - box.bottom, innerWidth - box.right]).toEqual([12, 12, 12]);
+  expect(
+    [...pane.element().querySelectorAll("a, button")].map(
+      (each) => each.getAttribute("aria-label") ?? each.textContent,
+    ),
+  ).toEqual(["Close", "Full view", "Version 3", "Open its page"]);
+  expect(pane.getByRole("link", { name: "Version 3" }).element().getAttribute("href")).toBe(
+    "#plan-versions",
+  );
+  expect(await axeViolations(screen.container)).toEqual([]);
+  const tall = document.createElement("div");
+  tall.style.height = "3000px";
+  pane.element().append(tall);
+  onTestFinished(() => tall.remove());
+  pane.element().scrollTo(0, 1500);
+  await expect.element(pane.getByRole("button", { name: "Close" })).toBeInViewport();
+});
+
+test("one file is in the pane: another put there sends the first back to its card", async () => {
+  await page.viewport(1280, 800);
+  onTestFinished(() => page.viewport(414, 896));
+  const screen = await render(<WithPane kind="Form" />);
+  const entry = (name: string) => screen.getByRole("listitem", { name });
+  await entry("Plan").getByRole("button", { name: "Show beside the chat" }).click();
+  await entry("Budget").getByRole("button", { name: "Show beside the chat" }).click();
+  await expect
+    .element(screen.getByRole("region", { name: "Budget, beside the chat" }))
+    .toBeVisible();
+  expect(screen.getByRole("region", { name: /beside the chat/ }).elements()).toHaveLength(1);
+  await expect.element(entry("Plan").getByRole("textbox", { name: "Draft" })).toBeVisible();
 });

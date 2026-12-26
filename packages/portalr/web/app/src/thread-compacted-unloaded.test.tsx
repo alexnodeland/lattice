@@ -45,7 +45,7 @@ test("a summary whose part doesn't load says so, with a way to try again", async
       }),
     ],
   });
-  await screen.getByRole("button", { name: "Older messages are summarized for the agent" }).click();
+  await screen.getByRole("button", { name: /^Compacted here/ }).click();
   const dialog = screen.getByRole("dialog", { name: "Summary for the agent" });
   await expect.element(dialog.getByRole("alert")).toBeVisible();
   await dialog.getByRole("button", { name: "Try again" }).click();

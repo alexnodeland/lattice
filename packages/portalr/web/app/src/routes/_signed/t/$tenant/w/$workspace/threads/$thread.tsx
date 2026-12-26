@@ -58,6 +58,7 @@ import { NativeProposal } from "../../../../../../../files";
 import { NATIVE } from "../../../../../../../native";
 import type { SetsLimit } from "../../../../../../../on-demand/chat-size";
 import type { Refusal } from "../../../../../../../on-demand/full-chat";
+import type { ChangesSummary } from "../../../../../../../on-demand/summary-changes";
 import { fullOf, loadFull, usePosting } from "../../../../../../../posting";
 import { RENDERERS } from "../../../../../../../renderers";
 import { RuleProposal } from "../../../../../../../rule-proposal";
@@ -430,6 +431,9 @@ function Chat() {
   const onLimit = allowed.has("artifactr:set_thread_setting")
     ? (command: SetsLimit) => stream.send({ ...command, thread_id: id })
     : undefined;
+  const changes = allowed.has("artifactr:compact_thread")
+    ? (command: ChangesSummary) => stream.send({ ...command, thread_id: id })
+    : undefined;
   const show = (next: Showing | null) => {
     setShown(next && { thread: id, what: next });
     if (next) {
@@ -640,6 +644,8 @@ function Chat() {
                     key={`compacted-${entry.seq}`}
                     compacted={entry}
                     {...{ context, me, tenant, workspace, thread: id }}
+                    onChange={changes}
+                    mayStop={onLimit !== undefined}
                   />
                 );
               case "proposal":

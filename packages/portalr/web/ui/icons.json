@@ -27,6 +27,7 @@
   "more": "dots-three",
   "maximize": "arrows-out-simple",
   "minimize": "arrows-in-simple",
+  "compress": "arrows-in-line-vertical",
   "maximize2": "corners-out",
   "minimize2": "corners-in",
   "wrapText": "arrow-u-down-left",

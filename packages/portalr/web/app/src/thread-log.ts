@@ -27,15 +27,11 @@ export type Entry =
       readonly question: Artifactr.Question;
     }
   | { readonly kind: "failed"; readonly seq: number; readonly run: Artifactr.Run }
-  | {
+  | (Artifactr.Compacted & {
       readonly kind: "compacted";
-      readonly seq: number;
-      /** The `seq` of the event that has what it says now, to read it by. */
-      readonly read: number;
-      readonly summarized: boolean;
-      /** Whether the agent reads by this one: none came after it. */
+      /** Whether the agent reads by this one, or did until it was undone: none came after it. */
       readonly latest: boolean;
-    }
+    })
   | {
       readonly kind: "proposal";
       readonly seq: number;
@@ -135,8 +131,12 @@ export function threadLog(
   const entries: Entry[] = [
     ...thread.messages.map((message) => ({ kind: "message", seq: message.seq, message }) as const),
     ...thread.compactions.map(
-      (compacted, at, { length }) =>
-        ({ kind: "compacted", ...compacted, latest: at === length - 1 }) as const,
+      (compacted, at, all) =>
+        ({
+          kind: "compacted",
+          ...compacted,
+          latest: all.slice(at + 1).every(({ undone }) => undone),
+        }) as const,
     ),
     ...inline.map((artifact) => ({ kind: "artifact", seq: artifact.seq, artifact }) as const),
     ...shown,

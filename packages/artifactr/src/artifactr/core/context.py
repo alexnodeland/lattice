@@ -84,6 +84,11 @@ class ThreadUsage(BaseModel):
     """Of ``measured_tokens``, that request's answer, where the provider didn't say that any of it
     was reasoning; 0 where it did. A model that thinks may have thought for some of it, which the
     next request doesn't carry."""
+    uncounted: bool = False
+    """Whether the last run that made requests had none counted (ADR-0120): the provider answered
+    and left its usage out, which the log records as 0 input tokens. The thread has then grown by
+    an amount nobody knows, so an older run's count isn't used either; ``run_id`` says that run,
+    and ``estimated_tokens`` is of the messages since its end only."""
 
 
 def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> ThreadUsage:
@@ -118,12 +123,19 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
     of. So whether it is known goes by which version it is, and not by which is longer: or going
     back to one a line shorter would let any message into a full thread.
 
+    A request that was answered with 0 input tokens wasn't counted (ADR-0120): no prompt is empty,
+    so the provider left its usage out. In the latest run that made requests, the last request that
+    was counted measures the thread, if any was. If none was, the thread is ``uncounted``, and an
+    older run's count isn't used, as the thread has grown since by an amount nobody knows. What was
+    said, freed and left since starts again at that run's end, as at a count, and a later counted
+    request makes the size known again. A request that was stopped or failed (no duration) is none.
+
     With ``kept``, a run that failed or was stopped counts nothing: the thread's history keeps
     none of its messages, so the next request may be far shorter than its last one was. One
     that reached its limit of requests was stopped and kept them all (ADR-0119), so it counts.
     """
     asked: dict[RunId, str | None] = {}
-    measured: tuple[StepUsage, str | None, RunId] | None = None
+    measured: tuple[StepUsage | None, str | None, RunId] | None = None  # None: uncounted
     said: list[str] = []
     during: dict[RunId, list[tuple[datetime, ThreadCompacted]]] = {}  # by each active run
     since = _Since()
@@ -138,10 +150,14 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
             steps = () if event.usage is None or lost else event.usage.steps
             requests = [step for step in steps if step.duration_ms is not None]
             if requests:
-                last = requests[-1]
+                counted = [n for n, step in enumerate(requests) if step.input_tokens > 0]
+                last = requests[counted[-1]] if counted else None
                 measured = (last, asked.get(event.run_id), event.run_id)
                 said, since = [], _Since()
-                sent = envelope.ts - timedelta(milliseconds=last.duration_ms or 0)
+                # The last counted request was sent at least as long before the run's end as the
+                # requests from it on took.
+                taken = sum(r.duration_ms or 0 for r in requests[counted[-1] if counted else 0 :])
+                sent = envelope.ts - timedelta(milliseconds=taken)
                 for at, version in versions:
                     since.takes(version, said=0, counted=at <= sent)
         elif isinstance(event, ThreadCompacted):
@@ -154,6 +170,8 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
     if measured is None:
         return ThreadUsage(estimated_tokens=least)
     last, model, run_id = measured
+    if last is None:
+        return ThreadUsage(run_id=run_id, estimated_tokens=least, uncounted=True)
     carried = max(last.output_tokens - last.reasoning_tokens, 0)
     tokens = last.input_tokens + carried
     unknown = since.latest in since.compacted
@@ -377,6 +395,7 @@ def thread_context(
         measured_tokens=usage.measured_tokens,
         estimated_tokens=usage.estimated_tokens,
         same_model=asked == measured,
+        uncounted=usage.uncounted,
     )
     used, most = fill.used_tokens, None if limits is None else limits.context_max.value
     return ThreadContext(

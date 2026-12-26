@@ -21,12 +21,15 @@ import {
   TextField,
   useLoaded,
 } from "@portalr/ui";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef } from "react";
 import { type ChatModel, DEFAULT } from "./chat-model";
 import { type Compacting, type SizeRead, type Standing, standing } from "./chat-standing";
 import type { SetsLimit } from "./on-demand/chat-size";
 
 type Mode = Artifactr.Thread["mode"];
+
+/** What the panel shows: all its choices, the chat's size alone, or the chat's limits. */
+export type Showing = "options" | "size" | "limits";
 
 /** The chat's size and its limits, loaded the first time anything shows them (portalr ADR-0098). */
 export const loadSize = () => import("./on-demand/chat-size");
@@ -76,7 +79,8 @@ export function ChatOptions({
   onMode,
   onCompact,
   onLimit,
-  onOpen,
+  showing,
+  onShow,
 }: {
   models: ChatModel;
   /** A turn is running: the next message joins it, and keeps its model. */
@@ -93,18 +97,18 @@ export function ChatOptions({
   onLimit: ((command: SetsLimit) => Sent) | undefined;
   /** Set whether the agent asks first, where the reader may; none leaves it said, not set. */
   onMode: ((mode: Mode) => Sent) | undefined;
-  /** The choices opened: a pointer that opens them may give nothing the focus, which reads the models. */
-  onOpen: () => void;
+  /** What is open, if anything: the page's to say, as a command opens it too (portalr ADR-0116). */
+  showing: Showing | null;
+  onShow: (showing: Showing | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const size = useLoaded(loadSize, open).module;
+  const size = useLoaded(loadSize, showing !== null).module;
   // The limits, in the options' place; the focus comes back to where they were opened from.
-  const [limiting, setLimiting] = useState(false);
+  const limiting = showing === "limits";
   const panel = useRef<HTMLDivElement>(null);
   const left = useRef(false);
   const back = () => {
     left.current = true;
-    setLimiting(false);
+    onShow("options");
   };
   useEffect(() => {
     if (left.current && !limiting) {
@@ -132,14 +136,8 @@ export function ChatOptions({
       align="end"
       // Over the whole box, so that what is written stays in view.
       anchor={() => (trigger.current as HTMLButtonElement).form}
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        setLimiting(false);
-        if (next) {
-          onOpen();
-        }
-      }}
+      open={showing !== null}
+      onOpenChange={(next) => onShow(next ? "options" : null)}
       done={limiting ? "Cancel" : "Done"}
       className="w-80 max-w-full gap-4"
       trigger={
@@ -170,7 +168,7 @@ export function ChatOptions({
           />
         ) : (
           <>
-            {choice && (
+            {choice && showing !== "size" && (
               <ChoiceList
                 showLabel
                 label="Model"
@@ -185,7 +183,7 @@ export function ChatOptions({
                 onChange={choose}
               />
             )}
-            <ModeSwitch mode={mode} disabled={!live} onChange={onMode} />
+            {showing !== "size" && <ModeSwitch mode={mode} disabled={!live} onChange={onMode} />}
             {size ? (
               <size.ChatSize
                 size={held}
@@ -194,11 +192,11 @@ export function ChatOptions({
                 onCompact={
                   onCompact &&
                   (() => {
-                    setOpen(false);
+                    onShow(null);
                     onCompact();
                   })
                 }
-                onLimits={onLimit && (() => setLimiting(true))}
+                onLimits={onLimit && (() => onShow("limits"))}
                 parts={PARTS}
               />
             ) : (

@@ -8,7 +8,7 @@
  */
 
 import type { OfferedModel, ThreadContext } from "@portalr/client";
-import type { Button, IconButton, Sent, Switch, TextField } from "@portalr/ui";
+import type { Button, IconButton, Ran, Sent, Switch, TextField } from "@portalr/ui";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { type Compacting, NEARLY, type SizeRead, type Standing, standing } from "../chat-standing";
 
@@ -306,6 +306,47 @@ export function unset({ outcome, result }: Awaited<Sent>): string {
     ? `The most it can be is ${count(ceiling)} now.`
     : "It is off for this workspace now.";
 }
+
+/**
+ * What `/autocompact` was given, done (portalr ADR-0116): a number of tokens, "200k" and "1M" too,
+ * is the most this chat may use with the model in use, and `auto` follows the settings again. What
+ * can't be done keeps what was written, and says why.
+ */
+export async function limitTo(
+  given: string,
+  limits: ThreadContext["limits"],
+  set: (command: SetsLimit) => Sent,
+): Promise<Ran> {
+  const [, digits = given, unit = ""] = /^(\d{1,4})\s*([km])$/i.exec(given) ?? [];
+  const value = given.toLowerCase() === "auto" ? null : whole(digits);
+  if (value === 0 || (value === null && given.toLowerCase() !== "auto")) {
+    return { kept: true, said: "Write a number of tokens, such as 200k, or auto." };
+  }
+  if (!limits?.model) {
+    return { kept: true, said: "That wasn't saved: this chat's limits aren't known." };
+  }
+  const { model, context_max: most, compact_auto: auto } = limits;
+  if (value === null && most.source !== "chat") {
+    return { said: "This chat's maximum already follows the settings." };
+  }
+  const tokens = value && value * (UNITS[unit.toLowerCase()] ?? 1);
+  const settled = await set({
+    type: "set_thread_setting",
+    key: "context-max",
+    model,
+    value: tokens,
+  });
+  if (settled.outcome !== "done") {
+    return { kept: true, said: unset(settled) };
+  }
+  const done =
+    tokens === null
+      ? "This chat's maximum follows the settings again."
+      : `This chat may now use up to ${count(tokens)} tokens with this model.`;
+  return { said: auto.value ? done : `${done} It isn't compacted by itself.` };
+}
+
+const UNITS: Readonly<Record<string, number>> = { k: 1_000, m: 1_000_000 };
 
 /** The chat's limits, by the command's key for each. */
 type Limit = SetsLimit["key"];

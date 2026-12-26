@@ -48,12 +48,14 @@ import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { author, unnamedPeople } from "../../../../../../../author";
 import { prefetchAccess } from "../../../../../../../chat-access";
+import { chatCommands } from "../../../../../../../chat-commands";
 import { useChatModel } from "../../../../../../../chat-model";
-import { AnsweredBy, ChatOptions, loadSize } from "../../../../../../../chat-options";
+import { AnsweredBy, ChatOptions, loadSize, type Showing } from "../../../../../../../chat-options";
 import { standing, useChatSize, useCompacting } from "../../../../../../../chat-standing";
 import { ChatTop } from "../../../../../../../chat-top";
 import { NativeProposal } from "../../../../../../../files";
 import { NATIVE } from "../../../../../../../native";
+import type { SetsLimit } from "../../../../../../../on-demand/chat-size";
 import type { Refusal } from "../../../../../../../on-demand/full-chat";
 import { fullOf, loadFull, usePosting } from "../../../../../../../posting";
 import { RENDERERS } from "../../../../../../../renderers";
@@ -176,13 +178,18 @@ function Chat() {
     resized: thread?.resized ?? 0,
   });
   const stands = size.read && standing(size.read);
+  // What the box's options show, if they are open: opened from their button, or by a command, and
+  // for the thread they were opened in alone.
+  const [shown, setShown] = useState<{ readonly thread: string; readonly what: Showing } | null>(
+    null,
+  );
   /** Something that shows the size or the models was opened, by a press that may focus nothing. */
   const look = () => {
     setFocused(true);
     size.again();
   };
-  const { compacting, compact, forget } = useCompacting(id, () =>
-    stream.send({ type: "compact_thread", thread_id: id }),
+  const { compacting, compact, forget } = useCompacting(id, (note) =>
+    stream.send({ type: "compact_thread", thread_id: id, ...(note !== "" && { note }) }),
   );
   const near = compacting !== null || (stands !== undefined && stands.near !== null);
   const sizing = useLoaded(loadSize, near).module;
@@ -419,6 +426,15 @@ function Chat() {
     : undefined;
 
   const compacts = allowed.has("artifactr:compact_thread") ? compact : undefined;
+  const onLimit = allowed.has("artifactr:set_thread_setting")
+    ? (command: SetsLimit) => stream.send({ ...command, thread_id: id })
+    : undefined;
+  const show = (next: Showing | null) => {
+    setShown(next && { thread: id, what: next });
+    if (next) {
+      look();
+    }
+  };
   const canPost = snapshot.status !== "closed" && allowed.has("artifactr:post_message");
   // A turn's strip, while it works or waits on a question: while it works, above the composer,
   // where the reader writes and stops it (portalr ADR-0087); while it waits, above what it asks,
@@ -771,6 +787,12 @@ function Chat() {
               <Composer
                 onSend={send}
                 onFiles={setDropped}
+                commands={chatCommands({
+                  compact: compacts,
+                  read: size.settled,
+                  onLimit,
+                  onShow: show,
+                })}
                 // Each thread's words are its own: another thread's page starts with its draft.
                 key={id}
                 draft={`${tenant}/${user}/${id}`}
@@ -795,12 +817,9 @@ function Chat() {
                       onMode={setMode}
                       compacting={compacting}
                       onCompact={compacts}
-                      onLimit={
-                        allowed.has("artifactr:set_thread_setting")
-                          ? (command) => stream.send({ ...command, thread_id: id })
-                          : undefined
-                      }
-                      onOpen={look}
+                      onLimit={onLimit}
+                      showing={shown?.thread === id ? shown.what : null}
+                      onShow={show}
                     />
                     {/* A phone's thumb bar: the request's next step, at the row's end (portalr ADR-0082). */}
                     {latestRequest !== undefined && (

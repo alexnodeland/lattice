@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { DEFAULT, remembered, useChatModel } from "./chat-model";
-import { AnsweredBy, about, ChatOptions } from "./chat-options";
+import { AnsweredBy, about, ChatOptions, type Showing } from "./chat-options";
 import { limitsOf, sized } from "./test/size";
 
 const MODELS: readonly OfferedModel[] = [
@@ -50,6 +50,7 @@ function Chat({
   size?: ThreadContext;
 } & Partial<Pick<Options, "onCompact" | "onLimit">>) {
   const [asked, setAsked] = useState(false);
+  const [showing, setShowing] = useState<Showing | null>(null);
   const place = { api: read, tenant: "acme", workspace: "main" };
   const models = useChatModel(place, thread, asked);
   return (
@@ -65,7 +66,11 @@ function Chat({
         onMode={onMode}
         onCompact={may.onCompact}
         onLimit={may.onLimit}
-        onOpen={() => setAsked(true)}
+        showing={showing}
+        onShow={(next) => {
+          setShowing(next);
+          setAsked((was) => was || next !== null);
+        }}
       />
     </form>
   );

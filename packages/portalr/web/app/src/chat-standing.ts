@@ -87,6 +87,8 @@ export function useChatSize(
 ): SizeRead & {
   /** Read it again if it couldn't be, as someone looks. */
   readonly again: () => void;
+  /** What was read, or, before there is any, what is read now. */
+  readonly settled: () => Promise<ThreadContext | undefined>;
 } {
   const { data, isError, refetch } = useQuery({
     ...threadContext(api, tenant, workspace, thread, model),
@@ -106,7 +108,8 @@ export function useChatSize(
       void refetch();
     }
   };
-  return { read: data, failed: isError, again };
+  const settled = async () => data ?? (await refetch()).data;
+  return { read: data, failed: isError, again, settled };
 }
 
 /** How asking for a compaction stands: under way, done, or why it came to nothing. */
@@ -117,11 +120,11 @@ export type Compacting = "doing" | "done" | "nothing" | "closed" | "refused";
  * was asked from may be gone before it is done, which can take minutes; `forget` drops it, as the
  * next message does.
  */
-export function useCompacting(thread: string, send: () => Sent) {
+export function useCompacting(thread: string, send: (note: string) => Sent) {
   const [asked, setAsked] = useState<{ thread: string; how: Compacting } | null>(null);
-  const compact = async () => {
+  const compact = async (note = "") => {
     setAsked({ thread, how: "doing" });
-    const { outcome, result } = await send();
+    const { outcome, result } = await send(note);
     const { type } = (result?.rejection ?? {}) as { readonly type?: unknown };
     setAsked({
       thread,

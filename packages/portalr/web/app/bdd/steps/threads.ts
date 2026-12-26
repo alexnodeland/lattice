@@ -68,6 +68,20 @@ When("they have it compacted at {int} percent", async ({ page }, percent: number
   await options.getByRole("button", { name: "Save" }).click();
 });
 
+When("they enter {string}", async ({ page }, line: string) => {
+  const words = page.getByRole("textbox", { name: "Message" });
+  await words.fill(line);
+  await words.press("Enter");
+});
+
+Then("the message box says {string}", async ({ page }, words: string) => {
+  await expect(page.getByRole("status").filter({ hasText: words })).toBeVisible();
+});
+
+Then("the chat has their message {string}", async ({ page }, message: string) => {
+  await expect(posted(page, "You")).toContainText(message);
+});
+
 Then("the chat's size says {string}", async ({ page }, words: string) => {
   await expect(page.getByRole("region", { name: "Chat size" })).toContainText(words);
 });

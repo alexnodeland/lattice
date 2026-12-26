@@ -139,13 +139,13 @@ Forms, dashboards and mini apps are switched on and off per workspace by an inte
 
 ## admin
 
-`web/admin` is the UI for a tenant's owners and admins and the deployment's operators, at `/portalr/admin/`, on the app's session ([ADR-0023](adr/0023-admins-shell-and-home.md)). The session, where each UI opens, `allowedIn` and `useMe` are `client`'s; signing in, the account and the tenant switch are `ui`'s.
+`web/admin` is the UI for a tenant's owners and admins and the deployment's operators, at `/portalr/admin/`, on the app's session ([ADR-0023](adr/0023-admins-shell-and-home.md)). The session, where each UI opens, `allowedIn` and `useMe` are `client`'s; signing in, the account and the tenant switch are `ui`'s. What acts on a page, or on a section of one, is at the end of its title's line: `title-line.tsx` makes the place once, and a `Toolbar` or an `OnTitle` further down the tree fills it ([ADR-0114](adr/0114-an-admin-page-opens-on-what-it-is-about.md)).
 
 | Route | Shows |
 |---|---|
 | `/sign-in` | An email and a password |
 | `/` | Where admin opens: its last choice while still the person's, their one tenant, every tenant for an operator, a choice, or no access |
-| `/t/$tenant` | A tenant someone owns or administers, in admin's frame, with the areas grantr allows |
+| `/t/$tenant` | A tenant someone owns or administers, in admin's frame, with the areas grantr allows, in two groups, Manage and Watch ([ADR-0114](adr/0114-an-admin-page-opens-on-what-it-is-about.md)) |
 | `/t/$tenant/$` | A page that isn't there in a tenant they administer: "Page not found", in the frame ([ADR-0068](adr/0068-where-the-focus-goes-and-one-not-found.md)) |
 | `/t/$tenant/` | Home: members, workspaces, feedback, failed turns and spend, each a card from one read, with its own state |
 | `/t/$tenant/access/members`, `/groups`, `/keys`, `/roles`, `/grants` | Access: members, invited or made as service principals, and removed; groups; keys, a secret shown once, and revoked; roles, built in and custom; and grants, given and revoked. Each part where grantr allows its read, as a table or, on a phone, cards ([ADR-0024](adr/0024-access-members-groups-and-keys.md), [ADR-0025](adr/0025-access-roles-and-grants.md)) |
@@ -157,11 +157,11 @@ Forms, dashboards and mini apps are switched on and off per workspace by an inte
 | `/t/$tenant/logs` | Logs: the newest records in a window, or a thread's or a run's, with a line read for one record when asked, and Health: a turn's latency and failed turns over time, at a step it says ([ADR-0031](adr/0031-logs-and-health.md)) |
 | `/t/$tenant/runs` | Runs: a workspace's rule runs live from reflexr's stream, those needing attention or every one, each retried, skipped or cancelled after a confirmation, once, with what people did to it, and the tracker items its chain filed; beyond the RFC's read-only row ([ADR-0032](adr/0032-runs-in-admin.md), [ADR-0047](adr/0046-tracker-links-on-runs.md)) |
 | `/t/$tenant/adoption` | Adoption: people active over the window, its last 7 days and its last 30, and each day; each integration's use; the funnel from a page to a thread to a message; and weekly retention, from portalr's adoption read, in a window the address keeps ([ADR-0071](adr/0071-adoption-the-tenants-read-and-page.md)) |
-| `/t/$tenant/usage` | Usage: the spend per day, each day against its share of the budget where there is one, and each workspace's part, from portalr's usage read, in a window the address keeps ([ADR-0028](adr/0028-usage-and-spend.md)) |
+| `/t/$tenant/usage` | Usage: the spend per day, each day against its share of the budget where there is one, and each workspace's share as a bar in its row, from portalr's usage read, in a window the address keeps ([ADR-0028](adr/0028-usage-and-spend.md)) |
 | `/confirm/$approval` | The confirm page: the caller's own `admin_high` call, found in whichever of their tenants shows it and read afresh, confirmed on `portalr:confirm` once they type the tenant's name, or cancelled ([ADR-0093](adr/0093-approvals-on-their-own-page-and-a-confirmation-on-admins-confirm-page-alone.md)) |
 | `/deployment` | Every tenant, for operators, with the deployment's areas alone |
 | `/deployment/` | Home: the tenants, and their spend |
-| `/deployment/tenants` | Tenants: every tenant with its spend and budget, fifty at a time, and a tenant created with its owner by email, once confirmed ([ADR-0034](adr/0034-tenants-and-the-deployments-audit.md)) |
+| `/deployment/tenants` | Tenants: every tenant with its spend and budget, and a badge once it is nearly or wholly spent, fifty at a time, and a tenant created with its owner by email, once confirmed ([ADR-0034](adr/0034-tenants-and-the-deployments-audit.md)) |
 | `/deployment/audit` | The deployment's audit log: operators made and revoked, and which tenant each operator created and for whom, newest first ([ADR-0034](adr/0034-tenants-and-the-deployments-audit.md)) |
 | `/deployment/tools` | Tools: links into Langfuse and Grafana for the ids given, a notice that they are outside the gates of Traces and Logs, and only web addresses as links ([ADR-0035](adr/0035-tools-and-the-record-of-opening-them.md)) |
 
@@ -178,7 +178,7 @@ Forms, dashboards and mini apps are switched on and off per workspace by an inte
 | `PlaceTabs`, `PlaceTab` | A phone's places along the window's foot, the current one marked, with how many wait |
 | `RailShell` | admin's frame: a rail from 1024 pixels, a bar and a drawer below; its classes are `rail.css`'s |
 | `PaletteFrame` | A palette's dialog near the top of the window, for the app's search, or, docked, along a phone's foot |
-| `SideNav`, `NavLink` | The places in the app's panel, and admin's areas on its rail, the current one marked, with how many wait for the reader |
+| `SideNav`, `NavGroup`, `NavLink` | The places in the app's panel, and admin's areas on its rail, in named groups where there are many, the current one marked, with how many wait for the reader |
 | `Switcher` | The tenant and the workspace, or the tenant alone, and a menu of the others |
 | `AccountMenu` | Who is signed in, their scheme, and signing out |
 | `PageHeader` | A page's way back, its one heading, a line about it, and its actions, set in the kit's type scale (`type.ts`: weights stop at 600), under a page width that centres a wide screen's content |
@@ -191,9 +191,9 @@ Forms, dashboards and mini apps are switched on and off per workspace by an inte
 | `ConfirmDialog` | A destructive action, asked first: what will be lost, the focus on its way out (Cancel, or words of its own such as "Keep running"), and a name to type where asked; its trigger shows its words alone in a row and is named in full aloud ([ADR-0037](adr/0037-form-controls-and-row-actions.md)) |
 | `SegmentedFilter` | One filter of a few, such as a window, side by side, with its label and hint written above and under it when asked, and a `name` to submit with its form |
 | `TenantSwitcher` | admin's tenant, or every tenant, and a menu of the others |
-| `StatCard` | One figure, read on its own, or why there's none |
-| `ItemTable` | Items as a table from 640 pixels, each row named by its first cell or a name of its own, and as headed cards below, one in the accessibility tree; an `EmptyState` with none |
-| `TabNav`, `TabLink` | An area's parts as tabs of links, the current one marked with `aria-current`, on one row that scrolls on a phone |
+| `StatCard` | One figure, read on its own, or why there's none; the whole card a link where a page says more |
+| `ItemTable` | Items as a table from 640 pixels, each row named by its first cell or a name of its own, and as headed cards below, their actions on the heading's line, one in the accessibility tree; an `EmptyState` with none |
+| `PageSwitch`, `PageSwitchLink` | An area's parts as a switch of links, the look of `SegmentedFilter`, the one open marked with `aria-current` and scrolled to on a narrow page ([ADR-0114](adr/0114-an-admin-page-opens-on-what-it-is-about.md)) |
 | `CheckboxGroup` | Several choices, any of them checked, named by a legend |
 | `SignIn`, `Account` | Signing in, and the account menu over a session, for both UIs |
 | `BarChart`, `LineChart`, `DonutChart`, `Tracker` | Tremor's charts, adapted, on Recharts, over one chart theme (`chart-theme.tsx`): violet-led series as marks, patterns only where marks touch, a legend and a tooltip on the menus' surface, and the figures as a table; `data-cvd` on the root switches to a colour-blind palette with every pattern on ([ADR-0027](adr/0027-feedback-and-evaluations.md), [ADR-0036](adr/0036-the-chart-theme-and-colour-blind-mode.md)) |
@@ -202,8 +202,8 @@ Forms, dashboards and mini apps are switched on and off per workspace by an inte
 | `LogList`, `AnsiText` | Log records as a virtualized ARIA listbox with the chosen record's details; a line in the eight palette colours and bold, with every other escape stripped ([ADR-0031](adr/0031-logs-and-health.md)) |
 | `IntegrationList` | A level's integrations as a table, or cards on a phone: each a switch named by it and described by its state in words, a badge whose shape says on or off, where the state comes from, who set it and when, and a way back to what it inherits; a ceiling's switch disabled with its reason ([ADR-0045](adr/0045-integrations-in-admin-and-the-apps-read-of-them.md)) |
 | `RunList`, `RuleRunStatus` | Rule runs as a table, or cards on a phone, with each row's actions, and a run's status as a word and a shape ([ADR-0032](adr/0032-runs-in-admin.md)) |
-| `Tracker` | Tremor's tracker, adapted: a block per day, each in its level's mark, a pattern past the second, the levels in a legend, and the figures as a table ([ADR-0028](adr/0028-usage-and-spend.md)) |
-| `Moment` | A time in the reader's zone, and how long ago on hover ([ADR-0026](adr/0026-audit.md)) |
+| `Tracker` | Tremor's tracker, adapted: a block per day, its level its height, the one over in the kit's orange and hatched, the levels in a legend, and the figures as a table ([ADR-0028](adr/0028-usage-and-spend.md), [ADR-0114](adr/0114-an-admin-page-opens-on-what-it-is-about.md)) |
+| `Moment`, `Minute` | A time in the reader's zone, and how long ago on hover ([ADR-0026](adr/0026-audit.md)); `Minute` to the minute, with the second on hover, in a table or for what is planned ([ADR-0114](adr/0114-an-admin-page-opens-on-what-it-is-about.md)) |
 | `TrackerItems`, `safeHref` | Items in a task tracker after a label, such as "Filed as": each a link that opens it in a new tab, named with its tracker, a deleted one struck through and said so; only an http or https address is ever a link ([ADR-0047](adr/0046-tracker-links-on-runs.md)) |
 | `Dialog` | A dialog over the page, opened by its caller, with where focus starts and where it returns ([ADR-0022](adr/0022-restricting-and-sharing-a-thread.md)) |
 | `Menu` | A button and the actions it opens, each of which may be disabled while it's being done; the button is an icon, or one of the page's own, such as its title |

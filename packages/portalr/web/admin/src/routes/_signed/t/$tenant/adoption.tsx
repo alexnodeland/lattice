@@ -6,8 +6,6 @@ import {
   formatDay,
   Heading,
   ItemTable,
-  PageHeader,
-  SegmentedFilter,
   StatCard,
   StatusBadge,
 } from "@portalr/ui";
@@ -20,15 +18,17 @@ import {
 import { opening } from "../../../../access";
 import { type Shown, shareOf, shownOf, stepsOf, weekSaid, weeksOf } from "../../../../adoption";
 import { numbers } from "../../../../format";
+import { Period } from "../../../../period";
 import { ReadFailed } from "../../../../read-failed";
-import { WINDOWS, windowOf } from "../../../../window";
+import { Top } from "../../../../title-line";
+import { windowOf } from "../../../../window";
 
 type Adoption = PortalrApi.components["schemas"]["Adoption"];
 
 const HEADER = (
-  <PageHeader
+  <Top
     title="Adoption"
-    meta="How the tenant's people use the product, from those who chose to share it"
+    meta="How the tenant's people use the product, from those who chose to share it, by day in UTC"
   />
 );
 
@@ -278,13 +278,6 @@ function Retention({ adoption }: { adoption: Adoption }) {
 function Filter({ shown }: { shown: Required<Shown> }) {
   const navigate = Route.useNavigate();
   return (
-    <SegmentedFilter
-      label="Window"
-      showLabel
-      hint="Whole days, in UTC."
-      segments={WINDOWS.map((days) => ({ value: String(days), label: `${days} days` }))}
-      value={String(shown.days)}
-      onValueChange={(days) => void navigate({ search: shownOf({ days }) })}
-    />
+    <Period days={shown.days} onDays={(days) => void navigate({ search: shownOf({ days }) })} />
   );
 }

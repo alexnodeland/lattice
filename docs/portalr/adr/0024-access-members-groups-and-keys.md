@@ -1,6 +1,6 @@
 # ADR-0024: Access: members, groups and keys, each where grantr allows its read
 
-**Status:** Accepted, amended by [ADR-0038](0038-people-by-email.md)
+**Status:** Accepted, amended by [ADR-0038](0038-people-by-email.md); [ADR-0114](0114-an-admin-page-opens-on-what-it-is-about.md) (Proposed) would amend it (Access's tabs)
 **Date:** 2026-10-13
 **Deciders:** Alex Nodeland
 

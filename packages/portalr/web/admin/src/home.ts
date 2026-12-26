@@ -153,6 +153,15 @@ export function duration(period: string): string {
   return count === 1 ? `${unit[0]}` : `${numbers.format(count)} ${unit[1]}`;
 }
 
+/** The badge of a budget nearly or wholly spent: none for one that isn't, or for no budget. */
+export function budgetBadge(spend: Schemas["Spend"]): Said["badge"] {
+  const state = budget(spend);
+  if (state === "near") {
+    return { tone: "near", word: "Near budget" };
+  }
+  return state === "over" ? { tone: "over", word: "Over budget" } : undefined;
+}
+
 export function spendSaid(reading: SpendReading): Said {
   if (reading.status !== "ok") {
     return unread("LiteLLM", reading);
@@ -161,16 +170,15 @@ export function spendSaid(reading: SpendReading): Said {
   if (!spend) {
     return { figure: null, line: "The tenant has no team in LiteLLM yet." };
   }
-  const state = budget(spend);
-  if (state === "none") {
+  if (budget(spend) === "none") {
     return { figure: dollars(spend.spend), line: "No budget is set." };
   }
+  const badge = budgetBadge(spend);
   const period = spend.budget_duration ? `, every ${duration(spend.budget_duration)}` : "";
   return {
     figure: dollars(spend.spend),
     line: `of ${dollars(spend.max_budget ?? 0)}${period}`,
-    ...(state === "near" && { badge: { tone: "near", word: "Near budget" } as const }),
-    ...(state === "over" && { badge: { tone: "over", word: "Over budget" } as const }),
+    ...(badge && { badge }),
   };
 }
 

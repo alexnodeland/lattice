@@ -1,5 +1,5 @@
 import { administered } from "@portalr/client";
-import { Account, ButtonLink, glyphs, NavLink, Plain, SideNav } from "@portalr/ui";
+import { Account, ButtonLink, glyphs, NavGroup, NavLink, Plain, SideNav } from "@portalr/ui";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, Outlet } from "@tanstack/react-router";
 import { allowedNow, anyPart, useAccess } from "../../../access";
@@ -10,7 +10,8 @@ import { anywhere, settingsPlaces } from "../../../settings";
 /**
  * A tenant in admin, for its owners and admins: its areas, in admin's frame. Who may open it is
  * settled before any of its routes load, and opening it makes it admin's choice next time. Each
- * area shows only where grantr allows its reads.
+ * area shows only where grantr allows its reads, under what it is for: managing the tenant, or
+ * watching what goes on in it (portalr ADR-0114).
  */
 export const Route = createFileRoute("/_signed/t/$tenant")({
   head: ({ params, match }) => ({
@@ -88,86 +89,90 @@ function Tenant() {
           >
             Home
           </NavLink>
-          {anyPart(allowed) && (
-            <NavLink
-              icon={glyphs.keyRound}
-              render={<Link to="/t/$tenant/access" params={{ tenant }} />}
-            >
-              Access
-            </NavLink>
-          )}
-          {allowed.has("grantr:manage_integrations") && (
-            <NavLink
-              icon={glyphs.puzzle}
-              render={<Link to="/t/$tenant/integrations" params={{ tenant }} />}
-            >
-              Integrations
-            </NavLink>
-          )}
-          {(allowed.has("grantr:manage_settings") || (places && anywhere(places))) && (
-            <NavLink
-              icon={glyphs.slidersHorizontal}
-              render={<Link to="/t/$tenant/settings" params={{ tenant }} />}
-            >
-              Settings
-            </NavLink>
-          )}
-          {allowed.has("grantr:read_audit") && (
-            <NavLink
-              icon={glyphs.scrollText}
-              render={<Link to="/t/$tenant/audit" params={{ tenant }} />}
-            >
-              Audit
-            </NavLink>
-          )}
-          {allowed.has("portalr:read_telemetry") && (
-            <NavLink
-              icon={glyphs.thumbsUp}
-              render={<Link to="/t/$tenant/feedback" params={{ tenant }} />}
-            >
-              Feedback
-            </NavLink>
-          )}
-          {allowed.has("portalr:read_telemetry") && (
-            <NavLink
-              icon={glyphs.route}
-              render={<Link to="/t/$tenant/traces" params={{ tenant }} />}
-            >
-              Traces
-            </NavLink>
-          )}
-          {allowed.has("portalr:read_telemetry") && (
-            <NavLink
-              icon={glyphs.terminal}
-              render={<Link to="/t/$tenant/logs" params={{ tenant }} />}
-            >
-              Logs
-            </NavLink>
-          )}
-          {allowed.has("reflexr:read_runs") && (
-            <NavLink
-              icon={glyphs.listChecks}
-              render={<Link to="/t/$tenant/runs" params={{ tenant }} />}
-            >
-              Runs
-            </NavLink>
-          )}
-          {allowed.has("portalr:read_telemetry") && (
-            <NavLink
-              icon={glyphs.usersRound}
-              render={<Link to="/t/$tenant/adoption" params={{ tenant }} />}
-            >
-              Adoption
-            </NavLink>
-          )}
-          {allowed.has("portalr:read_spend") && (
-            <NavLink
-              icon={glyphs.coins}
-              render={<Link to="/t/$tenant/usage" params={{ tenant }} />}
-            >
-              Usage
-            </NavLink>
-          )}
+          <NavGroup label="Manage">
+            {anyPart(allowed) && (
+              <NavLink
+                icon={glyphs.keyRound}
+                render={<Link to="/t/$tenant/access" params={{ tenant }} />}
+              >
+                Access
+              </NavLink>
+            )}
+            {allowed.has("grantr:manage_integrations") && (
+              <NavLink
+                icon={glyphs.puzzle}
+                render={<Link to="/t/$tenant/integrations" params={{ tenant }} />}
+              >
+                Integrations
+              </NavLink>
+            )}
+            {(allowed.has("grantr:manage_settings") || (places && anywhere(places))) && (
+              <NavLink
+                icon={glyphs.slidersHorizontal}
+                render={<Link to="/t/$tenant/settings" params={{ tenant }} />}
+              >
+                Settings
+              </NavLink>
+            )}
+          </NavGroup>
+          <NavGroup label="Watch">
+            {allowed.has("reflexr:read_runs") && (
+              <NavLink
+                icon={glyphs.listChecks}
+                render={<Link to="/t/$tenant/runs" params={{ tenant }} />}
+              >
+                Runs
+              </NavLink>
+            )}
+            {allowed.has("portalr:read_telemetry") && (
+              <NavLink
+                icon={glyphs.thumbsUp}
+                render={<Link to="/t/$tenant/feedback" params={{ tenant }} />}
+              >
+                Feedback
+              </NavLink>
+            )}
+            {allowed.has("portalr:read_spend") && (
+              <NavLink
+                icon={glyphs.coins}
+                render={<Link to="/t/$tenant/usage" params={{ tenant }} />}
+              >
+                Usage
+              </NavLink>
+            )}
+            {allowed.has("portalr:read_telemetry") && (
+              <NavLink
+                icon={glyphs.usersRound}
+                render={<Link to="/t/$tenant/adoption" params={{ tenant }} />}
+              >
+                Adoption
+              </NavLink>
+            )}
+            {allowed.has("portalr:read_telemetry") && (
+              <NavLink
+                icon={glyphs.route}
+                render={<Link to="/t/$tenant/traces" params={{ tenant }} />}
+              >
+                Traces
+              </NavLink>
+            )}
+            {allowed.has("portalr:read_telemetry") && (
+              <NavLink
+                icon={glyphs.terminal}
+                render={<Link to="/t/$tenant/logs" params={{ tenant }} />}
+              >
+                Logs
+              </NavLink>
+            )}
+            {allowed.has("grantr:read_audit") && (
+              <NavLink
+                icon={glyphs.scrollText}
+                render={<Link to="/t/$tenant/audit" params={{ tenant }} />}
+              >
+                Audit
+              </NavLink>
+            )}
+          </NavGroup>
         </SideNav>
       }
     >

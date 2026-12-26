@@ -110,7 +110,8 @@ test("open forms are in their buttons' order, whichever opened first; with none 
     </Toolbar>,
   );
   const invite = screen.getByRole("button", { name: "Invite…" });
-  const beneath = invite.element().parentElement?.nextElementSibling?.firstElementChild as Element;
+  // After the buttons, where they are with no title's line to be on.
+  const beneath = screen.container.lastElementChild?.firstElementChild as Element;
   expect(getComputedStyle(beneath).display).toBe("none");
   await screen.getByRole("button", { name: "Add…" }).click();
   await expect.element(screen.getByRole("region", { name: "Add a member" })).toBeVisible();

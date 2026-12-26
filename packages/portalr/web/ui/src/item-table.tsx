@@ -15,15 +15,26 @@ export interface Column<T> {
   readonly width?: string;
   /** Whether its cells are figures: they sit at the end, on their digits (portalr ADR-0080). */
   readonly numeric?: boolean;
+  /**
+   * Whether its cells say what they are without its heading, as a time or a person does: a card
+   * then shows them alone, and keeps the heading for those who hear the page.
+   */
+  readonly plain?: boolean;
+  /** What a table says, to those who hear it, in a cell with nothing in it. A card leaves it out. */
+  readonly absent?: string;
 }
+
+/** Whether a cell has nothing in it. */
+const nothing = (cell: ReactNode) => cell === null || cell === undefined || cell === false;
 
 /**
  * Items as a table from 640 pixels, the breakpoint the app's run lists use, and as a list of
  * cards below, rather than a table scrolled sideways on a phone (portalr ADR-0021). Only one is
  * shown, so only one is in the accessibility tree: the table named by `caption`, or by the
  * heading `labelledBy` names, each row named by its first cell, or the list, named the same, each
- * card headed and named by its first cell, with the others beside their labels and the item's
- * actions last. A card's heading is one level under what names the table: the page's, for one
+ * card headed and named by its first cell, with the item's actions at the end of that line, or
+ * beneath it where they need the room, and the others beside their labels (portalr ADR-0114). A
+ * card's heading is one level under what names the table: the page's, for one
  * named by a caption, or the heading named, taken as a section's, unless `level` says where
  * (portalr ADR-0079). With no items, it says so. Columns given widths are laid out to them.
  */
@@ -44,7 +55,7 @@ export function ItemTable<T>({
   keyOf: (item: T) => string;
   /** Each item's name, where its first cell alone doesn't say which it is. */
   named?: ((item: T) => string) | undefined;
-  /** What can be done with an item, such as removing it, in its last cell or at its card's end. */
+  /** What can be done with an item, such as removing it, in its last cell or beside its card's heading. */
   actions?: ((item: T) => ReactNode) | undefined;
   /** What shows when there are no items: a title, and what will appear. */
   empty: { readonly title: string; readonly body: ReactNode };
@@ -91,11 +102,18 @@ export function ItemTable<T>({
                 <th id={id(index, "row")} scope="row">
                   {first.cell(item)}
                 </th>
-                {rest.map((column) => (
-                  <td key={column.key} {...(column.numeric && { "data-num": "" })}>
-                    {column.cell(item)}
-                  </td>
-                ))}
+                {rest.map((column) => {
+                  const cell = column.cell(item);
+                  return (
+                    <td key={column.key} {...(column.numeric && { "data-num": "" })}>
+                      {nothing(cell) && column.absent ? (
+                        <span className="sr-only">{column.absent}</span>
+                      ) : (
+                        cell
+                      )}
+                    </td>
+                  );
+                })}
                 {actions && <td className="text-right">{actions(item)}</td>}
               </tr>
             ))}
@@ -110,24 +128,39 @@ export function ItemTable<T>({
         {items.map((item, index) => (
           <li key={keyOf(item)} {...name(item, index, "card")}>
             <Card className="flex flex-col gap-2">
-              <Heading id={id(index, "card")} level={headed} look="subsection">
-                {first.cell(item)}
-              </Heading>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-3">
+                <Heading
+                  id={id(index, "card")}
+                  level={headed}
+                  look="subsection"
+                  className="min-w-0 grow basis-1/2"
+                >
+                  {first.cell(item)}
+                </Heading>
+                {/* A thumb's button is taller than a line: it takes the card's own space above
+                    and below it, so a card with one is as close-set as a card without. */}
+                {actions && (
+                  <div className="-my-2 ml-auto flex flex-wrap items-center justify-end gap-1 empty:hidden">
+                    {actions(item)}
+                  </div>
+                )}
+              </div>
               {rest.length > 0 && (
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
                   {rest.map((column) => {
                     const cell = column.cell(item);
                     // A card leaves out what an item has nothing for, rather than a label alone.
-                    return cell === null || cell === undefined || cell === false ? null : (
+                    return nothing(cell) ? null : (
                       <div key={column.key} className="contents">
-                        <dt className="text-muted">{column.label}</dt>
-                        <dd>{cell}</dd>
+                        <dt className={column.plain ? "sr-only" : "text-muted"}>{column.label}</dt>
+                        <dd className={column.plain ? "col-span-2 text-muted" : undefined}>
+                          {cell}
+                        </dd>
                       </div>
                     );
                   })}
                 </dl>
               )}
-              {actions && <div className="flex flex-wrap gap-2">{actions(item)}</div>}
             </Card>
           </li>
         ))}

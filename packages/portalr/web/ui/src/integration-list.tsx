@@ -1,7 +1,7 @@
 import { type ReactNode, useId } from "react";
 import { Button } from "./button";
 import { ItemTable } from "./item-table";
-import { Moment } from "./moment";
+import { Minute } from "./moment";
 import { Switch } from "./switch";
 import { TextLink } from "./text-link";
 
@@ -111,21 +111,17 @@ export function IntegrationList({
           key: "changed",
           label: "Changed here",
           width: "18%",
-          cell: (row) => (
-            <span className="flex flex-col gap-0.5 text-sm">
-              {row.changed ? (
-                <>
-                  <span>{row.changed.by}</span>
-                  <span className="text-muted text-xs">
-                    <Moment at={row.changed.at} />
-                  </span>
-                </>
-              ) : (
-                <span className="sr-only">Not set here</span>
-              )}
-              {history?.(row)}
-            </span>
-          ),
+          absent: "Not set here",
+          cell: (row) =>
+            row.changed && (
+              <span className="flex flex-col gap-0.5 text-sm">
+                <span>{row.changed.by}</span>
+                <span className="text-muted text-xs">
+                  <Minute at={row.changed.at} />
+                </span>
+                {history?.(row)}
+              </span>
+            ),
         },
       ]}
       items={rows}

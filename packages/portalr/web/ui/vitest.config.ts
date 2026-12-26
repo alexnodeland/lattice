@@ -52,6 +52,13 @@ const pointAt: BrowserCommand<[selector: string, hold?: boolean]> = async (
 // The screenshots' baselines are Linux's, made in CI (portalr ADR-0019): they run where CI is.
 const screenshots = "src/**/*.screenshot.test.tsx";
 
+/**
+ * How many of a screenshot's pixels may differ from its baseline's. Two runs of one commit once
+ * differed by three faint, bluish pixels in one column of `chat-wide-dark`; what draws them isn't
+ * known. If they come again, or more of them do, look for that rather than raise this.
+ */
+const STRAY_PIXELS = 4;
+
 // A phone: a finger as the pointer, a narrow window, and the device's scale (portalr ADR-0082).
 // Its tests are `*.touch.test.tsx`, run in this instance alone; the rest see a mouse.
 const touch = {
@@ -137,6 +144,12 @@ export default defineConfig({
             provider: playwright(),
             instances: [scheme("light"), scheme("dark")],
             commands: { forcedColors, pointAt, pointerAway, reduceMotion, reduceTransparency },
+            expect: {
+              toMatchScreenshot: {
+                comparatorName: "pixelmatch",
+                comparatorOptions: { allowedMismatchedPixels: STRAY_PIXELS },
+              },
+            },
           },
         },
       },

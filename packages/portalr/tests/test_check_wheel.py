@@ -91,6 +91,7 @@ def _wheel(
     *,
     extra: tuple[str, ...] = (),
     sandbox: bool = True,
+    icons: bool = True,
 ) -> None:
     """A wheel of this version in dist/, with both UIs, these notices (None: absent), and more."""
     (directory / "pyproject.toml").write_text('[project]\nversion = "1.2.3"\n')
@@ -105,6 +106,8 @@ def _wheel(
         built.writestr("portalr/static/app/assets/app.css", ".bg-accent{}")
         if sandbox:
             built.writestr(check_wheel.SANDBOX, "<!doctype html>")
+        for icon in check_wheel.ICONS if icons else ():
+            built.writestr(icon, b"\x89PNG")
         for name in extra:
             built.writestr(name, "{}")
         for licence in check_wheel.LICENCES:
@@ -177,3 +180,12 @@ def test_a_licence_file_is_a_licence_text(name: str) -> None:
 @pytest.mark.parametrize("name", NAMES["notice"])
 def test_a_notice_alone_is_not_a_licence_text(name: str) -> None:
     assert not _has_licence_text(name)
+
+
+def test_a_wheel_without_portalrs_own_icons_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _wheel(tmp_path, {"app": _notices(*BUNDLED), "admin": _notices(*BUNDLED)}, icons=False)
+    monkeypatch.chdir(tmp_path)
+    assert check_wheel.main() == 1
+    assert "lacks portalr/brand/default/install/app-192.png" in capsys.readouterr().err

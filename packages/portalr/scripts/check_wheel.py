@@ -31,6 +31,14 @@ draws, and the notice saying so."""
 SANDBOX = "portalr/static/sandbox/index.html"
 """The page mini apps run in, which app's build writes beside the UIs (portalr ADR-0051)."""
 
+ICONS = tuple(
+    f"portalr/brand/default/install/{ui}-{name}.png"
+    for ui in UIS
+    for name in ("192", "512", "maskable", "apple")
+)
+"""portalr's own installable icons, which a portal with no brand kit of its own serves (portalr
+ADR-0119)."""
+
 NOTICES = "THIRD-PARTY-NOTICES.txt"
 """Written beside each UI's index.html by its build, from the bundle; never by hand."""
 
@@ -110,6 +118,9 @@ def main() -> int:
         return 1
     if SANDBOX not in names:
         sys.stderr.write(f"check_wheel: {wheel.name} lacks mini apps' sandbox, {SANDBOX}\n")
+        return 1
+    if unpictured := [icon for icon in ICONS if icon not in names]:
+        sys.stderr.write(f"check_wheel: {wheel.name} lacks {', '.join(unpictured)}\n")
         return 1
     if STYLED not in styles:
         sys.stderr.write(f"check_wheel: the app's styles in {wheel.name} lack ui's classes\n")

@@ -104,3 +104,22 @@ def test_a_chat_that_outgrew_its_model_is_over_one() -> None:
         ContextWindow(tokens=100, source="operator"), measured_tokens=150, estimated_tokens=0
     )
     assert fill.fraction == 1.5
+
+
+@pytest.mark.parametrize("measured", [None, 0, 4_000])
+def test_a_chat_whose_requests_nobody_counted_has_no_size_whatever_the_estimate(
+    measured: int | None,
+) -> None:
+    window = ContextWindow(tokens=1000, source="operator")
+    fill = context_fill(window, measured_tokens=measured, estimated_tokens=900, uncounted=True)
+    assert fill.basis == "uncounted"
+    assert fill.measured_tokens is None, "not even a count that was passed"
+    assert fill.used_tokens is None
+    assert fill.fraction is None, "900 of 1000 would say nearly full: it is only part of the chat"
+    assert fill.estimated_tokens == 900, "the caller's messages are kept, for a display to say"
+    assert fill.window == window
+
+
+def test_a_chat_is_counted_unless_it_is_said_not_to_be() -> None:
+    fill = context_fill(UNKNOWN_WINDOW, measured_tokens=10, estimated_tokens=0, uncounted=False)
+    assert fill.basis == "measured"

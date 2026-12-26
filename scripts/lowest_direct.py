@@ -37,7 +37,8 @@ stackr ships none."""
 EXPECTED: dict[str, tuple[str, str]] = {
     "artifactr": (
         "it imports TURN_REQUESTS from lattice_core.settings, which lattice-core-ai has from the"
-        " release after 0.24.1: its floor rises to that one, once it is published",
+        " release after 0.24.1, and passes context_fill(uncounted=...), which that release has too:"
+        " its floor rises to that one, once it is published",
         "cannot import name 'TURN_REQUESTS' from 'lattice_core.settings'",
     ),
 }

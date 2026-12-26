@@ -40,13 +40,16 @@ export interface Standing {
 }
 
 export function standing({ fill, limits, fraction_of_maximum }: ThreadContext): Standing {
-  const used = fill.basis === "not_measured" ? null : fill.used_tokens;
+  // Nothing sent, or sent and never counted: the chat's size isn't known, whatever else is read
+  // (artifactr ADR-0120). It is then no 0%, and nowhere near anything.
+  const unknown = fill.basis === "not_measured" || fill.basis === "uncounted";
+  const used = unknown ? null : fill.used_tokens;
   // Limits the server couldn't read say nothing of what was chosen: only the model's own holds.
   if (!limits || limits.unread) {
     const maximum = fill.window.tokens ?? null;
-    const tight = (fill.fraction ?? 0) >= NEARLY;
+    const share = unknown ? null : fill.fraction;
     const unsaid = { auto: null, at: null, start: null, near: null };
-    return { used, maximum, fraction: fill.fraction, ...unsaid, tight };
+    return { used, maximum, fraction: share, ...unsaid, tight: (share ?? 0) >= NEARLY };
   }
   const maximum = limits.context_max.value;
   const fraction = used === null ? null : (fraction_of_maximum ?? null);

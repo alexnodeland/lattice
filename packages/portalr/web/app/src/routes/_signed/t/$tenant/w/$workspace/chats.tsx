@@ -20,6 +20,7 @@ import { useActionState, useState } from "react";
 import { author } from "../../../../../../author";
 import { SearchField } from "../../../../../../search";
 import { markSeen } from "../../../../../../seen";
+import { shownIn } from "../../../../../../shown";
 import { goingOn, newChat, useChats, useMoved } from "../../../../../../side";
 import { newThreadId, useToThread } from "../../../../../../start";
 import { Connection, useStream, useWorkspace } from "../../../../../../workspace";
@@ -37,8 +38,7 @@ export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/chats")({
     meta: [{ title: match.context.title(`Chats · ${params.workspace}`) }],
   }),
   component: Chats,
-  validateSearch: (search: Record<string, unknown>): { show?: Exclude<Shown, "all"> } =>
-    search.show === "needs" || search.show === "working" ? { show: search.show } : {},
+  validateSearch: shownIn,
 });
 
 function Chats() {

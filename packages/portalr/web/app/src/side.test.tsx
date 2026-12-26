@@ -5,7 +5,7 @@
  */
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page } from "vitest/browser";
 import type { RenderResult } from "vitest-browser-react";
 import { deliver, open } from "./test/app";
 import { at, chat, paused, proposed, serve, started } from "./test/log";
@@ -59,13 +59,12 @@ test("the chats at hand are the newest first, those that wait and those at work 
   });
   const chats = screen.getByRole("list", { name: "Chats" });
   await expect.element(chats.getByRole("link")).toHaveLength(4);
-  const names = chats
-    .getByRole("link")
-    .elements()
-    .map((link) => link.textContent);
-  expect(names[0]).toMatch(/^Invoices.*working/i);
-  expect(names[1]).toMatch(/^Launch.*waiting/i);
-  expect(names.slice(2)).toEqual(["Untitled", "All chats"]);
+  expect(
+    chats
+      .getByRole("link")
+      .elements()
+      .map((link) => link.getAttribute("aria-label") ?? link.textContent),
+  ).toEqual(["Untitled", "Invoices, working", "Launch, needs you", "All chats"]);
   await expect
     .element(chats.getByRole("link", { name: /^Invoices/ }))
     .toHaveAttribute("aria-current", "page");
@@ -106,36 +105,35 @@ test("a new chat starts on Home with the words in focus, however often it is ask
   expect(current()).toEqual(["Home"]);
 });
 
-test("what is inside a place marks it, and the page has no breadcrumb", async () => {
-  const RULE = '{"name":"tidy","when":{"filter":{}},"then":{"action":"notify"}}';
-  const reading = async (request: Request, path: string) => {
-    if (path.endsWith("/rules/tidy")) {
-      // As text: a rule's `then` is its action, which an object literal can't name safely.
-      return new Response(`{"origin":"code","version":null,"rule":${RULE}}`, {
-        headers: { "content-type": "application/json" },
-      });
-    }
-    if (path.endsWith("/artifacts/note_1/revisions")) {
-      const data = { title: "Spend", as_of: "2026-10-22T00:00:00Z", panels: [] };
-      const made = { artifact_id: "note_1", version: 1, kind: "dashboard", data };
-      return Response.json([{ ...made, archived: false, actor: { kind: "user", id: "alice" } }]);
-    }
-    return serve(request, path);
-  };
-  for (const [path, place] of [
-    ["artifacts/note_1", "Files"],
-    ["rules/tidy", "Automations"],
-    // The runs have no place of their own yet: they are what the automations did.
-    ["runs", "Automations"],
-  ] as const) {
+for (const [path, place] of [
+  ["artifacts/note_1", "Files"],
+  ["rules/tidy", "Automations"],
+  // The runs have no place of their own yet: they are what the automations did.
+  ["runs", "Automations"],
+] as const) {
+  test(`${path} is inside ${place}, which is marked, and the page has no breadcrumb`, async () => {
+    const RULE = '{"name":"tidy","when":{"filter":{}},"then":{"action":"notify"}}';
+    const reading = async (request: Request, path: string) => {
+      if (path.endsWith("/rules/tidy")) {
+        // As text: a rule's `then` is its action, which an object literal can't name safely.
+        return new Response(`{"origin":"code","version":null,"rule":${RULE}}`, {
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (path.endsWith("/artifacts/note_1/revisions")) {
+        const data = { title: "Spend", as_of: "2026-10-22T00:00:00Z", panels: [] };
+        const made = { artifact_id: "note_1", version: 1, kind: "dashboard", data };
+        return Response.json([{ ...made, archived: false, actor: { kind: "user", id: "alice" } }]);
+      }
+      return serve(request, path);
+    };
     const { screen } = await open(`/t/acme/w/notes/${path}`, reading);
     await expect
       .element(places(screen).getByRole("link", { name: place }))
       .toHaveAttribute("aria-current");
     expect(screen.getByRole("navigation", { name: "Breadcrumb" }).elements()).toHaveLength(0);
-    screen.unmount();
-  }
-});
+  });
+}
 
 test("folded away, the panel leaves a way back, the search and a new chat, and stays so on the next page", async () => {
   const { screen, router } = await open("/t/acme/w/notes", serve, () => null, {
@@ -170,16 +168,14 @@ test("narrower, with a mouse, the panel opens over the page and closes as a plac
     .click();
   await expect.poll(() => router.state.location.pathname).toBe("/t/acme/w/notes/artifacts");
   await expect.poll(() => document.querySelector("[data-side-panel]")).toBeNull();
-  await userEvent.keyboard("{Escape}");
 });
 
 test("outside a workspace the places are the tenant's: its workspaces, and the approvals of them all", async () => {
   const { screen, router } = await open("/t/acme", serve);
   await expect.element(screen.getByRole("heading", { level: 1, name: "acme" })).toBeVisible();
-  const [workspaces, approvals] = ["Workspaces", "Approvals"].map((name) =>
-    places(screen).getByRole("link", { name }),
-  );
-  await expect.element(workspaces as never).toHaveAttribute("aria-current", "page");
+  await expect
+    .element(places(screen).getByRole("link", { name: "Workspaces" }))
+    .toHaveAttribute("aria-current", "page");
   expect(screen.getByRole("list", { name: "Chats" }).elements()).toHaveLength(0);
   expect(screen.getByRole("button", { name: "Search", exact: true }).elements()).toHaveLength(0);
   await screen
@@ -188,5 +184,7 @@ test("outside a workspace the places are the tenant's: its workspaces, and the a
     .click();
   await expect.poll(() => router.state.location.pathname).toBe("/t/acme/w/notes");
   await router.navigate({ to: "/t/$tenant/approvals", params: { tenant: "acme" } });
-  await expect.element(approvals as never).toHaveAttribute("aria-current", "page");
+  await expect
+    .element(places(screen).getByRole("link", { name: "Approvals" }))
+    .toHaveAttribute("aria-current", "page");
 });

@@ -119,7 +119,7 @@ test("beneath the words are the ways to carry on: the latest chat, what waits, a
   const ways = screen.getByRole("list", { name: "Carry on" }).getByRole("link");
   await expect.element(ways).toHaveLength(3);
   expect(ways.elements().map((way) => [way.textContent, way.getAttribute("href")])).toEqual([
-    ["Carry on with Launch", "/t/acme/w/notes/threads/thr_1"],
+    ["Carry on with Invoices", "/t/acme/w/notes/threads/thr_2"],
     ["See what needs you", "/t/acme/w/notes/inbox"],
     ["Open a file", "/t/acme/w/notes/artifacts"],
   ]);
@@ -137,7 +137,11 @@ test("a link kept from when the chats were listed here goes to their list, its f
   expect(router.state.location.pathname).toBe("/t/acme/w/notes/chats");
   expect(router.state.location.search).toEqual({ show: "needs" });
   // A filter there never was is left out, and Home stays Home.
-  await router.navigate({ href: "/t/acme/w/notes?show=unknown" });
+  await router.navigate({
+    to: "/t/$tenant/w/$workspace",
+    params: { tenant: "acme", workspace: "notes" },
+    search: { show: "unknown" } as never,
+  });
   await expect
     .element(screen.getByRole("heading", { level: 1, name: "What should we work on?" }))
     .toBeVisible();

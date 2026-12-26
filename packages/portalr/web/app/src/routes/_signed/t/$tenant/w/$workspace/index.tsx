@@ -1,6 +1,13 @@
 import { ButtonLink, Composer, ComposerDock, glyphs, Icon, PageHeader } from "@portalr/ui";
-import { createFileRoute, Link, redirect, useRouterState } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  redirect,
+  useNavigate,
+  useRouterState,
+} from "@tanstack/react-router";
 import { useEffect } from "react";
+import { shownIn } from "../../../../../../shown";
 import { useChats, waitingIn } from "../../../../../../side";
 import { useStart } from "../../../../../../start";
 import { Connection, useStream, useWorkspace } from "../../../../../../workspace";
@@ -11,11 +18,12 @@ import { Connection, useStream, useWorkspace } from "../../../../../../workspace
  * RFC-0020). A link kept from when the chats were listed here goes to their list, its filter kept.
  */
 export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/")({
-  validateSearch: (search: Record<string, unknown>): { show?: "needs" | "working" } =>
-    search.show === "needs" || search.show === "working" ? { show: search.show } : {},
+  validateSearch: shownIn,
   beforeLoad: ({ params, search }) => {
-    if (search.show) {
-      throw redirect({ to: "/t/$tenant/w/$workspace/chats", params, search, replace: true });
+    // Read again: here `search` holds what the address had, not only what this route makes of it.
+    const kept = shownIn(search);
+    if (kept.show) {
+      throw redirect({ to: "/t/$tenant/w/$workspace/chats", params, search: kept, replace: true });
     }
   },
   component: Home,
@@ -29,15 +37,16 @@ function Home() {
   const stream = useStream();
   const start = useStart(tenant, workspace);
   const [last] = useChats();
-  // Asked for as a new chat ("#new"), the words take the focus, each time it is asked.
-  const asked = useRouterState({
-    select: ({ location }) => location.hash === "new" && location.state.__TSR_key,
-  });
+  // Asked for as a new chat ("#new"), the words take the focus, and the address is Home's own
+  // again, so it can be asked for again.
+  const navigate = useNavigate();
+  const asked = useRouterState({ select: (state) => state.location.hash === "new" });
   useEffect(() => {
     if (asked) {
       document.querySelector<HTMLElement>("[data-composer-dock] textarea")?.focus();
+      void navigate({ to: ".", hash: "", replace: true });
     }
-  }, [asked]);
+  }, [asked, navigate]);
   return (
     // In the page's middle on a wide window; on a phone the words are at the foot, in reach.
     <div className="mx-auto flex w-full max-w-190 flex-1 flex-col justify-center gap-6 lg:pb-24">

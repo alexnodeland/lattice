@@ -3,9 +3,13 @@
  * folded, and over the page, as a dialog, where the window is too narrow for both.
  */
 
-import { afterEach, expect, test } from "vitest";
+import type { MouseEvent } from "react";
+import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { glyphs } from "./icons";
+import { NavLink, SideNav } from "./side-nav";
+import { SideShell } from "./side-shell";
 import { axeViolations } from "./test/axe";
 import { token } from "./test/colours";
 import { Side } from "./test/side";
@@ -137,6 +141,36 @@ test("over the page, a place chosen closes it, and so does a press outside it, b
   await button("Show the panel").click();
   (panel().previousElementSibling as HTMLElement).click();
   await expect.poll(() => panel()).toBeNull();
+});
+
+test("over the page, a link is heard by the app's router before the panel it is in closes", async () => {
+  await viewport(800);
+  const followed = vi.fn((event: MouseEvent) => event.preventDefault());
+  const files = (
+    // As a router's link: it goes there itself, and stops the browser loading the page anew.
+    <a href="/files" onClick={followed}>
+      Files
+    </a>
+  );
+  await render(
+    <SideShell
+      switcher={null}
+      account={null}
+      places={
+        <SideNav label="Places">
+          <NavLink icon={glyphs.files} render={files}>
+            Files
+          </NavLink>
+        </SideNav>
+      }
+    >
+      The page
+    </SideShell>,
+  );
+  await button("Show the panel").click();
+  await page.getByRole("link", { name: "Files" }).click();
+  await expect.poll(() => panel()).toBeNull();
+  expect(followed).toHaveBeenCalledOnce();
 });
 
 test("widened while it is over the page, it stands beside it, and narrowed again it is folded", async () => {

@@ -116,8 +116,10 @@ export function SideShell({
         turn.current(false, true);
       }
     };
-    const followed = (event: MouseEvent) => {
-      if (event.target instanceof Element && event.target.closest("a")) {
+    // Heard on the window, after the link itself: closed any sooner, the link would be gone before
+    // the app's router heard of it, and the browser would load the page anew.
+    const followed = ({ target }: MouseEvent) => {
+      if (target instanceof Element && within.contains(target) && target.closest("a")) {
         setOver(false);
       }
     };
@@ -127,11 +129,11 @@ export function SideShell({
       within.focus();
     }
     addEventListener("keydown", key);
-    within.addEventListener("click", followed);
+    addEventListener("click", followed);
     outside.addEventListener("click", away);
     return () => {
       removeEventListener("keydown", key);
-      within.removeEventListener("click", followed);
+      removeEventListener("click", followed);
       outside.removeEventListener("click", away);
     };
   }, [covers]);

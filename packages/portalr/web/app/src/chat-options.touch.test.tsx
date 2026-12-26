@@ -1,17 +1,19 @@
 /**
- * A phone's composer footer (portalr ADR-0087): "+" opens the Add sheet, whose Mode is a radio
- * group of Auto and Ask behind a Back; the model's pill opens Select model, a radio group fixed
- * while a turn runs; each sheet is a named dialog that gives the focus back to what opened it.
+ * A phone's message box (portalr ADR-0106): "+" opens the system's chooser at once, and one control
+ * opens the chat's options as a sheet, named, that keeps the focus and gives it back: the model,
+ * fixed while a turn runs, whether the agent asks first, and how full the chat is.
  */
 
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { axeViolations } from "../../ui/src/test/axe";
 import { open } from "./test/app";
 import { serve as notes, WORLD } from "./test/notes";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  localStorage.clear();
 });
 
 const MODELS = {
@@ -21,8 +23,17 @@ const MODELS = {
     { id: "other", label: "Other", family: "Not a description" },
   ],
 };
+const UPLOADS = {
+  allowed: true,
+  limit: 1000,
+  kinds: [{ kind: "word_document", extensions: [".docx"], limit: 1000, enabled: true }],
+};
 const serve: typeof notes = async (request, path) =>
-  path === "/portalr/v1/models" ? Response.json(MODELS) : notes(request, path);
+  path === "/portalr/v1/models"
+    ? Response.json(MODELS)
+    : path.endsWith("/uploads")
+      ? Response.json(UPLOADS)
+      : notes(request, path);
 
 const at = (seq: number, event: unknown) => ({
   type: "event",
@@ -33,7 +44,7 @@ const at = (seq: number, event: unknown) => ({
   actor: { kind: "user", id: "alice" },
   event,
 });
-/** A thread with nothing running: its model may be chosen. */
+/** A chat with nothing running: its model may be chosen. */
 const QUIET = [at(1, { type: "thread_created", thread_id: "thr_q", title: "Quiet" })];
 
 async function thread(path = "/t/acme/w/notes/threads/thr_1", log: unknown = WORLD) {
@@ -50,107 +61,77 @@ async function thread(path = "/t/acme/w/notes/threads/thr_1", log: unknown = WOR
   );
   const box = screen.getByRole("textbox", { name: "Message" });
   await expect.element(box).toBeInTheDocument();
-  // The footer is there to tap once its + is: what a click on it would otherwise race.
-  const plus = screen.getByRole("button", { name: "Add", exact: true });
-  await expect.element(plus).toBeVisible();
-  (box.element() as HTMLElement).focus();
-  return { screen, sent, box, plus };
+  const options = screen.getByRole("button", { name: /^Chat options/ });
+  await expect.element(options).toBeVisible();
+  return { screen, sent, box, options };
 }
 
-/** + tapped, then Add's Mode: the Mode sheet, its Back focused, and its radio group. */
-async function inMode() {
-  const opened = await thread();
-  const { screen, plus } = opened;
-  await plus.click();
-  const sheet = screen.getByRole("dialog", { name: "Add" });
+/** The options, opened with a tap, which reads the models: nothing had the focus before it. */
+async function opened(path?: string, log?: unknown) {
+  const there = await thread(path, log);
+  await there.options.click();
+  const sheet = there.screen.getByRole("dialog", { name: "Chat options" });
   await expect.element(sheet).toBeVisible();
-  await sheet.getByRole("button", { name: /^Mode/ }).click();
-  const modes = screen.getByRole("dialog", { name: "Agent mode" });
-  await expect.element(modes.getByRole("button", { name: "Back to Add" })).toHaveFocus();
-  return { ...opened, group: modes.getByRole("radiogroup", { name: "Agent mode" }) };
+  await expect
+    .element(sheet.getByRole("radiogroup", { name: "Model" }), { timeout: 10_000 })
+    .toBeVisible();
+  return { ...there, sheet };
 }
 
-test("+ opens Add, whose Mode is a radio group behind Back, and the arrows choose", async () => {
-  const { sent, group } = await inMode();
-  await expect.element(group.getByRole("radio", { name: "Auto" })).toBeChecked();
-  await expect
-    .element(group.getByRole("radio", { name: "Ask" }))
-    .toHaveAccessibleDescription("The assistant proposes changes for you to accept.");
-  // The arrows choose, as a radio group's do.
-  (group.getByRole("radio", { name: "Auto" }).element() as HTMLElement).focus();
-  await userEvent.keyboard("{ArrowDown}");
-  await expect.poll(() => sent.find((c) => c.type === "set_thread_mode")?.mode).toBe("suggest");
-});
-
-test("in Mode, Escape goes back to Add first, then closes, and the focus follows", async () => {
-  const { screen, plus } = await inMode();
-  // Escape goes back to Add, to the Mode row; again, it closes, and the focus is +'s.
-  await userEvent.keyboard("{Escape}");
-  await expect
-    .element(screen.getByRole("dialog", { name: "Add" }).getByRole("button", { name: /^Mode/ }))
-    .toHaveFocus();
-  await userEvent.keyboard("{Escape}");
-  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
-  await expect.element(plus).toHaveFocus();
-});
-
-test("Add files closes the sheet and opens the system's chooser, whose files go to the uploader", async () => {
-  const { screen, plus } = await thread();
-  const clicked = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
-  await plus.click();
-  await screen
-    .getByRole("dialog", { name: "Add" })
-    .getByRole("button", { name: "Add files" })
-    .click();
-  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
-  await expect
-    .poll(() => clicked.mock.instances.some((input) => (input as HTMLInputElement).type === "file"))
-    .toBe(true);
-});
-
-test("the pill opens Select model, a radio group of what the workspace allows, each a finger's size; a choice is sent with the next message, and the default never", async () => {
-  const { screen, sent, box } = await thread("/t/acme/w/notes/threads/thr_q", {
+test("the options open as a sheet with nothing axe finds wrong, each choice a finger's size, and Done gives the focus back", async () => {
+  const { screen, sheet, options } = await opened("/t/acme/w/notes/threads/thr_q", {
     artifactrLog: QUIET,
   });
-  const pill = screen.getByRole("button", { name: "Model: Default" });
-  await expect.element(pill, { timeout: 10_000 }).toBeVisible();
-  expect(pill.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-  await pill.click();
-  const sheet = screen.getByRole("dialog", { name: "Select model" });
-  const group = sheet.getByRole("radiogroup", { name: "Models" });
-  await expect.element(group.getByRole("radio", { name: "Default" })).toBeChecked();
+  expect(sheet.element().getAttribute("aria-modal")).toBe("true");
+  for (const radio of sheet.getByRole("radio").elements()) {
+    expect(radio.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  }
+  expect(await axeViolations(sheet.element())).toEqual([]);
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(options).toHaveFocus();
+});
+
+test("a model chosen is said by the control and sent with the next message", async () => {
+  const { screen, sent, box, sheet } = await opened("/t/acme/w/notes/threads/thr_q", {
+    artifactrLog: QUIET,
+  });
+  const models = sheet.getByRole("radiogroup", { name: "Model" });
+  await expect.element(models.getByRole("radio", { name: "Default" })).toBeChecked();
   await expect
-    .element(group.getByRole("radio", { name: "Fast" }))
+    .element(models.getByRole("radio", { name: "Fast" }))
     .toHaveAccessibleDescription("Small and quick");
   // What isn't known is not said: no line from a family.
   expect(sheet.element().textContent).not.toContain("Not a description");
-  for (const radio of group.getByRole("radio").elements()) {
-    expect(radio.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-  }
-  await group.getByRole("radio", { name: "Fast" }).click();
+  await models.getByRole("radio", { name: "Fast" }).click();
   await userEvent.keyboard("{Escape}");
-  await expect.element(screen.getByRole("button", { name: "Model: Fast" })).toHaveFocus();
+  await expect.element(screen.getByRole("button", { name: "Chat options: Fast" })).toHaveFocus();
   await box.fill("Hello");
   await screen.getByRole("button", { name: "Send" }).click();
   await expect.poll(() => sent.find((c) => c.type === "post_message")?.model).toBe("fast");
 });
 
 test("while a turn runs the model is fixed for it: the sheet says so, and its choices can't be taken", async () => {
+  const { sheet } = await opened();
+  const models = sheet.getByRole("radiogroup", { name: "Model" });
+  await expect
+    .element(models)
+    .toHaveAccessibleDescription("The turn that is running keeps its model.");
+  await expect.element(models.getByRole("radio", { name: "Fast" })).toBeDisabled();
+});
+
+test("+ opens the system's chooser, with no sheet before it", async () => {
   const { screen } = await thread();
-  const pill = screen.getByRole("button", { name: "Model: Default" });
-  await expect.element(pill, { timeout: 10_000 }).toBeVisible();
-  await pill.click();
-  const sheet = screen.getByRole("dialog", { name: "Select model" });
-  await expect.element(sheet).toHaveAccessibleDescription("Fixed for this turn");
-  await expect.element(sheet.getByRole("radio", { name: "Fast" })).toBeDisabled();
-  await userEvent.keyboard("{Escape}");
-  await expect.element(pill).toHaveFocus();
+  const clicked = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
+  await screen.getByRole("button", { name: "Add files" }).click();
+  expect(clicked.mock.instances.map((input) => (input as HTMLInputElement).type)).toEqual(["file"]);
+  expect(screen.getByRole("dialog").elements()).toHaveLength(0);
 });
 
 test("written, Send stands where Answer stood: never both", async () => {
+  const { screen, box } = await thread();
   // A window whose tray holds less than the question: its Answer is out of view, and the bar has it.
   await page.viewport(390, 520);
-  const { screen, box } = await thread();
   const bar = () => document.querySelector("[data-thumb-bar]") as HTMLElement | null;
   await expect.poll(() => bar()?.checkVisibility()).toBe(true);
   await box.fill("Hello");

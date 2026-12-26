@@ -229,7 +229,7 @@ for (const [width, height] of [
   [390, 667],
   [430, 667],
 ] as const) {
-  test(`at ${width}px the composer's footer is one line of + and the primary action, and the dock at most a quarter of the window`, async () => {
+  test(`at ${width}px the message box is one line of +, the options and the primary action, and the dock at most a quarter of the window`, async () => {
     await page.viewport(width, height);
     const { screen } = await open("/t/acme/w/notes/threads/thr_1", serve, () => null, WORLD);
     await expect.element(screen.getByText("Which week should the note cover?")).toBeVisible();
@@ -237,17 +237,21 @@ for (const [width, height] of [
     trayBody().scrollTo(0, 0);
     await expect.poll(() => bar()?.textContent).toContain("Answer");
     const tall = await settled();
-    // One footer (portalr ADR-0087): "+" at its start, and, while nothing is written, the thumb
-    // bar's Answer where Send would be; every control a finger's 44px, on one line.
+    // One line (portalr ADR-0106): "+" at its start, the options, and, while nothing is written,
+    // the thumb bar's Answer where Send would be; every control a finger's 44px.
     const composer = dock().querySelector("textarea")?.form;
     const shown = [...(composer?.querySelectorAll("button") ?? [])].filter((b) =>
       (b as HTMLElement).checkVisibility(),
     );
     expect(shown.map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim())).toEqual([
-      "Add",
+      "Add files",
+      "Chat options",
       "Answer",
     ]);
-    expect(new Set(shown.map((b) => Math.round(b.getBoundingClientRect().top))).size).toBe(1);
+    // At 320px the words keep the room to be read in, and the row's end goes under them.
+    expect(new Set(shown.map((b) => Math.round(b.getBoundingClientRect().top))).size).toBe(
+      width < 360 ? 2 : 1,
+    );
     for (const b of shown) {
       expect(b.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
     }
@@ -263,12 +267,12 @@ for (const [width, height] of [
   });
 }
 
-test("the account menu, the thread's menu and the Add sheet open as sheets, and the page is never wider", async () => {
+test("the account menu, the thread's menu and the chat's options open as sheets, and the page is never wider", async () => {
   await page.viewport(390, 844);
   const { screen, router } = await open("/t/acme/w/notes", serve, () => null, WORLD);
   for (const [name, role, at] of [
     ["Account: Signed in", "menu", "/t/acme/w/notes"],
-    [/^Add$/, "dialog", "/t/acme/w/notes/threads/thr_1"],
+    ["Chat options", "dialog", "/t/acme/w/notes/threads/thr_1"],
     ["Chat actions", "menu", "/t/acme/w/notes/threads/thr_1"],
   ] as const) {
     router.history.push(at);
@@ -285,15 +289,15 @@ test("the account menu, the thread's menu and the Add sheet open as sheets, and 
   }
 });
 
-test("the Add sheet is modal on a phone: a scrim, the focus kept in, and a Close to leave by", async () => {
+test("the options' sheet is modal on a phone: a scrim, the focus kept in, and a Done to leave by", async () => {
   await page.viewport(390, 844);
   const { screen } = await open("/t/acme/w/notes/threads/thr_1", serve, () => null, WORLD);
   await expect.element(screen.getByText("Which week should the note cover?")).toBeVisible();
-  await screen.getByRole("button", { name: "Add", exact: true }).click();
-  const panel = screen.getByRole("dialog", { name: "Add" });
+  await screen.getByRole("button", { name: "Chat options" }).click();
+  const panel = screen.getByRole("dialog", { name: "Chat options" });
   await expect.element(panel).toBeVisible();
   expect(panel.element().getAttribute("aria-modal")).toBe("true");
-  await panel.getByRole("button", { name: "Close" }).click();
+  await panel.getByRole("button", { name: "Done" }).click();
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
 });
 
@@ -493,7 +497,7 @@ function stillSideways(within: Element) {
   noneWider();
 }
 
-test("the palette, the calls' sheet and its detail, the Add sheet and the tray never scroll or move sideways, with titles and code far wider than the window", async () => {
+test("the palette, the calls' sheet and its detail, the chat's options and the tray never scroll or move sideways, with titles and code far wider than the window", async () => {
   await page.viewport(390, 844);
   const { screen } = await open(THREAD, tour, () => null, {
     artifactrLog: LONG_WORLD.artifactrLog,
@@ -533,10 +537,10 @@ test("the palette, the calls' sheet and its detail, the Add sheet and the tray n
   stillSideways(sheet.element());
   await userEvent.keyboard("{Escape}");
   await userEvent.keyboard("{Escape}");
-  // The Add sheet, and the tray open.
-  await screen.getByRole("button", { name: "Add", exact: true }).click();
-  await expect.element(screen.getByRole("dialog", { name: "Add" })).toBeVisible();
-  stillSideways(screen.getByRole("dialog", { name: "Add" }).element());
+  // The chat's options, and the tray open.
+  await screen.getByRole("button", { name: "Chat options" }).click();
+  await expect.element(screen.getByRole("dialog", { name: "Chat options" })).toBeVisible();
+  stillSideways(screen.getByRole("dialog", { name: "Chat options" }).element());
 });
 
 test("with the keyboard up in a short window, the tray keeps its few lines, and its last control is reachable", async () => {

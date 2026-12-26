@@ -1303,14 +1303,87 @@ test("what a folded message hides is out of the tab order, and back in it once t
   expect(last.hasAttribute("tabindex")).toBe(false);
 });
 
-test("the composer holds a way to attach at the start of its row, and hands dropped files to the page", async () => {
+/** Where a part of the composer is drawn. */
+const placed = (part: { element(): Element }) => part.element().getBoundingClientRect();
+
+/** The composer with something at its start and its end, in a box of a phone's width. */
+const whole = (more: Partial<Parameters<typeof Composer>[0]> = {}) => (
+  <div className="w-80">
+    <Composer
+      onSend={sent()}
+      attach={<button type="button">Attach</button>}
+      options={<button type="button">Options</button>}
+      {...more}
+    />
+  </div>
+);
+
+test("the composer is one line until its words need more, which then have its whole width, over its controls", async () => {
+  const screen = await render(whole());
+  const box = screen.getByRole("textbox", { name: "Message" });
+  const [attach, options, send] = ["Attach", "Options", "Send"].map((name) =>
+    screen.getByRole("button", { name }),
+  ) as [typeof box, typeof box, typeof box];
+  const middle = (part: typeof box) => Math.round(placed(part).top + placed(part).height / 2);
+  const inLine = () => {
+    expect(placed(attach).right).toBeLessThanOrEqual(placed(box).left);
+    expect(placed(box).right).toBeLessThanOrEqual(placed(options).left);
+    expect(placed(options).right).toBeLessThanOrEqual(placed(send).left);
+    for (const part of [attach, options, send]) {
+      expect(Math.abs(middle(part) - middle(box))).toBeLessThanOrEqual(1);
+    }
+  };
+  inLine();
+  const { width } = placed(box);
+  await box.fill("Copy it");
+  inLine();
+  // More than its line holds, though the whole width would hold it on one: it stays over them.
+  await box.fill("Copy the photos tonight, all");
+  await expect.poll(() => placed(box).width).toBeGreaterThan(width);
+  for (const part of [attach, options, send]) {
+    expect(placed(part).top).toBeGreaterThanOrEqual(placed(box).bottom);
+  }
+  expect(placed(attach).left).toBeLessThan(placed(options).left);
+  // Shorter than when it turned, it is one line again; and a line of its own turns it too.
+  await box.fill("Copy it");
+  await expect.poll(() => placed(box).width).toBe(width);
+  inLine();
+  await box.fill("One\nTwo");
+  await expect.poll(() => placed(box).width).toBeGreaterThan(width);
+  await box.fill("");
+  await expect.poll(() => placed(box).width).toBe(width);
+});
+
+test("cut to words that still need more than a line, the composer keeps them over its controls", async () => {
+  const screen = await render(whole());
+  const box = screen.getByRole("textbox", { name: "Message" });
+  const { width } = placed(box);
+  await box.fill("Copy the photos tonight, all of them, after the backup has finished, please");
+  await expect.poll(() => placed(box).width).toBeGreaterThan(width);
+  await box.fill("Copy the photos tonight, all of them, after");
+  await expect.poll(() => placed(box).width).toBeGreaterThan(width);
+});
+
+test("the keyboard reaches the words first, then what is added, the options and Send", async () => {
+  const screen = await render(whole());
+  await screen.getByRole("textbox", { name: "Message" }).fill("Hello");
+  for (const name of ["Attach", "Options", "Send"]) {
+    await userEvent.tab();
+    await expect.element(screen.getByRole("button", { name })).toHaveFocus();
+  }
+});
+
+test("the empty composer says what it is told to, and is named Message all the same", async () => {
+  const screen = await render(whole({ placeholder: "Ask for anything" }));
+  await expect
+    .element(screen.getByRole("textbox", { name: "Message" }))
+    .toHaveAttribute("placeholder", "Ask for anything");
+});
+
+test("the composer hands dropped files to the page", async () => {
   const onFiles = vi.fn();
-  const screen = await render(
-    <Composer onSend={sent()} onFiles={onFiles} attach={<button type="button">Attach</button>} />,
-  );
+  const screen = await render(whole({ onFiles }));
   const attach = screen.getByRole("button", { name: "Attach" }).element();
-  const send = screen.getByRole("button", { name: "Send" }).element();
-  expect(attach.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const form = attach.closest("form") as HTMLFormElement;
   const files = new DataTransfer();
   files.items.add(new File(["hello"], "notes.txt", { type: "text/plain" }));
@@ -1650,11 +1723,23 @@ test("away from the end, the way back to the latest is offered once more arrives
 test("the mode switch sends the mode chosen, and says when it is refused", async () => {
   const onChange = sent("refused");
   const screen = await render(<ModeSwitch mode="edit" onChange={onChange} />);
-  const group = screen.getByRole("radiogroup", { name: "Agent mode" });
-  await expect.element(group.getByRole("radio", { name: "Auto" })).toBeChecked();
-  await group.getByRole("radio", { name: "Ask" }).click();
+  const group = screen.getByRole("radiogroup", { name: "Before it changes something" });
+  await expect.element(group.getByRole("radio", { name: "Go ahead" })).toBeChecked();
+  await expect
+    .element(group)
+    .toHaveAccessibleDescription("It makes its changes itself, unless review is required.");
+  await group.getByRole("radio", { name: "Ask me" }).click();
   expect(onChange).toHaveBeenCalledWith("suggest");
   await expect.element(screen.getByRole("alert")).toBeVisible();
+});
+
+test("the mode switch with no way to change it is shown as it is", async () => {
+  const screen = await render(<ModeSwitch mode="suggest" />);
+  await expect.element(screen.getByRole("radio", { name: "Ask me" })).toBeChecked();
+  await expect.element(screen.getByRole("radio", { name: "Go ahead" })).toBeDisabled();
+  await expect
+    .element(screen.getByRole("radiogroup"))
+    .toHaveAccessibleDescription("It proposes its changes, for someone to accept.");
 });
 
 test("where the pointer hovers, a message's actions show as it rests on the message, or the keyboard reaches them", async () => {

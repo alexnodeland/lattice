@@ -89,7 +89,6 @@ export function ChatOptions({
           <span className="sr-only">Chat options{(current || asks) && ": "}</span>
           {/* On a phone the words have the room: the model is said, and in the sheet. */}
           {current && <span className="max-w-40 truncate phone:sr-only">{current.label}</span>}
-          {current && asks && <span className="sr-only">, </span>}
           {/* Said where it is so, since it changes what comes of a message. */}
           {asks && <span className="font-normal text-muted">Asks first</span>}
           <Icon icon={glyphs.slidersHorizontal} className="size-(--icon-button-icon)" />

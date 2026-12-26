@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.28.0...artifactr-v0.29.0) (2026-12-26)
+
+
+### Features
+
+* **artifactr:** a chat whose model doesn't count its tokens says so, in place of 0% ([#1893](https://github.com/alexnodeland/lattice/issues/1893)) ([b41dcb0](https://github.com/alexnodeland/lattice/commit/b41dcb0b12285c8f7a697826424781d49e6750e8))
+
 ## [0.28.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.27.0...artifactr-v0.28.0) (2026-12-26)
 
 

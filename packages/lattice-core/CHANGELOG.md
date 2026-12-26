@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.25.0...lattice-core-v0.26.0) (2026-12-26)
+
+
+### Features
+
+* **artifactr:** a chat whose model doesn't count its tokens says so, in place of 0% ([#1893](https://github.com/alexnodeland/lattice/issues/1893)) ([b41dcb0](https://github.com/alexnodeland/lattice/commit/b41dcb0b12285c8f7a697826424781d49e6750e8))
+
 ## [0.25.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.24.1...lattice-core-v0.25.0) (2026-12-26)
 
 

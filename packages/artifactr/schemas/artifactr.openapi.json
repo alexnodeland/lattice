@@ -568,6 +568,7 @@
                 "give_feedback": "#/components/schemas/GiveFeedback",
                 "post_message": "#/components/schemas/PostMessage",
                 "propose_change": "#/components/schemas/ProposeChange",
+                "rename_thread": "#/components/schemas/RenameThread",
                 "respond_to_proposal": "#/components/schemas/RespondToProposal",
                 "set_focus": "#/components/schemas/SetFocus",
                 "set_thread_mode": "#/components/schemas/SetThreadMode",
@@ -607,6 +608,9 @@
               },
               {
                 "$ref": "#/components/schemas/SetThreadMode"
+              },
+              {
+                "$ref": "#/components/schemas/RenameThread"
               },
               {
                 "$ref": "#/components/schemas/SetThreadSetting"
@@ -1461,6 +1465,9 @@
               },
               {
                 "$ref": "#/components/schemas/ThreadModeChanged"
+              },
+              {
+                "$ref": "#/components/schemas/ThreadRenamed"
               },
               {
                 "$ref": "#/components/schemas/ThreadSettingChanged"
@@ -2618,6 +2625,33 @@
           "message"
         ],
         "title": "RejectionDetail",
+        "type": "object"
+      },
+      "RenameThread": {
+        "additionalProperties": false,
+        "description": "Change a thread's name. Whoever may post in it may.",
+        "properties": {
+          "thread_id": {
+            "$ref": "#/components/schemas/ThreadId"
+          },
+          "title": {
+            "maxLength": 80,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "rename_thread",
+            "default": "rename_thread",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "title",
+          "type"
+        ],
+        "title": "RenameThread",
         "type": "object"
       },
       "Resolved": {
@@ -4047,6 +4081,36 @@
         "title": "ThreadModeChanged",
         "type": "object"
       },
+      "ThreadRenamed": {
+        "description": "A thread was given another name. The envelope says who, and when.",
+        "properties": {
+          "previous": {
+            "title": "Previous",
+            "type": "string"
+          },
+          "thread_id": {
+            "$ref": "#/components/schemas/ThreadId"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "thread_renamed",
+            "default": "thread_renamed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "title",
+          "previous",
+          "type"
+        ],
+        "title": "ThreadRenamed",
+        "type": "object"
+      },
       "ThreadSettingChanged": {
         "description": "One of a thread's own limits was set, or follows the settings again (ADR-0113).\n\nA chat's settings are everyone's in it, so it says to what, as a person's own never does.",
         "properties": {
@@ -4389,6 +4453,7 @@
                 "thread_compacted",
                 "thread_created",
                 "thread_mode_changed",
+                "thread_renamed",
                 "thread_setting_changed",
                 "tool_called",
                 "tool_returned"

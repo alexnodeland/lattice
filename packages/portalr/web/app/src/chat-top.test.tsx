@@ -61,6 +61,8 @@ interface Access {
   members?: readonly unknown[];
   /** Whether grantr answers of the chat and not of the workspace or the tenant. */
   unasked?: boolean;
+  /** Whether alice may only read the chat: not write in it, and so not rename it. */
+  reads?: boolean;
 }
 
 async function chat(access: Access = {}, log: readonly unknown[] = LOG, thread = "thr_1") {
@@ -80,9 +82,10 @@ async function chat(access: Access = {}, log: readonly unknown[] = LOG, thread =
           return Response.json({ detail: "down" }, { status: 400 });
         }
         return Response.json(
-          checks.map(
-            ({ action }) =>
-              !action.startsWith("grantr:") || (access.may ?? EVERYTHING).includes(action),
+          checks.map(({ action }) =>
+            action.startsWith("grantr:")
+              ? (access.may ?? EVERYTHING).includes(action)
+              : !(access.reads && action === "artifactr:post_message"),
           ),
         );
       }
@@ -147,26 +150,37 @@ test("the title opens a menu of what the reader may do, in the page's heading, o
   const { screen, heading, items } = await chat();
   await expect.element(screen.getByRole("main").getByRole("region", { name: TITLE })).toBeVisible();
   await expect.element(heading).toBeVisible();
-  expect(await items()).toEqual(["Share…", "Restrict"]);
+  expect(await items()).toEqual(["Rename…", "Share…", "Restrict"]);
   await userEvent.keyboard("{Escape}");
   expect(await axeViolations(document.body)).toEqual([]);
 });
 
 test.each([
-  [["grantr:grant"], ["Share…"]],
-  [["grantr:restrict"], ["Restrict"]],
-])("whoever may only %s has that alone", async (may, offered) => {
+  [["grantr:grant"], ["Rename…", "Share…"]],
+  [["grantr:restrict"], ["Rename…", "Restrict"]],
+])(
+  "whoever may only %s has that, and to rename it, which writing in it allows",
+  async (may, offered) => {
+    await page.viewport(1280, 800);
+    const { screen, items } = await chat({ may });
+    expect(await items()).toEqual(offered);
+    expect(screen.getByRole("button", { name: "Share", exact: true }).elements()).toHaveLength(
+      may.includes("grantr:grant") ? 1 : 0,
+    );
+  },
+);
+
+test("someone who may write in it and do neither has Rename alone, and nothing is asked about who sees it", async () => {
   await page.viewport(1280, 800);
-  const { screen, items } = await chat({ may });
-  expect(await items()).toEqual(offered);
-  expect(screen.getByRole("button", { name: "Share", exact: true }).elements()).toHaveLength(
-    may.includes("grantr:grant") ? 1 : 0,
-  );
+  const { screen, items, asked } = await chat({ may: [] });
+  expect(await items()).toEqual(["Rename…"]);
+  await expect.element(screen.getByRole("button", { name: "Share" })).not.toBeInTheDocument();
+  expect(asked.filter((path) => /grants|restrictions|members/.test(path))).toEqual([]);
 });
 
-test("someone who may do neither has the title alone, and nothing is asked about who sees it", async () => {
+test("someone who may only read it has the title alone: no menu, nothing to rename", async () => {
   await page.viewport(1280, 800);
-  const { screen, heading, title, asked } = await chat({ may: [] });
+  const { screen, heading, title, asked } = await chat({ may: [], reads: true });
   await expect.element(heading).toBeVisible();
   await expect.element(screen.getByText("The old disk is nearly full.")).toBeVisible();
   await expect.element(title).not.toBeInTheDocument();
@@ -185,7 +199,7 @@ test("restricting it says so beside the title, and lifting it is then offered", 
   await expect
     .element(screen.getByRole("heading", { level: 1, name: TITLE, exact: true }))
     .toBeVisible();
-  expect(await items()).toEqual(["Share…", "Lift restriction"]);
+  expect(await items()).toEqual(["Rename…", "Share…", "Lift restriction"]);
   await screen.getByRole("menuitem", { name: "Lift restriction" }).click();
   await expect.element(says).not.toBeInTheDocument();
   expect(sent).toEqual([
@@ -209,13 +223,13 @@ test("a refusal is said under the row, and not of the chat opened next", async (
 });
 
 test.each(["grants", "restrictions", "members"])(
-  "where the %s can't be read the title has no menu, and the page says why",
+  "where the %s can't be read the title's menu has Rename alone, and the page says why",
   async (fails) => {
     await page.viewport(1280, 800);
-    const { screen, heading, title } = await chat({ fails: `/${fails}` });
+    const { screen, heading, items } = await chat({ fails: `/${fails}` });
     await expect.element(screen.getByText("Who has access to it couldn't be read.")).toBeVisible();
     await expect.element(heading).toBeVisible();
-    await expect.element(title).not.toBeInTheDocument();
+    expect(await items()).toEqual(["Rename…"]);
     await expect.element(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
   },
 );
@@ -274,10 +288,10 @@ test("someone who may share and not list the tenant's members is offered the wor
 
 test("where grantr can't be asked who may read the lists, the chat opens all the same", async () => {
   await page.viewport(1280, 800);
-  const { screen, heading, title } = await chat({ unasked: true });
+  const { screen, heading, items } = await chat({ unasked: true });
   await expect.element(heading).toBeVisible();
   await expect.element(screen.getByText("Who has access to it couldn't be read.")).toBeVisible();
-  await expect.element(title).not.toBeInTheDocument();
+  expect(await items()).toEqual(["Rename…"]);
 });
 
 test("in a narrow window the latest file is a press away, on its own page", async () => {

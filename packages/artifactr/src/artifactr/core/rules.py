@@ -39,6 +39,7 @@ from artifactr.core.commands import (
     PostMessage,
     ProposeChange,
     ProposedChange,
+    RenameThread,
     RespondToProposal,
     SetFocus,
     SetThreadMode,
@@ -76,6 +77,7 @@ from artifactr.core.events import (
     ThreadCompacted,
     ThreadCreated,
     ThreadModeChanged,
+    ThreadRenamed,
     ThreadSettingChanged,
     ToolCalled,
     ToolReturned,
@@ -174,6 +176,7 @@ def _wanted(item: Command | Fact, actor: Actor, state: State) -> Needs:
         case (
             CreateThread()
             | SetThreadMode()
+            | RenameThread()
             | SetThreadSetting()
             | CompactThread()
             | EditSummary()
@@ -267,6 +270,8 @@ def commit(
             return _set_focus(command, state)
         case SetThreadMode():
             return _set_thread_mode(command, state)
+        case RenameThread():
+            return _rename_thread(command, state)
         case SetThreadSetting():
             return _set_thread_setting(command, state, ceiling)
         case CompactThread():
@@ -667,6 +672,17 @@ def _set_thread_mode(command: SetThreadMode, state: State) -> CommitResult:
         outcome=Recorded(),
         events=(ThreadModeChanged(thread_id=thread.id, mode=command.mode),),
         threads=(thread.model_copy(update={"mode": command.mode}),),
+    )
+
+
+def _rename_thread(command: RenameThread, state: State) -> CommitResult:
+    thread = _thread(state, command.thread_id)
+    if command.title == thread.title:
+        return CommitResult(outcome=Recorded())
+    return CommitResult(
+        outcome=Recorded(),
+        events=(ThreadRenamed(thread_id=thread.id, title=command.title, previous=thread.title),),
+        threads=(thread.model_copy(update={"title": command.title}),),
     )
 
 

@@ -181,6 +181,32 @@ class SetThreadMode(_Command):
     mode: ThreadMode
 
 
+THREAD_TITLE_MAX: Final = 80
+"""The most characters of a chat's name, the length the portal cuts the first line of a chat's
+first message to."""
+
+
+def _one_line(value: str) -> str:
+    """A name as it is kept: one line, its whitespace folded to single spaces, never empty."""
+    title = " ".join(value.split())
+    if not title:
+        raise ValueError("a name has words in it")
+    return title
+
+
+ThreadTitle = Annotated[str, Field(max_length=THREAD_TITLE_MAX), AfterValidator(_one_line)]
+"""A name a person gives a chat: up to :data:`THREAD_TITLE_MAX` characters as written, kept as one
+line with its whitespace folded, never empty. The catalog's arguments count the same."""
+
+
+class RenameThread(_Command):
+    """Change a thread's name. Whoever may post in it may."""
+
+    type: Literal["rename_thread"] = "rename_thread"
+    thread_id: ThreadId
+    title: ThreadTitle
+
+
 class SetThreadSetting(_Command):
     """Set one of a thread's own limits, or let it follow the settings again (ADR-0113).
 
@@ -335,6 +361,7 @@ Command = Annotated[
     | PostMessage
     | SetFocus
     | SetThreadMode
+    | RenameThread
     | SetThreadSetting
     | CompactThread
     | EditSummary

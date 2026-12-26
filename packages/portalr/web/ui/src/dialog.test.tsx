@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Button } from "./button";
@@ -36,6 +36,40 @@ test("a dialog is named by its title, described, and closed by its button", asyn
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
   await expect.element(screen.getByRole("button", { name: "Share…" })).toHaveFocus();
+});
+
+test("a dialog's action is in the row of the button that closes it, after it, and sends the form it names", async () => {
+  const saved = vi.fn();
+  const screen = await render(
+    <Dialog
+      open
+      onOpenChange={() => undefined}
+      title="Rename the chat"
+      close="Cancel"
+      action={
+        <Button type="submit" form="rename">
+          Save
+        </Button>
+      }
+    >
+      <form
+        id="rename"
+        onSubmit={(event) => {
+          event.preventDefault();
+          saved();
+        }}
+      >
+        <input aria-label="Name" />
+      </form>
+    </Dialog>,
+  );
+  const cancel = screen.getByRole("button", { name: "Cancel" }).element();
+  const save = screen.getByRole("button", { name: "Save" });
+  expect(cancel.nextElementSibling).toBe(save.element());
+  await save.click();
+  expect(saved).toHaveBeenCalledOnce();
+  await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "Launch{Enter}");
+  expect(saved).toHaveBeenCalledTimes(2);
 });
 
 test("focus starts where it's aimed, and returns where it's sent", async () => {

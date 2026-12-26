@@ -1318,6 +1318,7 @@ export const stale = {
       case "thread_created":
         return [keys.artifactr.threads(tenant, ws)];
       case "thread_mode_changed":
+      case "thread_renamed":
       case "thread_setting_changed":
       case "focus_changed":
         return [

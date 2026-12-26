@@ -14,11 +14,13 @@ import {
   IconButton,
   type MenuItem,
   PageBar,
+  type Sent,
   usePhone,
 } from "@portalr/ui";
 import { Link, useRouteContext } from "@tanstack/react-router";
 import { type RefObject, startTransition, useActionState, useRef, useState } from "react";
 import { manages, useAccess } from "./chat-access";
+import { RenameChat } from "./rename-chat";
 import { ShareDialog } from "./share-dialog";
 
 type Grant = GrantrApi.components["schemas"]["Grant"];
@@ -54,6 +56,7 @@ export function ChatTop({
   allowed,
   file,
   pane,
+  rename,
 }: {
   tenant: string;
   workspace: string;
@@ -69,6 +72,11 @@ export function ChatTop({
   pane:
     | { open: boolean; onToggle: () => void; ref: RefObject<HTMLButtonElement | null> }
     | undefined;
+  /**
+   * Give the chat another name, where the reader may write in it (artifactr's `rename_thread`),
+   * and the name it has: `title` says "Untitled" where it has none, and the field mustn't.
+   */
+  rename: { readonly name: string; readonly send: (title: string) => Sent } | undefined;
 }) {
   const { commands, queryClient, queries, config } = useRouteContext({ from: "/_signed" });
   const phone = usePhone();
@@ -78,6 +86,7 @@ export function ChatTop({
   // Its sharing opens from the menu and from the row's end: the focus goes back to which it was.
   const opener = useRef<HTMLButtonElement>(null);
   const [sharing, setSharing] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const shareFrom = (button: RefObject<HTMLButtonElement | null>) => () => {
     opener.current = button.current;
     setSharing(true);
@@ -103,6 +112,7 @@ export function ChatTop({
     return answer.outcome === "done" ? null : refusal("That wasn't done", answer);
   }, null);
   const items: MenuItem[] = [
+    ...(rename ? [{ label: "Rename…", onSelect: () => setRenaming(true) }] : []),
     ...(canShare ? [{ label: "Share…", onSelect: shareFrom(menu) }] : []),
     ...(restricted === null
       ? []
@@ -161,6 +171,15 @@ export function ChatTop({
         )}
         <BarTitle title={title} id={id} items={items} triggerRef={menu} />
       </PageBar>
+      {rename && (
+        <RenameChat
+          open={renaming}
+          onOpenChange={setRenaming}
+          name={rename.name}
+          onRename={rename.send}
+          finalFocus={menu}
+        />
+      )}
       {wrong && (
         <div className="mx-auto w-full max-w-190">
           <Alert tone="error">{wrong}</Alert>

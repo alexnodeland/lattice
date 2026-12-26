@@ -82,6 +82,12 @@ Intents to change a workspace. See [Commands and outcomes](../guides/workspaces.
 
 ::: artifactr.core.SetThreadMode
 
+::: artifactr.core.RenameThread
+
+::: artifactr.core.ThreadTitle
+
+::: artifactr.core.THREAD_TITLE_MAX
+
 ::: artifactr.core.SetThreadSetting
 
 ::: artifactr.core.CompactThread
@@ -253,6 +259,8 @@ Facts on a workspace's log, and the envelope each travels in. See [The log](../g
 ::: artifactr.core.ThreadCreated
 
 ::: artifactr.core.ThreadModeChanged
+
+::: artifactr.core.ThreadRenamed
 
 ::: artifactr.core.FocusChanged
 

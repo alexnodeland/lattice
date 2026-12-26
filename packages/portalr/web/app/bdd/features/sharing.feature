@@ -7,7 +7,7 @@ Feature: Sharing
     Given bob has signed in
     And they open the workspace "notes"
     And they start a chat of their own
-    And they have no chat actions
+    And they may only rename it
     When they sign out
     And alice has signed in
     And they open the workspace "notes"

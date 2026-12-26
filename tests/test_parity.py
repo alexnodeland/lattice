@@ -288,8 +288,8 @@ COMMANDS = "POST /workspaces/{workspace_id}/commands"
             id="a reason for a frame the body hasn't",
         ),
         pytest.param(
-            _without("artifactr.post_message"),
-            "artifactr:post_message is no command's gate, and isn't listed with a reason",
+            _without("artifactr.set_thread_mode"),
+            "artifactr:set_thread_mode is no command's gate, and isn't listed with a reason",
             id="an action without its command",
         ),
         pytest.param(

@@ -105,6 +105,7 @@ from artifactr.core.commands import (
     CompactionId,
     CompactThread,
     EditSummary,
+    RenameThread,
     SetFocus,
     SetThreadMode,
     UndoCompaction,
@@ -593,6 +594,7 @@ class Workspace:
         | PostMessage
         | SetFocus
         | SetThreadMode
+        | RenameThread
         | SetThreadSetting
         | CompactThread
         | EditSummary
@@ -1575,7 +1577,8 @@ def _access(command: Command, cut: Cut | None) -> Access:
 
     A compaction nobody asked for is a step of the turn it makes room for, as its cut says
     (ADR-0114). Whoever may have a thread summarized may correct the summary, and undo it, so both
-    ask what a compaction does (ADR-0117).
+    ask what a compaction does (ADR-0117). Whoever may write in a thread may rename it, so a rename
+    asks what a message does.
     """
     action = f"artifactr:{command.type}"
     match command:
@@ -1591,6 +1594,8 @@ def _access(command: Command, cut: Cut | None) -> Access:
             )
         case PostMessage() | SetFocus() | SetThreadMode() | SetThreadSetting() | CompactThread():
             return Access(action=action, thread_id=command.thread_id)
+        case RenameThread():
+            return Access(action="artifactr:post_message", thread_id=command.thread_id)
         case GiveFeedback(target=ArtifactTarget(artifact_id=artifact_id)):
             return Access(action=action, artifact_id=artifact_id)
         case GiveFeedback(

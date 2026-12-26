@@ -1343,6 +1343,59 @@
       "tenant_wide": false,
       "toolset": "core"
     },
+    "artifactr.rename_thread": {
+      "capability": {
+        "description": "Give a thread another name, one line of up to 80 characters. The old name stays in the log, with who changed it.",
+        "effects": [],
+        "gate": {
+          "action": "artifactr:post_message",
+          "different_approver": false,
+          "integration": null
+        },
+        "input_schema": {
+          "additionalProperties": false,
+          "description": "A thread's new name.",
+          "properties": {
+            "thread_id": {
+              "description": "The thread.",
+              "title": "Thread Id",
+              "type": "string"
+            },
+            "title": {
+              "description": "The new name: one line of up to 80 characters. Whitespace is folded to single spaces.",
+              "maxLength": 80,
+              "minLength": 1,
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "thread_id",
+            "title"
+          ],
+          "type": "object"
+        },
+        "limits": [],
+        "name": "artifactr.rename_thread",
+        "output_schema": null,
+        "provider": "command",
+        "reversibility": "compensable",
+        "risk_class": null,
+        "tier": "write",
+        "version": "1.0.0"
+      },
+      "exposure": "tool",
+      "resource": null,
+      "route": "/portalr/app/t/{tenant}/w/{workspace}/threads/{thread_id}",
+      "surfaces": [
+        "acp",
+        "mcp",
+        "portalr",
+        "webmcp"
+      ],
+      "tenant_wide": false,
+      "toolset": "core"
+    },
     "artifactr.respond_to_proposal": {
       "capability": {
         "description": "Accept a proposal, applying its change, or reject it.",

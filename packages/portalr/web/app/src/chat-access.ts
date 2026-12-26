@@ -16,6 +16,27 @@ const MEMBERS = ["grantr:add_member"] as const;
 
 const TENANT = { kind: "tenant" } as const;
 
+/**
+ * What a person may do with a chat, asked of grantr on the chat itself: reading it, which a
+ * restriction takes away while it's open, posting in it, and changing who sees it. The chat's page
+ * asks them, and so do the menus of its rows, so that each reads the other's answer.
+ */
+export const CHAT_ACTIONS = [
+  "artifactr:read_threads",
+  "artifactr:post_message",
+  "artifactr:stop_run",
+  "artifactr:set_thread_mode",
+  "artifactr:compact_thread",
+  "artifactr:set_thread_setting",
+  "grantr:grant",
+  "grantr:revoke",
+  "grantr:restrict",
+] as const;
+
+/** A chat, as grantr names a resource. */
+export const threadOf = (workspace: string, thread: string) =>
+  ({ kind: "thread", workspace, id: thread }) as const;
+
 type Queries = Context["queries"];
 
 /** What is asked of grantr before the lists are read: who may read them. */

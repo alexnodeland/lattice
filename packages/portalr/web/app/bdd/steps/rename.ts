@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { account } from "./app";
+import { account, goTo } from "./app";
 import { started, Then, When } from "./fixtures";
 import { password, signIn } from "./people";
 
@@ -63,4 +63,57 @@ Then("they may only rename it", async ({ page, scenario }) => {
   await title(page).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Rename…"]);
   await page.keyboard.press("Escape");
+});
+
+/** A chat's row on the page of every chat, by the name it has now. */
+const listed = (page: Page, name: string) =>
+  page
+    .getByRole("main")
+    .getByRole("list", { name: "Chats" })
+    .getByRole("listitem")
+    .filter({ hasText: name });
+
+/** Rename a chat from its row on the page of every chat, by the "…" button that names it. */
+async function renameFromList(page: Page, from: string, name: string) {
+  const row = listed(page, from);
+  await row.hover();
+  await row.getByRole("button", { name: `Options for ${from}` }).click();
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  await dialog(page).getByRole("textbox", { name: "Name" }).fill(name);
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+}
+
+When("they rename it from the list of chats", async ({ page, scenario }) => {
+  const name = newName("Renamed in the list");
+  await renameFromList(page, started(scenario.thread), name);
+  scenario.thread = name;
+});
+
+When(
+  "alice renames it from the list of chats in a window of her own, while they have the list open",
+  async ({ browser, baseURL, scenario }) => {
+    const name = newName("Renamed again in the list");
+    const other = await browser.newContext({ baseURL: started(baseURL ?? null, "set a baseURL") });
+    try {
+      const alice = await other.newPage();
+      await signIn(alice, "alice", password("alice"));
+      await expect(account(alice)).toBeVisible();
+      await alice.goto(started(scenario.threadUrl));
+      await goTo(alice, "Chats");
+      await renameFromList(alice, started(scenario.thread), name);
+    } finally {
+      await other.close();
+    }
+    scenario.thread = name;
+  },
+);
+
+/** The page of every chat and the panel's list, which say the same: nobody reloaded either. */
+Then("the list of chats has its new name", async ({ page, scenario }) => {
+  const name = started(scenario.thread);
+  await expect(listed(page, name)).toHaveCount(1);
+  await expect(
+    page.locator("[data-side-panel]").getByRole("link", { name: new RegExp(`^${name}\\b`) }),
+  ).toBeVisible();
 });

@@ -52,7 +52,9 @@ export function Row({
         // keeps its column at every width, so it never wraps under the name.
         end
           ? "grid-cols-1 sm:grid-cols-[minmax(0,1fr)_fit-content(50%)]"
-          : !corner && "grid-cols-[minmax(0,1fr)_auto]",
+          : corner
+            ? "grid-cols-[minmax(0,1fr)]"
+            : "grid-cols-[minmax(0,1fr)_auto]",
         FEEDBACK,
       )}
       {...props}
@@ -61,7 +63,7 @@ export function Row({
         {corner ? (
           <div className="flex items-start justify-between gap-3">
             {said}
-            <div className="relative z-10 -my-2 -me-2 min-w-0">{corner}</div>
+            <div className="relative z-10 -my-2 -me-2 shrink-0">{corner}</div>
           </div>
         ) : (
           said

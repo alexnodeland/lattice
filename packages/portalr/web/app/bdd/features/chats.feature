@@ -36,3 +36,11 @@ Feature: Every chat
     Then the chat has its new name
     When alice renames it in a window of her own, while they have it open
     Then the chat has its new name
+
+  Scenario: A chat is renamed from the list of chats, and someone with the list open sees the new name at once
+    When they start a chat of their own
+    And they open the workspace's chats
+    And they rename it from the list of chats
+    Then the list of chats has its new name
+    When alice renames it from the list of chats in a window of her own, while they have the list open
+    Then the list of chats has its new name

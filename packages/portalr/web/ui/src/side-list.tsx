@@ -50,9 +50,15 @@ export function SideItem({
   mark,
   moved = false,
   rest = false,
+  menu,
   children,
 }: {
   render: ReactElement;
+  /**
+   * The item's own menu, a `RowMenu`, at its end and beside its link, not inside it: the name is
+   * cut short of it, always, so nothing moves as it is shown (portalr ADR-0108).
+   */
+  menu?: ReactNode;
   mark?: keyof typeof MARKS | undefined;
   moved?: boolean;
   rest?: boolean;
@@ -73,6 +79,7 @@ export function SideItem({
         FEEDBACK,
         "flex min-w-0 items-center gap-2 rounded-(--nav-radius) px-(--nav-pad-x) py-(--nav-pad-y) text-sm hover:bg-wash aria-[current]:bg-raised aria-[current]:shadow-(--card-shadow) forced-colors:aria-[current]:outline-solid forced-colors:aria-[current]:outline-(length:--focus-width) forced-colors:aria-[current]:-outline-offset-(--focus-width) forced-colors:aria-[current]:outline-system-highlight",
         moved && "font-semibold",
+        menu && "pe-(--icon-button-size)",
         rest ? "text-muted aria-[current]:text-fg" : "text-fg",
       ),
       children: (
@@ -83,5 +90,10 @@ export function SideItem({
       ),
     },
   });
-  return <li>{link}</li>;
+  return (
+    <li className={menu ? "group relative" : undefined}>
+      {link}
+      {menu && <div className="absolute inset-y-0 end-0 flex items-center">{menu}</div>}
+    </li>
+  );
 }

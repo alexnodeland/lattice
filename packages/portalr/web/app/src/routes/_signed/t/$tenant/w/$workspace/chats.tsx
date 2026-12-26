@@ -18,6 +18,7 @@ import {
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useActionState, useState } from "react";
 import { author } from "../../../../../../author";
+import { useChatMenus } from "../../../../../../chat-menu";
 import { SearchField } from "../../../../../../search";
 import { markSeen } from "../../../../../../seen";
 import { shownIn } from "../../../../../../shown";
@@ -52,6 +53,7 @@ function Chats() {
   const { show = "all" } = Route.useSearch();
   const going = goingOn(snapshot.state);
   const hasMoved = useMoved(params);
+  const { menu, dialog } = useChatMenus(params);
   const toThread = useToThread(tenant, workspace);
   const [naming, setNaming] = useState(false);
   const [refused, start, pending] = useActionState(
@@ -192,12 +194,14 @@ function Chats() {
                     </span>
                   )
                 }
+                corner={menu(chat)}
                 end={status && <RunStatus status={status === "waiting" ? "paused" : "running"} />}
               />
             );
           })}
         </Rows>
       )}
+      {dialog}
     </div>
   );
 }

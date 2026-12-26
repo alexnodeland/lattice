@@ -242,6 +242,9 @@ class RuleStatus(BaseModel):
     version: int | None = None
     """A stored rule's current version. None for a code rule."""
 
+    description: str = ""
+    """What the rule is for, in its author's words. Empty where they gave none."""
+
     enabled: bool
     """Whether the reactor evaluates the rule. A disabled rule's cursor holds."""
 
@@ -1294,6 +1297,7 @@ class Workspace:
                     rule=name,
                     origin=found.origin,
                     version=found.version,
+                    description=found.rule.description,
                     enabled=found.rule.enabled,
                     cursor=cursor,
                     lag=head - cursor,

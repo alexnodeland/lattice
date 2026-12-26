@@ -101,7 +101,7 @@ async def test_a_rule_is_installed_at_its_fact_in_the_chain_that_installed_it(
     relayr = await workspaces.open("acme", "prod", actor=RELAYR)
     accepted = (await relayr.publish(Deploy(service="auth"))).envelope
     causation = Causation(firing_id="fir_5c1e", run_id="fir_5c1e", depth=2)
-    rule = deploys()
+    rule = deploys().model_copy(update={"description": "Tell the thread of each deploy"})
     installed = await relayr.caused_by(causation, correlation_id=accepted.id).install_rule(
         rule, provenance=PROVENANCE
     )
@@ -130,10 +130,13 @@ async def test_a_rule_is_installed_at_its_fact_in_the_chain_that_installed_it(
             "app:deploys": code,
             "chat:deploys": stored,
         }
-    assert (await relayr.rule_statuses())[1] == RuleStatus(
+    undescribed, described = await relayr.rule_statuses()
+    assert undescribed.description == ""
+    assert described == RuleStatus(
         rule="chat:deploys",
         origin="stored",
         version=1,
+        description="Tell the thread of each deploy",
         enabled=True,
         cursor=2,
         lag=0,

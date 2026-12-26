@@ -7,7 +7,7 @@ command, loads it into a :class:`State`, calls :func:`artifactr.core.commit`, an
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from types import MappingProxyType
 from typing import Annotated, Any, Literal
 
@@ -41,6 +41,10 @@ from artifactr.core.patches import Patch
 from artifactr.core.tagged import tag_required
 
 # ─── entities ─────────────────────────────────────────────────────────────────
+
+
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+"""``clears_to`` of a compaction that cleared nothing: no result is as old."""
 
 
 class Compaction(BaseModel):
@@ -92,12 +96,22 @@ class Compaction(BaseModel):
     """What a person did to ``made_from`` to make this version, or ``None`` for a compaction."""
 
     made_from: CompactionId | None = None
+    undone_at: CompactionId | None = None
     told_under: CompactionId | None = None
 
     @property
-    def mark(self) -> CompactionId:
-        """What it is told of an artifact is marked with; under another, it is told again."""
-        return self.told_under or self.compaction_id
+    def whole(self) -> bool:
+        """Whether nothing is left out by it: the last compaction was undone (ADR-0117)."""
+        return self.summarizes_to is None and self.clears_to == EPOCH
+
+    @property
+    def mark(self) -> CompactionId | None:
+        """What it is told of an artifact is marked with; under another, it is told again.
+
+        ``None`` marks what was told before any compaction, which holds again once the messages
+        are whole.
+        """
+        return None if self.whole else self.told_under or self.compaction_id
 
 
 class Cut(BaseModel):
@@ -147,7 +161,18 @@ class Cut(BaseModel):
 
     room: bool = True
     """Whether the thread could take another message and answer it afterwards, as far as is known.
-    An edit that makes it longer is refused where it couldn't."""
+    An edit or an undo that makes it longer is refused where it couldn't."""
+
+    compacts: bool = False
+    """Whether the thread would then be compacted by itself before its next turn (ADR-0114), as far
+    as is known: an undo that makes it longer is refused where it would."""
+
+    busy: bool = False
+    """Whether a turn is under way, whose size isn't counted until it ends: an undo that makes the
+    thread longer is refused then."""
+
+    puts_back: Compaction | None = None
+    """The version an undo names, as the log has it: the workspace reads it as it commits."""
 
 
 class Thread(BaseModel):

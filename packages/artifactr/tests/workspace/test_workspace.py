@@ -734,6 +734,8 @@ NUL_CALLS: dict[str, NulCall] = {
     "run": lambda w, ws: ws.run(NUL),
     "runs": lambda w, ws: ws.runs(thread_id=NUL),
     "history": lambda w, ws: ws.history(NUL),
+    "version: thread": lambda w, ws: ws.version(NUL, "cmp_1"),
+    "version: id": lambda w, ws: ws.version("thr_1", NUL),
     "thread_usage": lambda w, ws: ws.thread_usage(NUL),
     "kept_context: id": lambda w, ws: ws.kept_context(NUL),
     "kept_context: model": lambda w, ws: ws.kept_context("thr_1", model=NUL),

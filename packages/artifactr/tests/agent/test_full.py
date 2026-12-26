@@ -34,6 +34,7 @@ from artifactr.core import (
     SetThreadSetting,
     StopRun,
     ThreadSettingKey,
+    UndoCompaction,
     acting_for,
     new_id,
     new_message_id,
@@ -59,6 +60,7 @@ from tests.agent.test_compacts_itself import (
     MakeRoom,
     Port,
     Room,
+    Step,
     capped,
     fails,
     making,
@@ -494,7 +496,8 @@ async def test_a_compaction_that_frees_little_is_one_too(make: MakeRoom) -> None
 
 
 async def test_a_thread_compacted_while_its_last_run_went_on_isnt_refused(make: MakeRoom) -> None:
-    """The run's last request may have been sent before, and its count is of the longer thread."""
+    """The run's last request was sent before, so its count is of the longer thread, and what the
+    compaction took out is taken off."""
     room = await filled(make, **capped(12_000))
     room.held = Gate()
     first = await say(room)
@@ -503,7 +506,7 @@ async def test_a_thread_compacted_while_its_last_run_went_on_isnt_refused(make: 
     room.held.release.set()
     await accepted(room, first)
     assert (await limit(room, "context-max", MAXIMUM)).ok
-    assert await room.used() > MAXIMUM - 500
+    assert await room.used() < MAXIMUM - 500
     await accepted(room, await say(room))
 
 
@@ -1144,3 +1147,154 @@ async def test_what_isnt_known_of_a_thread_refuses_no_edit(make: MakeRoom) -> No
     of = (await room.compactions())[-1].compaction_id
     edit = EditSummary(thread_id=room.thread.id, of=of, adds=("x" * 400,) * 20)
     assert (await do(room, edit)).ok
+
+
+# ─── undoing a compaction (ADR-0117) ──────────────────────────────────────────
+
+
+async def undoes(room: Room, to: str | None = None) -> str:
+    """Undo what is in effect, and say why it wasn't."""
+    of = (await room.compactions())[-1].compaction_id
+    result = await do(room, UndoCompaction(thread_id=room.thread.id, of=of, to=to))
+    return "" if result.ok else str((result.rejection or {})["reason"])
+
+
+async def test_a_full_thread_that_was_compacted_and_undone_is_full_again(make: MakeRoom) -> None:
+    room = await make()
+    assert (await limit(room, "compact:auto", value=False)).ok
+    await room.turn(1_400)
+    while (left := MAXIMUM - 1_100 - await room.used()) > 50:
+        await room.turn(min(left - 20, 1_400))
+    message = words(9, 1_000)
+    refused(await say(room, message))
+    assert (await do(room, CompactThread(thread_id=room.thread.id))).ok
+    assert await undoes(room) == ""
+    refused(await say(room, message))
+    await accepted(room, await say(room))
+
+
+async def test_a_full_thread_stays_full_when_a_version_a_line_shorter_is_put_back(
+    make: MakeRoom,
+) -> None:
+    """It is shorter than what was counted, as a compacted thread is, but no compaction since."""
+    room = await summarized(make, MAXIMUM - 3_000)
+    before = (await room.compactions())[-1].compaction_id
+    assert await edits(room, "Ask Dana.") == ""
+    while (left := MAXIMUM - 700 - await room.used()) > 50:
+        await room.turn(min(left - 20, 1_400))
+    message = words(9, 400)
+    refused(await say(room, message))
+    assert await undoes(room, before) == ""
+    refused(await say(room, message))
+    await accepted(room, await say(room))
+
+
+async def test_what_an_undo_puts_back_counts_when_a_message_is_posted(make: MakeRoom) -> None:
+    """The thread was counted when it was compacted, so what came back is an estimate."""
+    room = await summarized(make, 5_000)
+    [compaction] = await room.compactions()
+    back = compaction.tokens_before - compaction.tokens_after
+    assert back > 1_000
+    message = words(9, MAXIMUM - await room.used() - 1_200)
+    assert await undoes(room) == ""
+    refused(await say(room, message))
+    await accepted(room, await say(room))
+
+
+async def test_compacted_again_after_an_undo_the_next_message_goes_through(make: MakeRoom) -> None:
+    """And so it does where the undo itself is undone: that is the compaction, made since."""
+    room = await make()
+    assert (await limit(room, "compact:auto", value=False)).ok
+    await room.turn(1_400)
+    while (left := MAXIMUM - 1_100 - await room.used()) > 50:
+        await room.turn(min(left - 20, 1_400))
+    assert (await do(room, CompactThread(thread_id=room.thread.id))).ok
+    [compaction] = await room.compactions()
+    assert await undoes(room) == ""
+    assert await undoes(room, compaction.compaction_id) == ""
+    await accepted(room, await say(room, words(9, 1_000)))
+
+
+async def test_no_undo_is_taken_where_the_thread_couldnt_answer_after_it(make: MakeRoom) -> None:
+    room = await summarized(make, MAXIMUM - 1_200)
+    log = await room.log()
+    assert await undoes(room) == "no_room"
+    assert await room.log() == log
+
+
+async def test_a_thread_that_compacts_by_itself_is_not_undone_to_where_it_would_again(
+    make: MakeRoom,
+) -> None:
+    """Nearly every compaction by itself is undone after its settings are, in one press."""
+    room = await make()
+    while not (made := await room.compactions()):
+        await room.turn(1_400)
+    assert made[0].automatic is not None
+    assert await undoes(room) == "would_compact"
+    assert (await limit(room, "compact:auto", value=False)).ok
+    assert await undoes(room) == ""
+    await accepted(room, await say(room, "Go on."))
+    assert len(await room.compactions()) == 2, "the compaction, and that it was undone"
+
+
+@pytest.mark.parametrize("said", [300, 1_100, 1_200, 1_350])
+async def test_an_undo_that_is_taken_holds_for_the_next_message(make: MakeRoom, said: int) -> None:
+    """Whatever room there is: where the next one would compact the thread, it wasn't taken. At
+    1,200 the thread itself would be under its start, and a message more wouldn't."""
+    room = await make()
+    for _ in range(4):
+        await room.turn(said)
+    assert (await do(room, CompactThread(thread_id=room.thread.id))).ok
+    for _ in range(2):
+        await room.turn(said)
+    made = len(await room.compactions())
+    reason = await undoes(room)
+    assert reason == ("would_compact" if said >= 1_200 else "")
+    await accepted(room, await say(room, words(9, 400)))
+    assert len(await room.compactions()) == made + (reason == "")
+
+
+async def test_once_undone_a_summary_that_came_to_nothing_before_is_no_reason_not_to_ask(
+    make: MakeRoom,
+) -> None:
+    """What it was to cover is there again with more before it, so compacting may help after all."""
+    room = await make(**capped())
+    assert (await limit(room, "compact:auto", value=False)).ok
+    for tokens in (500, 500, 500, 500):
+        await room.turn(tokens)
+    assert (await do(room, CompactThread(thread_id=room.thread.id))).ok
+    while (left := MAXIMUM - 2_400 - await room.used()) > 50:
+        await room.turn(min(left - 20, 1_400))
+    room.writes = nothing
+    assert not (await do(room, CompactThread(thread_id=room.thread.id))).ok
+    message = words(9, 2_000)
+    assert "compact" not in refused(await say(room, message))["ways"], "it has just been tried"
+    assert await undoes(room) == ""
+    assert "compact" in refused(await say(room, message))["ways"]
+
+
+@pytest.mark.parametrize("read", [False, True], ids=["not-read-by-the-turn", "read-by-it"])
+async def test_a_thread_compacted_during_a_turn_and_undone_after_it_is_as_full_as_it_was(
+    make: MakeRoom, *, read: bool
+) -> None:
+    """The turn's last request may have been sent before the thread was compacted, or after."""
+    room = await make()
+    assert (await limit(room, "compact:auto", value=False)).ok
+    await room.turn(1_400)
+    while (left := MAXIMUM - 1_300 - await room.used()) > 50:
+        await room.turn(min(left - 20, 1_400))
+    message = words(9, 1_000)
+    refused(await say(room, message))
+    whole = await room.used()
+    room.held = Gate()
+    steps: list[Step] = [("look_up", {"tokens": 10}), "Ok."] if read else ["Ok."]
+    turn = await room.begin(20, *steps)
+    await room.held.entered.wait()
+    assert (await do(room, CompactThread(thread_id=room.thread.id))).ok
+    room.held.release.set()
+    await turn.wait()
+    await rest(room)
+    assert await undoes(room) == ""
+    assert whole <= await room.used() < whole + 250, "as before it, and what the turn added"
+    refused(await say(room, message))
+    await accepted(room, await say(room))

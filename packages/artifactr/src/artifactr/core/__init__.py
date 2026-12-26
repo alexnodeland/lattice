@@ -51,6 +51,7 @@ from artifactr.core.commands import (
     SetThreadMode,
     SetThreadSetting,
     ThreadMode,
+    UndoCompaction,
 )
 from artifactr.core.context import (
     PAGE,
@@ -63,6 +64,7 @@ from artifactr.core.context import (
     takes_more,
     thread_context,
     thread_usage,
+    would_compact,
 )
 from artifactr.core.errors import (
     AboveCeiling,
@@ -456,6 +458,7 @@ __all__ = [
     "ToolReturned",
     "TraceId",
     "TurnTarget",
+    "UndoCompaction",
     "UnknownEvent",
     "UnsupportedProtocol",
     "UnwatchArtifact",
@@ -516,4 +519,5 @@ __all__ = [
     "takes_more",
     "thread_context",
     "thread_usage",
+    "would_compact",
 ]

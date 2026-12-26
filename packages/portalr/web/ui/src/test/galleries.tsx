@@ -226,7 +226,7 @@ export function AdminGallery() {
     >
       <PageHeader title="acme" meta="How the tenant is doing" />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <StatCard title="Members" figure="5">
+        <StatCard title="Members" link={<a href="#members" />} figure="5">
           4 people and 1 service principal
         </StatCard>
         <StatCard title="Feedback" figure="1,000+">

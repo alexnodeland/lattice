@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.2](https://github.com/alexnodeland/lattice/compare/artifactr-v0.25.1...artifactr-v0.25.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* tell a call sent back to be tried again from a result, as pydantic-ai 2.60 and later keep it ([#1832](https://github.com/alexnodeland/lattice/issues/1832)) ([d92a956](https://github.com/alexnodeland/lattice/commit/d92a956cce813d816c35186964a03fb211bf3a2e))
+
 ## [0.25.1](https://github.com/alexnodeland/lattice/compare/artifactr-v0.25.0...artifactr-v0.25.1) (2026-12-26)
 
 

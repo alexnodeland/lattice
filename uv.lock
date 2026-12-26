@@ -3380,7 +3380,7 @@ wheels = [
 
 [[package]]
 name = "portalr"
-version = "0.37.0"
+version = "0.38.0"
 source = { editable = "packages/portalr" }
 dependencies = [
     { name = "fastapi" },
@@ -4158,7 +4158,7 @@ wheels = [
 
 [[package]]
 name = "reflexr"
-version = "0.9.0"
+version = "0.10.0"
 source = { editable = "packages/reflexr" }
 dependencies = [
     { name = "cronsim" },

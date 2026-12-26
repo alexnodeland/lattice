@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.39.0...portalr-v0.40.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** what waits in the Inbox is answered in the Inbox ([#1809](https://github.com/alexnodeland/lattice/issues/1809)) ([31dc5f2](https://github.com/alexnodeland/lattice/commit/31dc5f29660615d6a9a5a79727e2d6cf3b27a07e))
+
 ## [0.39.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.38.0...portalr-v0.39.0) (2026-12-26)
 
 

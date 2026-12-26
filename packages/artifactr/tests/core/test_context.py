@@ -73,9 +73,10 @@ def ended(
     *steps: StepUsage,
     run_id: str = "r1",
     status: Literal["completed", "stopped", "failed"] = "completed",
+    reason: str | None = None,
 ) -> RunEnded:
     usage = RunUsage(requests=len(steps), steps=steps)
-    return RunEnded(run_id=run_id, thread_id="t1", status=status, usage=usage)
+    return RunEnded(run_id=run_id, thread_id="t1", status=status, usage=usage, reason=reason)
 
 
 def test_a_thread_no_request_has_measured_has_only_an_estimate_of_what_was_said() -> None:
@@ -604,6 +605,26 @@ def test_a_run_the_thread_kept_nothing_of_measures_nothing_of_what_it_kept(
     assert thread_usage(log(*kept, *lost)).measured_tokens == 9_900
     assert thread_usage(log(*kept, *lost), kept=True).measured_tokens == 4_000
     assert thread_usage(log(*lost), kept=True).measured_tokens is None
+
+
+def test_a_run_stopped_at_its_limit_of_requests_kept_its_messages_and_counts() -> None:
+    """The history keeps all of its messages (ADR-0119), so the next request carries them."""
+    kept = (started(), ended(step(4_000, 0)))
+    limit = ended(step(9_900, 0), run_id="r2", status="stopped", reason="turn_requests")
+    assert thread_usage(log(*kept, started("r2"), limit), kept=True).measured_tokens == 9_900
+    assert thread_usage(log(started("r2"), limit), kept=True).measured_tokens == 9_900
+
+
+@pytest.mark.parametrize(
+    ("status", "reason"),
+    [("stopped", None), ("stopped", "other"), ("failed", None), ("failed", "turn_requests")],
+)
+def test_only_a_stop_at_the_limit_of_requests_kept_its_messages(
+    status: Literal["stopped", "failed"], reason: str | None
+) -> None:
+    kept = (started(), ended(step(4_000, 0)))
+    lost = (started("r2"), ended(step(9_900, 0), run_id="r2", status=status, reason=reason))
+    assert thread_usage(log(*kept, *lost), kept=True).measured_tokens == 4_000
 
 
 def test_an_answer_that_may_hold_thinking_is_told_from_one_that_doesnt() -> None:

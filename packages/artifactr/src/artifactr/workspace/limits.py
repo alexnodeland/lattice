@@ -32,6 +32,7 @@ from lattice_core.settings import (
     COMPACT_KEEP,
     CONTEXT_MAX,
     KNOWN_SETTINGS,
+    TURN_REQUESTS,
     AmountMap,
     Amounts,
     FailedRead,
@@ -50,6 +51,7 @@ _DECLARED: Final = {key: KNOWN_SETTINGS[key] for key in _OURS}
 """lattice-core's own. ``context-max`` is each application's, over the models it offers."""
 
 
+_TURN_REQUESTS: Final = KNOWN_SETTINGS[TURN_REQUESTS]
 _KEYS: Final = (*_OURS, CONTEXT_MAX)
 _NO_MAXIMUM: Final = AmountMap()
 """What ``context-max`` is where no layer sets one, and where the application declares none."""
@@ -138,6 +140,25 @@ class Limits:
             window=window,
             unread=unread,
         )
+
+    async def turn_requests(
+        self, tenant_id: TenantId, workspace_id: WorkspaceId, person: str | None
+    ) -> int:
+        """The most requests to the model one turn may make, for the person it acts for.
+
+        It is the setting's value for them: the operator's, lowered by their tenant, workspace
+        and own layers (lattice ADR-0051). With no person, the workspace's. A key the port
+        doesn't know, or can't read, has what lattice-core declares.
+
+        Raises:
+            TypeError: If the settings' port answers with a value that isn't a number.
+        """
+        declared = _TURN_REQUESTS.default
+        found = await self._ask(tenant_id, workspace_id, person, (TURN_REQUESTS,))
+        limit = found.get(TURN_REQUESTS, declared)
+        if isinstance(limit, bool) or not isinstance(limit, int):
+            raise TypeError(f"{TURN_REQUESTS} is a number")
+        return limit
 
     async def ceiling(
         self, tenant_id: TenantId, workspace_id: WorkspaceId, command: SetThreadSetting

@@ -27,7 +27,14 @@ from pydantic_ai import (
 from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.toolsets import AbstractToolset
 
-from artifactr.agent import ArtifactWorkspace, Session, thread_caller
+from artifactr.agent import (
+    ArtifactWorkspace,
+    Runner,
+    Session,
+    TurnRequestsReached,
+    function_model,
+    thread_caller,
+)
 from artifactr.core import (
     Actor,
     AnswerDeferred,
@@ -45,7 +52,14 @@ from artifactr.core import (
     UserActor,
     acting_for,
 )
-from artifactr.workspace import Access, Authorize, InMemoryStorage, Workspace, Workspaces
+from artifactr.workspace import (
+    Access,
+    Authorize,
+    InMemoryStorage,
+    Limits,
+    Workspace,
+    Workspaces,
+)
 from lattice_core.agents import toolset
 from lattice_core.approvals import (
     Answer,
@@ -72,7 +86,7 @@ from lattice_core.capabilities import (
 from lattice_core.capabilities import Gate as ActionGate
 from lattice_core.enforcement import Enforcer, FakeAudit, FakeCounter, FixedCeilings, FixedTaint
 from lattice_core.integrations import Defaults
-from lattice_core.settings import SettingsDefaults
+from lattice_core.settings import TURN_REQUESTS, SettingsDefaults
 from lattice_core.taint import Clean, Taint
 from tests.agent.conftest import ALICE, Gate, MakeRunner, Script, ask, call, in_words, say, started
 from tests.artifact_types import Checklist, Note
@@ -840,6 +854,37 @@ async def test_a_run_that_fails_before_it_pauses_withdraws_the_approval_it_asked
     assert (await ws.run(handle.run_id)).status == "failed"
     [approval] = store.all()
     assert (approval.state, approval.reason) == ("withdrawn", "its run failed")
+
+
+async def test_a_turn_that_reaches_its_limit_before_it_pauses_withdraws_the_approval_it_asked() -> (
+    None
+):
+    store = Store()
+    sub = Agent(function_model(lambda messages, info: say("Helped.")))
+
+    async def delegate(ctx: RunContext[Session[Gate]]) -> str:
+        """Ask a sub-agent that counts into the turn's one request, which has gone."""
+        return (await sub.run("Help.", usage=ctx.usage, usage_limits=ctx.usage_limits)).output
+
+    limits = Limits(SettingsDefaults(operator={TURN_REQUESTS: 1}))
+    ws = await Workspaces(InMemoryStorage(), limits=limits).open("tenant", "ws", actor=ALICE)
+    thread = await ws.create_thread("Launch")
+    runner = Runner(
+        World(store).agent(_both(), tools=_alongside(delegate)), app=Gate(), approvals=store
+    )
+    handle = (await runner.send(ws, thread.id, "Publish the weekly note")).run
+    assert handle is not None
+    with pytest.raises(TurnRequestsReached):
+        await handle.wait()
+    await runner.drain()
+    await runner.aclose()
+    run = await ws.run(handle.run_id)
+    assert (run.status, run.pending) == ("stopped", ())
+    [approval] = store.all()
+    assert (approval.state, approval.reason) == (
+        "withdrawn",
+        "its turn reached its limit of requests",
+    )
 
 
 async def test_one_answered_before_its_run_stopped_is_left_as_it_was_answered(

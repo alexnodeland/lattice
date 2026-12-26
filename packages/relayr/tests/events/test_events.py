@@ -162,6 +162,29 @@ DEFAULT_SET = [
     ),
     pytest.param(
         envelope(
+            a.RunEnded(
+                run_id="run_1",
+                thread_id="thr_1",
+                status="stopped",
+                reason="turn_requests",
+                limit=50,
+            ),
+            actor=AGENT,
+            thread_id="thr_1",
+            run_id="run_1",
+        ),
+        TurnEnded(
+            author=AGENT,
+            thread_id="thr_1",
+            turn_id="run_1",
+            status="stopped",
+            reason="turn_requests",
+            limit=50,
+        ),
+        id="turn_ended_at_its_limit",
+    ),
+    pytest.param(
+        envelope(
             a.FeedbackGiven(
                 feedback_type="helpfulness",
                 target=a.ThreadTarget(thread_id="thr_1"),

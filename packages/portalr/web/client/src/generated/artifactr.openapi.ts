@@ -1353,6 +1353,8 @@ export interface components {
         RunEnded: {
             /** Error */
             error?: string | null;
+            /** Limit */
+            limit?: number | null;
             /** Reason */
             reason?: string | null;
             run_id: components["schemas"]["RunId"];

@@ -14,6 +14,7 @@ from lattice_core.settings import (
     CONTEXT_MAX,
     KNOWN_SETTINGS,
     TIERS,
+    TURN_REQUESTS,
     AmountMap,
     Amounts,
     FailedRead,
@@ -62,6 +63,7 @@ def test_exactly_the_chats_settings_are_a_persons() -> None:
         COMPACT_HOW,
         COMPACT_KEEP,
         CONTEXT_MAX,
+        TURN_REQUESTS,
     }
 
 
@@ -321,6 +323,7 @@ def test_only_a_chats_numbers_and_preferences_fail_to_the_base() -> None:
         COMPACT_HOW,
         COMPACT_KEEP,
         CONTEXT_MAX,
+        TURN_REQUESTS,
     }
 
 
@@ -377,3 +380,17 @@ def test_a_failed_read_answers_as_any_other_and_can_be_told_from_one() -> None:
     assert failed == {COMPACT_AUTO: False}
     assert isinstance(failed, FailedRead)
     assert not isinstance({COMPACT_AUTO: False}, FailedRead)
+
+
+def test_a_turns_requests_are_a_number_each_layer_only_lowers() -> None:
+    requests = KNOWN_SETTINGS[TURN_REQUESTS]
+    assert (requests.kind, requests.default, requests.lowest) == (IntRange(1, 1000), 50, "person")
+    assert requests.fails_to == "base"
+    assert requests.narrow(50, 20) == 20, "a lower layer lowers it"
+    assert requests.narrow(20, 50) == 20, "and never raises it"
+    assert requests.settable_by("person")
+    for bad in (0, 1001, True, "50"):
+        with pytest.raises(ValueError, match=r"whole number|from 1 to 1000"):
+            requests.value(bad)
+    assert failed_read(requests, None) == 50, "an unreadable store gives the default"
+    assert failed_read(requests, 30) == 30, "or the operator's value"

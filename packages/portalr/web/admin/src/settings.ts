@@ -5,7 +5,7 @@
  * applies instead.
  */
 
-import { type createQueries, type GrantrApi, type Names, workspaceOf } from "@portalr/client";
+import { type createQueries, type GrantrApi, type Names, WAYS, workspaceOf } from "@portalr/client";
 import { actor } from "./audit";
 import { numbers } from "./format";
 
@@ -109,11 +109,7 @@ export function brieflyIn(kind: SettingState["kind"], value: Said): string {
  * lattice-core declares has them.
  */
 const CHOICES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  "compact:how": {
-    newest: "Newest part whole",
-    fade: "Fading with age",
-    words: "Nothing summarized",
-  },
+  "compact:how": WAYS,
 };
 
 const SETTERS = {

@@ -12,7 +12,10 @@ from artifactr.workspace import DIRECT_WRITES
 from lattice_core.approvals import ADMIN_HIGH_DIFFERENT
 from lattice_core.settings import CONTEXT_MAX, KNOWN_SETTINGS, Choice
 
-SETTINGS_TS = Path(__file__).parents[1] / "packages/portalr/web/admin/src/settings.ts"
+WEB = Path(__file__).parents[1] / "packages/portalr/web"
+SETTINGS_TS = WEB / "admin/src/settings.ts"
+WAYS_TS = WEB / "client/src/compacting.ts"
+"""A choice's short names, which the app says too where a chat has its own value."""
 
 
 # And those each application declares over its own: artifactr's over its kinds (ADR-0009), the
@@ -47,10 +50,12 @@ def test_every_name_of_a_declared_choice_has_a_short_one_in_admin() -> None:
     source = SETTINGS_TS.read_text()
     table = source[source.index("const CHOICES") :]
     table = table[: table.index("\n};")]
-    short = {
-        key: set(re.findall(r"(\w+): \"", names))
-        for key, names in re.findall(r'"([^"]+)": \{([^}]+)\}', table)
+    ways = WAYS_TS.read_text()
+    shared = {
+        name: set(re.findall(r"(\w+): \"", names))
+        for name, names in re.findall(r"export const (\w+)[^=]*= \{([^}]+)\}", ways)
     }
+    short = {key: shared[name] for key, name in re.findall(r'"([^"]+)": (\w+),', table)}
     declared = {
         key: set(setting.kind.options)
         for key, setting in KNOWN_SETTINGS.items()

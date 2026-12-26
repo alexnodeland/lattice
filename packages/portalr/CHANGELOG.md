@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.40.0...portalr-v0.41.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** automations say what they are for, and a page that can't be read keeps its frame ([#1816](https://github.com/alexnodeland/lattice/issues/1816)) ([a7d46ba](https://github.com/alexnodeland/lattice/commit/a7d46bab3cbdd17ba84b83738b86079f3c949325))
+
 ## [0.40.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.39.0...portalr-v0.40.0) (2026-12-26)
 
 

@@ -1,6 +1,6 @@
 # ADR-0119: A turn that reaches its limit of requests stops, keeps its work and says so
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 

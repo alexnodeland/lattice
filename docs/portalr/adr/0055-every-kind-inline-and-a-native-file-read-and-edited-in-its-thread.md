@@ -1,6 +1,6 @@
 # ADR-0055: Every kind inline in its thread, and a native file read and edited there
 
-**Status:** Accepted; [ADR-0111](0111-a-files-own-page-opens-on-the-file.md) (Proposed) would amend it (the editor's place on a file's own page)
+**Status:** Accepted, amended by [ADR-0084](0084-several-portal-origins-an-allow-list-aliases-and-a-union-policy.md) (the editors' origins in `frame-src`) and [ADR-0111](0111-a-files-own-page-opens-on-the-file.md) (the editor's place on a file's own page)
 **Date:** 2026-10-20
 **Deciders:** Alex Nodeland
 **Note:** ADR-0053 is the chat's questions and ADR-0054 readable revisions (#431), decided beside this one.

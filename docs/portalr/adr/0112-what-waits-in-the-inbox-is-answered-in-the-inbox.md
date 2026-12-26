@@ -1,6 +1,6 @@
 # ADR-0112: What waits in the Inbox is answered in the Inbox
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md) (what the Inbox lists, and its way to the tenant's approvals) and [ADR-0093](0093-approvals-on-their-own-page-and-a-confirmation-on-admins-confirm-page-alone.md) (where the approvals waiting for the reader are listed)

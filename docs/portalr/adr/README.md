@@ -121,5 +121,6 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0113](0113-automations-say-what-they-are-for-and-a-page-that-cant-be-read-keeps-its-frame.md) | Automations say what they are for, and a page that can't be read keeps its frame | Proposed |
 | [0114](0114-an-admin-page-opens-on-what-it-is-about.md) | An admin page opens on what it is about | Proposed |
 | [0116](0116-the-message-box-runs-a-line-that-is-a-command.md) | The message box runs a line that is a command, and sends every other | Proposed |
+| [0117](0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md) | A chat says where it was compacted, and opens what its agent reads there | Proposed |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

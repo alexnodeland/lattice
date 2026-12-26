@@ -125,6 +125,7 @@ nav:
   - adr/0111-a-files-own-page-opens-on-the-file.md
   - adr/0112-what-waits-in-the-inbox-is-answered-in-the-inbox.md
   - adr/0113-automations-say-what-they-are-for-and-a-page-that-cant-be-read-keeps-its-frame.md
+  - adr/0116-the-message-box-runs-a-line-that-is-a-command.md
 - RFCs:
   - rfcs/README.md
   - rfcs/0001-v0.1-implementation-plan.md

@@ -25,6 +25,7 @@ import type { Values } from "./artifactr-ui";
 import { kindIn } from "./artifacts";
 import { Button, ButtonLink } from "./button";
 import { cn } from "./cn";
+import { begunBy, CommandList, type ComposerCommand, commandIn } from "./composer-commands";
 import { CopyButton } from "./copy-button";
 import { Disclosure } from "./disclosure";
 import { draftKey, store, stored } from "./drafts";
@@ -591,12 +592,16 @@ function wraps(box: HTMLTextAreaElement): boolean {
   return words > 1.5 * Number.parseFloat(lineHeight);
 }
 
+/** A box that does nothing itself: one list, so that it is the same from one drawing to the next. */
+const NO_COMMANDS: readonly ComposerCommand[] = [];
+
 /**
  * Write a message: Enter sends it, Shift+Enter starts a new line, and composing text waits. It is
  * one line, what it adds at its start and its options and Send at its end, the same at every width
  * (portalr ADR-0106); words that need more than that line take the box's whole width, over the
  * controls, and it grows with them, to a height, then scrolls (portalr ADR-0079). It clears as it
- * sends, as the thread shows the message at once; one refused comes back.
+ * sends, as the thread shows the message at once; one refused comes back. Given `commands`, a slash
+ * first lists them, and a line that is one is run, never sent (portalr ADR-0116).
  */
 export function Composer({
   onSend,
@@ -604,6 +609,7 @@ export function Composer({
   placeholder = "Message",
   attach,
   options,
+  commands = NO_COMMANDS,
   onFiles,
   keep = false,
   draft,
@@ -624,6 +630,8 @@ export function Composer({
   attach?: ReactNode;
   /** What the message is sent with, such as the chat's options, before Send. */
   options?: ReactNode;
+  /** What the box does itself, in the order to list it. */
+  commands?: readonly ComposerCommand[];
   /** Files dropped on the composer, where the page takes them. */
   onFiles?: (files: FileList) => void;
   /**
@@ -655,12 +663,14 @@ export function Composer({
       setTall(true);
     }
   }, [text, tall]);
-  // A message on its way is kept until it is answered: a reload meanwhile brings its words back.
+  // A message on its way, or a command, is kept until it is answered: a reload meanwhile, or a
+  // connection that closes, brings its words back.
+  const [doing, setDoing] = useState(false);
   useEffect(() => {
-    if (kept && (text || !pending)) {
+    if (kept && (text || !(pending || doing))) {
       store(kept, text);
     }
-  }, [kept, text, pending]);
+  }, [kept, text, pending, doing]);
   // A draft not yet sent: leaving the page, or reloading it, asks first.
   const drafted = text.trim() !== "";
   useEffect(() => {
@@ -679,9 +689,51 @@ export function Composer({
       removeEventListener("portalr:reload", reloading);
     };
   }, [drafted, kept]);
+  // The commands its words begin, and which is chosen: the first, once a letter says which is
+  // meant; none for a slash alone, where Enter chooses the first and runs nothing yet.
+  const list = useId();
+  const [at, setAt] = useState<number | null>(null);
+  const [shut, setShut] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const begun = shut ? NO_COMMANDS : begunBy(text, commands);
+  const chosen = at ?? (text.length > 1 ? 0 : -1);
+  const write = (words: string) => {
+    setText(words);
+    setAt(null);
+    setShut(false);
+    setSaid(null);
+  };
+  /** Finish a command's name, for what may follow it to be written, which is said until it is. */
+  function finish({ name, takes }: ComposerCommand) {
+    write(`/${name} `);
+    setSaid(takes ? `Add ${takes}, or send it as it is.` : null);
+  }
+  async function run({ name, run: does }: ComposerCommand, rest: string) {
+    write("");
+    setDoing(true);
+    // Run with the button, which is then disabled, the focus comes back to the words.
+    box.current?.focus();
+    const ran = (await does?.(rest)) ?? {
+      kept: true,
+      said: `You can't use /${name} in this chat.`,
+    };
+    if (ran.kept) {
+      setText((written) => written || `/${name} ${rest}`.trim());
+      setShut(true);
+    }
+    setDoing(false);
+    // It may have taken minutes: what was said since stays, where this has nothing to say.
+    if (ran.said) {
+      setSaid(ran.said);
+    }
+  }
   async function send() {
     const message = text.trim();
-    if (message && !pending) {
+    const command = commandIn(message, commands);
+    if (command) {
+      await run(command.command, command.rest);
+    } else if (message && !pending) {
+      setSaid(null);
       setText("");
       // Sent with the button, the focus comes back to the words: with nothing left to send the
       // button is disabled, and a disabled button would drop it (portalr ADR-0079).
@@ -702,12 +754,30 @@ export function Composer({
   }
   function key(event: KeyboardEvent<HTMLElement>) {
     // An input method's Enter chooses its candidate; it doesn't send.
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (event.nativeEvent.isComposing) {
+      return;
+    }
+    const one = begun[chosen];
+    if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      void send();
+      if (begun.length > 0 && !one) {
+        setAt(0);
+      } else {
+        void (one ? run(one, "") : send());
+      }
+    } else if (begun.length > 0 && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setAt(Math.max(0, Math.min(begun.length - 1, chosen + step)));
+    } else if (one && event.key === "Tab" && !event.shiftKey) {
+      event.preventDefault();
+      finish(one);
+    } else if (begun.length > 0 && event.key === "Escape") {
+      event.preventDefault();
+      setShut(true);
     }
   }
-  return (
+  const form = (
     <form
       className="flex flex-wrap items-center gap-1 as-glass-thick rounded-(--composer-radius) p-(--composer-pad) outline-offset-(--focus-offset) has-[textarea:focus-visible]:outline-(length:--focus-width) has-[textarea:focus-visible]:outline-focus data-over:outline-(length:--focus-width) data-over:outline-accent"
       onSubmit={submit}
@@ -745,12 +815,18 @@ export function Composer({
           render={<textarea rows={tall ? 3 : 1} enterKeyHint="send" aria-describedby={hint} />}
           value={text}
           placeholder={placeholder}
-          onValueChange={(value) => setText(String(value))}
+          onValueChange={(value) => write(String(value))}
           onKeyDown={key}
+          {...(begun.length > 0 && {
+            "aria-autocomplete": "list",
+            "aria-controls": list,
+            "aria-activedescendant": begun[chosen] && `${list}-${begun[chosen].name}`,
+          })}
           className="field-sizing-content max-h-64 min-h-10 resize-none bg-transparent px-2.5 py-2 text-base text-fg outline-none placeholder:text-muted data-disabled:cursor-not-allowed data-disabled:text-muted"
         />
         <span id={hint} className="sr-only">
           Enter sends, Shift+Enter starts a new line
+          {commands.length > 0 && ", a slash lists what this box can do"}
         </span>
       </Field.Root>
       {attach}
@@ -772,7 +848,34 @@ export function Composer({
           <Unsent reason={unsent} />
         </div>
       )}
+      {commands.length > 0 && (
+        <p
+          role="status"
+          className={
+            said === null ? "sr-only" : "order-last basis-full px-2.5 pb-1 text-muted text-xs"
+          }
+        >
+          {said ??
+            (begun.length > 0 && (begun.length === 1 ? "1 command" : `${begun.length} commands`))}
+        </p>
+      )}
     </form>
+  );
+  // Over the box and out of it: glass within glass would show the box's own colour, not the page's.
+  return commands.length === 0 ? (
+    form
+  ) : (
+    <div className="relative">
+      {begun.length > 0 && (
+        <CommandList
+          id={list}
+          commands={begun}
+          chosen={chosen}
+          onPress={(one) => (one.takes ? finish(one) : run(one, ""))}
+        />
+      )}
+      {form}
+    </div>
   );
 }
 

@@ -56,6 +56,18 @@ Feature: Chats
     And they have it compacted at 50 percent
     Then the chat's size says "Compacts by itself at 16,000, the mark."
 
+  Scenario: Lowering what a chat may use with a command
+    When they start the chat "Commands"
+    And they enter "/autocompact 16k"
+    Then the message box says "This chat may now use up to 16,000 tokens with this model."
+    When they enter "/context"
+    Then the chat's size says "Up to 16,000 tokens"
+
+  Scenario: Sending a line that only looks like a command
+    When they start the chat "Paths"
+    And they enter "/etc/hosts is wrong"
+    Then the chat has their message "/etc/hosts is wrong"
+
   Scenario: Accepting a proposal
     When they start the chat "Accepting"
     And they post "propose an edit"

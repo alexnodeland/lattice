@@ -403,7 +403,7 @@ test("a turn under way has a strip with Stop, which asks the run to stop", async
   expect(sent.at(-1)).toMatchObject({ type: "stop_run", run_id: "run_2" });
 });
 
-test("the thread's mode is switched in its head, where the reader may", async () => {
+test("whether the agent asks first is switched in the chat's options, where the reader may", async () => {
   const sent: { type: string; thread_id?: string; mode?: string }[] = [];
   const { screen } = await open(
     "/t/acme/w/notes/threads/thr_1",
@@ -414,9 +414,10 @@ test("the thread's mode is switched in its head, where the reader may", async ()
     },
     { artifactrLog: LOG },
   );
-  const mode = screen.getByRole("radiogroup", { name: "Agent mode" });
-  await expect.element(mode.getByRole("radio", { name: "Auto" })).toBeChecked();
-  await mode.getByRole("radio", { name: "Ask" }).click();
+  await screen.getByRole("button", { name: "Chat options" }).click();
+  const mode = screen.getByRole("radiogroup", { name: "Before it changes something" });
+  await expect.element(mode.getByRole("radio", { name: "Go ahead" })).toBeChecked();
+  await mode.getByRole("radio", { name: "Ask me" }).click();
   expect(sent.at(-1)).toMatchObject({
     type: "set_thread_mode",
     thread_id: "thr_1",

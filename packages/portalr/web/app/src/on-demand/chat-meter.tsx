@@ -16,7 +16,7 @@ import {
 } from "@portalr/client";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { DEFAULT } from "../model-memory";
+import { DEFAULT } from "../chat-model";
 
 /** From this share of the window on, a chat is nearly full, and the sentence says so. */
 export const NEARLY = 0.8;

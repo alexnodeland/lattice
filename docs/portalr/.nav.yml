@@ -117,6 +117,7 @@ nav:
   - adr/0103-the-portal-is-glass-over-a-coloured-light-with-round-shapes.md
   - adr/0104-on-screen-its-chats-files-and-automations-and-the-code-keeps-its-names.md
   - adr/0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md
+  - adr/0106-the-message-box-is-one-line-and-one-control-holds-what-a-message-is-sent-with.md
 - RFCs:
   - rfcs/README.md
   - rfcs/0001-v0.1-implementation-plan.md

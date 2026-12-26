@@ -18,3 +18,11 @@ export const FEEDBACK =
  */
 export const ASKING =
   "relative before:absolute before:top-(--question-pad) before:start-2 before:h-5 before:w-0.5 before:rounded-e-full before:bg-accent before:content-[''] before:forced-color-adjust-none forced-colors:before:bg-system-highlight";
+
+/**
+ * What a row's own control wears (portalr ADR-0108): with a mouse, hidden until the row is hovered
+ * or something in it holds the focus, or the control's popup is open; with a finger, always there.
+ * Hidden, it still takes its room and the keyboard still reaches it.
+ */
+export const REVEAL_ON_ROW =
+  "fine:opacity-0 fine:group-hover:opacity-100 fine:group-focus-within:opacity-100 fine:data-popup-open:opacity-100";

@@ -5,7 +5,7 @@ import { IconButton } from "./icon-button";
 import type { Glyph } from "./icons";
 import { glyphs } from "./icons";
 import { SheetHandle, sheetPopup, sheetPositioner, useSheet } from "./sheet";
-import { FEEDBACK } from "./states";
+import { FEEDBACK, REVEAL_ON_ROW } from "./states";
 
 /**
  * A menu of actions, and the look the kit's menus share: Base UI's Menu, on the surface. The item the keyboard or the
@@ -47,14 +47,15 @@ export function Menu({
   label,
   icon,
   trigger,
+  className,
   align = "end",
   items,
   triggerRef,
   open,
   onOpenChange,
 }: (
-  | { label: string; icon: Glyph; trigger?: never }
-  | { trigger: ReactElement; label?: never; icon?: never }
+  | { label: string; icon: Glyph; trigger?: never; className?: string }
+  | { trigger: ReactElement; label?: never; icon?: never; className?: never }
 ) & {
   /** Which edge of the button the menu lines up with: `start` for one at the start of a row. */
   align?: "start" | "end";
@@ -76,7 +77,9 @@ export function Menu({
     <BaseMenu.Root open={shown} onOpenChange={change}>
       <BaseMenu.Trigger
         ref={triggerRef}
-        render={trigger ?? <IconButton label={label} icon={icon} />}
+        render={
+          trigger ?? <IconButton label={label} icon={icon} {...(className && { className })} />
+        }
       />
       <BaseMenu.Portal>
         <BaseMenu.Positioner
@@ -117,4 +120,23 @@ export function Menu({
       </BaseMenu.Portal>
     </BaseMenu.Root>
   );
+}
+
+/**
+ * The menu of a row in a list (portalr ADR-0108): a "…" button, named for what it is the menu of
+ * ("Options for Kitchen plan"), that a mouse sees where the row is hovered or holds the focus, and
+ * while its menu is open, and a finger always sees. It takes its room at all times, so nothing in
+ * the row moves. The row it is in is a `group`, as `Row` and `SideItem` are.
+ */
+export function RowMenu({
+  label,
+  ...menu
+}: {
+  label: string;
+  items: readonly MenuItem[];
+  triggerRef?: Ref<HTMLButtonElement>;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  return <Menu {...menu} label={label} icon={glyphs.more} className={REVEAL_ON_ROW} />;
 }

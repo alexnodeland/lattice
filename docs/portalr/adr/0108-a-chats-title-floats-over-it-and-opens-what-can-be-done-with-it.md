@@ -1,6 +1,6 @@
 # ADR-0108: A chat's title floats over it and opens what can be done with it
 
-**Status:** Accepted, amended by [ADR-0109](0109-a-file-is-read-in-a-pane-beside-its-chat-and-is-one-box-wherever-it-is.md) (the button for the latest file) and on 2026-12-26 (see Amendment)
+**Status:** Accepted, amended by [ADR-0109](0109-a-file-is-read-in-a-pane-beside-its-chat-and-is-one-box-wherever-it-is.md) (the button for the latest file) and on 2026-12-26 (see its two Amendments)
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0040](0040-scenarios-against-a-generated-application-and-size-budgets.md) (the native files' add-on's ceiling), [ADR-0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md) (what floats at the top of a phone's chat), [ADR-0085](0085-polish-one-shape-per-part-and-what-is-folded.md) (a chat's page header and its overflow), [ADR-0098](0098-a-chats-menu-says-how-full-the-chat-is-in-words-with-a-bar-for-a-picture.md) and [ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) (the chat's size leaves its menu), [ADR-0022](0022-restricting-and-sharing-a-thread.md) (where sharing is reached)
@@ -59,3 +59,13 @@ As foreseen above, a chat can be renamed ([artifactr ADR-0118](../../artifactr/a
 - **It opens a small dialog** with the name in a field, selected, and Cancel and Save side by side. Its form is loaded the first time it is opened. The kit's `Dialog` takes an `action` for this: the button that does what the dialog is for, in the row of the one that closes it.
 - **The name changes once the log says so,** not as Save is pressed, so everyone who has the chat open sees the same name at the same time.
 - **The rows of the panel and of All chats have no menu,** so a chat is renamed from its own page. A menu on a row comes with projects ([RFC-0020](../../rfcs/0020-home-one-main-chat-a-feed-and-projects.md)), which need one to say which project a chat is in.
+
+## Amendment (2026-12-26): Rename from the lists ([#1763](https://github.com/alexnodeland/lattice/issues/1763))
+
+The last bullet of the amendment above is replaced: a row has a menu now, because renaming from the list is what people reach for, and the menu is the place RFC-0020's projects will add their items to.
+
+- **Each chat's row, in the panel and on the Chats page, has a "…" button** named for its chat ("Options for Kitchen plan"; "Untitled" where it has no name), whose menu holds **Rename…** and, later, more. It opens the dialog that the title's menu opens, whose field is empty for a chat with no name. The new name shows once the log says so, in every open list, as it does from the chat's page.
+- **With a mouse the button shows as the row is hovered or something in it holds the focus, and while its menu is open; with a finger it is always there.** It takes its room at all times, so no name moves as it shows: the panel's names stop short of it, and on the Chats page it stands in the chevron's place (the row's `corner`). It is outside the row's link, which still covers the row: the keyboard reaches the link, then the button, and the focus returns to the button when the dialog closes. The kit has it as `RowMenu`, and `SideItem` takes a `menu` as `Row` takes a `corner`.
+- **grantr is asked as the menu opens, not as the list is drawn,** about that chat alone and with the actions the chat's page asks (`CHAT_ACTIONS`), so a chat that has been open already has its answer, and one opened after it reads the same cache. Until it answers, the menu says "Checking…" and cannot be chosen from. For someone who may not post in the chat the menu closes and the row has no button from then on; where grantr can't be reached it says so, and the button stays for a second try. Every row has a button until it is known that it would offer nothing: a reader who may only read a chat sees the button once, on a chat they haven't opened.
+- **One dialog serves a list,** opened by whichever row's menu was used, so a list of hundreds has one dialog and not hundreds.
+- **Sizes:** the app's first page grows by about 300 bytes, from 209,877 to 210,174 of 212,000; its total, from 534,752 to 536,226 of 537,000.

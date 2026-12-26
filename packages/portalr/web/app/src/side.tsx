@@ -17,6 +17,7 @@ import {
 } from "@portalr/ui";
 import { Link, useMatchRoute } from "@tanstack/react-router";
 import { useMemo, useSyncExternalStore } from "react";
+import { useChatMenus } from "./chat-menu";
 import { readSeen, subscribeToSeen } from "./seen";
 import { useWorkspace } from "./workspace";
 
@@ -158,28 +159,33 @@ export function ChatsAtHand(params: Place) {
   const going = goingOn(useWorkspace().state);
   const chats = useChats();
   const moved = useMoved(params);
+  const { menu, dialog } = useChatMenus(params);
   return (
-    <SideList label="Chats" action={<NewChat {...params} />}>
-      {chats.slice(0, AT_HAND).map((chat) => (
-        <SideItem
-          key={chat.id}
-          moved={moved(chat)}
-          mark={going.get(chat.id)}
-          render={
-            <Link
-              to="/t/$tenant/w/$workspace/threads/$thread"
-              params={{ ...params, thread: chat.id }}
-            />
-          }
-        >
-          {chat.title || "Untitled"}
-        </SideItem>
-      ))}
-      {chats.length > 0 && (
-        <SideItem rest render={<Link to="/t/$tenant/w/$workspace/chats" params={params} />}>
-          All chats
-        </SideItem>
-      )}
-    </SideList>
+    <>
+      <SideList label="Chats" action={<NewChat {...params} />}>
+        {chats.slice(0, AT_HAND).map((chat) => (
+          <SideItem
+            key={chat.id}
+            moved={moved(chat)}
+            mark={going.get(chat.id)}
+            menu={menu(chat)}
+            render={
+              <Link
+                to="/t/$tenant/w/$workspace/threads/$thread"
+                params={{ ...params, thread: chat.id }}
+              />
+            }
+          >
+            {chat.title || "Untitled"}
+          </SideItem>
+        ))}
+        {chats.length > 0 && (
+          <SideItem rest render={<Link to="/t/$tenant/w/$workspace/chats" params={params} />}>
+            All chats
+          </SideItem>
+        )}
+      </SideList>
+      {dialog}
+    </>
   );
 }

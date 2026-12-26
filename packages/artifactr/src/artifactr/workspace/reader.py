@@ -21,16 +21,21 @@ class Reader:
     """Whether everybody's are, as the application's own jobs need."""
 
     within: frozenset[ThreadId] = frozenset()
-    """The threads the handle works in. With any, it reads a person's private chats and files only
-    if each of these threads is private to that person."""
+    """The threads the handle works in, which no handle made from it leaves. With any, it reads a
+    person's private chats and files only if each of these threads is private to that person."""
 
     def by(self, actor: Actor) -> "Reader":
         """The same where the actor is the person themself, and nobody's for anyone else.
 
-        An agent acting for the person is someone else: what it reads, others may be told.
+        An agent acting for the person is someone else: what it reads, others may be told. It stays
+        within its threads, whoever acts. A keeper's within some reads a person's own in them, as a
+        handle of theirs would: the threads say whether they are that person's.
         """
-        own = isinstance(actor, UserActor) and actor.id == self.person
-        return self if own else NOBODY
+        if isinstance(actor, UserActor) and (
+            actor.id == self.person or (self.everyone and self.within)
+        ):
+            return Reader(person=actor.id, within=self.within)
+        return Reader(within=self.within)
 
     def inside(self, thread_id: ThreadId) -> "Reader":
         """The same, narrowed to a thread as well."""

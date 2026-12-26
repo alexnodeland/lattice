@@ -767,14 +767,14 @@ class Runner[AppDepsT]:
         """
         listing = workspace.lend(_RUNNER)
         taken = [
-            await self._take_or_log(_runner(workspace, thread.id), thread.id)
+            await self._take_or_log(_runner(listing, thread.id), thread.id)
             for thread in await listing.threads()
         ]
         for run in await listing.runs(status="running"):
-            runner = _runner(workspace, run.thread_id)
+            runner = _runner(listing, run.thread_id)
             await self._sweep(runner, run.id, run.thread_id, again=True)
         for run in await listing.runs(status="paused"):
-            self._follow(_runner(workspace, run.thread_id), run)
+            self._follow(_runner(listing, run.thread_id), run)
         return [handle for handle in taken if handle is not None]
 
     async def _sweep(
@@ -866,6 +866,8 @@ class Runner[AppDepsT]:
             Forbidden: If the caller may not compact it.
             InvalidState: If there is nothing to clear, or nothing new since the last compaction.
         """
+        # What it finds is kept in the thread, so it is found as the thread's own work is.
+        workspace = workspace.acting_in(workspace.actor, command.thread_id)
         thread = await workspace.thread(command.thread_id)
         await workspace.check(Access(action=_COMPACT, thread_id=thread.id))
         runs = await workspace.runs(thread_id=thread.id)

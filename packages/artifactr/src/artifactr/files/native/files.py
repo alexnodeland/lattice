@@ -1220,7 +1220,7 @@ def _creator(ws: Workspace) -> Workspace:
     """
     actor = ws.actor
     if isinstance(actor, AgentActor) and actor.on_behalf_of is not None:
-        return ws.as_actor(actor.on_behalf_of)
+        return ws.acting_in(actor.on_behalf_of, actor.thread_id)
     return ws
 
 

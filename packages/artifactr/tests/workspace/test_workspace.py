@@ -41,6 +41,7 @@ from artifactr.core import (
     SetFocus,
     SetThreadSetting,
     StepUsage,
+    SystemActor,
     ThreadTarget,
     TurnTarget,
     UserActor,
@@ -707,13 +708,26 @@ async def _as_actor_with_nul(workspaces: Workspaces, ws: Workspace) -> None:
     ws.as_actor(UserActor(id=NUL))
 
 
+async def _acting_in_with_nul(_workspaces: Workspaces, ws: Workspace) -> None:
+    ws.acting_in(ALICE, NUL)
+
+
+async def _lend_with_nul(_workspaces: Workspaces, ws: Workspace) -> None:
+    ws.lend(SystemActor(name=NUL))
+
+
 NUL_CALLS: dict[str, NulCall] = {
     "open: tenant": lambda w, ws: w.open(NUL, "ws_1", actor=ALICE),
     "open: workspace": lambda w, ws: w.open("tenant_a", NUL, actor=ALICE),
     "open: actor": lambda w, ws: w.open("tenant_a", "ws_1", actor=UserActor(id=NUL)),
+    "keeper: tenant": lambda w, ws: w.keeper(NUL, "ws_1", actor=SystemActor()),
+    "keeper: workspace": lambda w, ws: w.keeper("tenant_a", NUL, actor=SystemActor()),
+    "keeper: actor": lambda w, ws: w.keeper("tenant_a", "ws_1", actor=SystemActor(name=NUL)),
     "list: tenant": lambda w, ws: w.list(NUL, actor=ALICE),
     "list: after": lambda w, ws: w.list("tenant_a", actor=ALICE, after=NUL),
     "as_actor": _as_actor_with_nul,
+    "acting_in": _acting_in_with_nul,
+    "lend": _lend_with_nul,
     "commit: text": lambda w, ws: ws.commit(CreateThread(title=NUL)),
     "may_set": lambda w, ws: ws.may_set(
         SetThreadSetting(thread_id=NUL, key="compact:auto", value=True)

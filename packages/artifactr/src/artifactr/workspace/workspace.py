@@ -77,6 +77,7 @@ from artifactr.core import (
     SetThreadSetting,
     State,
     SummaryUnchanged,
+    SystemActor,
     TenantId,
     Thread,
     ThreadCompacted,
@@ -406,7 +407,7 @@ class Workspaces:
         return await self._opened(tenant_id, workspace_id, actor, reader_of(actor))
 
     async def keeper(
-        self, tenant_id: TenantId, workspace_id: WorkspaceId, *, actor: Actor
+        self, tenant_id: TenantId, workspace_id: WorkspaceId, *, actor: SystemActor
     ) -> "Workspace":
         """Return a handle for the application's own jobs, which reads what is private too.
 
@@ -554,7 +555,8 @@ class Workspace:
         """Return a handle on the same workspace that acts as ``actor``, checked as it.
 
         It reads nothing private, unless ``actor`` is the person whose private chats and files this
-        handle reads. For an agent, or anyone else, at work in a thread, use :meth:`acting_in`.
+        handle reads, and it stays within the threads this one is narrowed to. For an agent, or
+        anyone else at work in a thread, use :meth:`acting_in`.
         """
         return self._with(actor, self._reader.by(actor))
 
@@ -566,9 +568,10 @@ class Workspace:
         any other thread it reads nothing private, so what a shared chat's agent says is never from
         what only one of its people may see.
         """
+        _check_text(thread_id)
         return self._with(actor, self._reader.inside(thread_id))
 
-    def lend(self, actor: Actor) -> "Workspace":
+    def lend(self, actor: SystemActor) -> "Workspace":
         """Return a handle that acts as ``actor`` and reads all that this one does.
 
         For the application's own look-ups before it knows the thread, such as a run by its id.
@@ -578,7 +581,10 @@ class Workspace:
 
     def _with(self, actor: Actor, reader: Reader) -> "Workspace":
         _check_text(actor)
-        return Workspace(self._context, self._scope, actor, reader)
+        made = Workspace(self._context, self._scope, actor, reader)
+        if actor == self._actor:
+            made._hides = self._hides  # what is hidden is asked of who acts, not of who reads
+        return made
 
     async def check(self, access: Access) -> None:
         """Ask ``authorize`` whether this handle's actor may take an action here.
@@ -623,7 +629,7 @@ class Workspace:
         """What this handle's actor may not see here: nothing without a ``hidden`` hook.
 
         The handle asks the hook once every ``hidden_refresh`` at most, so a request asks it
-        once; a handle derived from it, as by :meth:`as_actor`, asks afresh.
+        once; a handle derived from it for another actor, as by :meth:`as_actor`, asks afresh.
         """
         hook = self._context.hidden
         if hook is None:

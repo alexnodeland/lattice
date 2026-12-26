@@ -340,15 +340,19 @@ class Asked:
 
     @property
     def narrowed(self) -> bool:
-        """Whether its handle is narrowed to the thread it works in, as each at work must be.
+        """Whether its handle is narrowed to the thread it works in, and no other, as each must be.
 
-        The Runner alone may ask without: which threads there are, and which thread a run is in,
-        before it knows one to be narrowed to.
+        An agent's thread is its actor's. The Runner's is the one it asks about; it alone may ask
+        without one, which threads there are and which thread a run is in, before it knows one to
+        be narrowed to.
         """
+        within = self.reader.within
+        if isinstance(self.actor, AgentActor):
+            return within == {self.actor.thread_id}
         if self.access.thread_id is not None:
-            return self.access.thread_id in self.reader.within
+            return within == {self.access.thread_id}
         looking = self.access.action in {"artifactr:read_threads", "artifactr:read_runs"}
-        return bool(self.reader.within) or (looking and isinstance(self.actor, SystemActor))
+        return len(within) == 1 or (looking and not within)
 
 
 @pytest.fixture(autouse=True)

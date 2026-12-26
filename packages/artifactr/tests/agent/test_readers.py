@@ -13,7 +13,15 @@ from collections.abc import AsyncGenerator
 from pydantic_ai import DeferredToolRequests
 
 from artifactr.agent import Session
-from artifactr.core import Actor, AnswerDeferred, SystemActor, Thread, UserActor
+from artifactr.core import (
+    Actor,
+    AnswerDeferred,
+    CompactThread,
+    SystemActor,
+    Thread,
+    UserActor,
+    Visibility,
+)
 from artifactr.workspace import InMemoryStorage, Reader, Workspace, Workspaces
 from lattice_core.approvals import Answer, Subject, arguments_digest
 from tests.agent.conftest import (
@@ -31,6 +39,8 @@ from tests.agent.conftest import (
     started,
 )
 from tests.agent.test_approvals import ARGS, TOOL, Store, World, _completed
+from tests.agent.test_compaction import AGED, LINES, age
+from tests.artifact_types import Note
 
 BOB = UserActor(id="bob", name="Bob")
 
@@ -154,6 +164,23 @@ async def test_a_keepers_recovery_reads_in_each_chat_as_whose_it_is(
     assert _looking(asked, since) == {Reader(everyone=True)}, "it starts from everybody's lists"
 
 
+async def test_a_recovery_asks_once_what_is_hidden_from_the_runner_however_many_chats(
+    storage: InMemoryStorage, ws: Workspace, runners: MakeRunner
+) -> None:
+    for title in ("One", "Two", "Three"):
+        await ws.create_thread(title)
+    hears: list[Actor] = []
+
+    async def hidden(_tenant: str, _workspace: str, actor: Actor) -> Visibility:
+        hears.append(actor)
+        return Visibility()
+
+    workspaces = Workspaces(storage, hidden=hidden)
+    runner = runners(make_agent(Script()))
+    await runner.recover(await workspaces.keeper("tenant", "ws", actor=SystemActor()))
+    assert hears.count(SystemActor(name="runner")) == 1
+
+
 async def test_an_approval_a_keeper_follows_is_settled_inside_its_chat(
     storage: InMemoryStorage, thread: Thread, ws: Workspace, runners: MakeRunner, asked: list[Asked]
 ) -> None:
@@ -173,6 +200,19 @@ async def test_an_approval_a_keeper_follows_is_settled_inside_its_chat(
     await settled(thread.id, second)
     assert _readers(asked, since) == {Reader(everyone=True, within=frozenset({thread.id}))}
     assert not _looking(asked, since), "it knew the chat it was following in"
+
+
+async def test_a_person_compacts_a_chat_from_inside_it(
+    ws: Workspace, thread: Thread, runners: MakeRunner, asked: list[Asked]
+) -> None:
+    """What it finds goes into the chat's summary, so nothing private to them alone may."""
+    await ws.create(Note(text="\n".join(LINES)), artifact_id="n1")
+    runner = runners(make_agent(Script(*AGED), ask=True))
+    await age(runner, ws, thread)
+    since = len(asked)
+    await runner.compact(ws, CompactThread(thread_id=thread.id))
+    assert {each.reader for each in asked[since:]} == {_alice_in(thread)}
+    assert ALICE in [each.actor for each in asked[since:]]
 
 
 async def test_a_turn_that_ran_for_somebody_else_reads_nothing_of_whose_handle_it_came_from(

@@ -10,6 +10,7 @@ from artifactr.core import (
     SystemActor,
     UserActor,
     ValidationFailed,
+    Visibility,
 )
 from artifactr.workspace import Access, InMemoryStorage, Reader, Workspace, Workspaces
 
@@ -56,13 +57,13 @@ async def test_a_keepers_handle_is_opened_as_any_other() -> None:
 
     async def authorize(_t: str, _w: str | None, actor: Actor, access: Access) -> bool:
         asked.append((actor, access.action))
-        return actor != BOB
+        return actor != SystemActor(name="refused")
 
     workspaces = Workspaces(InMemoryStorage(), on_open=on_open, authorize=authorize)
     await workspaces.keeper("tenant", "ws", actor=RUNNER)
     assert (opened, asked) == ([("tenant", "ws")], [(RUNNER, "artifactr:open")])
     with pytest.raises(Forbidden):
-        await workspaces.keeper("tenant", "ws", actor=BOB)
+        await workspaces.keeper("tenant", "ws", actor=SystemActor(name="refused"))
     with pytest.raises(ValidationFailed):
         await workspaces.keeper("tenant\0", "ws", actor=RUNNER)
     assert opened == [("tenant", "ws")], "a refused open isn't one"
@@ -101,14 +102,48 @@ async def test_the_person_an_agent_acts_for_is_as_narrowed_as_it() -> None:
     """A file an agent makes is committed as its person, who may only read what it could."""
     agents = (await _alices()).acting_in(AGENT, "t1")
     assert agents.as_actor(ALICE).reader == Reader("alice", within=frozenset({"t1"}))
-    assert agents.as_actor(BOB).reader == NOBODY
+    assert agents.as_actor(BOB).reader == Reader(within=frozenset({"t1"}))
+
+
+async def test_a_person_in_a_keepers_thread_reads_as_they_would_themself() -> None:
+    """A turn a keeper took up makes its files as the person it is for, as any turn does."""
+    agents = (await _keeper()).acting_in(AGENT, "t1")
+    assert agents.reader == Reader(everyone=True, within=frozenset({"t1"}))
+    for person in (ALICE, BOB):  # the thread says whether it is theirs
+        assert agents.as_actor(person).reader == Reader(person.id, within=frozenset({"t1"}))
+    assert agents.as_actor(APP).reader == Reader(within=frozenset({"t1"}))
+
+
+async def test_no_handle_made_from_one_leaves_its_threads() -> None:
+    for opened in (await _alices(), await _keeper(), (await _alices()).as_actor(BOB)):
+        inside = opened.acting_in(AGENT, "t1").acting_in(RUNNER, "t2")
+        for actor in (ALICE, BOB, AGENT, APP, RUNNER):
+            assert inside.as_actor(actor).reader.within == {"t1", "t2"}
+            assert inside.acting_in(actor, "t3").reader.within == {"t1", "t2", "t3"}
+        assert inside.lend(RUNNER).reader.within == {"t1", "t2"}
 
 
 async def test_a_handle_of_nobodys_stays_nobodys() -> None:
-    bobs = (await _alices()).as_actor(AGENT)
-    for handle in (bobs.as_actor(ALICE), bobs.acting_in(ALICE, "t1"), bobs.lend(ALICE)):
+    nobodys = (await _alices()).as_actor(AGENT)
+    for handle in (nobodys.as_actor(ALICE), nobodys.acting_in(ALICE, "t1"), nobodys.lend(RUNNER)):
         assert handle.reader.person is None
         assert not handle.reader.everyone
+
+
+async def test_what_is_hidden_is_asked_once_of_one_actor_whatever_their_handles_read() -> None:
+    asked: list[Actor] = []
+
+    async def hidden(_tenant: str, _workspace: str, actor: Actor) -> Visibility:
+        asked.append(actor)
+        return Visibility(threads=frozenset({"t9"}))
+
+    keeper = await Workspaces(InMemoryStorage(), hidden=hidden).keeper("tenant", "ws", actor=RUNNER)
+    await keeper.threads()
+    for thread_id in ("t1", "t2"):
+        assert (await keeper.acting_in(RUNNER, thread_id).hidden()).threads == {"t9"}
+    assert asked == [RUNNER]
+    await keeper.acting_in(BOB, "t1").hidden()
+    assert asked == [RUNNER, BOB], "another actor's is their own"
 
 
 async def test_a_lent_handle_reads_what_its_own_does() -> None:

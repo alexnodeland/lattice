@@ -36,16 +36,16 @@ Working the reader out from the actor fails every one of these: as the person fo
 | Way | Its reader |
 |---|---|
 | `Workspaces.open(actor=)` | The person, if the actor is one; nobody for an agent, a connected app or the system |
-| `Workspaces.keeper(actor=)` | Everyone. For the application's own jobs, and never for a person, an agent or a client |
-| `as_actor(x)` | The same if `x` is the reader's own person; otherwise nobody |
+| `Workspaces.keeper(actor=)` | Everyone. For the application's own jobs |
+| `as_actor(x)` | The same if `x` is the reader's own person; otherwise nobody. A keeper's within threads gives a person theirs, as a handle of their own would |
 | `acting_in(x, thread_id)` | The same, narrowed to that thread too, whoever `x` is |
-| `lend(x)` | The same, whoever `x` is. For the application's look-ups before it knows the thread, and never for an agent |
+| `lend(x)` | The same. For the application's look-ups before it knows the thread |
 
-A handle is narrowed to every thread on the way to it. An agent of a shared chat that acts in a private one of the same person is within both, so it reads nothing private.
+No handle leaves the threads of the one it was made from, whoever it acts as. So an agent of a shared chat that acts in a private one of the same person is within both, and reads nothing private. `keeper` and `lend` take a `SystemActor` alone, so neither can be given a person, an agent or a client.
 
-**4. All work in a thread uses `acting_in`:** the agent's, the Runner's, and that of whoever answers an approval or a question. The Runner uses `lend` twice: to find the thread of a run that is answered, and to list what a recovery starts from. Everything it then does is within one thread.
+**4. Work done for a thread uses `acting_in`:** the agent's, the Runner's, a file the agent makes as its person, a compaction, and an answer the Runner takes from the store of approvals or from a reply. The Runner uses `lend` twice: to find the thread of a run that is answered, and to list what a recovery starts from. Everything it then does is within one thread. A person's own command, a message or an answer sent with the Runner, is committed by their own handle, which reads what is theirs. Anyone else's finds no private chat, so the store of approvals is how someone else answers for one.
 
-**5. A keeper is asked for by name.** The template and docplan open one for `Runner.recover`, `NativeFiles.collect` and `sweep_tombstones`. An ordinary handle still works for each, since nothing is private. The step that adds private rows makes the jobs that delete refuse one where there are any. `thin_revisions` takes the storage itself, which only the application holds, so it stays as it is.
+**5. A keeper is asked for by name.** The template and docplan open one for `Runner.recover`, `NativeFiles.collect` and `sweep_tombstones`. An ordinary handle still works for each, since nothing is private. The step that adds private rows makes the jobs that delete refuse one where there are any. `thin_revisions` takes the storage itself, which only the application holds, so its caller changes nothing; it will ask the storage for everyone's.
 
 ## Options considered
 
@@ -67,15 +67,14 @@ It costs a look at the chat's row in each transaction of a narrowed handle, whic
 
 ## Trade-off analysis
 
-A forgotten `acting_in` makes a private chat's work read nothing, which fails closed but loses the work: the message isn't found. A test can't wait for private rows to show that, so the agent's tests watch every handle now: whatever the Runner or an agent asks about a thread must come from a handle narrowed to it.
-
-`lend` could leak if it were given to an agent. It has two uses, both in the Runner, and the same tests fail for an agent that isn't narrowed.
+A forgotten `acting_in` makes a private chat's work read nothing. That leaks nothing, and loses the work: the message isn't found, and is taken for one already answered. A test can't wait for private rows to show that, so the agent's tests watch every handle now: whatever the Runner or an agent asks must come from a handle within its own thread and no other. Tests that follow each path hold that it also keeps whose chat it is.
 
 ## Consequences
 
-- Private rows, their filters and the policy in PostgreSQL can be added in one place, the storage, without another change to the Runner.
+- Private rows can be added without changing how handles are made. Each method of the storage will take the reader, as an argument that can't be left out.
+- The Runner still has to change with them: it reads a thread before it takes its log past a message, so that a handle that can't see a chat takes nothing from it; and it gives no evaluator a private chat.
 - An application's own code that makes an agent's handle with `as_actor` goes on working, and will read nothing in a private chat until it uses `acting_in`. The guides say so.
-- To settle with side chats: a side chat's handle is within the main chat as well, because the agent there started it.
+- To settle with side chats: a side chat's handle is within the main chat as well, because the agent there started it. It then loses its work if the main chat is erased, and can't post the main chat's card once the side chat is shared.
 
 ## Action items
 

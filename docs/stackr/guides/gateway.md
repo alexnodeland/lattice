@@ -41,6 +41,21 @@ The proxy reaches servers on this machine through `host.docker.internal`, which 
 
 An application from the template treats a local model differently in two ways: it waits longer for its first words, and sends its instructions as one system message, where a hosted model gets several. Some local models refuse more than one; Qwen3.5's server answers `System message must be at the beginning.` The application tells a local model by its name (`ollama/`, `lm_studio/`, `omlx/`, `llamacpp/`, `vllm/`, `local` and the like). If a group with another name, such as `lmstudio` or `default`, is served on your own hardware, name it in the application's `LITELLM_LOCAL_MODELS`.
 
+### Getting a count from a local model
+
+A chat's size is what its model's requests say they used ([artifactr ADR-0108](../../artifactr/adr/0108-what-a-model-holds-and-how-full-a-chat-is.md)). A server that leaves the count out of a streamed answer leaves the chat's size unknown: the portal says so, and the chat isn't compacted by itself ([artifactr ADR-0120](../../artifactr/adr/0120-a-request-its-provider-didnt-count-leaves-a-chats-size-unknown-and-the-chat-says-so.md)). The libraries' own requests ask for the count (pydantic-ai sends `stream_options: {"include_usage": true}` with every streamed request), so what has to hold is that the gateway and the server pass it on:
+
+| Where | What makes a streamed answer hold its usage |
+|---|---|
+| The gateway (LiteLLM) | A client's `stream_options.include_usage` is passed on. `general_settings: always_include_stream_usage: true` adds it to every streaming request, without overwriting other `stream_options` ([LiteLLM: usage](https://docs.litellm.ai/docs/completion/usage)). Not set in stackr's file, and not tried against it. The file has `drop_params: true`, which drops a parameter a provider's list doesn't have; whether `stream_options` survives it for each local provider hasn't been checked |
+| LM Studio | The request's `stream_options.include_usage: true`. Tried against its server here (a streamed chat completion of a few tokens): without it the stream ends with no `usage`; with it, a last chunk with empty `choices` holds `usage` (`prompt_tokens`, `completion_tokens`). Its documentation doesn't say so ([LM Studio: chat completions](https://lmstudio.ai/docs/developer/openai-compat/chat-completions)) |
+| Ollama | `stream_options.include_usage` is among the OpenAI-compatible parameters it supports ([Ollama: OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility)) |
+| vLLM | `stream_options.include_usage: true` in the request, or the server's `--enable-force-include-usage` for every request ([vLLM: per request metrics](https://docs.vllm.ai/en/stable/features/per_request_metrics/)) |
+| llama.cpp's server | Not confirmed: its [server README](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) says its responses hold a `usage` object and doesn't say whether a streamed one does, or mention `stream_options`. Look at a streamed answer's last chunks |
+| oMLX | Not looked up |
+
+To see whether a server counts, send a streamed request of a few tokens with `"stream_options": {"include_usage": true}` and look for `usage` in the last chunk before `data: [DONE]`.
+
 ### An upstream gateway
 
 `default` and `fast` can be another OpenAI-compatible API's models instead of the providers': a gateway of your own in front of your own models, for example ([ADR-0047](../adr/0047-an-upstream-gateway-for-the-model-groups.md)). Set, in `.env`:

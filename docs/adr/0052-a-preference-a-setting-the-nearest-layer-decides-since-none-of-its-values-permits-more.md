@@ -1,6 +1,6 @@
 # ADR-0052: A preference: a setting the nearest layer decides, since none of its values permits more
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Beside:** [ADR-0030](0030-settings-typed-declared-in-lattice-core-and-only-narrowed-below.md) and [ADR-0051](0051-a-persons-own-layer-a-switch-a-number-for-each-name-and-what-a-failed-read-answers.md), whose rule every other setting keeps ([#1423](https://github.com/alexnodeland/lattice/issues/1423))

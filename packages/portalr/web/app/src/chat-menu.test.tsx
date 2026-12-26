@@ -5,7 +5,7 @@
  */
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { axeViolations } from "../../ui/src/test/axe";
 import { type Answer, deliver, open, type Serve } from "./test/app";
 import { at, chat } from "./test/log";
@@ -146,14 +146,25 @@ test("a chat with no name has an empty field, and is renamed under the name it w
   expect(renames(sent)).toEqual([{ type: "rename_thread", thread_id: "thr_2", title: "Garden" }]);
 });
 
-test("whoever may only read a chat is offered nothing: its menu goes, and so does its button", async () => {
+test("whoever may only read a chat is told so in its menu, and the focus goes back to its button", async () => {
   const { screen } = await show(HOME, (thread) => thread !== "thr_3");
+  const button = screen.getByRole("button", { name: "Options for Taxes" });
+  await button.click();
+  const item = screen.getByRole("menuitem");
+  await expect.element(item).toHaveTextContent("You can only read this chat");
+  await expect.element(item).toHaveAttribute("aria-disabled", "true");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(item).not.toBeInTheDocument();
+  await expect.element(button).toHaveFocus();
+});
+
+test("a chat already known to be one the reader may only read has no button", async () => {
+  const { screen } = await show("/t/acme/w/notes/threads/thr_3", (thread) => thread !== "thr_3");
   const list = screen.getByRole("list", { name: "Chats" });
-  await list.getByRole("button", { name: "Options for Taxes" }).click();
+  await expect.element(list.getByRole("link", { name: "Taxes" })).toBeVisible();
   await expect
     .element(list.getByRole("button", { name: "Options for Taxes" }))
     .not.toBeInTheDocument();
-  expect(screen.getByRole("menuitem", { name: "Rename…" }).elements()).toEqual([]);
   // The others have theirs still.
   await expect
     .element(list.getByRole("button", { name: "Options for Kitchen plan" }))

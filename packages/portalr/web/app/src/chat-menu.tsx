@@ -3,7 +3,8 @@
  * button that opens what can be done with the chat, which for now is **Rename…**, offered to
  * whoever may write in it, as its own page offers it. What grantr allows is asked as the menu
  * opens, not as the list is drawn; a chat whose own page was open has the answer already. A chat
- * that grantr says its reader may only read has no button.
+ * known to be one its reader may only read has no button; where that is learned by opening the
+ * menu, the menu says it and the button stays, so that nothing closes or goes from under the reader.
  */
 
 import { type Artifactr, allowedIn } from "@portalr/client";
@@ -23,6 +24,14 @@ type Renaming = { readonly id: string; readonly name: string };
 /** Before any dialog has been asked for. */
 const NONE: Renaming = { id: "", name: "" };
 
+/** What the menu says in place of what it would offer: nothing known yet, nothing read, or nothing. */
+function unoffered(may: boolean | undefined, failed: boolean) {
+  if (may === false) {
+    return "You can only read this chat";
+  }
+  return failed ? "What you may do here couldn't be read" : "Checking…";
+}
+
 function ChatMenu({
   chat,
   tenant,
@@ -36,18 +45,19 @@ function ChatMenu({
   const { queries } = useRouteContext({ from: "/_signed" });
   const checks = allowedIn(queries, tenant, threadOf(workspace, chat.id), CHAT_ACTIONS);
   const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   // Asked once the menu is opened; what an earlier ask or the chat's own page read is kept.
   const asked = useQuery({ ...checks, enabled: open });
   const may = asked.data?.has("artifactr:post_message");
-  if (may === false) {
+  if (may === false && !opened) {
     return null;
   }
   const items: MenuItem[] = may
     ? [{ label: "Rename…", onSelect: () => onRename(chat, button.current) }]
     : [
         {
-          label: asked.isError ? "What you may do here couldn't be read" : "Checking…",
+          label: unoffered(may, asked.isError),
           disabled: true,
           onSelect: () => undefined,
         },
@@ -58,7 +68,10 @@ function ChatMenu({
       items={items}
       triggerRef={button}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        setOpen(next);
+        setOpened(true);
+      }}
     />
   );
 }

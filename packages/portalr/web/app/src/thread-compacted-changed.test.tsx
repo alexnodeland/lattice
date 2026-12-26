@@ -198,6 +198,22 @@ test("changed by someone else meanwhile, it is shown as it is now, and what was 
   await expect.element(dialog.getByText(/^That wasn't done: someone changed this/)).toBeVisible();
 });
 
+test("an undo asked about before someone else's change takes nothing of theirs with it", async () => {
+  const { dialog, press, sent, tell } = await chat([compaction(3, { lines: [GOAL] })]);
+  await press("Undo the compaction");
+  tell(
+    compaction(4, {
+      ...{ change: "edited", made_from: "cmp_3", lines: [GOAL] },
+      added: [added("ln_1", "Ask Dana first.")],
+    }),
+  );
+  await expect.element(dialog.getByText(/^Someone changed this just now/)).toBeVisible();
+  await expect.element(dialog.getByRole("button", { name: /^Undo$/ })).not.toBeInTheDocument();
+  await press("Look again");
+  await expect.element(dialog.getByRole("button", { name: "Undo the last change" })).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
 test("an undone compaction says what goes with it, stays where it was, and is put back from there", async () => {
   const { screen, dialog, press, sent } = await chat(
     [compaction(3, { lines: [GOAL], added: [added("ln_1", "Ask Dana first.")] })],

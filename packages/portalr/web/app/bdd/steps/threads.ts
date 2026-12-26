@@ -166,7 +166,10 @@ Then("the summary has {string} under {string}", async ({ page }, words: string, 
 When("they take out {string} and add {string}", async ({ page }, words: string, line: string) => {
   const window = summary(page);
   await window.getByRole("button", { name: "Change the summary" }).click();
-  await window.getByRole("button", { name: `Take out ${words}` }).click();
+  await window
+    .getByRole("button", { name: /^Take out / })
+    .and(window.getByRole("button", { name: words }))
+    .click();
   await window.getByRole("textbox", { name: "Add a line in your own words" }).fill(line);
   await window.getByRole("button", { name: "Save" }).click();
 });

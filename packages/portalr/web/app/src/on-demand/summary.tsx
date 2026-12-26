@@ -265,7 +265,7 @@ export function Summary({
   const controls = step && send && (
     <Undoing
       key={step.label}
-      {...{ step, of: compacted.id, mayStop, onChange: send, about, parts }}
+      {...{ step, standing: compacted.id, mayStop, onChange: send, about, parts }}
       // Putting one back takes nobody's lines away: they come back with it.
       added={compacted.undone ? [] : added}
       read={{ context, tenant, workspace, thread }}

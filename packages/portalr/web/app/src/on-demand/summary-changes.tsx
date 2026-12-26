@@ -166,6 +166,8 @@ export function Adding({
 
 /** What an undo here would do: undo the last step, or put back what an undo took away. */
 export interface Step {
+  /** The version it is a step back from: with another in effect by now, it isn't what was asked. */
+  readonly of: string;
   /** The words on its button, and on the one that does it. */
   readonly label: string;
   readonly act: string;
@@ -180,13 +182,13 @@ export interface Step {
 
 /** What can be undone, or put back, of the compaction that a chat's agent reads by. */
 export function stepsOf(compacted: Artifactr.Compacted): readonly Step[] {
-  const { undone, undo, undid, summarized } = compacted;
+  const { id: of, undone, undo, undid, summarized } = compacted;
   const what = summarized ? "this summary in place of the older messages" : "fewer tool results";
   if (undone) {
     return undid
       ? [
           {
-            ...{ label: "Put it back", act: "Put it back", to: undid, loses: false },
+            ...{ of, label: "Put it back", act: "Put it back", to: undid, loses: false },
             ...{ about: `The agent will read ${what} again.`, done: "It was put back." },
           },
         ]
@@ -195,7 +197,7 @@ export function stepsOf(compacted: Artifactr.Compacted): readonly Step[] {
   const back: Step[] = undid
     ? [
         {
-          ...{ label: "Put the change back", act: "Put it back", to: undid, loses: false },
+          ...{ of, label: "Put the change back", act: "Put it back", to: undid, loses: false },
           ...{ about: "The summary will be as it was before the undo.", done: "It was put back." },
         },
       ]
@@ -206,7 +208,7 @@ export function stepsOf(compacted: Artifactr.Compacted): readonly Step[] {
   return undo.what === "change"
     ? [
         {
-          ...{ label: "Undo the last change", act: "Undo", to: undo.to, loses: true },
+          ...{ of, label: "Undo the last change", act: "Undo", to: undo.to, loses: true },
           ...{ about: "The summary will be as it was before it.", done: "The change was undone." },
         },
         ...back,
@@ -214,7 +216,7 @@ export function stepsOf(compacted: Artifactr.Compacted): readonly Step[] {
     : [
         ...back,
         {
-          ...{ label: "Undo the compaction", act: "Undo", to: undo.to, loses: true },
+          ...{ of, label: "Undo the compaction", act: "Undo", to: undo.to, loses: true },
           about: undo.to
             ? "The agent will read by the compaction before this one again, so each request is longer."
             : "The agent will read the older messages as they were again, so each request is longer.",
@@ -254,7 +256,7 @@ function Lost({
  */
 export function Undoing({
   step,
-  of,
+  standing,
   added,
   read,
   mayStop,
@@ -265,7 +267,8 @@ export function Undoing({
   parts,
 }: {
   step: Step;
-  of: string;
+  /** The version in effect by now. */
+  standing: string;
   added: readonly ArtifactrV1.AddedLine[];
   read: { context: Place["context"]; tenant: string; workspace: string; thread: string };
   mayStop: boolean;
@@ -292,7 +295,11 @@ export function Undoing({
         return;
       }
     }
-    const settled = await onChange({ type: "undo_compaction", of, to: step.to?.id ?? null });
+    const settled = await onChange({
+      type: "undo_compaction",
+      of: step.of,
+      to: step.to?.id ?? null,
+    });
     setDoing(false);
     if (settled.outcome === "done") {
       onDone(stop ? `${step.done} This chat no longer compacts by itself.` : step.done);
@@ -306,6 +313,19 @@ export function Undoing({
       );
     }
   };
+  // Its own command makes another version too, just before it is told that it was done.
+  if (step.of !== standing && !doing) {
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <parts.Alert>
+          Someone changed this just now, and it is shown as it is now. Nothing was undone.
+        </parts.Alert>
+        <parts.Button variant="secondary" size="sm" onClick={onCancel}>
+          Look again
+        </parts.Button>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-3">
       <p ref={about} tabIndex={-1} className="text-sm outline-none">

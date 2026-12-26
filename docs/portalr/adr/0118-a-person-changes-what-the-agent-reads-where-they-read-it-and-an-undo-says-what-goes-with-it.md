@@ -25,7 +25,7 @@ The owner decided three things for the page on 2026-12-26: the two steps of such
 
 **3. What people's lines take is shown wherever they are,** as they are read and as they are written: "3 of at most 20 lines, about 120 tokens of each request". It is estimated as the server does it, with the words sent around the lines. A test holds the page's numbers to the server's.
 
-**4. An undo is asked about first, and says what it does:** what the agent will read, that each request is then longer, and how many of the lines people added go with it. The count compares the two versions, so that a line which was there before isn't counted. Where the page can't tell which version came before, it offers no undo.
+**4. An undo is asked about first, and says what it does:** what the agent will read, that each request is then longer, and how many of the lines people added go with it. The count compares the two versions, so that a line which was there before isn't counted. Where the page can't tell which version came before, it offers no undo. If someone else changes the summary while a person is being asked, the page says so and undoes nothing, so that nobody's change goes unseen.
 
 **5. It undoes one step at a time,** and names the step: "Undo the last change" for a change of the summary, and "Undo the compaction" for the compaction itself. After an undo, "Put the change back" or "Put it back" undoes that.
 

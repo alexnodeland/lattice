@@ -70,10 +70,14 @@ def stack() -> Stack:
     return Stack(Tool(), Tool(), Tool(), Tool(), Tool())
 
 
+INDEX = "<!doctype html><html><head><title>app</title></head><body></body></html>"
+"""A built UI's index, as Vite writes it, whole: a title and the end of its head."""
+
+
 @pytest.fixture
 def ui(tmp_path: Path) -> Path:
     (tmp_path / "app" / "assets").mkdir(parents=True)
-    (tmp_path / "app" / "index.html").write_text("<!doctype html><title>app</title>")
+    (tmp_path / "app" / "index.html").write_text(INDEX)
     (tmp_path / "app" / "assets" / "index-abc123.js").write_text("console.log('app')")
     (tmp_path / "secret.txt").write_text("outside the UI")
     return tmp_path

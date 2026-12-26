@@ -20,8 +20,23 @@ Beside the kit's own files, `init` writes:
 ## Change it
 
 - **`brand.json`**: `identity.product`, `identity.app` and `identity.admin` are the names the UIs show in the header, the page titles, and the new-version notice; `copy.tagline` and `copy.signIn` are the sign-in page's words. `assets` names the marks, one for each scheme, and the favicon: SVG or PNG files inside the kit.
+- **Icons for installing it**: `assets.icons` names four PNGs, so the portal can be added to a phone's home screen or installed on a desktop in the product's own name and look ([ADR-0119](../adr/0119-the-portal-is-installable-from-a-manifest-and-icons-that-come-from-its-brand-kit.md)). A kit without them still serves, but its portal can't be installed: `validate` says so.
 - **The token files**: copy a token's path from `tokens.reference.json` and give it a new `$value`. `tokens.dark.json` holds only what differs in the dark scheme from the light one.
 - **Faces**: a kit may add its own faces, as WOFF2 files, each with its licence file in the kit. `-apple-system` and `BlinkMacSystemFont`, Apple's own face, may be named in a family without a file, but not as its last name, since no other system has them.
+
+### Icons for installing it
+
+| In `assets.icons` | Pixels | What it is |
+|---|---|---|
+| `192`, `512` | 192 by 192, 512 by 512 | The icon as it is shown whole, on a home screen, in a launcher or a task switcher. An alpha channel is allowed |
+| `maskable` | 512 by 512 | The icon a launcher cuts to its own shape, a circle or a rounded square: filled to its edges, with the mark inside the central circle of 80% of its side (the safe zone). No alpha channel |
+| `apple` | 180 by 180 | What an iPhone puts on its home screen, which it fills black wherever it is clear: opaque, and no alpha channel |
+
+Each is a PNG of 8 bits to a channel and at most 256 KB, at the size it is named for; `validate` checks all of it, and `brand.json` names all four or none. The manifest is the portal's own, in the names, the paper colour and the icons of the kit: `identity.app` and `identity.admin` for the two UIs, and `copy.tagline` as its description.
+
+A home screen has room for about 12 characters under an icon. `identity.short`, at most 12 characters, is what the app is called there, and iOS's title for it. Without it, the app's name is cut to 12 characters between words. Admin's is its own name, cut the same way, unless that is the app's too (a product called "Your product" and "Your product admin" would have two icons both named "Your product"), and then admin is "Admin".
+
+`portalr brand icons my-kit` draws all four from the kit's light mark, centred on the kit's light paper, with [resvg](https://github.com/linebender/resvg): the mark at 0.7 of the icon's side, and for the maskable icon inside its safe zone. It writes them under `assets/` and into `brand.json`, over any it names, so run it again after the mark changes. Any mark the loader accepts is drawn, curves and strokes included, as `calm`'s and `nightshade`'s are. The mark must have a `viewBox`. The command needs portalr's `icons` extra, which brings resvg (`pip install 'portalr[icons]'`); a running portal never imports it, so a kit with its icons already drawn needs nothing. The mark passes the same checks as every SVG of a kit before it is drawn, so one that links a file or holds a script is refused, as it would be by `validate`. portalr's own icons are drawn the same way, from its marks, by `moon run portalr:brand`.
 
 ### Glass and light
 
@@ -51,7 +66,7 @@ A kit that sets `color.accent` has no light until it names one, since the defaul
 portalr brand validate my-kit
 ```
 
-`validate` runs the portal's own checks and says every fault, one to a line: a token path the inventory hasn't got, a value its type can't take, text and its background under their contrast floor, a light or a glass that takes a word under it, motion outside its bounds, a mark that isn't a plain picture, a name with control characters in it. It reads only plain files of the kit's own: a link, even to another file in the kit, is refused, as the portal refuses it. `--json` says it as one JSON object instead: `ok`, the kit's `name` and `hash`, and its `faults`. It exits with 0 when the kit is one the portal can serve, 1 when it has faults or can't be read, and 2 when the command line is wrong, so it can run in CI. Text a kit wrote is escaped before it is printed, so a hostile kit can't forge a line of the log.
+`validate` runs the portal's own checks and says every fault, one to a line: a token path the inventory hasn't got, a value its type can't take, text and its background under their contrast floor, a light or a glass that takes a word under it, motion outside its bounds, a mark that isn't a plain picture, a name with control characters in it. It reads only plain files of the kit's own: a link, even to another file in the kit, is refused, as the portal refuses it. `--json` says it as one JSON object instead: `ok`, the kit's `name` and `hash`, its `faults` and its `notes`. A note isn't a fault: the kit serves, but a portal without `assets.icons` can't be installed. The text form prints each as a `note:` line. It exits with 0 when the kit is one the portal can serve, 1 when it has faults or can't be read, and 2 when the command line is wrong, so it can run in CI. Text a kit wrote is escaped before it is printed, so a hostile kit can't forge a line of the log.
 
 ## Serve it
 

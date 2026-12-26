@@ -139,6 +139,16 @@ Where grantr allows, a **stored automation** can be installed from reflexr's JSO
 
     A person can ask the agent for an automation in a chat; it arrives as a proposal like any other change ([stackr's template](../../stackr/guides/template.md) enables it). The Automations area is where it is then read and managed.
 
+## Adding the portal to a phone or a desktop
+
+The portal can be installed, so it opens in a window of its own, without the browser's tabs and address bar, with its own icon, name and colours: the product's, where the deployment has a brand kit ([white-labelling](white-labelling.md)). Open the app in the browser and sign in, then:
+
+- **iPhone or iPad, in Safari:** the Share button, then **Add to Home Screen**.
+- **Android, in Chrome:** the menu, then **Install app** (or **Add to Home screen**).
+- **Desktop Chrome or Edge:** the install icon at the right of the address bar.
+
+The installed portal is the same page, but on an iPhone a page added to the home screen keeps its storage apart from Safari's, so you may have to sign in once more. Admin has its own icon and name, and installs separately. It doesn't yet show notifications, which come with web push ([#952](https://github.com/alexnodeland/lattice/issues/952)).
+
 ## A new version
 
 When the application is deployed again, a tab opened before it says so: "A new version of portalr is ready. Reload to use it.", with **Not now** and **Reload**. The tab checks every five minutes, and whenever it is shown again, and offers a build only once it has read it twice running, so a rolling deploy never flaps it. Nothing reloads by itself: a message drafted and not sent, or a native file's unsaved changes, make the browser ask before they are lost. What was typed into a form isn't kept by a reload ([ADR-0058](../adr/0058-a-new-version-offered-to-a-stale-tab.md)).

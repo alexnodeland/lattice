@@ -40,15 +40,22 @@ tasks:
       - 'web/wasm-allowlist.json'
       - 'size-budget.json'
       - 'web/ui/src/tokens.css'
+      - '/docs/portalr/assets/brand/mark-light.svg'
+      - '/docs/portalr/assets/brand/mark-admin-light.svg'
     options:
       mergeInputs: 'replace'
-  # The UIs' tokens, written from the default brand kit (lattice RFC-0007): run it after editing
-  # the kit, and commit what it writes; a test fails while the two differ.
+  # The UIs' tokens, written from the default brand kit (lattice RFC-0007), and portalr's own
+  # installable icons, drawn from its marks (portalr ADR-0119): run it after editing the kit or a
+  # mark, and commit what it writes; a test fails while the two differ.
   brand:
-    description: 'Write the UIs tokens.css from the default brand kit'
+    description: 'Write the UIs tokens.css and the default icons from the default brand kit'
     command: 'uv run python -m portalr.brand web/ui/src/tokens.css'
-    inputs: ['src/portalr/brand/**/*']
-    outputs: ['web/ui/src/tokens.css']
+    inputs:
+      - 'src/portalr/brand/**/*'
+      - '!src/portalr/brand/default/install/*'
+      - '/docs/portalr/assets/brand/mark-light.svg'
+      - '/docs/portalr/assets/brand/mark-admin-light.svg'
+    outputs: ['web/ui/src/tokens.css', 'src/portalr/brand/default/install/*.png']
     options:
       cache: false
 

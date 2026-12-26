@@ -4,6 +4,7 @@ import httpx
 
 from portalr.fastapi import Site
 from portalr.fastapi.ui import IMMUTABLE, NO_CACHE, policy
+from tests.fastapi.conftest import INDEX
 
 
 async def test_a_hashed_asset_is_cached_for_good(client: httpx.AsyncClient) -> None:
@@ -30,6 +31,7 @@ POLICY = (
     "style-src 'self'",
     "img-src 'self' data:",
     "font-src 'self'",
+    "manifest-src 'self'",
     "connect-src 'self' https://project.supabase.co",
     "object-src 'none'",
     "base-uri 'self'",
@@ -44,7 +46,7 @@ async def test_both_uis_share_one_policy_on_the_index_and_on_a_hashed_script(
 ) -> None:
     # admin built beside app; a worker script takes its policy from its own response.
     (ui / "admin" / "assets").mkdir(parents=True)
-    (ui / "admin" / "index.html").write_text("<!doctype html><title>admin</title>")
+    (ui / "admin" / "index.html").write_text(INDEX.replace("app", "admin"))
     (ui / "admin" / "assets" / "worker-def456.js").write_text("self.onmessage = () => {}")
     for path in (
         "/app/",

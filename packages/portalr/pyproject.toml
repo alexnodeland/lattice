@@ -48,6 +48,9 @@ dependencies = [
 [project.optional-dependencies]
 # People's answers to product analytics, in the application's database (lattice RFC-0008).
 sql = ["sqlalchemy[asyncio]>=2.1", "alembic>=1.20"]
+# Drawing a brand kit's installable icons from its mark: `portalr brand icons` and
+# `moon run portalr:brand` import it, a running portal never does (portalr ADR-0119).
+icons = ["resvg-py>=0.3.0"]
 
 [project.scripts]
 portalr = "portalr.brand.cli:main"

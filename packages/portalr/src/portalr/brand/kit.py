@@ -12,18 +12,22 @@ import re
 import unicodedata
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints, ValidationError
 
 from portalr.brand.colour import Rgba
+from portalr.brand.icons import SIZES, header
 from portalr.brand.inventory import VERSION
 from portalr.brand.tokens import DEFAULT, JSON_BYTES, BrandError, compile_kit, layered, own_bytes
 from portalr.brand.validate import colour, token_faults
 
 SVG_BYTES = 64 * 1024
 PNG_BYTES = 128 * 1024
+ICON_BYTES = 256 * 1024
+"""The most an installable icon may be: a 512 pixel PNG of a flat mark is a tenth of it."""
 FONT_BYTES = 400 * 1024
 FONTS_BYTES = 1536 * 1024
 LICENCE_BYTES = 64 * 1024
@@ -74,6 +78,9 @@ class Identity(BaseModel):
     product: Name
     app: Name
     admin: Name
+    short: Annotated[str, StringConstraints(min_length=1, max_length=12)] | None = None
+    """The app's name where there is room for little: under its icon on a home screen, and as
+    iOS's title for it. None cuts ``app`` to 12 characters between words."""
 
 
 class Words(BaseModel):
@@ -92,12 +99,36 @@ class Marks(BaseModel):
     dark: KitPath
 
 
+class Icons(BaseModel):
+    """The PNGs a portal is installed with, by their sides in pixels (portalr ADR-0119).
+
+    The two ``any`` icons, a maskable one whose mark keeps to its safe zone, and the one an iPhone
+    puts on its home screen, which it fills black where it is clear, so it has no alpha channel.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
+    small: KitPath = Field(alias="192")
+    large: KitPath = Field(alias="512")
+    maskable: KitPath
+    apple: KitPath
+
+    def paths(self) -> dict[str, str]:
+        """Each icon's path in the kit, by its name in :data:`portalr.brand.icons.SIZES`."""
+        return {
+            "192": self.small,
+            "512": self.large,
+            "maskable": self.maskable,
+            "apple": self.apple,
+        }
+
+
 class Assets(BaseModel):
-    """The kit's marks and its favicon."""
+    """The kit's marks, its favicon and, if it brings them, its installable icons."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
     mark: Marks
     favicon: KitPath
+    icons: Icons | None = None
 
 
 class FontFile(BaseModel):
@@ -152,6 +183,9 @@ class Kit:
     hash: str
     theme: tuple[str, str]
     """The paper in light and in dark, as ``#rrggbb``, for the page's ``theme-color``."""
+    notes: tuple[str, ...] = ()
+    """What a kit lacks that doesn't stop it being served, in words: its icons, which a portal
+    can't be installed without."""
 
     @property
     def base(self) -> str:
@@ -338,6 +372,35 @@ def _asset(kit: Path, path: str, faults: list[str]) -> bytes | None:
     return data
 
 
+def _icon(kit: Path, name: str, path: str, faults: list[str]) -> bytes | None:
+    """An installable icon: a PNG of exactly its side, 8 bits a channel, opaque where it must be.
+
+    The two ``any`` icons may have an alpha channel; the maskable one is filled to its edges and
+    the Apple one is filled black where it is clear, so neither has one.
+    """
+    if not path.endswith(".png"):
+        faults.append(f"{path}: an installable icon is a PNG")
+        return None
+    data = _file(kit, path, faults, ICON_BYTES)
+    if data is None:
+        return None
+    found = header(data)
+    side = SIZES[name]
+    if found is None:
+        faults.append(f"{path}: not a PNG")
+    elif found[:2] != (side, side):
+        faults.append(
+            f"{path}: the {name} icon is {side} by {side} pixels, not {found[0]} by {found[1]}"
+        )
+    elif found[2] != 8:
+        faults.append(f"{path}: an icon is 8 bits to a channel")
+    elif found[3] not in ((2, 6) if name in {"192", "512"} else (2,)):
+        faults.append(f"{path}: the {name} icon is RGB with no alpha channel")
+    else:
+        return data
+    return None
+
+
 def woff2_faults(path: str, data: bytes) -> list[str]:
     """A face's faults by its WOFF2 header: its signature, its length, its tables and its size.
 
@@ -424,7 +487,7 @@ def load(kit: Path) -> Kit:
     except ValueError as error:  # not UTF-8, not JSON, or a number too long to read
         raise BrandError(f"brand.json: not JSON in UTF-8 ({error})") from error
     for text in (
-        *brand.identity.model_dump().values(),
+        *(each for each in brand.identity.model_dump().values() if each is not None),
         *(t for t in (brand.copy_.tagline, brand.copy_.sign_in) if t is not None),
     ):
         try:
@@ -450,6 +513,18 @@ def load(kit: Path) -> Kit:
         data = _asset(kit, path, faults)
         if data is not None:
             files[path] = data
+    notes: list[str] = []
+    if brand.assets.icons is None:
+        notes.append(
+            "assets.icons: the kit has no installable icons, so its portal can't be added to a "
+            "home screen or installed with its own: `portalr brand icons` draws them from a mark "
+            "of plain shapes"
+        )
+    else:
+        for name, path in brand.assets.icons.paths().items():
+            data = _icon(kit, name, path, faults)
+            if data is not None:
+                files[path] = data
     rules = _fonts(kit, brand, files, faults)
     if faults:
         raise BrandError("\n".join(faults))
@@ -460,9 +535,30 @@ def load(kit: Path) -> Kit:
         digest.update(path.encode() + b"\0" + hashlib.sha256(files[path]).digest())
     digest.update(brand.model_dump_json().encode())
     return Kit(
-        brand=brand, stylesheet=stylesheet, files=files, hash=digest.hexdigest()[:16], theme=theme
+        brand=brand,
+        stylesheet=stylesheet,
+        files=files,
+        hash=digest.hexdigest()[:16],
+        theme=theme,
+        notes=tuple(notes),
     )
 
 
 def _hex(drawn: Rgba) -> str:
     return "#" + "".join(f"{round(c * 255):02x}" for c in (drawn.r, drawn.g, drawn.b))
+
+
+def paper(kit: Path) -> tuple[str, str]:
+    """A kit's paper in light and in dark, as ``#rrggbb``, from its tokens alone.
+
+    Raises:
+        BrandError: If its tokens can't be read.
+    """
+    light, dark = layered(kit, default=DEFAULT)
+    return _hex(colour("paper", light)), _hex(colour("paper", dark))
+
+
+@cache
+def default_theme() -> tuple[str, str]:
+    """Portalr's own paper in light and in dark, as ``#rrggbb``: what a portal with no kit says."""
+    return paper(DEFAULT)

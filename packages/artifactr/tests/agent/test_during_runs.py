@@ -6,7 +6,14 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
-from pydantic_ai import FunctionToolset, ModelRequest, ModelRetry, RunContext, ToolFailed
+from pydantic_ai import (
+    FunctionToolset,
+    ModelRequest,
+    ModelRetry,
+    RunContext,
+    ToolFailed,
+    ToolReturnPart,
+)
 
 from artifactr.agent import RunFailure, Session
 from artifactr.core import (
@@ -279,13 +286,15 @@ def _created_id(messages: list[Any]) -> str:
 def _tool_return(messages: list[Any]) -> str:
     last = messages[-1]
     assert isinstance(last, ModelRequest)
-    return str(next(p.content for p in last.parts if p.part_kind == "tool-return"))
+    returned = [p for p in last.parts if isinstance(p, ToolReturnPart)]
+    return str(next(p.content for p in returned if p.outcome != "retried"))
 
 
 def _retry_text(messages: list[Any]) -> str:
     last = messages[-1]
     assert isinstance(last, ModelRequest)
-    return str(next(p.content for p in last.parts if p.part_kind == "retry-prompt"))
+    returned = [p for p in last.parts if isinstance(p, ToolReturnPart)]
+    return str(next(p.content for p in returned if p.outcome == "retried"))
 
 
 async def test_creating_a_proposal_policy_type_proposes(

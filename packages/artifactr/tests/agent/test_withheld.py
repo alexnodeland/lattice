@@ -16,13 +16,14 @@ from pydantic_ai import (
     ModelMessage,
     ModelRequest,
     ModelResponse,
-    RetryPromptPart,
+    RetryFeedbackPart,
     TextPart,
     ThinkingPart,
     ToolCallPart,
     ToolReturnPart,
     UserPromptPart,
 )
+from pydantic_ai.messages import RetryInfo
 
 from artifactr.agent import Session
 from artifactr.agent.shown import proposals_in, proposals_told, without
@@ -98,7 +99,7 @@ def paired(messages: Iterable[ModelMessage]) -> None:
         for part in message.parts:
             if isinstance(part, ToolCallPart):
                 open_calls.append(part.tool_call_id)
-            elif isinstance(part, ToolReturnPart | RetryPromptPart):
+            elif isinstance(part, ToolReturnPart):
                 open_calls.remove(part.tool_call_id)
     assert open_calls == []
 
@@ -407,17 +408,20 @@ def test_a_call_of_this_run_by_an_earlier_ones_id_is_not_taken_for_it() -> None:
 
 def test_an_answer_without_its_call_and_the_notes_that_name_it_go() -> None:
     notes = "<workspace-changes>\n- bob edited n1 to v2\n</workspace-changes>"
-    retry = RetryPromptPart("no such passage in n1", tool_name="edit_text", tool_call_id="c8")
+    retry = ToolReturnPart("edit_text", "no such passage in n1", "c8", outcome="retried")
+    feedback = RetryFeedbackPart("n1 is not a day", retry=RetryInfo("model_retry"))
     messages: list[ModelMessage] = [
         asked("Hi"),
         returned("c9", "n1 (note, v1)"),
         ModelRequest(parts=[retry]),
+        ModelRequest(parts=[feedback]),
         asked(notes),
         asked(notes, run_id="r2"),
+        ModelRequest(parts=[feedback], run_id="r2"),
         asked("Is n1 done?"),
     ]
-    assert without(messages, {"n1"}, run_id="r2") == [messages[0], *messages[4:]], (
-        "a person's words stay, and this run's own notes"
+    assert without(messages, {"n1"}, run_id="r2") == [messages[0], *messages[5:]], (
+        "a person's words stay, and what this run was told"
     )
 
 
@@ -428,5 +432,8 @@ def test_the_proposals_messages_name_are_those_told_and_those_made() -> None:
         asked("prp_1"),
         returned("c1", "Proposed as prp_2. A person will review it"),
         ModelRequest(parts=[told]),
+        ModelRequest(
+            parts=[ToolReturnPart("withdraw", "prp_4 is decided", "c2", outcome="retried")]
+        ),
     ]
-    assert proposals_in(messages) == {"prp_2", "prp_3"}, "a person's words name none"
+    assert proposals_in(messages) == {"prp_2", "prp_3", "prp_4"}, "a person's words name none"

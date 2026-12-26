@@ -20,7 +20,7 @@ from pydantic_ai import (
     ModelMessage,
     ModelRequest,
     ModelResponse,
-    RetryPromptPart,
+    RetryFeedbackPart,
     SystemPromptPart,
     TextContent,
     TextPart,
@@ -29,7 +29,7 @@ from pydantic_ai import (
     ToolReturnPart,
     UserPromptPart,
 )
-from pydantic_ai.messages import repair_messages
+from pydantic_ai.messages import RetryInfo, repair_messages
 
 import artifactr.agent.runner as runner_module
 from artifactr.agent.compaction import (
@@ -1100,7 +1100,9 @@ def test_only_parts_with_words_in_them_are_sources() -> None:
         ),
         ModelRequest(
             parts=[
-                RetryPromptPart("try again", tool_name="edit_text"),
+                RetryFeedbackPart("try again", retry=RetryInfo("model_retry")),
+                ToolReturnPart("edit_text", "no such passage", "e", outcome="retried"),
+                ToolReturnPart("ask_form", "'Which day?' has no type", "g", outcome="retried"),
                 ToolReturnPart(
                     "ask_form", {"values": [1, True, {"note": "from the form"}]}, tool_call_id="f"
                 ),

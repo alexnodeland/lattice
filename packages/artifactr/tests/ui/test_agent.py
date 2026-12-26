@@ -13,7 +13,6 @@ from pydantic_ai import (
     ModelMessage,
     ModelRequest,
     ModelResponse,
-    RetryPromptPart,
     ToolReturnPart,
 )
 
@@ -191,7 +190,7 @@ async def test_a_refused_schema_goes_back_to_the_model_before_anything_pauses(
     assert sent.run is not None
     assert (await sent.run.wait()).output == "I won't ask for that."
     for told in (1, 2, 3):  # and its third refusal in a row doesn't fail the run
-        [retry] = [p for p in script.last_parts(told) if isinstance(p, RetryPromptPart)]
+        [retry] = script.retries(told)
         assert "pattern is not in the form subset" in str(retry.content)
     assert [e.event for e in await ws.read() if isinstance(e.event, RunPaused)] == []
 
@@ -290,7 +289,7 @@ async def test_create_form_makes_a_form_in_the_thread(
     sent = await runner.send(ws, thread.id, "Make a lunch poll")
     assert sent.run is not None
     await sent.run.wait()
-    [retry] = [p for p in script.last_parts(1) if isinstance(p, RetryPromptPart)]
+    [retry] = script.retries(1)
     assert "anyOf is not in the form subset" in str(retry.content)
     [form] = await ws.artifacts(Form)
     assert (form.data.submissions, form.data.form_schema) == (
@@ -310,7 +309,7 @@ async def test_a_dashboard_is_shown_and_updated_as_new_versions(
             for message in messages
             if isinstance(message, ModelRequest)
             for part in message.parts
-            if isinstance(part, ToolReturnPart) and part.tool_name == "show_dashboard"
+            if isinstance(part, ToolReturnPart) and part.outcome == "success"
         ]
         dashboard_id = str(shown).split()[1]  # "Done: <id> is now at version 1."
         return call("update_dashboard", "d3", id=dashboard_id, panels=[{**stat, "value": 4}])
@@ -325,7 +324,7 @@ async def test_a_dashboard_is_shown_and_updated_as_new_versions(
     sent = await runner.send(ws, thread.id, "Show me the open incidents")
     assert sent.run is not None
     await sent.run.wait()
-    [retry] = [p for p in script.last_parts(1) if isinstance(p, RetryPromptPart)]
+    [retry] = script.retries(1)
     assert "panels" in str(retry.content)
     [dashboard] = await ws.artifacts(Dashboard)
     assert dashboard.version == 2
@@ -383,7 +382,7 @@ async def test_an_app_is_made_and_updated_with_its_state_kept(
         say("Made."),
     )
     await _run(runners, ws, made)
-    [retry] = [p for p in made.last_parts(1) if isinstance(p, RetryPromptPart)]
+    [retry] = made.retries(1)
     assert "can load nothing" in str(retry.content)
     assert "<img src>: d.png" in str(retry.content)
     [app] = await ws.artifacts(App)
@@ -396,7 +395,7 @@ async def test_an_app_is_made_and_updated_with_its_state_kept(
         say("Updated."),
     )
     await _run(runners, ws, updated)
-    [retry] = [p for p in updated.last_parts(1) if isinstance(p, RetryPromptPart)]
+    [retry] = updated.retries(1)
     assert "<img src>: //x" in str(retry.content)
     [app] = await ws.artifacts(App)
     assert (app.version, app.data.title, app.data.summary, app.data.html) == (

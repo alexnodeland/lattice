@@ -13,6 +13,7 @@ import {
   LOADING,
   Nearing,
   notes,
+  UNCOUNTED,
   unset,
   warning,
   whole,
@@ -50,6 +51,16 @@ const UNSENT: Partial<ThreadContext["fill"]> = { basis: "not_measured", used_tok
 const filled = (read: ThreadContext, fill: Partial<ThreadContext["fill"]>): ThreadContext => ({
   ...read,
   fill: { ...read.fill, ...fill },
+});
+const UNCOUNTED_FILL: Partial<ThreadContext["fill"]> = {
+  basis: "uncounted",
+  used_tokens: null,
+  estimated_tokens: 900,
+};
+const uncounted = (rest: Partial<ThreadContext> = {}): ThreadContext => ({
+  ...filled(sized(0), UNCOUNTED_FILL),
+  fraction_of_maximum: null,
+  ...rest,
 });
 const off = (workspace = true) =>
   limitsOf({ auto: { value: false, source: workspace ? "chat" : "workspace", workspace } });
@@ -124,6 +135,10 @@ test.each([
   // A server that tells no limits, of a chat at 40% and at 92%.
   [measured(0.4), "4,000 of 10,000 tokens", ""],
   [measured(0.92), "9,200 of 10,000 tokens", "Nearly full."],
+  // Sent, and never counted: no size, and no word of when it is compacted, which it isn't.
+  [uncounted(), "Up to 32,000 tokens", UNCOUNTED],
+  [uncounted({ limits: limitsOf({ unread: true }) }), "Up to 32,000 tokens", UNCOUNTED],
+  [uncounted({ limits: null }), "Up to 32,000 tokens", UNCOUNTED],
 ])("%#: the panel's figure, and what it says under the bar", (read, size, said) => {
   expect(figure(read)).toBe(size);
   expect(notes(read, OFFERED)).toBe(said);
@@ -174,6 +189,16 @@ test("a state with no figure has words only: nothing sent, an unknown size, an e
     expect(screen.container.querySelector("[aria-hidden]")).toBeNull();
     await screen.unmount();
   }
+});
+
+test("a chat whose model doesn't count says so in words, with no figure, bar or mark", async () => {
+  const screen = await render(meter(uncounted()));
+  const words =
+    "The model that answered last didn't say how many tokens it used, so how full this chat is isn't known, and it isn't compacted by itself.";
+  await expect.element(screen.getByText(words)).toBeVisible();
+  expect(UNCOUNTED).toBe(words);
+  expect(screen.container.textContent).not.toMatch(/\d+%|About \d|of 32,000/);
+  expect(screen.container.querySelector("[aria-hidden], [data-mark]")).toBeNull();
 });
 
 test("the bar is only the figure's picture, which assistive technology skips", async () => {
@@ -272,6 +297,10 @@ test("the panel says the size, and offers what the reader may do, where there is
   expect(buttons()).toBe(1);
   await screen.rerender(size(measured(0.4)));
   expect(buttons()).toBe(1);
+  // Sent and never counted: compacting when asked still works, and its size is no reason not to.
+  await screen.rerender(size(uncounted()));
+  expect(region.getByRole("button", { name: "Compact now" }).elements()).toHaveLength(1);
+  expect(buttons()).toBe(2);
   await screen.rerender(size(sized(14_200), false));
   expect(buttons()).toBe(0);
   await screen.rerender(size(undefined));

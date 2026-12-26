@@ -41,6 +41,21 @@ The proxy reaches servers on this machine through `host.docker.internal`, which 
 
 An application from the template treats a local model differently in two ways: it waits longer for its first words, and sends its instructions as one system message, where a hosted model gets several. Some local models refuse more than one; Qwen3.5's server answers `System message must be at the beginning.` The application tells a local model by its name (`ollama/`, `lm_studio/`, `omlx/`, `llamacpp/`, `vllm/`, `local` and the like). If a group with another name, such as `lmstudio` or `default`, is served on your own hardware, name it in the application's `LITELLM_LOCAL_MODELS`.
 
+### Getting a count from a local model
+
+A chat's size is what its model's requests say they used ([artifactr ADR-0108](../../artifactr/adr/0108-what-a-model-holds-and-how-full-a-chat-is.md)). Nothing has to be set for it here: the libraries ask for the count with every streamed request (`stream_options.include_usage`), and this gateway asks the server and passes the answer on. These servers answer it:
+
+| Server | Known from |
+|---|---|
+| LM Studio | A request through this gateway |
+| Ollama | [Its list of supported fields](https://docs.ollama.com/api/openai-compatibility) |
+| vLLM | [Its page on usage](https://docs.vllm.ai/en/stable/features/per_request_metrics/). `--enable-force-include-usage` makes it count for clients that don't ask |
+| llama.cpp's server | [Its source](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-task.cpp), as its README doesn't mention it |
+
+For a server that sends no count, the gateway puts in one of its own. It leaves out the tools, and may be twice the real one in some languages, so a chat may be compacted too early or fill up without a warning ([#1880](https://github.com/alexnodeland/lattice/issues/1880)). To see whether a server counts, ask it directly and not through the gateway: send a streamed request of a few tokens with `"stream_options": {"include_usage": true}`, and look for `usage` in the last chunk before `data: [DONE]`.
+
+An application that uses such a server without this gateway has no count at all. Its chats say that their size isn't known, and aren't compacted by themselves ([artifactr ADR-0120](../../artifactr/adr/0120-a-request-its-provider-didnt-count-leaves-a-chats-size-unknown-and-the-chat-says-so.md)).
+
 ### An upstream gateway
 
 `default` and `fast` can be another OpenAI-compatible API's models instead of the providers': a gateway of your own in front of your own models, for example ([ADR-0047](../adr/0047-an-upstream-gateway-for-the-model-groups.md)). Set, in `.env`:

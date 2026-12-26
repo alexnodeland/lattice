@@ -616,7 +616,7 @@ export interface components {
              * Basis
              * @enum {string}
              */
-            basis: "measured" | "not_measured" | "other_model";
+            basis: "measured" | "not_measured" | "other_model" | "uncounted";
             /** Estimated Tokens */
             estimated_tokens: number;
             /** Fraction */

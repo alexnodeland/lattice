@@ -44,6 +44,10 @@ The agent's and each run's `model_settings` override these key by key, so an `ex
 | `guardrails` | The workspace's guardrails | Which guardrails check the request |
 | `Authorization` | The tenant's key | Budgets, rate limits and allowed models per tenant |
 
+## A model that doesn't count its tokens
+
+A chat's size is what its model's requests say they used. `LiteLLMGateway`'s models are pydantic-ai's, which ask for the count in every streamed request (`stream_options.include_usage`), and LiteLLM asks the server. Where a server sends none, LiteLLM puts in a count of its own, which can be far off ([#1880](https://github.com/alexnodeland/lattice/issues/1880)). An application that talks to such a server without LiteLLM gets none: the thread is then `uncounted`, with no size and no compaction by itself, and the portal says why ([ADR-0120](../adr/0120-a-request-its-provider-didnt-count-leaves-a-chats-size-unknown-and-the-chat-says-so.md)). [The stack's gateway guide](../../stackr/guides/gateway.md#getting-a-count-from-a-local-model) says which servers count, and how to ask one.
+
 ## Tenants and keys
 
 Each tenant is a LiteLLM team with its own virtual keys, budgets and rate limits. The gateway asks your application for a tenant's key on each request; keep keys in your secret store:

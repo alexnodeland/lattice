@@ -27,6 +27,7 @@ from artifactr.core import (
     compaction_due,
     full_for,
     limits_in_effect,
+    takes_more,
     thread_context,
     thread_usage,
     would_compact,
@@ -640,3 +641,140 @@ def test_a_compaction_has_to_leave_a_tenth_of_the_maximum_below_the_start() -> N
     assert due.tenth == 1_001, "rounded up"
     assert not due.leaves_room(1_500)
     assert due.leaves_room(1_501)
+
+
+def nothing(input_tokens: int = 0, output_tokens: int = 0) -> StepUsage:
+    """A request that was answered, and whose usage its provider left out."""
+    return step(input_tokens, output_tokens)
+
+
+def test_a_request_the_provider_didnt_count_leaves_the_thread_uncounted_not_empty() -> None:
+    usage = thread_usage(log(said("one"), started("r1", model="local"), ended(nothing(0, 12))))
+    assert usage.uncounted
+    assert usage.measured_tokens is None, "not a count of 0"
+    assert usage.run_id == "r1", "so that the read stops at this run"
+    assert usage.estimated_tokens == 0, "what was said before the run isn't what it grew by"
+    fill = thread_context(usage, model="local", window=WINDOW).fill
+    assert (fill.basis, fill.measured_tokens, fill.used_tokens, fill.fraction) == (
+        "uncounted",
+        None,
+        None,
+        None,
+    )
+    assert not thread_usage(log(said("one"))).uncounted, "nothing sent yet is not uncounted"
+    assert not thread_usage(log(started(), ended(step(100, 5)))).uncounted
+
+
+def test_what_was_said_since_an_uncounted_run_is_estimated_apart_and_fills_nothing() -> None:
+    events = log(started(), ended(nothing()), said("word " * 4_000))
+    usage = thread_usage(events)
+    assert usage.estimated_tokens == estimate_tokens("word " * 4_000)
+    context = thread_context(usage, model=None, window=WINDOW, limits=_full(1).limits)
+    assert context.fill.estimated_tokens == usage.estimated_tokens, "kept, to be said as such"
+    assert (context.fill.used_tokens, context.fraction_of_maximum, context.counted_tokens) == (
+        None,
+        None,
+        None,
+    )
+
+
+def test_an_older_runs_count_isnt_used_once_a_later_run_made_requests_nobody_counted() -> None:
+    events = log(
+        started("r1"),
+        ended(step(4_000, 100), run_id="r1"),
+        said("before"),
+        started("r2"),
+        ended(nothing(), run_id="r2"),
+        said("after"),
+    )
+    usage = thread_usage(events)
+    assert usage.uncounted
+    assert (usage.measured_tokens, usage.run_id) == (None, "r2")
+    assert usage.estimated_tokens == estimate_tokens("after"), "starts again at the run's end"
+
+
+def test_a_later_counted_request_makes_the_size_known_again() -> None:
+    events = log(
+        started("r1"),
+        ended(nothing(), run_id="r1"),
+        started("r2"),
+        ended(step(900, 100), run_id="r2"),
+        said("after"),
+    )
+    usage = thread_usage(events)
+    assert not usage.uncounted
+    assert (usage.measured_tokens, usage.run_id) == (1_000, "r2")
+    assert usage.estimated_tokens == estimate_tokens("after")
+
+
+def test_a_run_whose_provider_counted_some_requests_is_measured_by_the_last_counted_one() -> None:
+    both = thread_usage(log(started(), ended(step(500, 5), nothing(), nothing())))
+    assert (both.measured_tokens, both.uncounted) == (505, False), "the last counted, not the last"
+    first = thread_usage(log(started(), ended(nothing(), step(700, 0), step(900, 20), nothing())))
+    assert first.measured_tokens == 920
+    assert thread_usage(log(started(), ended(nothing(), nothing()))).uncounted
+
+
+def test_a_request_that_failed_or_was_stopped_is_no_request_to_count_or_to_miss() -> None:
+    unfinished = StepUsage(input_tokens=0, output_tokens=40)
+    counted = thread_usage(log(started(), ended(step(400, 40), unfinished, status="stopped")))
+    assert (counted.measured_tokens, counted.uncounted) == (440, False)
+    only = ended(unfinished, status="failed")
+    earlier = (started("r1"), ended(step(400, 40), run_id="r1"), started("r2"))
+    after = thread_usage(log(*earlier, only.model_copy(update={"run_id": "r2"})))
+    assert (after.measured_tokens, after.uncounted, after.run_id) == (440, False, "r1")
+
+
+def test_a_paused_run_whose_request_was_not_counted_leaves_the_thread_uncounted() -> None:
+    request = DeferredRequest(tool_call_id="c1", tool_name="ask_user", kind="question", args={})
+    paused = RunPaused(
+        run_id="r1", thread_id="t1", requests=(request,), usage=RunUsage(steps=(nothing(),))
+    )
+    earlier = (started("r0"), ended(step(300, 0), run_id="r0"))
+    usage = thread_usage(log(*earlier, started("r1"), paused, said("the answer")))
+    assert usage.uncounted, "and not by the run before it"
+    assert usage.estimated_tokens == estimate_tokens("the answer")
+
+
+def test_with_what_a_thread_kept_a_run_that_failed_is_left_out_and_so_is_an_older_count() -> None:
+    counted = (started("r1"), ended(step(4_000, 0), run_id="r1"))
+    uncounted = (started("r2"), ended(nothing(), run_id="r2"))
+    lost = (started("r3"), ended(step(9_900, 0), run_id="r3", status="failed"))
+    assert thread_usage(log(*counted, *uncounted, *lost)).measured_tokens == 9_900
+    kept = thread_usage(log(*counted, *uncounted, *lost), kept=True)
+    assert (kept.uncounted, kept.measured_tokens, kept.run_id) == (True, None, "r2")
+    assert thread_usage(log(*counted, *lost), kept=True).measured_tokens == 4_000
+    failed = ended(nothing(), run_id="r3", status="failed")
+    again = thread_usage(log(*counted, started("r3"), failed), kept=True)
+    assert (again.uncounted, again.measured_tokens) == (False, 4_000), "a lost run counts nothing"
+    limit = ended(nothing(), run_id="r3", status="stopped", reason="turn_requests")
+    stopped = thread_usage(log(*counted, started("r3"), limit), kept=True)
+    assert stopped.uncounted, "one stopped at its limit kept its messages"
+
+
+def test_a_compaction_since_an_uncounted_run_is_taken_off_what_was_said_since() -> None:
+    run = (started(), ended(nothing()))
+    usage = thread_usage(log(*run, said("between"), compacted(6_000, 700), said("after")))
+    assert usage.uncounted
+    assert usage.estimated_tokens == 700 + estimate_tokens("after")
+    before = thread_usage(log(said("old"), compacted(6_000, 700), *run))
+    assert before.uncounted
+    assert before.estimated_tokens == 0, "one before the run is in what the run's requests sent"
+
+
+def test_nothing_is_decided_by_the_size_of_a_thread_whose_requests_nobody_counted() -> None:
+    """No estimate stands in for the count: not to compact, to refuse or to refuse a setting."""
+    near = _full(9_900)
+    limits = near.limits
+    assert limits is not None
+    usage = thread_usage(log(started(), ended(nothing()), said("word " * 20_000)))
+    context = thread_context(usage, model="local", window=WINDOW, limits=limits)
+    assert context.fill.basis == "uncounted"
+    assert compaction_due(context, message=9_000) is None, "it wouldn't be compacted by itself"
+    assert full_for(context, 9_000) is None, "no message is refused as too much"
+    assert takes_more(context, 9_000), "nor a setting as below what it needs"
+    assert not would_compact(context, 9_000)
+    assert compaction_due(near) is not None, "where it was counted, all of them would"
+    assert full_for(near, 9_000) is not None
+    assert not takes_more(near, 9_000)
+    assert would_compact(near, 9_000)

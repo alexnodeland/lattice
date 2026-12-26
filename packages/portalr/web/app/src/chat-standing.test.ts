@@ -54,3 +54,32 @@ test("limits that couldn't be read, or that no server told, leave the model's ow
     expect(standing(read(25_600))).toMatchObject({ near: null, tight: true });
   }
 });
+
+test("a chat whose requests nobody counted is no 0%, has no bar's fraction and is near nothing", () => {
+  // The server says no figure; one that did must not be drawn, as any estimate is of part of it.
+  for (const said of [
+    { used_tokens: null, fraction: null },
+    { used_tokens: 31_000, fraction: 0.97 },
+  ]) {
+    for (const limits of [
+      limitsOf({ at: { value: 10, tokens: 3200 } }),
+      limitsOf({ unread: true }),
+      undefined,
+    ]) {
+      const base = sized(0);
+      const { limits: _, ...rest } = base;
+      const read: ThreadContext = {
+        ...rest,
+        ...(limits ? { limits } : {}),
+        fraction_of_maximum: said.fraction,
+        fill: { ...base.fill, basis: "uncounted", estimated_tokens: 31_000, ...said },
+      };
+      expect(standing(read)).toMatchObject({
+        used: null,
+        fraction: null,
+        near: null,
+        tight: false,
+      });
+    }
+  }
+});

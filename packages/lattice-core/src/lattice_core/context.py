@@ -132,11 +132,12 @@ def estimate_tokens(*messages: str) -> int:
     )
 
 
-Basis = Literal["measured", "not_measured", "other_model"]
+Basis = Literal["measured", "not_measured", "other_model", "uncounted"]
 """How the chat's size is known: ``measured`` by a request of this model; ``not_measured`` when
 no request has measured the chat, so the instructions and tools every request carries are
 unknown; ``other_model`` when the request that measured it went to another model, whose
-tokenizer counts otherwise."""
+tokenizer counts otherwise; ``uncounted`` when requests were sent and the provider counted none
+of them, so the chat has grown by an amount nobody knows (artifactr ADR-0120)."""
 
 
 class ContextFill(BaseModel):
@@ -152,10 +153,13 @@ class ContextFill(BaseModel):
     estimated_tokens: int
     """An estimate (:func:`estimate_tokens`) of what has been said since the measured request,
     or, with none, of everything said: then it leaves out the instructions and tools, and is
-    only a lower bound. Below 0 where more was taken out of the chat since than was said."""
+    only a lower bound. Below 0 where more was taken out of the chat since than was said.
+    Where the basis is ``uncounted`` it is of the messages the caller passed, which is of a part
+    of the chat only: what came before the requests nobody counted isn't in it. Nothing stands
+    on it, and it is not the chat's size."""
     used_tokens: int | None
-    """Measured plus estimated; ``None`` where nothing was measured, since an estimate of the
-    messages alone would leave out the instructions and tools, most of a small request."""
+    """Measured plus estimated; ``None`` where nothing was measured or counted, since an estimate
+    of the messages alone would leave out the instructions and tools, most of a small request."""
     fraction: float | None
     """``used_tokens`` over the window: 1.0 is full, and a chat that has outgrown its model
     is over 1. ``None`` where either is unknown."""
@@ -167,6 +171,7 @@ def context_fill(
     measured_tokens: int | None,
     estimated_tokens: int,
     same_model: bool = True,
+    uncounted: bool = False,
 ) -> ContextFill:
     """How full a chat is, from what its last request used and what was said since.
 
@@ -176,7 +181,19 @@ def context_fill(
         estimated_tokens: What was said since, estimated; or all of it, if nothing was measured.
         same_model: Whether the measuring request went to the model that will answer. If not,
             its count is that of another tokenizer's, and the fill says so.
+        uncounted: Whether requests were sent and the provider counted none of them. The fill
+            then has no measured, used or fraction whatever the estimate, since the chat has
+            grown by an amount nobody knows, and says ``uncounted``. ``measured_tokens`` isn't
+            read.
     """
+    if uncounted:
+        return ContextFill(
+            basis="uncounted",
+            window=window,
+            estimated_tokens=estimated_tokens,
+            used_tokens=None,
+            fraction=None,
+        )
     if measured_tokens is None:
         return ContextFill(
             basis="not_measured",

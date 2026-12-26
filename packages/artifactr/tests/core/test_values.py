@@ -92,8 +92,25 @@ class TestPatches:
 
     def test_an_ambiguous_anchor_fails(self) -> None:
         edits = TextEdits(edits=(TextEdit(old="x", new="y"),))
-        with pytest.raises(PatchFailed, match="ambiguous: it occurs 2 times"):
+        with pytest.raises(PatchFailed) as failed:
             apply_patch({"text": "x then x"}, edits)
+        assert failed.value.message == (
+            "the anchor 'x' is ambiguous: it occurs 2 times. Include more of the text around it"
+        )
+
+    @pytest.mark.parametrize(
+        ("anchor", "says"),
+        [
+            ("\nvisit, check ", "but it is there once without the white space at its ends"),
+            ("\nplan", "Copy it exactly from the text as it is now"),  # there twice without it
+            ("  ", "Copy it exactly from the text as it is now"),
+            ("visit,  check", "Copy it exactly from the text as it is now"),
+        ],
+    )
+    def test_a_missing_anchor_is_refused_with_what_would_help(self, anchor: str, says: str) -> None:
+        edits = TextEdits(edits=(TextEdit(old=anchor, new="y"),))
+        with pytest.raises(PatchFailed, match=f"is not found.*{says}$"):
+            apply_patch({"text": "plan: visit, check, plan"}, edits)
 
     def test_long_anchors_are_shortened_in_messages(self) -> None:
         edits = TextEdits(edits=(TextEdit(old="x" * 100, new="y"),))

@@ -13,9 +13,11 @@ after the check-in. ``write`` makes it create a Word document and a presentation
 ``create_native_file``, and propose what goes in each, as the owner once asked for a travel plan
 (lattice#874). ``draw`` makes it draw a flowchart of the stack from Mermaid, a diagram it
 proposes (lattice RFC-0006). ``wait`` keeps its turn running until it is stopped, and ``fail``
-fails its turn, for admin's count of failed turns. Anything else gets its words back. Each run
-streams, as every run does. The script reads at most ``READS`` tokens, so a chat can be too full for
-a message.
+fails its turn, for admin's count of failed turns. ``loop`` makes it list the workspace's files
+again and again, so its turn reaches the limit of ``TURN_LIMIT`` requests that the test application
+sets (the operator's value, lattice ADR-0051), and "Go on." ends the next turn with its words.
+Anything else gets its words back. Each run streams, as every run does. The script reads at most
+``READS`` tokens, so a chat can be too full for a message.
 """
 
 import asyncio
@@ -71,7 +73,7 @@ from grantr.core import ServicePrincipal, Subject, User
 from grantr.grants import Grants
 from lattice_core.context import ContextWindow
 from lattice_core.integrations import Integrations
-from lattice_core.settings import context_max
+from lattice_core.settings import TURN_REQUESTS, SettingsDefaults, context_max
 from tests.app.documents import document_tools, native_files
 
 CREATED = re.compile(r"^Done: (?P<note>\S+) is now at version")
@@ -180,6 +182,9 @@ async def answer(messages: list[ModelMessage], _info: AgentInfo) -> ModelRespons
     """The script: what the agent says or calls, from what it was just given."""
     given = messages[-1]
     parts = given.parts if isinstance(given, ModelRequest) else []
+    # What follows a turn that reached its limit, which holds that turn's last answers too.
+    if any(isinstance(part, UserPromptPart) and part.content == "Go on." for part in parts):
+        return ModelResponse(parts=[TextPart("Going on from where it stopped.")])
     returned = [part for part in parts if isinstance(part, ToolReturnPart)]
     if returned:
         return after(returned[-1], messages)
@@ -212,6 +217,8 @@ async def answer(messages: list[ModelMessage], _info: AgentInfo) -> ModelRespons
         case ["wait"]:
             await asyncio.Event().wait()  # until someone stops the turn, which cancels it
             return ModelResponse(parts=[TextPart("Done waiting.")])
+        case ["loop"]:
+            return ModelResponse(parts=[ToolCallPart("list_artifacts", {})])
         case ["fail"]:
             raise RuntimeError("the turn was asked to fail")
         case ["<summary-request>"] if asked_for := COVERED.search(prompt):
@@ -226,6 +233,8 @@ def after(returned: ToolReturnPart, messages: list[ModelMessage]) -> ModelRespon
     """What the agent does when a tool returns: propose an edit to a note it just wrote, edit a
     document it just read, or say how the tool went."""
     told = returned.model_response_str()
+    if returned.tool_name == "list_artifacts" and first_prompt(messages).split()[:1] == ["loop"]:
+        return ModelResponse(parts=[ToolCallPart("list_artifacts", {})])
     if returned.tool_name == "ask_user" and isinstance(returned.content, list):
         chosen = (
             ", ".join([*answer["selected"], *filter(None, [answer.get("other")])])
@@ -354,6 +363,10 @@ def build_agent(
     )
 
 
+TURN_LIMIT = 8
+"""The most requests a turn may make in the test application: the operator's value, which no
+scenario but ``loop``'s comes near."""
+
 READS = 32_000
 """The most tokens the scripted model reads: past any scenario's chat but the one that fills one."""
 
@@ -417,7 +430,10 @@ def collaboration(grants: Grants, blobs: Blobs) -> tuple[Workspaces, Runner[None
             grants, lambda kind, data: excalidraw_key_of(kind, data) or files.key_of(kind, data)
         ),
         limits=Limits(
-            window_of=reads, own_model=MODEL, context_max=context_max([MODEL, "fast"], high=READS)
+            SettingsDefaults(operator={TURN_REQUESTS: TURN_LIMIT}),
+            window_of=reads,
+            own_model=MODEL,
+            context_max=context_max([MODEL, "fast"], high=READS),
         ),
     )
     runner = Runner[None](build_agent(workspaces, files, grants), app=None, agent_name="assistant")

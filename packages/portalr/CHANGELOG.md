@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.43.0...portalr-v0.44.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** the choice of model says how much each reads at once ([#1833](https://github.com/alexnodeland/lattice/issues/1833)) ([f87e23b](https://github.com/alexnodeland/lattice/commit/f87e23b7933c958e1dedc7a1af94401292cac863))
+
 ## [0.43.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.42.0...portalr-v0.43.0) (2026-12-26)
 
 

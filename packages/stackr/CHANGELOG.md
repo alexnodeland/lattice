@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.16.0...stackr-v0.17.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** the choice of model says how much each reads at once ([#1833](https://github.com/alexnodeland/lattice/issues/1833)) ([f87e23b](https://github.com/alexnodeland/lattice/commit/f87e23b7933c958e1dedc7a1af94401292cac863))
+
 ## [0.16.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.15.0...stackr-v0.16.0) (2026-12-26)
 
 

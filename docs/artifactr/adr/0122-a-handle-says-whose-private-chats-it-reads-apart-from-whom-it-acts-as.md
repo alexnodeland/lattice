@@ -1,6 +1,6 @@
 # ADR-0122: A handle says whose private chats it reads, apart from whom it acts as
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 

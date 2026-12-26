@@ -21,8 +21,7 @@ export function RenameForm({
   name,
   onRename,
   onDone,
-  pending,
-  setPending,
+  onPending,
   parts,
 }: {
   /** What Save names it by. */
@@ -33,9 +32,8 @@ export function RenameForm({
   onRename: (title: string) => Sent;
   /** The name is saved, or is the one it has: the dialog closes. */
   onDone: () => void;
-  /** Whether the name is being saved, which Save shows. */
-  pending: boolean;
-  setPending: (pending: boolean) => void;
+  /** Whether the name is being saved: Save shows it, and sends nothing again meanwhile. */
+  onPending: (pending: boolean) => void;
   parts: { readonly TextField: typeof TextField };
 }) {
   const [written, setWritten] = useState(name);
@@ -43,9 +41,6 @@ export function RenameForm({
   const title = oneLine(written);
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (pending) {
-      return;
-    }
     if (title === "") {
       setError("Give the chat a name.");
       return;
@@ -55,9 +50,9 @@ export function RenameForm({
       onDone();
       return;
     }
-    setPending(true);
+    onPending(true);
     const settled = await onRename(title);
-    setPending(false);
+    onPending(false);
     if (settled.outcome === "done") {
       onDone();
     } else {

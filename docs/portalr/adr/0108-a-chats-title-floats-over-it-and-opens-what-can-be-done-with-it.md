@@ -1,6 +1,6 @@
 # ADR-0108: A chat's title floats over it and opens what can be done with it
 
-**Status:** Accepted, amended by [ADR-0109](0109-a-file-is-read-in-a-pane-beside-its-chat-and-is-one-box-wherever-it-is.md) (the button for the latest file)
+**Status:** Accepted, amended by [ADR-0109](0109-a-file-is-read-in-a-pane-beside-its-chat-and-is-one-box-wherever-it-is.md) (the button for the latest file) and on 2026-12-26 (see Amendment)
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0040](0040-scenarios-against-a-generated-application-and-size-budgets.md) (the native files' add-on's ceiling), [ADR-0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md) (what floats at the top of a phone's chat), [ADR-0085](0085-polish-one-shape-per-part-and-what-is-folded.md) (a chat's page header and its overflow), [ADR-0098](0098-a-chats-menu-says-how-full-the-chat-is-in-words-with-a-bar-for-a-picture.md) and [ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) (the chat's size leaves its menu), [ADR-0022](0022-restricting-and-sharing-a-thread.md) (where sharing is reached)
@@ -50,3 +50,12 @@ The owner asked for more tucked away and a clearer hierarchy ([ADR-0105](0105-th
 - With text at twice its size in a narrow window the row wraps, rather than be wider than the page.
 - **Sizes:** the app's total stays where it was, at about 515,700 bytes, and its first page is about 500 bytes larger, at 207,700 of 212,000. What the page's loader reads ahead is in a module of its own, `chat-access.ts`, which imports nothing of the kit: with it beside the row, the row and its dialog were in the first page's bytes, 73,000 more. The native files' add-on goes from 15,000 to 16,600, for about 16,200: a part of TanStack Query that the old header shared with it is now its alone.
 - To revisit: **Rename** joins the menu once a chat can be renamed ([#1763](https://github.com/alexnodeland/lattice/issues/1763)). The latest file's button becomes the switch for the file's own pane beside the chat. Files, Automations and Inbox keep their headers for now.
+
+## Amendment (2026-12-26): Rename joins the menu
+
+As foreseen above, a chat can be renamed ([artifactr ADR-0118](../../artifactr/adr/0118-a-chat-is-renamed-by-whoever-may-write-in-it-and-its-log-keeps-the-name-it-had.md), [#1763](https://github.com/alexnodeland/lattice/issues/1763)).
+
+- **Rename… is the menu's first item, for whoever may write in the chat.** So the title of a chat a person may write in is always a button now, also where they may neither share nor restrict it. Someone who may only read it still has the title alone.
+- **It opens a small dialog** with the name in a field, selected, and Cancel and Save side by side. Its form is loaded the first time it is opened. The kit's `Dialog` takes an `action` for this: the button that does what the dialog is for, in the row of the one that closes it.
+- **The name changes once the log says so,** not as Save is pressed, so everyone who has the chat open sees the same name at the same time.
+- **The rows of the panel and of All chats have no menu,** so a chat is renamed from its own page. A menu on a row comes with projects ([RFC-0020](../../rfcs/0020-home-one-main-chat-a-feed-and-projects.md)), which need one to say which project a chat is in.

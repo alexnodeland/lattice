@@ -59,7 +59,8 @@ export function RenameChat({
             name={name}
             onRename={onRename}
             onDone={() => onOpenChange(false)}
-            {...{ id, pending, setPending }}
+            id={id}
+            onPending={setPending}
             parts={PARTS}
           />
         )

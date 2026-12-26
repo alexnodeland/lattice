@@ -1,6 +1,6 @@
 # ADR-0086: The composer chooses the model of the next turn
 
-**Status:** Accepted, amended by [ADR-0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) (on a phone the picker is a pill and a Select model sheet), and by [ADR-0106](0106-the-message-box-is-one-line-and-one-control-holds-what-a-message-is-sent-with.md) (the picker is in the message box's options at every width, and no add-on; the remembered model is named before the models are read)
+**Status:** Accepted, amended by [ADR-0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) (on a phone the picker is a pill and a Select model sheet), and by [ADR-0106](0106-the-message-box-is-one-line-and-one-control-holds-what-a-message-is-sent-with.md) (the picker is in the message box's options at every width, and no add-on; the remembered model is named before the models are read), and on 2026-12-26 (see Amendment)
 **Date:** 2026-10-27
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0083](0083-a-turn-shows-its-progress-phase-thinking-and-an-estimated-count.md) (the strip says when a turn answered with another model than it asked for)
@@ -34,3 +34,11 @@ The owner's answers: the choice is per message, pre-selected per thread with the
 - Easier: an operator offers a model by listing it and widening `LITELLM_MODELS_ALLOWED`; an admin narrows it per tenant or workspace in Settings; the picker and the runner can't disagree.
 - Harder: the picker shows what the workspace allows, not what a thread's restrictions allow: a person who may post in a thread but not use a model in its workspace is refused by the list, and gets no choice. The fall-back line is shown to the person whose page has loaded the add-on; others read the runner's notice.
 - To revisit: the model's cache hints beside the picker (the streaming design's phase E); a choice that also sets the thread's default, if the owner wants one.
+
+## Amendment (2026-12-26)
+
+[Lattice RFC-0018](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md) puts each model's size beside its name, since how long a chat may get depends on the model.
+
+- **An offered model has a `window`:** how many tokens it can read at once, or none where nobody says. The route's answer is then `{id, label, family, local, reasoning, window}`.
+- **stackr's template fills it from where the chat's size comes from** (artifactr [ADR-0108](../../artifactr/adr/0108-what-a-model-holds-and-how-full-a-chat-is.md)): the operator's `context` for the model, else the gateway's own list. A gateway that refuses leaves it out, and the models are offered all the same. One that doesn't answer holds the list up for about ten seconds, and isn't asked again for half a minute. No turn could be answered then either, and the message box works without the list.
+- **The choice says it in the model's line:** "Small and quick. Reads up to 32,000 tokens." It is the model's own size. A smaller maximum that the chat has is said by the chat's size, beneath.

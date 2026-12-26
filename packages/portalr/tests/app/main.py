@@ -67,7 +67,7 @@ from portalr.readers import (
 )
 from reflexr.workspace import ACTIONS as REFLEXR_ACTIONS
 from relayr.fastapi import tracker_reads_router
-from tests.app.notes import APPLICATION, collaboration
+from tests.app.notes import APPLICATION, READS, collaboration
 from tests.app.tickets import automation
 from tests.app.tracking import Tracking
 
@@ -227,7 +227,10 @@ async def invite(email: str) -> str:
 
 async def models(_tenant: str, _workspace: str) -> list[OfferedModel]:
     """The models every workspace here allows: the two every deployment offers (ADR-0085)."""
-    return [OfferedModel(id="default", label="Default"), OfferedModel(id="fast", label="Fast")]
+    return [
+        OfferedModel(id="default", label="Default", window=READS),
+        OfferedModel(id="fast", label="Fast", window=READS),
+    ]
 
 
 async def people(ids: Collection[str]) -> dict[str, str]:

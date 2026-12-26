@@ -64,8 +64,8 @@ function Ring({ fraction, tight }: Pick<Standing, "fraction" | "tight">) {
 }
 
 /**
- * What is known of a model for sure, in a line, or nothing: the list the workspace offers carries
- * no description, and none is made up.
+ * What is known of a model for sure, or nothing: the list the workspace offers carries no
+ * description, and none is made up. How much it reads at once is its own; a chat may be given less.
  */
 export function about(model: OfferedModel): string | undefined {
   const facts = [
@@ -75,7 +75,11 @@ export function about(model: OfferedModel): string | undefined {
     model.local && "runs locally",
   ].filter(Boolean);
   const line = facts.join(", ");
-  return line === "" ? undefined : `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
+  const said = [
+    line && `${line.charAt(0).toUpperCase()}${line.slice(1)}.`,
+    model.window && `Reads up to ${model.window.toLocaleString("en")} tokens.`,
+  ].filter(Boolean);
+  return said.length > 0 ? said.join(" ") : undefined;
 }
 
 export function ChatOptions({

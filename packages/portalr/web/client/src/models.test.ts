@@ -5,8 +5,8 @@ import { models } from "./models";
 import { type Api, createApi } from "./rest";
 
 const MODELS = [
-  { id: "default", label: "Default", family: "", local: false, reasoning: false },
-  { id: "deep", label: "Deep", family: "anthropic", local: false, reasoning: true },
+  { id: "default", label: "Default", family: "", local: false, reasoning: false, window: null },
+  { id: "deep", label: "Deep", family: "anthropic", local: false, reasoning: true, window: null },
 ];
 
 const asked: { readonly url: URL; readonly headers: Headers }[] = [];

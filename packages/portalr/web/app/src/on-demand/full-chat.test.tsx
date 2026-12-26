@@ -65,7 +65,8 @@ const api = (...labels: string[]) =>
       GET: async () => ({
         data: {
           models: labels.map((label) => ({
-            ...{ id: label.toLowerCase(), label, family: "", local: false, reasoning: false },
+            ...{ id: label.toLowerCase(), label, family: "" },
+            ...{ local: false, reasoning: false, window: null },
           })),
         },
       }),

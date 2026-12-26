@@ -63,6 +63,7 @@ __all__ = [
     "Keeps",
     "Parts",
     "Written",
+    "added_to",
     "boundary_index",
     "cleared",
     "cover_of",
@@ -302,6 +303,11 @@ def _unanswering(message: ModelMessage) -> ModelMessage:
     return message if len(parts) == len(message.parts) else replace(message, parts=parts)
 
 
+def added_to(compaction: Compaction) -> str:
+    """What people added to a summary, as the model reads it."""
+    return "\n".join([ADDED, *(f"- {line.text}" for line in compaction.added), f"</{ADDED_TAG}>"])
+
+
 def _rendered(compaction: Compaction) -> str:
     out, sent = [HEADER], [line for line in compaction.lines if not line.faded]
     if not sent:
@@ -377,8 +383,7 @@ def view(
         covered = len(without(everything[:at], hidden, run_id=run_id))
         texts = [_rendered(compaction)]
         if compaction.added:
-            mine = (f"- {line.text}" for line in compaction.added)
-            texts.append("\n".join([ADDED, *mine, f"</{ADDED_TAG}>"]))
+            texts.append(added_to(compaction))
         since = compaction.words_from and boundary_index(everything, compaction.words_from)
         if isinstance(since, int):
             begins = len(without(everything[:since], hidden, run_id=run_id))

@@ -119,6 +119,34 @@ result = await runner.execute(workspace, CompactThread(thread_id, note="before t
 
 Keep it so in what you add. Instructions that change from one request to the next, such as the time or a count, make the model read the whole thread again: tell the agent in a message, with `ctx.enqueue(...)`, or let a tool return it.
 
+### Correcting a summary
+
+A summary may overreach, or miss what mattered. `EditSummary` takes lines out of it and adds a person's own, all in one change ([ADR-0117](../adr/0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md)):
+
+```python
+from artifactr.core import EditSummary
+
+thread = await workspace.thread(thread_id)
+compaction = thread.compaction
+result = await runner.execute(
+    workspace,
+    EditSummary(
+        thread_id=thread_id,
+        of=compaction.compaction_id,
+        takes_out=(compaction.lines[0].id,),
+        adds=("The launch is on Wednesday.",),
+    ),
+)
+```
+
+- **The agent reads what people added in a block of its own,** after the summary. It says that people in the chat wrote it, that it is right where the summary disagrees, and that it holds unless something later changes it. It stays through later compactions, until someone takes it out.
+- **Only a person may,** a `UserActor` whom `artifactr:compact_thread` allows. The thread's agent and a person's connected apps are refused, though both may have a thread compacted.
+- **A line with a quote is never reworded,** since the quote would no longer support it. Take it out and add your own.
+- **It names the version that was read.** If someone has changed the summary meanwhile, it is refused with `reason: not_in_effect`: read it again.
+- **What someone can't read, they can't take out.** A line that is hidden from them is `not_found`, and one of which they see the quote alone is refused with `reason: withheld`. Both stay as they are for the others.
+- **It erases nothing.** The version before is in the log, and the messages are in the chat.
+- **A provider's cache is lost once for each edit,** so send several changes together.
+
 ### How long a chat may get
 
 A chat has three limits: whether it is compacted by itself, at what percent of its maximum, and the most tokens it may use with each model ([ADR-0113](../adr/0113-a-chat-has-limits-of-its-own-else-its-starters-and-its-workspace-bounds-them.md)). The first two say when a chat is compacted with nobody asking ([below](#a-chat-that-compacts-by-itself)). A message that wouldn't fit under the third is refused ([below](#a-full-chat)).

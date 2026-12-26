@@ -25,6 +25,7 @@ from artifactr.agent.compaction import (
     Keeps,
     Parts,
     Written,
+    added_to,
     cut_of,
     message_tokens,
     newest_turn,
@@ -33,13 +34,17 @@ from artifactr.agent.compaction import (
 )
 from artifactr.agent.full import Compactable
 from artifactr.core import (
+    MOST_ADDED,
+    AddedLine,
     Compaction,
     Cut,
+    EditSummary,
     Section,
     SetThreadSetting,
     Strategy,
     SummaryLine,
     Thread,
+    ThreadCompacted,
     ThreadContext,
 )
 from artifactr.core.context import faded, line_tokens
@@ -191,6 +196,27 @@ def test_the_lines_may_take_all_that_the_messages_and_the_words_leave() -> None:
         assert cut.tokens_after <= each + left + AROUND
 
 
+def test_what_people_added_has_its_room_before_the_models_lines_do() -> None:
+    """It never fades, so the model's lines do (ADR-0117)."""
+    chunks = [a_turn(n, reads=100) for n in range(6)]
+    each = max(sizes(chunks))
+    many = Written(tuple(GOAL.model_copy(update={"text": f"Goal {n:03}"}) for n in range(200)))
+    held = Compaction(compaction_id="cmp_0", clears_to=T0)
+    full = held.model_copy(update={"added": tuple(own_line(n) for n in range(MOST_ADDED))})
+    takes = estimate_tokens(added_to(full))
+    assert takes > 2_000
+    how = keeps(everything=each + 4_000, whole=each)
+    without, beside = (
+        cut_of(chunks, was, "cmp_1", keeps=how, covers=Cover("r5"), written=many)
+        for was in (held, full)
+    )
+    assert without is not None
+    assert beside is not None
+    assert without.lines_most is not None
+    assert beside.lines_most == pytest.approx(without.lines_most - takes, abs=10)
+    assert beside.tokens_after <= each + 4_000 + AROUND
+
+
 def test_where_the_messages_leave_nothing_the_lines_have_a_little_all_the_same() -> None:
     chunks = [a_turn(n) for n in range(4)]
     how = keeps(everything=0)
@@ -274,6 +300,12 @@ def a_line(section: Section, number: int) -> SummaryLine:
     )
 
 
+def own_line(number: int) -> AddedLine:
+    """One in a person's own words, as long as one may be."""
+    text = f"Own line {number:02}. ".ljust(400, "x")
+    return AddedLine(id=f"ln_{number}", text=text, by=ALICE, at=T0)
+
+
 def test_the_oldest_lines_of_what_matters_least_fade_first() -> None:
     lines = [a_line(section, n) for n in range(2) for section in ("goal", "limits", "replies")]
     one = line_tokens(lines[0])
@@ -303,6 +335,31 @@ async def reads(room: Room, turns: int, tokens: int = 300, found: int = 700) -> 
     for _ in range(turns):
         sent = await room.turn(tokens, ("look_up", {"tokens": found}), "It says 7.")
     return sent
+
+
+async def test_a_long_chat_never_fills_however_much_people_add_to_its_summary(
+    make: MakeRoom,
+) -> None:
+    """What they add stays through each compaction, and the rest gives way to it: here it is all
+    that may be added, a fifth of what the model reads."""
+    room = await make()
+    summed: list[ThreadCompacted] = []
+    while not summed:
+        await reads(room, 1)
+        summed = [event for event in await room.compactions() if event.lines]
+    edit = EditSummary(
+        thread_id=room.thread.id,
+        of=summed[-1].compaction_id,
+        adds=tuple(own_line(n).text for n in range(MOST_ADDED)),
+    )
+    assert (await room.runner.execute(await room.as_(ALICE), edit, command_id="e")).ok
+    before = len(await room.compactions())
+    for _ in range(12):
+        await reads(room, 1)
+        assert await room.used() < MAXIMUM
+    later = (await room.compactions())[before:]
+    assert len(later) >= 3
+    assert all(len(version.added) == MOST_ADDED and version.automatic for version in later)
 
 
 @pytest.mark.parametrize("how", ["newest", "fade"])

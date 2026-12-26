@@ -86,6 +86,8 @@ Intents to change a workspace. See [Commands and outcomes](../guides/workspaces.
 
 ::: artifactr.core.CompactThread
 
+::: artifactr.core.EditSummary
+
 ::: artifactr.core.ThreadMode
 
 ::: artifactr.core.AnswerDeferred
@@ -156,6 +158,8 @@ The ways a command can fail. See [Rejections](../guides/workspaces.md#rejections
 
 ::: artifactr.core.AboveCeiling
 
+::: artifactr.core.SummaryUnchanged
+
 ::: artifactr.core.UnsupportedProtocol
 
 ## Patches
@@ -213,6 +217,8 @@ Threads, proposals, revisions and runs, as stored.
 ::: artifactr.core.Cut
 
 ::: artifactr.core.SummaryLine
+
+::: artifactr.core.AddedLine
 
 ::: artifactr.core.DroppedLine
 

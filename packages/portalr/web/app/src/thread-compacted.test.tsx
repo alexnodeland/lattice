@@ -271,6 +271,49 @@ test("compacted again, an earlier one says that the agent reads by the later", a
     );
 });
 
+test("changed by someone, it is the same line, and opens to what the agent reads now", async () => {
+  const mine = { at: "2026-10-20T09:40:00Z", text: "The launch is on Wednesday.", id: "ln_1" };
+  const edit: Compaction = {
+    ...{ compaction_id: "cmp_2", change: "edited", made_from: "cmp_1", lines: [PRICE] },
+    ...{ tokens_before: 9000, tokens_after: 8900 },
+    added: [
+      { ...mine, by: { kind: "user", id: "bob", name: "Bob" } },
+      { ...mine, id: "ln_2", text: "Ask Dana first.", by: { kind: "user", id: "alice" } },
+    ],
+  };
+  const { screen, asked, events, show } = await chat({ lines: [GOAL, PRICE] });
+  events.splice(0, events.length, edit);
+  deliver(at(5, compaction(edit)));
+  deliver(said(6, "Good."));
+  await expect.element(screen.getByText("Good.")).toBeVisible();
+  expect(screen.getByRole("button", { name: LINE }).elements()).toHaveLength(1);
+
+  const dialog = await show();
+  await expect
+    .element(dialog.getByRole("region", { name: "Added by people" }))
+    .toHaveTextContent("Added by peopleThe launch is on Wednesday.BobAsk Dana first.You");
+  expect(dialog.getByText("The launch is moved to Tuesday.").elements()).toEqual([]);
+  expect(asked[0]?.get("after_seq")).toBe("4");
+  await dialog.getByRole("button", { name: "How it was made" }).click();
+  expect(terms(dialog)).toMatchObject({
+    Edited: expect.stringMatching(/, by you$/),
+    Messages: "About 8,900 tokens now",
+  });
+});
+
+test("a summary with only what people added has lines, and a change not known here is still one", async () => {
+  const line = { at: "2026-10-20T09:40:00Z", text: "Ask Dana first.", id: "ln_1" };
+  const { show } = await chat({
+    ...{ lines: [], added: [{ ...line, by: { kind: "user", id: "bob", name: "Bob" } }] },
+    ...{ change: "merged" as never, made_from: "cmp_0" },
+  });
+  const dialog = await show();
+  await expect.element(dialog.getByText("Ask Dana first.")).toBeVisible();
+  expect(dialog.getByText("There are no lines.").elements()).toEqual([]);
+  await dialog.getByRole("button", { name: "How it was made" }).click();
+  expect(Object.keys(terms(dialog))[0]).toBe("Changed");
+});
+
 test("one that can't be read says so, and is read again when asked", async () => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   const { events, show } = await chat(null, { streamed: { lines: [GOAL] } });

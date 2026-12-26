@@ -37,7 +37,10 @@ export interface Message {
 
 /** Where a thread was compacted: what it says is read when someone asks, as they may see it then. */
 export interface Compacted {
+  /** Its place in the log, which a change of what it says leaves it at (artifactr ADR-0117). */
   readonly seq: number;
+  /** The `seq` of the event that has what it says now: its own, or its last change's. */
+  readonly read: number;
   /** Whether a summary stands in for its older messages, or only old tool results are left out. */
   readonly summarized: boolean;
 }
@@ -50,6 +53,11 @@ export interface Thread {
   readonly messages: readonly Message[];
   /** Each time it was compacted, oldest first: the last is what its agent reads by. */
   readonly compactions: readonly Compacted[];
+  /**
+   * What {@link compactions} was as each version of them took effect, by the version's id: someone
+   * may change one or put it back, and undo that too (artifactr ADR-0117).
+   */
+  readonly versions: Readonly<Record<v1.CompactionId, readonly Compacted[]>>;
   /** The `seq` of its latest message, or of its start: how recently it was active. */
   readonly active: number;
   /** When that was, as its event says, or null for a thread the store hasn't seen begin. */
@@ -254,11 +262,33 @@ function thread(state: Workspace, id: v1.ThreadId): Thread {
       focus: [],
       messages: [],
       compactions: [],
+      versions: {},
       active: 0,
       activeAt: null,
       resized: 0,
     }
   );
+}
+
+/**
+ * A thread's compactions once one more version of them took effect. One that changes another
+ * stands where that one does: it is no compaction of its own, and what came after the version an
+ * undo puts back is undone too. An undo that puts none back leaves the messages whole.
+ */
+function compactedBy(
+  { compactions, versions }: Thread,
+  event: v1.ThreadCompacted,
+  seq: number,
+): readonly Compacted[] {
+  const version = { seq, read: seq, summarized: event.summarizes_to != null };
+  if (event.change == null) {
+    return [...compactions, version];
+  }
+  if (event.made_from == null) {
+    return [];
+  }
+  const from = versions[event.made_from] ?? compactions;
+  return [...from.slice(0, -1), { ...version, seq: from.at(-1)?.seq ?? seq }];
 }
 
 function withThread(state: Workspace, id: v1.ThreadId, change: Partial<Thread>): Workspace {
@@ -613,14 +643,15 @@ const handlers: Handlers = {
   // agent is sent, which the chat says where it happened (portalr ADR-0117), and which limits are
   // in effect its context read says. But a chat that was too full for a message may have room for
   // it now (portalr ADR-0101).
-  thread_compacted: (state, event, envelope) =>
-    withThread(state, event.thread_id, {
-      resized: envelope.seq,
-      compactions: [
-        ...thread(state, event.thread_id).compactions,
-        { seq: envelope.seq, summarized: event.summarizes_to != null },
-      ],
-    }),
+  thread_compacted: (state, event, { seq }) => {
+    const before = thread(state, event.thread_id);
+    const compactions = compactedBy(before, event, seq);
+    return withThread(state, event.thread_id, {
+      resized: seq,
+      compactions,
+      versions: { ...before.versions, [event.compaction_id]: compactions },
+    });
+  },
   thread_setting_changed: (state, event, envelope) =>
     withThread(state, event.thread_id, { resized: envelope.seq }),
 };

@@ -29,7 +29,7 @@ type Summary = Awaited<ReturnType<typeof loadSummary>>["Summary"];
 const PARTS = { Button, Disclosure, FailureAlert, Heading, Minute, Reading };
 
 export function CompactedLine({
-  compacted: { seq, summarized, latest },
+  compacted: { read, summarized, latest },
   ...place
 }: {
   compacted: Extract<Entry, { kind: "compacted" }>;
@@ -70,7 +70,7 @@ export function CompactedLine({
             </Button>
           </div>
         ) : (
-          summary && <summary.Summary {...place} seq={seq} parts={PARTS} />
+          summary && <summary.Summary {...place} seq={read} parts={PARTS} />
         )}
       </Dialog>
     </li>

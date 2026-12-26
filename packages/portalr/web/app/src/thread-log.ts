@@ -30,6 +30,8 @@ export type Entry =
   | {
       readonly kind: "compacted";
       readonly seq: number;
+      /** The `seq` of the event that has what it says now, to read it by. */
+      readonly read: number;
       readonly summarized: boolean;
       /** Whether the agent reads by this one: none came after it. */
       readonly latest: boolean;

@@ -37,6 +37,7 @@ from artifactr.core import (
     CompactThread,
     CreateThread,
     Cut,
+    EditSummary,
     ExternalAgentActor,
     Forbidden,
     ProposeChange,
@@ -302,6 +303,12 @@ FRAMES: dict[str, tuple[dict[str, Any], list[str]]] = {
         {"thread_id": THREAD, "key": "compact:auto", "value": False},
         ["artifactr:set_thread_setting"],
     ),
+    "edit_summary": (
+        {"thread_id": THREAD, "of": "cmp_none", "adds": ["Ask Dana first."]},
+        # The Runner reads the thread and asks, and the workspace asks again to commit: whoever may
+        # have a summary made may correct it.
+        ["artifactr:read_threads", "artifactr:compact_thread", "artifactr:compact_thread"],
+    ),
     "compact_thread": (
         {"thread_id": THREAD},
         # The Runner reads the thread, asks the action, then reads which model answers next, how
@@ -523,6 +530,9 @@ def test_what_only_the_runner_says_of_a_compaction_is_no_field_of_the_command() 
     assert set(CompactThread.model_fields) == {"type", "thread_id", "compaction_id", "note"}
     assert set(Cut.model_fields) - set(SAID) == {"reason"}
     assert not set(SAID) & set(CompactThread.model_fields)
+    edit = set(EditSummary.model_fields)
+    assert edit == {"type", "thread_id", "of", "compaction_id", "takes_out", "adds"}
+    assert not set(SAID) & edit, "nor whether what is added fits, or when it was"
 
 
 @pytest.mark.parametrize("name", sorted({*SAID, "reason"}))

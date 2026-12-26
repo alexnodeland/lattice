@@ -271,7 +271,7 @@ test("the limits take the panel's place: Back, Escape and Save return to it and 
   ]) {
     await change.click();
     await expect.element(most).toBeVisible();
-    expect(panel.getByRole("radiogroup").elements()).toHaveLength(0);
+    expect(panel.getByRole("radiogroup", { name: "Model" }).elements()).toHaveLength(0);
     await leave();
     await expect.element(change).toHaveFocus();
     await expect.element(most).not.toBeInTheDocument();

@@ -1,6 +1,6 @@
 # ADR-0107: A chat says when it will be compacted, and its limits are changed where its size is
 
-**Status:** Accepted, amended by [ADR-0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) (the size in the message box's options alone)
+**Status:** Accepted, amended by [ADR-0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) (the size in the message box's options alone); amended 2026-12-26 (see Amendment)
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0098](0098-a-chats-menu-says-how-full-the-chat-is-in-words-with-a-bar-for-a-picture.md) (when the size is read, by what maximum it is counted, and the bar's mark) and [ADR-0106](0106-the-message-box-is-one-line-and-one-control-holds-what-a-message-is-sent-with.md) (the options' third part)
@@ -52,3 +52,13 @@ The words, the bar, the line and the limits are `app/src/on-demand/chat-size.tsx
 - **Sizes:** the first page's bytes don't grow. The app's `total` came to about 515,700 bytes, over its ceiling of 515,000, and the ceiling is raised to 526,000, which leaves the 2% that [ADR-0040](0040-scenarios-against-a-generated-application-and-size-budgets.md) gives a ceiling near its size. The add-on `chat-size` has 4,300; `chat-meter`, which had 1,700, is gone.
 - The least start, 20%, is written in the portal as it is in lattice-core: the server tells the most that a start may be, and not the least.
 - To revisit: a person's own settings on their account page, the maximum beside each model's name, and `/compact`, `/context` and `/autocompact` in the box, which are the RFC's next parts.
+
+## Amendment (2026-12-26): how the chat is compacted is chosen there too
+
+A chat can be compacted in one of three ways ([artifactr ADR-0116](../../artifactr/adr/0116-a-chat-is-compacted-in-one-of-three-ways-and-peoples-own-words-stay-in-each.md)), and it may have a way of its own. Change limits has the choice, after the three limits, with the same rules: whose value it is, Follow the settings, one command, and a reason beneath it where it isn't taken.
+
+- **Each way has a short name and a line that says what it does with what is older.** They are "Newest part whole", "Fading with age" and "Nothing summarized", in `@portalr/client`, so that every page that offers the choice calls it the same.
+- **The line of "Nothing summarized" says that the chat can still fill up,** since a long chat of mostly talk does, and then takes no more messages.
+- **It changes nothing until the next compaction,** as the setting does.
+
+How much of the chat stays (`compact:keep`) isn't there yet.

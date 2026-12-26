@@ -35,7 +35,7 @@ export type Showing = "options" | "size" | "limits";
 export const loadSize = () => import("./on-demand/chat-size");
 
 /** The kit's parts the size's chunk draws with: imported there, they would be one every page names. */
-const PARTS = { Button, IconButton, Switch, TextField, back: glyphs.chevronLeft };
+const PARTS = { Button, ChoiceList, IconButton, Switch, TextField, back: glyphs.chevronLeft };
 
 /** How much of its maximum a chat uses, as a ring that fills: a picture of the words beside it. */
 function Ring({ fraction, tight }: Pick<Standing, "fraction" | "tight">) {

@@ -7,8 +7,8 @@
  * parts the page hands it: they would be a chunk every page names.
  */
 
-import type { OfferedModel, ThreadContext } from "@portalr/client";
-import type { Button, IconButton, Ran, Sent, Switch, TextField } from "@portalr/ui";
+import { type OfferedModel, type ThreadContext, WAYS, type Way } from "@portalr/client";
+import type { Button, ChoiceList, IconButton, Ran, Sent, Switch, TextField } from "@portalr/ui";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { type Compacting, NEARLY, type SizeRead, type Standing, standing } from "../chat-standing";
 
@@ -151,6 +151,7 @@ export type SetsLimit = { readonly type: "set_thread_setting" } & (
   | { readonly key: "context-max"; readonly model: string; readonly value: number | null }
   | { readonly key: "compact:at"; readonly value: number | null }
   | { readonly key: "compact:auto"; readonly value: boolean | null }
+  | { readonly key: "compact:how"; readonly value: Way | null }
 );
 
 /** What is said of a compaction someone here asked for. */
@@ -282,6 +283,13 @@ export const WHOSE = {
   model: "The most this model can read.",
 } as const;
 
+/** What each way to compact a chat does with it, as someone who chooses one needs to know. */
+const MEANS: Readonly<Record<Way, string>> = {
+  newest: "What is older is summarized.",
+  fade: "What is older loses its tool results first, and is summarized later.",
+  words: "Only old tool results are left out, so the chat can still fill up.",
+};
+
 /** What was written as a whole number, "32,000", "32.000" and "32 000" too, or null. */
 export function whole(written: string): number | null {
   const plain = written.trim();
@@ -354,7 +362,7 @@ type Limit = SetsLimit["key"];
 
 /**
  * The chat's limits, to change for everyone in it: the most tokens it may use with the model in
- * use, whether it is compacted by itself, and from where. Each says whose value it is, and one set
+ * use, whether it is compacted by itself, from where, and how. Each says whose value it is, and one set
  * for this chat can follow the settings again. What was changed is sent as Save is pressed, one
  * command each, as two people who change different ones don't undo each other's; one that isn't
  * taken says why under its own field, and the others are saved.
@@ -374,16 +382,18 @@ export function ChatLimits({
   onBack: () => void;
   parts: {
     readonly Button: typeof Button;
+    readonly ChoiceList: typeof ChoiceList;
     readonly IconButton: typeof IconButton;
     readonly Switch: typeof Switch;
     readonly TextField: typeof TextField;
     readonly back: Parameters<typeof IconButton>[0]["icon"];
   };
 }) {
-  const { context_max: most, compact_auto: auto, compact_at: at, model } = limits;
+  const { context_max: most, compact_auto: auto, compact_at: at, compact_how: how, model } = limits;
   const [maximum, setMaximum] = useState(most.value === null ? "" : count(most.value));
   const [on, setOn] = useState(auto.value);
   const [start, setStart] = useState(String(at.value));
+  const [way, setWay] = useState(how.value);
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Limit, string>>>({});
   const byItself = useId();
@@ -441,6 +451,7 @@ export function ChatLimits({
       ...(on && percent !== null && percent !== at.value
         ? [{ type, key: "compact:at", value: percent } as const]
         : []),
+      ...(way !== how.value ? [{ type, key: "compact:how", value: way } as const] : []),
     ]);
   };
   /** The way back to the settings' value, for one that is this chat's own. */
@@ -524,6 +535,26 @@ export function ChatLimits({
           {follow(at.source, "where it starts", { type, key: "compact:at", value: null })}
         </div>
       )}
+      <div className="flex flex-col gap-1">
+        <parts.ChoiceList
+          showLabel
+          label="How it is compacted"
+          value={way}
+          options={(Object.keys(WAYS) as Way[]).map((each) => ({
+            value: each,
+            label: WAYS[each],
+            line: MEANS[each],
+          }))}
+          hint={WHOSE[how.source]}
+          onChange={setWay}
+        />
+        {errors["compact:how"] && (
+          <p role="alert" className="text-fg text-sm">
+            {errors["compact:how"]}
+          </p>
+        )}
+        {follow(how.source, "how it is compacted", { type, key: "compact:how", value: null })}
+      </div>
       <parts.Button type="submit" pending={pending} className="self-end">
         Save
       </parts.Button>

@@ -22,6 +22,8 @@ export const limitsOf = ({
   context_max: { value: 32_000, source: "model", workspace: null, ceiling: 32_000, ...most },
   compact_auto: { value: true, source: "workspace", workspace: true, ...auto },
   compact_at: { value: 80, source: "workspace", workspace: 80, tokens: 25_600, ...at },
+  compact_how: { value: "newest", source: "workspace", workspace: "newest" },
+  compact_keep: { value: 40, source: "workspace", workspace: 40 },
   ...rest,
 });
 

@@ -14,9 +14,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic_ai import FunctionToolset, ModelMessage, ModelResponse, UserPromptPart
+from pydantic_ai import FunctionToolset, ModelMessage, ModelResponse, TextContent, UserPromptPart
 
 from artifactr.agent import Session
+from artifactr.agent.compaction import view
+from artifactr.agent.session import load_history
 from artifactr.core import (
     Actor,
     Compaction,
@@ -35,6 +37,7 @@ from artifactr.sql import SqlStorage, create_schema
 from artifactr.workspace import Access, InMemoryStorage, Storage, Workspace, Workspaces
 from tests.agent.conftest import (
     ALICE,
+    NEWEST_TWO,
     Gate,
     Script,
     call,
@@ -95,6 +98,7 @@ class World:
             types=[Note, Checklist],
             hidden=self._hidden,
             authorize=self._authorize,
+            limits=NEWEST_TWO,
         )
 
     async def _hidden(self, _tenant: str, _workspace: str, actor: Actor) -> Visibility:
@@ -172,7 +176,8 @@ async def test_what_is_hidden_from_one_is_neither_shown_to_them_nor_lost_to_anot
         await world.follow("n2")
     await world.compact(ALICE if by == "alice" else BOB)
     if by == "bob":
-        assert "n2" not in str(world.script.requests[-1]), "nor is the model that writes it for Bob"
+        asked = str(world.script.requests[-1]).replace("\\n", " ")  # "\n2." isn't "n2"
+        assert "n2" not in asked, "nor is the model that writes it for Bob"
         assert "Salaries" not in str(world.script.requests[-1])
 
     world.script.steps.append(say("Hello, Bob."))
@@ -396,6 +401,17 @@ SENT = (
 summary could say that it leaves something out. It must never change: every chat that has been
 compacted starts with it, and a change makes each be read again from its start."""
 
+PEOPLE = (
+    "<people-said>\n"
+    "What the people in this conversation wrote in its earlier part, word for word, the oldest "
+    "first. It was answered then: don't answer it again. What they decided, asked for or ruled "
+    "out there still holds, unless something later changes it.\n"
+    "- Is it all there?\n"
+    "- Is it right?\n"
+    "</people-said>"
+)
+"""What follows it in the same message, since ADR-0116. It must never change either."""
+
 
 async def test_a_thread_with_nothing_hidden_is_sent_the_bytes_it_was_sent_before(
     ws: Workspace, thread: Thread
@@ -413,8 +429,35 @@ async def test_a_thread_with_nothing_hidden_is_sent_the_bytes_it_was_sent_before
     after = [body["messages"] for body in chat.sent[6:]]
     assert len(after) == 2
     for messages in after:
-        assert [told for told in map(_words, messages) if "conversation-summary" in told] == [SENT]
+        summaries = [told for told in map(_words, messages) if "conversation-summary" in told]
+        assert summaries == [SENT + PEOPLE]
     assert chat.tools_never_change()
+
+
+async def test_a_summary_made_before_peoples_words_followed_it_is_sent_as_it_was(
+    ws: Workspace, thread: Thread
+) -> None:
+    await ws.create(Note(text="\n".join(LINES)), artifact_id="plan")
+    await ws.commit(SetFocus(thread_id=thread.id, artifact_ids=("plan",)))
+    chat = Chat(ws, thread, [read_plan(), "Read.", "Two.", "Three.", "Four."])
+    chat.script += ['goal | They ask if it is right | "Is it right?"']
+    for words in TURNS:
+        await chat.say(words)
+    await chat.compact()
+    await chat.client.aclose()
+    made = (await ws.thread(thread.id)).compaction
+    assert made is not None
+    assert made.words_from is not None
+    before = made.model_copy(update={"words_from": None})
+    sent = "".join(
+        item if isinstance(item, str) else item.content
+        for message in view(await load_history(ws, thread.id), before)[:1]
+        for part in message.parts
+        if isinstance(part, UserPromptPart)
+        for item in part.content
+        if isinstance(item, str | TextContent)
+    )
+    assert sent == SENT
 
 
 def _words(message: dict[str, Any]) -> str:

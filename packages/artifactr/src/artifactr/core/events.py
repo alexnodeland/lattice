@@ -22,6 +22,7 @@ from pydantic import (
     JsonValue,
     StrictBool,
     StrictInt,
+    StrictStr,
     Tag,
 )
 
@@ -74,14 +75,14 @@ class ThreadSettingChanged(_Event):
     type: Literal["thread_setting_changed"] = "thread_setting_changed"
     thread_id: ThreadId
     key: str
-    """The setting's key: ``compact:auto``, ``compact:at`` or ``context-max``. Any string, since
-    a later version may have more, and a log that holds one must still be read by this."""
+    """The setting's key: a ``compact:`` one, or ``context-max``. Any string, since a later
+    version may have more, and a log that holds one must still be read by this."""
 
     model: str | None = None
     """Whose maximum ``context-max`` set; ``None`` for the others."""
 
-    value: StrictBool | StrictInt | None
-    """What it was set to, or ``None``: it follows the settings again."""
+    value: StrictBool | StrictInt | StrictStr | None
+    """What it was set to, or ``None``: it follows the settings again. Any string, as the key."""
 
 
 class FocusChanged(_Event):
@@ -113,9 +114,10 @@ class StepUsage(BaseModel):
     part of a request stopped or failed mid-stream."""
 
 
-Section = Literal["goal", "decided", "limits", "open", "facts"]
+Section = Literal["goal", "decided", "limits", "open", "facts", "replies"]
 """A part of a summary (ADR-0112): what the people want, what was decided, what must not be done,
-what is unanswered, and exact values."""
+what is unanswered, and exact values; and how the agent's other replies began, which no model
+writes (ADR-0116)."""
 
 SECTIONS: Final[tuple[Section, ...]] = get_args(Section)
 """The sections, in the order a summary lists them."""
@@ -152,6 +154,10 @@ class SummaryLine(BaseModel):
 
     read: tuple[ArtifactId, ...] = ()
     """The artifacts that what the model had read shows, any of which its statement may be of."""
+
+    faded: bool = False
+    """Whether it is no longer sent to the model, since the lines had outgrown their share as a
+    later compaction was made (ADR-0116). It stays here, for people."""
 
 
 class DroppedLine(BaseModel):
@@ -236,7 +242,15 @@ class ThreadCompacted(_Event):
 
     lines: tuple[SummaryLine, ...] = ()
     """Every line in effect, the earlier compactions' first and unchanged, so the latest
-    compaction holds them all; the later win."""
+    compaction holds them all; the later win. Those that have ``faded`` aren't sent."""
+
+    words_from: str | None = None
+    """The ``run_id`` of the first message from which people's own words are sent as they wrote
+    them, up to where the summary ends (ADR-0116). ``None`` where none are."""
+
+    how: str | None = None
+    """The strategy it was compacted by (ADR-0116), or ``None`` for the newest two turns whole.
+    Any string, since a later version may have more, and this one must still read its log."""
 
     carries: tuple[Carried, ...] = ()
     left_out: tuple[ArtifactId, ...] = ()
@@ -248,7 +262,8 @@ class ThreadCompacted(_Event):
     """The lines the model wrote that were not kept."""
 
     reason: str = ""
-    """Why a summary was asked for and none was kept, or ``""``."""
+    """Why no line of the model's was kept where a summary was asked for, or ``""``. How the
+    replies began may be there all the same, which needs no model."""
 
     model: str | None = None
     usage: StepUsage | None = None

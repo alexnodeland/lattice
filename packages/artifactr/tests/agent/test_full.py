@@ -160,6 +160,16 @@ async def filled(
     return room
 
 
+async def of_one_turn(make: MakeRoom, first: int, newest: int, *steps: Any) -> Room:
+    """A thread left to its people, and nearly full of its newest turn: no compaction takes that
+    out, whatever its size."""
+    room = await make()
+    assert (await limit(room, "compact:auto", value=False)).ok
+    await room.turn(first, *steps)
+    await room.turn(4_000, words(9, newest - 4_000))
+    return room
+
+
 # ─── who is never refused ─────────────────────────────────────────────────────
 
 
@@ -413,11 +423,11 @@ async def test_a_threads_own_maximum_that_nobody_may_raise_doesnt_lock_it(make: 
 
 
 async def at_the_top(make: MakeRoom, **how: Any) -> Room:
-    """A thread that is full of its newest two turns, which no compaction takes out."""
+    """A thread that is full of its newest turn, by a maximum of its own."""
     room = await make(**how)
     assert (await limit(room, "context-max", MAXIMUM)).ok
-    for tokens in (300, 4_600, 4_000):
-        await room.turn(tokens)
+    await room.turn(300)
+    await room.turn(4_600, words(9, 4_000))
     return room
 
 
@@ -474,12 +484,7 @@ async def test_where_neither_a_summary_nor_clearing_can_help_compacting_isnt_off
 async def test_a_compaction_that_frees_little_is_one_too(make: MakeRoom) -> None:
     """What it freed is an estimate, and the next request counts it: until then nobody knows."""
 
-    async def much(_room: Room, _body: str) -> str:
-        return "\n".join(
-            f'goal | {n} {"so " * 190} | "Point {n % 4 + 1} is settled"' for n in range(36)
-        )
-
-    room = await filled(make, writes=much)
+    room = await of_one_turn(make, 400, 9_000)
     refused(await say(room))
     assert (await do(room, CompactThread(thread_id=room.thread.id))).ok
     assert await room.used() > MAXIMUM - 500, "still, as the context read says"
@@ -777,12 +782,8 @@ async def test_a_discarded_summary_doesnt_stop_the_one_a_message_needs(make: Mak
 async def test_a_summary_that_makes_the_message_fit_is_kept_however_little_it_frees(
     make: MakeRoom,
 ) -> None:
-    async def much(_room: Room, _body: str) -> str:
-        return "\n".join(
-            f'goal | {n} {"so " * 190} | "Point {n % 4 + 1} is settled"' for n in range(28)
-        )
-
-    room = await filled(make, auto=None, writes=much)
+    room = await of_one_turn(make, 900, 8_120)
+    assert (await limit(room, "compact:auto", value=None)).ok
     await accepted(room, await say(room))
     [event] = await room.compactions()
     assert event.lines
@@ -793,11 +794,8 @@ async def test_a_summary_that_makes_the_message_fit_is_kept_however_little_it_fr
 async def test_where_even_the_shortest_summary_wouldnt_do_no_model_is_asked(
     make: MakeRoom, *, auto: bool | None
 ) -> None:
-    """The newest two turns stay whole, and they alone are too much."""
-    room = await make()
-    assert (await limit(room, "compact:auto", value=False)).ok
-    for tokens in (300, 4_600, 4_000):
-        await room.turn(tokens)
+    """The newest turn stays whole, and it alone is too much."""
+    room = await of_one_turn(make, 300, 8_600)
     assert (await limit(room, "compact:auto", value=auto)).ok
     for _ in range(3):
         why = refused(await say(room, words(9, 300)))
@@ -809,11 +807,7 @@ async def test_where_even_the_shortest_summary_wouldnt_do_no_model_is_asked(
 
 async def test_where_clearing_alone_makes_it_fit_no_model_is_asked(make: MakeRoom) -> None:
     """It frees less than a compaction has to be worth, and so would the shortest summary."""
-    room = await make()
-    assert (await limit(room, "compact:auto", value=False)).ok
-    await room.turn(100, ("look_up", {"tokens": 800}), "It says 7.")
-    for tokens in (4_000, 3_900):
-        await room.turn(tokens)
+    room = await of_one_turn(make, 100, 7_900, ("look_up", {"tokens": 800}), "It says 7.")
     assert (await limit(room, "compact:auto", value=None)).ok
     await accepted(room, await say(room, words(9, 200)))
     [event] = await room.compactions()
@@ -996,7 +990,7 @@ async def test_a_threads_own_maximum_is_no_lower_than_it_can_be_brought_to(
     """And at the least there may be, compacting it once is still a way out."""
     room = await filled(make)
     floor = least(await limit(room, "context-max", 1_000))
-    assert 2_800 < floor < 5_000, "the instructions, the newest two turns, and room for three"
+    assert 2_800 < floor < 5_000, "the instructions, the newest turn, and room for three"
     assert least(await limit(room, "context-max", floor - 1)) == floor
     assert (await limit(room, "context-max", floor)).ok
     assert refused(await say(room))["ways"] == ["compact", "turn_on_automatic"]
@@ -1023,7 +1017,7 @@ async def test_a_maximum_whose_least_isnt_known_is_let_through(make: MakeRoom, w
     if why == "compacted":
         assert (await do(room, CompactThread(thread_id=room.thread.id))).ok
     if why == "ceiling":
-        port.workspace = {CONTEXT_MAX: AmountMap({"local": 2_500})}
+        port.workspace = {CONTEXT_MAX: AmountMap({"local": 2_000})}
     port.unread = why == "unread"
     assert (await limit(room, "context-max", 1_500)).ok
 

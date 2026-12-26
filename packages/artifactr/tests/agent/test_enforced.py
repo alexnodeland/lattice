@@ -64,6 +64,7 @@ from lattice_core.settings import KNOWN_SETTINGS, SettingsDefaults
 from lattice_core.taint import Cause, Clean, Tainted
 from tests.agent.conftest import (
     ALICE,
+    NEWEST_TWO,
     MakeRunner,
     Script,
     ask,
@@ -185,7 +186,7 @@ class _Never:
 
 @pytest.fixture
 def world(storage: InMemoryStorage) -> World:
-    return World(Workspaces(storage))
+    return World(Workspaces(storage, limits=NEWEST_TWO))
 
 
 # ─── Taint across turns and pauses, in a thread ───────────────────────────────
@@ -261,7 +262,7 @@ async def test_a_page_whose_result_a_compaction_left_out_still_asks_before_an_ou
     world.page = "A long page about the crew's survey, and what to do with it. " * 5
     script = Script(
         call("fetch", "f1", url="https://example.com"),
-        say("Read it."),
+        say("Read."),
         say("Two."),
         say("Three."),
         say("Four."),
@@ -306,11 +307,14 @@ async def test_a_page_a_summary_replaced_still_asks_before_an_outbound_call(
     held = (await ws.thread(thread.id)).compaction
     assert held is not None
     assert held.summarizes_to is not None
-    assert [line.origin for line in held.lines] == ["tool"], "a fact from a page, never a limit"
+    assert [(line.section, line.origin) for line in held.lines] == [
+        ("facts", "tool"),
+        ("replies", "agent"),
+    ], "a fact from a page, never a limit"
     paused = await started(await runner.send(ws, thread.id, "Now mail them")).wait()
     request = str(script.requests[-1])
     assert "<conversation-summary>" in request
-    assert "Look at the page" not in request, "the turn that fetched it is summarized away"
+    assert world.page.strip() not in request, "the turn that fetched it is summarized away"
     assert isinstance(paused.output, DeferredToolRequests)
     assert world.done == ["fetch https://example.com"], "the mail was not sent"
     [asked] = world.store.all()

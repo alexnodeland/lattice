@@ -40,6 +40,8 @@ __all__ = [
     "APPROVE_WITHIN",
     "COMPACT_AT",
     "COMPACT_AUTO",
+    "COMPACT_HOW",
+    "COMPACT_KEEP",
     "CONNECTED_TOOLS",
     "CONNECTED_TOOL_RISKS",
     "CONTEXT_MAX",
@@ -726,6 +728,14 @@ COMPACT_AT: Final = "compact:at"
 """The setting that says how much of a chat's maximum it may use, in percent, before it is
 compacted (lattice ADR-0051, RFC-0018's amendment)."""
 
+COMPACT_HOW: Final = "compact:how"
+"""The setting that says which strategy a long chat is compacted by (artifactr ADR-0116): a
+preference, which the nearest layer decides (lattice ADR-0052)."""
+
+COMPACT_KEEP: Final = "compact:keep"
+"""The setting that says how much of a chat stays when it is compacted, in percent of its messages
+(artifactr ADR-0116): a preference, as ``compact:how`` is."""
+
 CONTEXT_MAX: Final = "context-max"
 """The setting that says the most tokens a chat may use, for each model (lattice ADR-0051,
 RFC-0018's amendment). An application declares it over its models with :func:`context_max`."""
@@ -751,6 +761,41 @@ _COMPACT_AT = Setting(
         " workspace or a person may only make it earlier."
     ),
     fails_to="base",
+)
+
+
+_COMPACT_HOW = Setting(
+    COMPACT_HOW,
+    Choice(("newest", "fade", "words")),
+    default="newest",
+    lowest="person",
+    description=(
+        "How a long chat is compacted; the nearest of a person, a workspace and a tenant that"
+        " chooses decides, and a chat may have its own."
+    ),
+    fails_to="base",
+    rule="nearest",
+    labels={
+        "newest": "The newest part stays whole, and what is older is summarized",
+        "fade": (
+            "The newest part stays whole, the part before it without its tool results, and what"
+            " is older is summarized"
+        ),
+        "words": "Old tool results are left out, and nothing is ever summarized",
+    },
+)
+
+_COMPACT_KEEP = Setting(
+    COMPACT_KEEP,
+    IntRange(10, 60),
+    default=40,
+    lowest="person",
+    description=(
+        "How much of a chat's messages, in percent, stays when it is compacted; the nearest of a"
+        " person, a workspace and a tenant that sets it decides, and a chat may have its own."
+    ),
+    fails_to="base",
+    rule="nearest",
 )
 
 
@@ -788,6 +833,8 @@ KNOWN_SETTINGS: Final = registry(
     _TAINT_DENY,
     _COMPACT_AUTO,
     _COMPACT_AT,
+    _COMPACT_HOW,
+    _COMPACT_KEEP,
 )
 """lattice's settings. A connected app vetted later adds its own ``connect-per-hour:<app>`` and
 ``connect-tools:<app>``; an application with ``admin_high`` capabilities adds

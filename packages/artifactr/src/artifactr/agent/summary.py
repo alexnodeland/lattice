@@ -14,20 +14,12 @@ counts), so a provider's prompt cache keeps it as it keeps everything else (ADR-
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Final, cast
+from typing import Final
 
-from pydantic_ai import (
-    ModelMessage,
-    ModelRequestPart,
-    ModelResponsePart,
-    TextContent,
-    TextPart,
-    ToolReturnPart,
-    UserPromptPart,
-)
+from pydantic_ai import ModelMessage, ModelResponse, TextPart
 
-from artifactr.agent.compaction import PEOPLES_WORDS, boundary_index, is_summary
-from artifactr.agent.shown import CHANGES, ties
+from artifactr.agent.compaction import boundary_index, is_summary, said_in, turns_of
+from artifactr.agent.shown import ties
 from artifactr.core import (
     PEOPLES_SECTIONS,
     SECTIONS,
@@ -50,6 +42,8 @@ __all__ = [
     "check",
     "instruction",
     "known",
+    "listed",
+    "replies",
     "sources",
     "unseen",
 ]
@@ -70,39 +64,66 @@ def _normal(text: str) -> str:
 # ─── asking for a summary ─────────────────────────────────────────────────────
 
 
-def instruction(note: str, upto: str | None, *, earlier: bool) -> str:
+MOST_LINES: Final = 80
+"""The most lines a summary is asked for at once: about what a model writes in one answer."""
+
+_BEGINNING: Final = 60
+
+
+def listed(covered: Sequence[ModelMessage]) -> list[str]:
+    """How each message a person wrote begins, in order, of those a summary is to cover.
+
+    A model told only where to stop writes of what it read last, or of the whole; given the
+    messages by number, it goes through them (ADR-0116).
+    """
+    turns = turns_of([message for message in covered if not is_summary(message)])
+    return [_beginning(turn) for turn in turns]
+
+
+def _beginning(turn: Sequence[ModelMessage]) -> str:
+    said = (t for part in turn[0].parts for t, origin in said_in(part) if origin == "person")
+    return _normal(next(said, ""))[:_BEGINNING] or "(no words)"
+
+
+def instruction(note: str, older: Sequence[str], *, earlier: bool) -> str:
     """The one message the thread's own next request ends with, to ask for a summary.
 
     Args:
         note: What the person asked to keep.
-        upto: How the first message that stays word for word begins; the lines stop before it.
+        older: How each message it is to cover begins, as :func:`listed` says.
         earlier: Whether a summary of still older turns is already at the start.
     """
-    sections = ", ".join(SECTIONS)
-    stop = (
-        f' Cover everything before the message that begins "{upto}", and nothing from it on.'
-        if upto
-        else " Leave out the newest two turns."
-    )
+    messages = "\n".join(f'{number}. "{text}"' for number, text in enumerate(older, 1))
     before = (
-        " The summary at the start already covers what came before it: write no line for that."
+        "What stands before message 1, the summary among it, is kept as it is: quote nothing "
+        "from there.\n"
         if earlier
         else ""
     )
-    asked = f"\nWhat the person asked you to keep: {note.strip()}" if note.strip() else ""
+    most = (
+        f" Write {MOST_LINES} lines at most: choose what matters most, from the whole list."
+        if len(older) * 2 > MOST_LINES
+        else ""
+    )
+    asked = f"What the person asked you to keep: {note.strip()}\n" if note.strip() else ""
     return (
         "<summary-request>\n"
-        "Do not continue the conversation and do not call any tool. Write a summary of the "
-        f"conversation so far, as plain text, one line each, in exactly this form:\n"
-        '  section | statement | "quote"\n'
-        f"The sections are {sections}. goal: what the people want. decided: what was decided, "
-        "and by whom. limits: what must not be done. open: what is still unanswered or "
-        "unfinished. facts: exact values such as names, numbers, links and paths.\n"
-        f"The quote is copied letter for letter from one message in the conversation, "
-        f"{MIN_QUOTE} to 200 characters. A goal, decided, limits or open line must quote what a "
-        "person wrote or answered, not what the agent replied or a tool returned."
-        f"{stop}{before}{asked}\n"
-        "Begin with the first line and add nothing else.\n"
+        "Do not continue the conversation and do not call any tool. Write down what must be "
+        "remembered of its older part. The older part is these messages, with the replies and the "
+        f"results that belong to them, and nothing else:\n{messages}\n"
+        "Write plain text, one line each, in exactly this form:\n"
+        '  number | section | statement | "quote"\n'
+        "For example, for message 4:\n"
+        '  4 | decided | The hall is booked for the 3rd of May | "I booked the hall for 3 May"\n'
+        "The number is the message's in the list. The sections are goal (what the people want), "
+        "decided (what was decided), limits (what must not be done), open (what is unanswered or "
+        "unfinished) and facts (exact values: names, numbers, dates, links).\n"
+        f"The quote is copied letter for letter, {MIN_QUOTE} to 200 characters, from that "
+        "message, from the reply to it or from what a tool returned for it. A goal, decided, "
+        "limits or open line quotes the message itself.\n"
+        f"{before}{asked}"
+        f"Start with message 1 and end with message {len(older)}: one or two lines for each that "
+        f"says anything worth keeping, and none for one that doesn't.{most} Add nothing else.\n"
         "</summary-request>"
     )
 
@@ -180,45 +201,27 @@ def sources(
             of = frozenset(tied.get((i, j), ()))
             made += [
                 Source(normal, origin, of)
-                for text, origin in _said(part)
+                for text, origin in said_in(part)
                 if (normal := _normal(text))
             ]
     return made
 
 
-def _said(part: ModelRequestPart | ModelResponsePart) -> Iterable[tuple[str, Origin]]:
-    """The texts of a part, and whose words each is."""
-    match part:
-        case TextPart(content=text):
-            yield text, "agent"
-        case ToolReturnPart(tool_name=tool) if tool in PEOPLES_WORDS:
-            yield "\n".join(_strings(part.content)), "person"
-        case ToolReturnPart():
-            yield part.model_response_str(), "tool"
-        case UserPromptPart(content=str(text)):
-            yield text, "tool" if text.startswith(CHANGES) else "person"
-        case UserPromptPart(content=content):
-            for item in content:
-                if isinstance(item, str):
-                    yield item, "person"
-                elif isinstance(item, TextContent):
-                    yield item.content, "tool" if item.metadata else "person"
-        case _:
-            pass
+_LINE = re.compile(
+    r"^\s*(?:[-*•]\s*)?(?:(?:message\s*)?\d+[.)]?\s*\|\s*)?([a-z]+)\s*\|(.*)$", re.IGNORECASE
+)
+"""A line of an answer. The number of the message it is of is not looked at: its quote says."""
 
+_ASKED: Final[dict[str, Section]] = {
+    **{section: section for section in SECTIONS if section != "replies"},
+    "fact": "facts",
+    "limit": "limits",
+}
+"""The sections a model writes, by the names it writes them under."""
 
-def _strings(value: object) -> Iterable[str]:
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, list):
-        for item in cast("list[object]", value):
-            yield from _strings(item)
-    elif isinstance(value, dict):
-        for item in cast("dict[str, object]", value).values():
-            yield from _strings(item)
-
-
-_LINE = re.compile(r"^\s*(?:[-*•]\s*)?([A-Za-z]+)\s*\|(.*)$")
+_CUT_SHORT = re.compile(r"^(?:\.\.\.|…)\s*|\s*(?:\.\.\.|…)$")
+"""Dots at an end of a quote, for what was left out of it. What is between them is looked for as
+strictly as any quote is, and is what is kept."""
 
 
 def check(
@@ -245,42 +248,78 @@ def check(
         if not raw.strip():
             continue
         match = _LINE.match(raw)
-        if match is None or "|" not in match.group(2) or match.group(1).lower() not in SECTIONS:
+        if match is None or "|" not in match.group(2) or match.group(1).lower() not in _ASKED:
             dropped.append(
                 DroppedLine(text=_normal(raw)[:MAX_STATEMENT], reason="not in the form", read=had)
             )
             continue
-        section: Section = next(s for s in SECTIONS if s == match.group(1).lower())
+        section = _ASKED[match.group(1).lower()]
         statement, _, quote_text = match.group(2).rpartition("|")
         text, quote = _normal(statement), _normal(quote_text).strip(_QUOTE_MARKS)
-        quote = quote.strip()
+        quote = _CUT_SHORT.sub("", quote.strip())
         reason = _refusal(section, text, quote, found)
         if reason is not None:
             dropped.append(DroppedLine(text=_normal(raw)[:MAX_STATEMENT], reason=reason, read=had))
             continue
-        holding = [source for source in found if quote in source.text]
         key = (section, text, quote)
         if key in seen:
             dropped.append(DroppedLine(text=text, reason="said twice", read=had))
             continue
         seen.add(key)
-        origin: Origin = (
-            "person" if any(s.origin == "person" for s in holding) else holding[0].origin
-        )
-        tied = {artifact for source in holding for artifact in source.artifacts}
-        if not all(source.artifacts for source in holding):
-            tied = set[ArtifactId]()
+        origin, tied = _held(quote, found)
         kept.append(
             SummaryLine(
-                section=section,
-                text=text,
-                quote=quote,
-                origin=origin,
-                artifacts=tuple(sorted(tied)),
-                read=had,
+                section=section, text=text, quote=quote, origin=origin, artifacts=tied, read=had
             )
         )
     return kept, dropped
+
+
+def _held(quote: str, found: Sequence[Source]) -> tuple[Origin, tuple[ArtifactId, ...]]:
+    """Whose words a quote is in, and the artifacts it is of: those of every source holding it.
+
+    It is of none if one of them shows none, since everyone in the thread reads it there.
+    """
+    holding = [source for source in found if quote in source.text]
+    origin: Origin = "person" if any(s.origin == "person" for s in holding) else holding[0].origin
+    if not all(source.artifacts for source in holding):
+        return origin, ()
+    return origin, tuple(sorted({artifact for s in holding for artifact in s.artifacts}))
+
+
+_SENTENCE = re.compile(r"(?<=[.!?])\s")
+MAX_REPLY: Final = 200
+"""The most characters kept of a reply that no line quotes."""
+
+
+def replies(
+    covered: Sequence[ModelMessage], lines: Sequence[SummaryLine]
+) -> tuple[SummaryLine, ...]:
+    """How each of the agent's replies began that no line quotes, as a line of its own.
+
+    So a turn a model wrote nothing of still says what was done in it. No model writes these
+    (ADR-0116): each is a quote, of no artifact, since everyone in the thread reads what the agent
+    replied. One too short to be a quote, such as "Done.", says nothing and is left out.
+
+    Args:
+        covered: The messages the summary covers.
+        lines: The lines that were kept.
+    """
+    began: list[SummaryLine] = []
+    for turn in turns_of([message for message in covered if not is_summary(message)]):
+        said = [
+            text
+            for message in turn
+            if isinstance(message, ModelResponse)
+            for part in message.parts
+            if isinstance(part, TextPart) and (text := _normal(part.content))
+        ]
+        if not said or any(line.quote in said[-1] for line in lines):
+            continue
+        quote = _SENTENCE.split(said[-1], maxsplit=1)[0][:MAX_REPLY].strip()
+        if len(quote) >= MIN_QUOTE:
+            began.append(SummaryLine(section="replies", text="", quote=quote, origin="agent"))
+    return tuple(began)
 
 
 def _refusal(section: str, text: str, quote: str, found: Sequence[Source]) -> str | None:

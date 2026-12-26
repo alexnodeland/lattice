@@ -115,10 +115,10 @@ export type ArtifactIds = ArtifactId[];
 export type Type8 = "set_focus";
 export type Mode = "edit" | "suggest";
 export type Type9 = "set_thread_mode";
-export type Key = "compact:auto" | "compact:at" | "context-max";
+export type Key = "compact:auto" | "compact:at" | "compact:how" | "compact:keep" | "context-max";
 export type Model1 = string | null;
 export type Type10 = "set_thread_setting";
-export type Value = boolean | number | null;
+export type Value = boolean | number | ("newest" | "fade" | "words") | null;
 /**
  * This interface was referenced by `ArtifactrV1`'s JSON-Schema
  * via the `definition` "CompactionId".
@@ -232,7 +232,7 @@ export type Type22 = "thread_mode_changed";
 export type Key1 = string;
 export type Model2 = string | null;
 export type Type23 = "thread_setting_changed";
-export type Value2 = boolean | number | null;
+export type Value2 = boolean | number | string | null;
 export type MaximumTokens = number;
 export type StartTokens = number;
 export type UsedTokens = number;
@@ -247,12 +247,14 @@ export type Reason1 = string;
 export type Text = string;
 export type Dropped = DroppedLine[];
 export type Form = number;
+export type How = string | null;
 export type LeftOut = ArtifactId[];
 export type Artifacts1 = ArtifactId[];
+export type Faded = boolean;
 export type Origin = "person" | "agent" | "tool";
 export type Quote = string;
 export type Read1 = ArtifactId[];
-export type Section = "goal" | "decided" | "limits" | "open" | "facts";
+export type Section = "goal" | "decided" | "limits" | "open" | "facts" | "replies";
 export type Text1 = string;
 export type Lines = SummaryLine[];
 export type Model3 = string | null;
@@ -269,6 +271,7 @@ export type InputTokens = number;
 export type Model4 = string | null;
 export type OutputTokens = number;
 export type ReasoningTokens = number;
+export type WordsFrom = string | null;
 export type ArtifactIds1 = ArtifactId[];
 export type Type25 = "focus_changed";
 export type Content1 = string;
@@ -691,7 +694,8 @@ export interface SetThreadMode {
  *
  * One at a time, so that two people who change different ones don't undo each other's. It is
  * bounded by what the workspace allows, and a maximum by what its model can read too; a value
- * past either is refused with the most that may be set.
+ * past either is refused with the most that may be set. How it is compacted is a preference,
+ * which the workspace doesn't bound (ADR-0116).
  *
  * This interface was referenced by `ArtifactrV1`'s JSON-Schema
  * via the `definition` "SetThreadSetting".
@@ -1031,6 +1035,7 @@ export interface ThreadCompacted {
   compaction_id: CompactionId;
   dropped?: Dropped;
   form?: Form;
+  how?: How;
   left_out?: LeftOut;
   lines?: Lines;
   model?: Model3;
@@ -1042,6 +1047,7 @@ export interface ThreadCompacted {
   tokens_before: TokensBefore;
   type: Type24;
   usage?: StepUsage | null;
+  words_from?: WordsFrom;
 }
 /**
  * What a compaction nobody asked for went by, as a turn was about to start (ADR-0114).
@@ -1092,6 +1098,7 @@ export interface DroppedLine {
  */
 export interface SummaryLine {
   artifacts?: Artifacts1;
+  faded?: Faded;
   origin: Origin;
   quote: Quote;
   read?: Read1;

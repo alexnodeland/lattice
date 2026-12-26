@@ -66,5 +66,7 @@
   "image": "image",
   "cube": "cube",
   "film": "film-strip",
-  "waveform": "waveform"
+  "waveform": "waveform",
+  "lock": "lock-simple",
+  "userPlus": "user-plus"
 }

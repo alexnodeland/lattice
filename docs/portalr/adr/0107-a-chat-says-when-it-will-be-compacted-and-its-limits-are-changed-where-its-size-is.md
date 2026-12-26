@@ -1,6 +1,6 @@
 # ADR-0107: A chat says when it will be compacted, and its limits are changed where its size is
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) (the size in the message box's options alone)
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0098](0098-a-chats-menu-says-how-full-the-chat-is-in-words-with-a-bar-for-a-picture.md) (when the size is read, by what maximum it is counted, and the bar's mark) and [ADR-0106](0106-the-message-box-is-one-line-and-one-control-holds-what-a-message-is-sent-with.md) (the options' third part)

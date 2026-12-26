@@ -1,6 +1,6 @@
 Feature: Sharing
-  A workspace's admin restricts a chat to the people it's shared with, and shares it, from its
-  menu; a restricted chat never reaches anyone else, someone it's shared with as a viewer reads
+  A workspace's admin restricts a chat to the people it's shared with, and shares it, from the
+  menu its title opens; a restricted chat never reaches anyone else, someone it's shared with as a viewer reads
   it and doesn't post, and someone who has it open when it's restricted is told.
 
   Scenario: A restricted chat is hidden, then shared as a viewer
@@ -65,6 +65,16 @@ Feature: Sharing
     Then they're offered "bob", and not "alice"
     When they close the dialog
     And they lift its restriction
+
+  @phone
+  Scenario: On a phone, a chat's title opens its sharing
+    Given alice has signed in
+    And they open the workspace "notes"
+    And they start a chat of their own by writing to the agent
+    And their chat opens, and the assistant answers it
+    When they share it with "bob" as viewer
+    Then "bob" holds viewer on it
+    And they close the dialog
 
   Scenario: A viewer has no chat actions, and no composer
     Given bob has signed in

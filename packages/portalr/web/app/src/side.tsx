@@ -70,7 +70,7 @@ export const NewChat = (params: Place) => (
 
 /**
  * What waits for the reader, where no place shows it: the way to the Inbox, with how many, while
- * the panel is folded away and on a phone's chat; nothing where none wait.
+ * the panel is folded away; nothing where none wait.
  */
 export function Waiting(params: Place) {
   const waiting = waitingIn(useWorkspace().state);
@@ -83,6 +83,18 @@ export function Waiting(params: Place) {
         render={<Link to="/t/$tenant/w/$workspace/inbox" params={params} />}
       />
     )
+  );
+}
+
+/** A phone's way out of a chat, to all of them, with how many things wait for the reader there. */
+export function AllChats(params: Place) {
+  return (
+    <IconButton
+      label="All chats"
+      icon={glyphs.chevronLeft}
+      count={waitingIn(useWorkspace().state)}
+      render={<Link to="/t/$tenant/w/$workspace/chats" params={params} />}
+    />
   );
 }
 

@@ -1,9 +1,10 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "./cn";
 import { backdrop } from "./dialog";
 import { keepTabWithin } from "./full-view";
 import { IconButton } from "./icon-button";
 import { glyphs } from "./icons";
+import { CAPSULE, FLOATS, FrameTop } from "./page-bar";
 import { SkipLink } from "./skip-link";
 import { useStoredSetting } from "./stored-setting";
 import { useMedia, usePhone } from "./touch";
@@ -21,9 +22,8 @@ const FOLDED = {
 
 const PARTS = ["start", "middle", "end"] as const;
 
-/** What floats at the top of the page where the panel isn't shown: its parts, each on glass. */
-const FLOATS =
-  "pointer-events-none sticky top-[calc(var(--space-2)+env(safe-area-inset-top))] z-20 mt-[calc(var(--space-2)+env(safe-area-inset-top))] flex min-h-[calc(var(--header-clearance)-var(--space-4))] items-center gap-2 px-3 *:pointer-events-auto";
+/** The row where it is the frame's alone: it takes its room at the top of the page. */
+const OWN_ROW = cn(FLOATS, "mt-[calc(var(--space-2)+env(safe-area-inset-top))]");
 
 /**
  * The app's frame (portalr ADR-0105): a panel of glass at the window's side that holds where the
@@ -34,6 +34,9 @@ const FLOATS =
  *
  * A phone has no panel: its places are `tabs`, along the window's foot, and `bar`, what floats at
  * the top of a page that needs it, such as a chat's way back.
+ *
+ * A page with a `PageBar` of its own holds the row at the top, and what would float there at its
+ * start, the pill or `bar.start`, is in it (portalr ADR-0108).
  */
 export function SideShell({
   switcher,
@@ -137,6 +140,27 @@ export function SideShell({
       outside.removeEventListener("click", away);
     };
   }, [covers]);
+  // How many of the page's own bars have the row at the top: one, or none.
+  const [taken, setTaken] = useState(0);
+  const take = useCallback(() => {
+    setTaken((bars) => bars + 1);
+    return () => setTaken((bars) => bars - 1);
+  }, []);
+  const pill = !(phone || shown) && (
+    <>
+      <IconButton
+        ref={show}
+        label="Show the panel"
+        icon={glyphs.sidebar}
+        aria-expanded={false}
+        onClick={press(true)}
+      />
+      {search}
+      {start}
+    </>
+  );
+  const given = taken > 0 && (phone ? bar?.start : pill);
+  const top = useMemo(() => ({ start: given, take }), [given, take]);
   // The page's own banner beside it; over it, a dialog, which a <header> may not be.
   const Panel = covers ? "div" : "header";
   return (
@@ -183,29 +207,16 @@ export function SideShell({
         </Panel>
       )}
       <div className="flex min-h-dvh min-w-0 flex-col" inert={covers}>
-        {!(phone || shown) && (
-          <header data-frame-header="" className={FLOATS}>
-            <div className="as-glass-thick flex items-center gap-0.5 rounded-full p-1">
-              <IconButton
-                ref={show}
-                label="Show the panel"
-                icon={glyphs.sidebar}
-                aria-expanded={false}
-                onClick={press(true)}
-              />
-              {search}
-              {start}
-            </div>
+        {pill && !taken && (
+          <header data-frame-header="" className={OWN_ROW}>
+            <div className={cn(CAPSULE, "gap-0.5")}>{pill}</div>
           </header>
         )}
-        {phone && bar && (
-          <header data-frame-header="" className={cn(FLOATS, "justify-between")}>
+        {phone && bar && !taken && (
+          <header data-frame-header="" className={cn(OWN_ROW, "justify-between")}>
             {PARTS.map((part) => (
               // An empty place still holds its side, so the middle stays in the middle.
-              <div
-                key={part}
-                className="as-glass-thick flex min-w-10 items-center justify-center rounded-full p-1 empty:invisible"
-              >
+              <div key={part} className={CAPSULE}>
                 {bar[part]}
               </div>
             ))}
@@ -217,7 +228,7 @@ export function SideShell({
           // One rhythm (portalr ADR-0085): 24px between a page's parts on a phone, 32px from 1024.
           className="flex min-w-0 flex-1 flex-col gap-6 px-4 py-6 outline-none sm:px-6 lg:gap-8 lg:px-8"
         >
-          {children}
+          <FrameTop value={top}>{children}</FrameTop>
         </main>
         {phone && tabs && (
           <div

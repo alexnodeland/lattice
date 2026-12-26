@@ -273,7 +273,7 @@ test("the account menu, the thread's menu and the chat's options open as sheets,
   for (const [name, role, at] of [
     ["Account: Signed in", "menu", "/t/acme/w/notes"],
     ["Chat options", "dialog", "/t/acme/w/notes/threads/thr_1"],
-    ["Chat actions", "menu", "/t/acme/w/notes/threads/thr_1"],
+    [/^A launch plan whose title/, "menu", "/t/acme/w/notes/threads/thr_1"],
   ] as const) {
     router.history.push(at);
     const trigger = screen.getByRole("button", { name });
@@ -499,13 +499,9 @@ function stillSideways(within: Element) {
 
 test("the palette, the calls' sheet and its detail, the chat's options and the tray never scroll or move sideways, with titles and code far wider than the window", async () => {
   await page.viewport(390, 844);
-  const { screen } = await open(THREAD, tour, () => null, {
+  const { screen, router } = await open("/t/acme/w/notes/chats", tour, () => null, {
     artifactrLog: LONG_WORLD.artifactrLog,
   });
-  await expect
-    .element(screen.getByRole("region", { name: "Proposal: Add a closing line" }))
-    .toBeVisible();
-  stillSideways(document.body);
   // The palette, whose groups list threads by titles of any length: each row is the list's width.
   await screen
     .getByRole("button", { name: /Search/ })
@@ -524,6 +520,11 @@ test("the palette, the calls' sheet and its detail, the chat's options and the t
   }
   await userEvent.keyboard("{Escape}");
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+  router.history.push(THREAD);
+  await expect
+    .element(screen.getByRole("region", { name: "Proposal: Add a closing line" }))
+    .toBeVisible();
+  stillSideways(document.body);
   // The calls' sheet, and a call whose arguments are a long line of code.
   await screen
     .getByRole("button", { name: /tool calls?$/ })

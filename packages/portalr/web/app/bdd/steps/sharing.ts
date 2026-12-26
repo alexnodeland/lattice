@@ -24,8 +24,11 @@ const holder = (page: Page, person: string, role: string) =>
     .filter({ hasText: email(person) })
     .filter({ hasText: role });
 
+/** The chat's title, where there is something to do with the chat: it opens the menu of it. */
+const title = (page: Page) => page.getByRole("heading", { level: 1 }).getByRole("button");
+
 async function act(page: Page, item: string) {
-  await page.getByRole("button", { name: "Chat actions" }).click();
+  await title(page).click();
   await page.getByRole("menuitem", { name: item }).click();
 }
 
@@ -114,7 +117,7 @@ Then("no one holds a role on it", async ({ page }) => {
 
 When("they close the dialog", async ({ page }) => {
   await dialog(page).getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("button", { name: "Chat actions" })).toBeFocused();
+  await expect(title(page)).toBeFocused();
 });
 
 Then("they can read it, and not post in it", async ({ page, scenario }) => {
@@ -124,7 +127,7 @@ Then("they can read it, and not post in it", async ({ page, scenario }) => {
 
 Then("they have no chat actions", async ({ page, scenario }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(started(scenario.thread));
-  await expect(page.getByRole("button", { name: "Chat actions" })).toHaveCount(0);
+  await expect(title(page)).toHaveCount(0);
 });
 
 When("they try to post {string}", async ({ page }, message: string) => {

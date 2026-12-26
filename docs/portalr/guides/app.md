@@ -10,7 +10,7 @@ Everything below is inside a workspace, `/t/<tenant>/w/<workspace>`, whose artif
 
 ### Finding your way
 
-On a wide window a panel at the side holds the way between workspaces, the search, the workspace's places (**Home**, **Inbox**, **Files** and **Automations**), your most recent chats, and your account. **Hide the panel** folds it away, and this browser keeps it so; what stays in the corner brings it back, searches, starts a chat, and counts what waits for you. In a narrower window it is folded to begin with, and opens over the page. On a phone the places are tabs along the foot, with **Chats** among them, and a chat has the window to itself, with **All chats** at its top ([ADR-0105](../adr/0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md)).
+On a wide window a panel at the side holds the way between workspaces, the search, the workspace's places (**Home**, **Inbox**, **Files** and **Automations**), your most recent chats, and your account. **Hide the panel** folds it away, and this browser keeps it so; what stays in the corner brings it back, searches, starts a chat, and counts what waits for you. In a narrower window it is folded to begin with, and opens over the page. On a phone the places are tabs along the foot, with **Chats** among them, and a chat has the window to itself, with the way back to **All chats** and its title at the top ([ADR-0105](../adr/0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md)).
 
 The search finds a chat or a file by its title, and any place by its name. "/" opens it, and so does ⌘K (Ctrl+K).
 
@@ -41,7 +41,7 @@ Markdown renders through Streamdown, with no raw HTML; links go to the web, mail
 
 ### How full a chat is
 
-Everything said in a chat is sent to the model with each message, up to a maximum number of tokens. The message box's options say how much of it the chat uses, for the model the next message will ask for: "14,200 of 32,000 tokens", with a bar. The chat's menu says the same.
+Everything said in a chat is sent to the model with each message, up to a maximum number of tokens. The message box's options say how much of it the chat uses, for the model the next message will ask for: "14,200 of 32,000 tokens", with a bar.
 
 - **It is compacted by itself** before it is full: older messages are summarized for the model, and stay in the chat for you to read. The mark on the bar is where that happens: "Compacts by itself at 25,600, the mark."
 - **As it comes near,** a line over the message box says how many tokens are left. When it is due, it is compacted before the next answer.
@@ -60,7 +60,7 @@ Each says whose value it is. **Follow the settings** drops this chat's own.
 
 ### Restricting and sharing a chat
 
-A chat's menu, "Chat actions", holds **Share…** and **Restrict** (or **Lift restriction**), shown only where grantr allows them on that chat. A restricted chat is hidden from everyone who doesn't hold a role on it. **Share…** lists who holds a role on the chat, each with Revoke where grantr allows it, and shares it with a person as a viewer or an editor. People are shown by email where the application names them ([Getting started](../getting-started.md#mount-the-router)), and otherwise by a short id; so is a message's author in the chat, unless they posted under a name of their own. If a chat is restricted while someone has it open, their page says "This isn't available to you any more" in place of the chat.
+A chat's title stays at the top as you scroll, and opens a menu ([ADR-0108](../adr/0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md)). It holds **Share…** and **Restrict** (or **Lift restriction**), shown only where grantr allows them on that chat; if you may do neither, the title is just the title. On a computer **Share** is also a button at the other end of the row, beside the chat's **latest file**. A restricted chat has a lock before its title, and is hidden from everyone who doesn't hold a role on it. **Share…** lists who holds a role on the chat, each with Revoke where grantr allows it, and shares it with a person as a viewer or an editor. People are shown by email where the application names them ([Getting started](../getting-started.md#mount-the-router)), and otherwise by a short id; so is a message's author in the chat, unless they posted under a name of their own. If a chat is restricted while someone has it open, their page says "This isn't available to you any more" in place of the chat.
 
 ## Files
 

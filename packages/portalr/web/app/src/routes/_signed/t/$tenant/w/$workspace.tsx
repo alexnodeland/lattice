@@ -1,9 +1,9 @@
-import { glyphs, IconButton, SideShell, Switcher } from "@portalr/ui";
+import { SideShell, Switcher } from "@portalr/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { AppAccount } from "../../../../../analytics";
 import { SearchButton, SearchPalette } from "../../../../../search";
-import { ChatsAtHand, NewChat, Places, Waiting } from "../../../../../side";
+import { AllChats, ChatsAtHand, NewChat, Places, Waiting } from "../../../../../side";
 import { WorkspaceAddons, WorkspaceStreams } from "../../../../../workspace";
 
 /**
@@ -82,19 +82,8 @@ function Workspace() {
               ? { start: <AppAccount />, middle: switcher, end: <SearchButton docked /> }
               : chat
                 ? {
-                    start: (
-                      <IconButton
-                        label="All chats"
-                        icon={glyphs.chevronLeft}
-                        render={<Link to="/t/$tenant/w/$workspace/chats" params={params} />}
-                      />
-                    ),
-                    end: (
-                      <>
-                        <Waiting {...params} />
-                        <SearchButton docked />
-                      </>
-                    ),
+                    // Its title and its file are the page's own (portalr ADR-0108).
+                    start: <AllChats {...params} />,
                   }
                 : null
           }

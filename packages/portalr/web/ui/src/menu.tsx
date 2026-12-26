@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { type ReactNode, type Ref, useState } from "react";
+import { type ReactElement, type Ref, useState } from "react";
 import { Icon } from "./icon";
 import { IconButton } from "./icon-button";
 import type { Glyph } from "./icons";
@@ -39,33 +39,30 @@ export interface MenuItem {
 }
 
 /**
- * An icon button named `label` that opens a menu of actions: the overflow of a row of actions or
- * of a page's title (portalr ADR-0085). `triggerRef` names the button, for focus to return to.
+ * An icon button named `label` that opens a menu of actions: the overflow of a row of actions
+ * (portalr ADR-0085); or a button of the caller's own, `trigger`, such as a page's title
+ * (ADR-0108), which its words name. `triggerRef` names the button, for focus to return to.
  */
 export function Menu({
   label,
   icon,
+  trigger,
+  align = "end",
   items,
   triggerRef,
   open,
   onOpenChange,
-  note,
-  describedBy,
-}: {
-  label: string;
-  icon: Glyph;
+}: (
+  | { label: string; icon: Glyph; trigger?: never }
+  | { trigger: ReactElement; label?: never; icon?: never }
+) & {
+  /** Which edge of the button the menu lines up with: `start` for one at the start of a row. */
+  align?: "start" | "end";
   items: readonly MenuItem[];
   triggerRef?: Ref<HTMLButtonElement>;
   /** Opened by the page, as by a long press, rather than by its button alone. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /**
-   * What the menu says above its actions, which isn't an action: plain text, since a `menu` owns
-   * its items and nothing else, and nothing is arrowed to in it.
-   */
-  note?: ReactNode;
-  /** The id of what in `note` describes the menu, so that opening it announces it. */
-  describedBy?: string;
 }) {
   // Open or not, known here as well, so the sheet's drag can close it (portalr ADR-0082).
   const [opened, setOpened] = useState(false);
@@ -77,23 +74,18 @@ export function Menu({
   const asSheet = useSheet(shown, () => change(false));
   return (
     <BaseMenu.Root open={shown} onOpenChange={change}>
-      <BaseMenu.Trigger ref={triggerRef} render={<IconButton label={label} icon={icon} />} />
+      <BaseMenu.Trigger
+        ref={triggerRef}
+        render={trigger ?? <IconButton label={label} icon={icon} />}
+      />
       <BaseMenu.Portal>
-        <BaseMenu.Positioner sideOffset={4} align="end" className={`z-30 ${sheetPositioner}`}>
-          <BaseMenu.Popup
-            ref={asSheet}
-            className={`${popup} ${sheetPopup}`}
-            aria-describedby={describedBy}
-          >
+        <BaseMenu.Positioner
+          sideOffset={trigger ? 12 : 4}
+          align={align}
+          className={`z-30 ${sheetPositioner}`}
+        >
+          <BaseMenu.Popup ref={asSheet} className={`${popup} ${sheetPopup}`}>
             <SheetHandle />
-            {note && (
-              <>
-                <div className="max-w-72 phone:max-w-none px-(--popover-item-pad-x) py-(--popover-item-pad-y)">
-                  {note}
-                </div>
-                <BaseMenu.Separator className={separator} />
-              </>
-            )}
             {items.map((each) =>
               each.checked === undefined ? (
                 <BaseMenu.Item

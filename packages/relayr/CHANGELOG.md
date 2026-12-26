@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0](https://github.com/alexnodeland/lattice/compare/relayr-v0.10.1...relayr-v0.11.0) (2026-12-26)
+
+
+### Features
+
+* **artifactr:** a chat can be renamed, by whoever may write in it ([#1870](https://github.com/alexnodeland/lattice/issues/1870)) ([d3bc6cf](https://github.com/alexnodeland/lattice/commit/d3bc6cf52f37814bf332559afe08122d4caaf7f6))
+
 ## [0.10.1](https://github.com/alexnodeland/lattice/compare/relayr-v0.10.0...relayr-v0.10.1) (2026-12-26)
 
 

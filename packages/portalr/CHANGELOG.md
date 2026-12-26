@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.35.0...portalr-v0.36.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** the Files page shows what each file holds, filters by kind, and takes a file dropped anywhere ([#1787](https://github.com/alexnodeland/lattice/issues/1787)) ([147efe2](https://github.com/alexnodeland/lattice/commit/147efe2bc2c396ece65673b64e563f2716f0e39b))
+
 ## [0.35.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.34.0...portalr-v0.35.0) (2026-12-26)
 
 

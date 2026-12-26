@@ -11,7 +11,7 @@ type Named = {
   /** What it does, in words: its name, and the tooltip a pointer or the keyboard shows. */
   label: string;
   icon: Glyph;
-  /** How many wait where it leads, at its corner and said in its name. */
+  /** How many wait where it leads, at its icon's corner and said in its name. */
   count?: number;
   className?: string;
   /**
@@ -63,7 +63,10 @@ export function IconButton(props: AsButton | AsLink) {
     <>
       <Icon icon={icon} className="size-(--icon-button-icon)" />
       {count ? (
-        <Count className="absolute -end-0.5 -top-0.5 h-4 min-w-4 px-1">{count}</Count>
+        // From the middle, where the icon is, so it keeps to the icon however large the target is.
+        <Count className="absolute start-1/2 bottom-1/2 ms-0.5 mb-0.5 h-4 min-w-4 px-1">
+          {count}
+        </Count>
       ) : null}
     </>
   );

@@ -60,6 +60,17 @@ test("a chat says in words what its mark and its weight say to the eye", async (
   expect(getComputedStyle(still).fontWeight).toBe("400");
 });
 
+test("the way to the rest of the chats is quieter than a chat, until it is the page shown", async () => {
+  await viewport(1280);
+  const screen = await render(<Side />);
+  const colour = (name: string) =>
+    getComputedStyle(screen.getByRole("link", { name, exact: true }).element()).color;
+  expect(colour("All chats")).toBe(token("muted"));
+  expect(colour("Four days in Lisbon")).toBe(token("fg"));
+  screen.getByRole("link", { name: "All chats" }).element().setAttribute("aria-current", "page");
+  await expect.poll(() => colour("All chats")).toBe(token("fg"));
+});
+
 test("the place shown is raised off the glass, and what waits is on the fill", async () => {
   await viewport(1280);
   const screen = await render(<Side />);

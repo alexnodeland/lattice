@@ -155,7 +155,7 @@ export function ChatsAtHand(params: Place) {
         </SideItem>
       ))}
       {chats.length > 0 && (
-        <SideItem render={<Link to="/t/$tenant/w/$workspace/chats" params={params} />}>
+        <SideItem rest render={<Link to="/t/$tenant/w/$workspace/chats" params={params} />}>
           All chats
         </SideItem>
       )}

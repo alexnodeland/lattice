@@ -43,16 +43,19 @@ const MARKS = { waiting: "needs you", working: "working" } as const;
  * One of the list, the router's link through `render`, which marks the current one: its name, cut
  * where it is longer than the line; heavier with `moved`, what has changed since the person read
  * it; and at its end a mark, a shape of the kit's statuses, where it waits for them or works.
+ * With `rest`, it is not one of them but the way to the others, and quieter than they are.
  */
 export function SideItem({
   render,
   mark,
   moved = false,
+  rest = false,
   children,
 }: {
   render: ReactElement;
   mark?: keyof typeof MARKS | undefined;
   moved?: boolean;
+  rest?: boolean;
   children: string;
 }) {
   const said = [
@@ -68,8 +71,9 @@ export function SideItem({
       className: cn(
         RING,
         FEEDBACK,
-        "flex min-w-0 items-center gap-2 rounded-(--nav-radius) px-(--nav-pad-x) py-(--nav-pad-y) text-fg text-sm hover:bg-wash aria-[current]:bg-raised aria-[current]:shadow-(--card-shadow) forced-colors:aria-[current]:outline-solid forced-colors:aria-[current]:outline-(length:--focus-width) forced-colors:aria-[current]:-outline-offset-(--focus-width) forced-colors:aria-[current]:outline-system-highlight",
+        "flex min-w-0 items-center gap-2 rounded-(--nav-radius) px-(--nav-pad-x) py-(--nav-pad-y) text-sm hover:bg-wash aria-[current]:bg-raised aria-[current]:shadow-(--card-shadow) forced-colors:aria-[current]:outline-solid forced-colors:aria-[current]:outline-(length:--focus-width) forced-colors:aria-[current]:-outline-offset-(--focus-width) forced-colors:aria-[current]:outline-system-highlight",
         moved && "font-semibold",
+        rest ? "text-muted aria-[current]:text-fg" : "text-fg",
       ),
       children: (
         <>

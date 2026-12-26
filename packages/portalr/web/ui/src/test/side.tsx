@@ -93,6 +93,9 @@ export function Side({
               {name}
             </SideItem>
           ))}
+          <SideItem rest render={<a href="#chats" />}>
+            All chats
+          </SideItem>
         </SideList>
       }
       account={account}

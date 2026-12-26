@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, CSSProperties } from "react";
 import { expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -145,19 +145,27 @@ test("a link icon button's own click runs, as a router's does to follow it", asy
   expect(location.hash).not.toBe("#page");
 });
 
-test("what waits where it leads is counted at its corner and said in its name, and a count of none isn't", async () => {
-  const link = (count: number) => (
-    <IconButton label="Inbox" icon={glyphs.inbox} count={count} render={<a href="#inbox" />} />
+test("what waits where it leads is counted at its icon's corner and said in its name, and a count of none isn't", async () => {
+  const link = (count: number, size?: string) => (
+    <div style={size ? ({ "--icon-button-size": size } as CSSProperties) : undefined}>
+      <IconButton label="Inbox" icon={glyphs.inbox} count={count} render={<a href="#inbox" />} />
+    </div>
   );
   const screen = await render(link(3));
   const inbox = screen.getByRole("link", { name: "Inbox 3 waiting for you", exact: true });
   const count = inbox.element().lastElementChild as HTMLElement;
   expect(count.textContent).toBe("3");
   expect(count.getAttribute("aria-hidden")).toBe("true");
-  // On its corner, over the icon's side, not beside it.
-  const [corner, box] = [count, inbox.element()].map((each) => each.getBoundingClientRect());
-  expect(corner?.right).toBeGreaterThanOrEqual(box?.right ?? 0);
-  expect(corner?.top).toBeLessThanOrEqual(box?.top ?? 0);
+  // Over the icon's upper corner, whether the target is a mouse's or a finger's.
+  for (const size of [undefined, "2.75rem"]) {
+    await screen.rerender(link(3, size));
+    const icon = inbox.element().querySelector("svg")?.getBoundingClientRect() as DOMRect;
+    const box = (inbox.element().lastElementChild as HTMLElement).getBoundingClientRect();
+    expect(box.left).toBeLessThan(icon.right);
+    expect(box.right).toBeGreaterThan(icon.right);
+    expect(box.top).toBeLessThan(icon.top);
+    expect(box.bottom).toBeGreaterThan(icon.top);
+  }
   await screen.rerender(link(0));
   const none = screen.getByRole("link", { name: "Inbox", exact: true });
   await expect.element(none).toBeVisible();

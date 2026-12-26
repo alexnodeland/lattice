@@ -22,9 +22,11 @@ TODO(#172): keep the scenarios' Chromium from seeing the interface changes of th
 of the job's other containers; a guard on how CI batches tasks can't.
 """
 
+import os
 import runpy
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).parent.parent
@@ -135,3 +137,34 @@ def test_nightly_checks_every_project_batched_as_a_change_is() -> None:
     runs = [step.get("run", "") for step in nightly["jobs"]["check"]["steps"]]
     assert "uv run --no-project python scripts/affected.py check --all" in runs
     assert not [run for run in runs if run.startswith("moon run")]
+
+
+@pytest.mark.parametrize("failures", [0, 1, 2])
+def test_a_query_that_fails_says_why_and_is_asked_once_more(
+    failures: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A stand-in for moon that fails its first times, and counts how often it is asked."""
+    asked = tmp_path / "asked"
+    asked.touch()
+    moon = tmp_path / "moon"
+    moon.write_text(
+        f"""#!/bin/sh
+echo "$@" >> {asked}
+if [ "$(wc -l < {asked})" -le {failures} ]; then echo "no plugin" >&2; exit 3; fi
+echo '{{"projects": []}}'
+"""
+    )
+    moon.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    if failures == 2:
+        with pytest.raises(SystemExit) as ended:
+            AFFECTED["query"]("projects")
+        assert ended.value.code == 3
+    else:
+        assert AFFECTED["query"]("projects") == {"projects": []}
+    assert asked.read_text() == "query projects\n" * min(failures + 1, 2)
+    said = capsys.readouterr().err
+    assert said == "moon query projects failed (3):\nno plugin\n" * failures

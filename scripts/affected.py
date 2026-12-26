@@ -50,15 +50,27 @@ INERT = re.compile(r"(^|/)AGENTS\.md$")
 
 
 def query(*arguments: str, given: str | None = None) -> dict[str, Any]:
-    """What `moon query` answers, as JSON, given `given` on its standard input if there is one."""
-    done = subprocess.run(
-        ["moon", "query", *arguments],
-        input=given,
-        stdin=None if given is not None else subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    """What `moon query` answers, as JSON, given `given` on its standard input if there is one.
+
+    It only reads, so one that fails is asked once more. What moon said is printed each time: a
+    job of the merge queue once ended with nothing but its exit code (2026-12-26).
+    """
+    command = ["moon", "query", *arguments]
+    for last in (False, True):
+        done = subprocess.run(
+            command,
+            input=given,
+            stdin=None if given is not None else subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if done.returncode == 0:
+            break
+        said = f"{done.stdout}{done.stderr}".strip()
+        sys.stderr.write(f"{' '.join(command)} failed ({done.returncode}):\n{said}\n")
+        if last:
+            sys.exit(done.returncode)
     return json.loads(done.stdout)
 
 

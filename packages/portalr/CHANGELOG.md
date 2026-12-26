@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.34.0...portalr-v0.35.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** a chat says when it will be compacted, and its limits are changed where its size is ([#1780](https://github.com/alexnodeland/lattice/issues/1780)) ([2236bf0](https://github.com/alexnodeland/lattice/commit/2236bf0162bf346ebcdbe0fa851d70b93f9c4be0))
+
 ## [0.34.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.33.0...portalr-v0.34.0) (2026-12-26)
 
 

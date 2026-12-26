@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.36.0...portalr-v0.37.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** a chat's title floats over it and opens what can be done with it ([#1790](https://github.com/alexnodeland/lattice/issues/1790)) ([3ca4194](https://github.com/alexnodeland/lattice/commit/3ca419432de996a09812256165a35ab02c31183b))
+
 ## [0.36.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.35.0...portalr-v0.36.0) (2026-12-26)
 
 

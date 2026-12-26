@@ -95,6 +95,25 @@ When("they enter {string}", async ({ page }, line: string) => {
   await words.press("Enter");
 });
 
+/** What a compaction says, once its line in the chat is pressed. */
+const summary = (page: Page) => page.getByRole("dialog", { name: "Summary for the agent" });
+
+When("they open what the agent reads of the older messages", async ({ page }) => {
+  await page
+    .getByRole("log", { name: "Messages" })
+    .getByRole("button", { name: "Older messages are summarized for the agent" })
+    .click();
+});
+
+Then("the summary has {string} under {string}", async ({ page }, words: string, part: string) => {
+  await expect(summary(page).getByRole("region", { name: part })).toContainText(words);
+});
+
+Then("it was made with the note {string}", async ({ page }, note: string) => {
+  await summary(page).getByRole("button", { name: "How it was made" }).click();
+  await expect(summary(page).getByText(note, { exact: true })).toBeVisible();
+});
+
 Then("the message box says {string}", async ({ page }, words: string) => {
   await expect(page.getByRole("status").filter({ hasText: words })).toBeVisible();
 });

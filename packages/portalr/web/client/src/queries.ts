@@ -11,6 +11,7 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import * as artifactr from "./artifactr";
 import { pngDataUrl } from "./files";
+import type { components as Artifactr } from "./generated/artifactr.openapi";
 import type * as artifactrV1 from "./generated/artifactr.v1";
 import type {
   components as Grantr,
@@ -58,6 +59,12 @@ export const PEOPLE_MAX = 100;
 /** How many audit entries a page of the audit log reads. */
 export const AUDIT_PAGE = 50;
 
+type Logged = Artifactr["schemas"]["Envelope"]["event"];
+
+/** By its type alone: an application's own event, which the log also holds, may have any type. */
+const isCompaction = (event: Logged): event is Artifactr["schemas"]["ThreadCompacted"] =>
+  event.type === "thread_compacted";
+
 /** Every query's key: each names its tenant, so two tenants' reads never share a cache entry. */
 export const keys = {
   artifactr: {
@@ -69,6 +76,8 @@ export const keys = {
       [...keys.artifactr.workspace(tenant, ws), "threads", "detail", thread] as const,
     tail: (tenant: string, ws: string, thread: string, last: number) =>
       [...keys.artifactr.workspace(tenant, ws), "threads", "tail", thread, last] as const,
+    compaction: (tenant: string, ws: string, thread: string, seq: number) =>
+      [...keys.artifactr.workspace(tenant, ws), "threads", "compaction", thread, seq] as const,
     artifacts: (tenant: string, ws: string) =>
       [...keys.artifactr.workspace(tenant, ws), "artifacts", "list"] as const,
     artifact: (tenant: string, ws: string, artifact: string) =>
@@ -395,6 +404,32 @@ export function createQueries(api: Api) {
               }),
             ),
           staleTime: Number.POSITIVE_INFINITY,
+        }),
+      /**
+       * The compaction a thread's log has at `seq`, as the reader may see it now, with who made it
+       * and when. It is never kept: a file hidden from them since takes its lines out of it.
+       */
+      compaction: (tenant: string, ws: string, thread: string, seq: number) =>
+        queryOptions({
+          queryKey: keys.artifactr.compaction(tenant, ws, thread, seq),
+          queryFn: async () => {
+            const [found] = await body(
+              api.artifactr.GET("artifactr.read_events", "/workspaces/{workspace_id}/events", {
+                ...named(tenant),
+                params: {
+                  path: { workspace_id: ws },
+                  query: { thread_id: [thread], after_seq: seq - 1, before_seq: seq + 1 },
+                },
+              }),
+            );
+            if (found === undefined || !isCompaction(found.event)) {
+              // None there that they may read, which asking again wouldn't change.
+              throw new Refused(404, null);
+            }
+            return { actor: found.actor, at: found.ts, event: found.event };
+          },
+          staleTime: 0,
+          gcTime: 0,
         }),
       artifacts: (tenant: string, ws: string) =>
         queryOptions({

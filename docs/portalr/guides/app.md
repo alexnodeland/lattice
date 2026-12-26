@@ -46,6 +46,7 @@ Everything said in a chat is sent to the model with each message, up to a maximu
 - **It is compacted by itself** before it is full: older messages are summarized for the model, and stay in the chat for you to read. The mark on the bar is where that happens: "Compacts by itself at 25,600, the mark."
 - **As it comes near,** a line over the message box says how many tokens are left. When it is due, it is compacted before the next answer.
 - **Compact now** does it at once. It may take a minute, and the line says how it went.
+- **A line in the chat** shows where it was compacted ([ADR-0117](../adr/0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md)). Press it to read what the agent reads in place of the older messages, each line with the words it rests on. **How it was made**, at its end, says when, by whom and how large the chat was before and after.
 - **Blue** means there is room, or that room is about to be made. **Orange** means that little is left and nothing makes any, and the words say so too.
 
 **Change limits** is for everyone in the chat ([ADR-0107](../adr/0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md)):

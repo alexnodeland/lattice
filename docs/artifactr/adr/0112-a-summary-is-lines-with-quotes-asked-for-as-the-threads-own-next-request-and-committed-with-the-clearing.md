@@ -1,6 +1,6 @@
 # ADR-0112: A summary is lines with quotes, asked for as the thread's own next request and committed with the clearing
 
-**Status:** Accepted, amended 2026-12-25 (see Amendment) and by [0116](0116-a-chat-is-compacted-in-one-of-three-ways-and-peoples-own-words-stay-in-each.md)
+**Status:** Accepted, amended 2026-12-25 (see Amendment), by [0116](0116-a-chat-is-compacted-in-one-of-three-ways-and-peoples-own-words-stay-in-each.md) and by [0117](0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md) (a line can be taken out)
 **Date:** 2026-12-24
 **Deciders:** Alex Nodeland
 

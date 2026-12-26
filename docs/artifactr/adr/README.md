@@ -113,12 +113,13 @@ Each record captures one decision: the context that forced it, the options consi
 | [0105](0105-a-connected-apps-command-is-its-vetted-releases-own-program-checked-where-it-is-installed.md) | A connected app's command is its vetted release's own program, checked where it is installed | Accepted |
 | [0106](0106-a-connected-apps-edit-that-deletes-waits-for-a-person.md) | A connected app's edit that deletes waits for a person | Accepted |
 | [0108](0108-what-a-model-holds-and-how-full-a-chat-is.md) | What a model holds, and how full a chat is | Accepted, amended 2026-12-24 |
-| [0110](0110-compaction-clears-old-tool-results-once-and-every-request-reads-the-cut.md) | Compaction clears old tool results once, and every request reads the cut | Accepted |
+| [0110](0110-compaction-clears-old-tool-results-once-and-every-request-reads-the-cut.md) | Compaction clears old tool results once, and every request reads the cut | Accepted, amended by 0117 |
 | [0111](0111-a-paused-approvals-request-carries-what-the-thread-had-read.md) | A paused approval's request carries what the thread had read | Accepted |
-| [0112](0112-a-summary-is-lines-with-quotes-asked-for-as-the-threads-own-next-request-and-committed-with-the-clearing.md) | A summary is lines with quotes, asked for as the thread's own next request and committed with the clearing | Accepted, amended 2026-12-25 and by 0116 |
+| [0112](0112-a-summary-is-lines-with-quotes-asked-for-as-the-threads-own-next-request-and-committed-with-the-clearing.md) | A summary is lines with quotes, asked for as the thread's own next request and committed with the clearing | Accepted, amended 2026-12-25 and by 0116 and 0117 |
 | [0113](0113-a-chat-has-limits-of-its-own-else-its-starters-and-its-workspace-bounds-them.md) | A chat has limits of its own, else its starter's, and its workspace bounds them | Accepted |
-| [0114](0114-a-chat-that-is-nearly-full-compacts-by-itself-before-a-turn-once-for-each-tenth-it-gains.md) | A chat that is nearly full compacts by itself before a turn, once for each tenth it gains | Proposed |
-| [0115](0115-a-full-chat-refuses-a-message-before-it-is-posted-and-says-which-ways-out-work.md) | A full chat refuses a message before it is posted, and says which ways out work | Proposed |
-| [0116](0116-a-chat-is-compacted-in-one-of-three-ways-and-peoples-own-words-stay-in-each.md) | A chat is compacted in one of three ways, and people's own words stay in each | Proposed |
+| [0114](0114-a-chat-that-is-nearly-full-compacts-by-itself-before-a-turn-once-for-each-tenth-it-gains.md) | A chat that is nearly full compacts by itself before a turn, once for each tenth it gains | Accepted, amended by 0117 |
+| [0115](0115-a-full-chat-refuses-a-message-before-it-is-posted-and-says-which-ways-out-work.md) | A full chat refuses a message before it is posted, and says which ways out work | Accepted |
+| [0116](0116-a-chat-is-compacted-in-one-of-three-ways-and-peoples-own-words-stay-in-each.md) | A chat is compacted in one of three ways, and people's own words stay in each | Accepted |
+| [0117](0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md) | People take lines out of a summary and add their own, and every version can be put back | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

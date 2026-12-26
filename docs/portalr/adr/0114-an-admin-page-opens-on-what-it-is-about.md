@@ -1,6 +1,6 @@
 # ADR-0114: An admin page opens on what it is about
 
-**Status:** Proposed
+**Status:** Accepted, amended by [ADR-0115](0115-a-setting-is-a-line-that-says-what-applies-and-opens-to-change-it.md) (Settings as it was)
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0021](0021-the-areas-on-the-frame-and-what-admin-needs.md) (no warning colour for a budget), [ADR-0024](0024-access-members-groups-and-keys.md) (Access's tabs), [ADR-0028](0028-usage-and-spend.md) (the donut of the workspaces' spend), [ADR-0036](0036-the-chart-theme-and-colour-blind-mode.md) (the tracker's marks), [ADR-0081](0081-plain-a-bright-page-one-colour-and-a-mark-for-what-waits.md) (the toolbar's row above a table) and [ADR-0085](0085-polish-one-shape-per-part-and-what-is-folded.md) (what is on a page's title line, and Access's group of switch and toolbar)

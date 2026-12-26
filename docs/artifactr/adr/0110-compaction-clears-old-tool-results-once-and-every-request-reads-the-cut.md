@@ -1,6 +1,6 @@
 # ADR-0110: Compaction clears old tool results once, and every request reads the cut
 
-**Status:** Accepted
+**Status:** Accepted, amended by [0117](0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md) (the mark a file is told under)
 **Date:** 2026-12-24
 **Deciders:** Alex Nodeland
 

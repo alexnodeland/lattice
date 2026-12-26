@@ -4,7 +4,7 @@
  */
 
 import { Field } from "@base-ui/react/field";
-import type { Artifactr, ArtifactrV1, Thumb } from "@portalr/client";
+import { type Artifactr, type ArtifactrV1, type Thumb, TURN_REQUESTS } from "@portalr/client";
 import {
   type DragEvent,
   type FormEvent,
@@ -1468,9 +1468,21 @@ const MEANS: Readonly<Record<Artifactr.Thread["mode"], string>> = {
   edit: "It makes its changes itself, unless review is required.",
 };
 
-/** How a run is going, announced as it changes. */
-export function RunStatus({ status }: { status: Artifactr.Run["status"] }) {
-  const [tone, words] = RUN_STATUS[status];
+/**
+ * How a run is going, announced as it changes. A turn stopped at its limit of requests says so,
+ * not "Stopped", which a person's stop is (artifactr ADR-0118).
+ */
+export function RunStatus({
+  status,
+  reason = null,
+}: {
+  status: Artifactr.Run["status"];
+  reason?: string | null;
+}) {
+  const [tone, words] =
+    status === "stopped" && reason === TURN_REQUESTS
+      ? (["stopped", "Reached its limit"] as const)
+      : RUN_STATUS[status];
   return (
     <StatusBadge tone={tone} live className="self-start">
       {words}

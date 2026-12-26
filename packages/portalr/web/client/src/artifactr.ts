@@ -204,6 +204,12 @@ export interface Live {
   readonly compacting: boolean;
 }
 
+/**
+ * The `reason` of a run stopped at its limit of requests to the model, which keeps its work
+ * (artifactr ADR-0118).
+ */
+export const TURN_REQUESTS = "turn_requests";
+
 /** The most characters of text or thinking kept, from the end; the start goes, as `truncated`. */
 export const CAP = 65_536;
 
@@ -235,6 +241,11 @@ export interface Run {
   /** Why it failed, as its `run_ended` says: what happened, and a code for it, where known. */
   readonly error: string | null;
   readonly reason: string | null;
+  /**
+   * For a run stopped at its limit of requests to the model (`reason` `turn_requests`, artifactr
+   * ADR-0118), the limit it had: the setting may have changed since. Null for any other end.
+   */
+  readonly limit: number | null;
   /** The messages its first start carried out, oldest first: what started it. */
   readonly prompt: readonly v1.MessageId[];
   /** The person its latest start acts for, or null where it acts for no person. */
@@ -428,6 +439,7 @@ function withRun(state: Workspace, id: v1.RunId, change: Partial<Run>): Workspac
     ended: null,
     error: null,
     reason: null,
+    limit: null,
     prompt: [],
     actsFor: null,
     questions: [],
@@ -637,6 +649,7 @@ const handlers: Handlers = {
       ended: envelope.seq,
       error: event.error ?? null,
       reason: event.reason ?? null,
+      limit: event.limit ?? null,
     });
   },
   feedback_given: (state, event, envelope) => {

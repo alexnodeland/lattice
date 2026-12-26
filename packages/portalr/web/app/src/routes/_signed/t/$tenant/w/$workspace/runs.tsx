@@ -82,7 +82,7 @@ function Runs() {
   const turnParts: RunParts[] = turnRuns.map((run) => ({
     key: run.id,
     name: `Turn ${run.id}`,
-    status: <RunStatus status={run.status} />,
+    status: <RunStatus status={run.status} reason={run.reason} />,
     title: (
       <span data-portalr-replay="block">
         <TextLink

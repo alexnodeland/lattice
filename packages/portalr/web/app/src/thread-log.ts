@@ -7,7 +7,7 @@
  * time the chat was compacted is one where that happened (portalr ADR-0117).
  */
 
-import type { Artifactr } from "@portalr/client";
+import { type Artifactr, TURN_REQUESTS } from "@portalr/client";
 
 /** A question a run asked: the entry of the log that holds it, answered or not. */
 export type Asking = Extract<Entry, { kind: "question" }>;
@@ -259,4 +259,35 @@ export function retryOf(
     }
   }
   return { run: latest.id, id: null };
+}
+
+/** The turn that reached its limit of requests to the model, and what "Go on" posts for it. */
+export interface GoOn {
+  readonly run: string;
+  /** Derived from the run, so a second click, from here or another tab, is the same message. */
+  readonly id: string;
+}
+
+/** What "Go on" says: the next turn reads the chat as the stopped one left it, and goes on. */
+export const GO_ON = "Go on.";
+
+/**
+ * Whether the chat's latest turn reached its limit of requests (artifactr ADR-0118), so that
+ * "Go on" is offered for it: only the latest, and only until the chat has a message after it, from
+ * anyone, since that message starts the next turn. Null otherwise.
+ */
+export function goOnOf(
+  thread: Artifactr.Thread,
+  runs: Readonly<Record<string, Artifactr.Run>>,
+): GoOn | null {
+  const latest = Object.values(runs)
+    .filter((run) => run.threadId === thread.id)
+    .sort((a, b) => b.started - a.started)[0];
+  if (latest?.status !== "stopped" || latest.reason !== TURN_REQUESTS || latest.ended === null) {
+    return null;
+  }
+  const ended = latest.ended;
+  return thread.messages.some((message) => message.seq > ended)
+    ? null
+    : { run: latest.id, id: `msg_go_on_${latest.id}` };
 }

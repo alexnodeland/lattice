@@ -18,6 +18,7 @@ __all__ = [
     "CreateArguments",
     "DeferredArguments",
     "EditArguments",
+    "EditSummaryArguments",
     "EditTextArguments",
     "EventsArguments",
     "FeedbackArguments",
@@ -273,6 +274,19 @@ class CompactArguments(ThreadArguments):
     note: str = ""
     """What to keep, in a few words. It is recorded with the compaction, and the model that
     summarizes the older turns is asked to keep it."""
+
+
+class EditSummaryArguments(ThreadArguments):
+    """What to change in a thread's summary."""
+
+    of: str
+    """The version of the summary that was read: another in effect by then refuses the edit."""
+
+    takes_out: tuple[str, ...] = ()
+    """The lines to take out, by id."""
+
+    adds: tuple[str, ...] = ()
+    """Lines to add, in the person's own words."""
 
 
 class FileArguments(ArtifactArguments):

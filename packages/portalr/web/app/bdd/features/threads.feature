@@ -87,6 +87,20 @@ Feature: Chats
     Then the summary has "Plan the launch for Tuesday" under "What people want"
     And it was made with the note "Keep the day"
 
+  Scenario: Reading what people added to a chat's summary
+    When they start the chat "Corrected"
+    And they post "Plan the launch for Tuesday"
+    Then the assistant says "You said: Plan the launch for Tuesday"
+    When they post "hello"
+    Then the assistant says "You said: hello"
+    When they post "hello again"
+    Then the assistant says "You said: hello again"
+    When they enter "/compact"
+    And they add "It moved to Wednesday" to its summary from elsewhere
+    And they open what the agent reads of the older messages
+    Then the summary has "It moved to Wednesday" under "Added by people"
+    And the summary has "Plan the launch for Tuesday" under "What people want"
+
   Scenario: Sending a line that only looks like a command
     When they start the chat "Paths"
     And they enter "/etc/hosts is wrong"

@@ -34,6 +34,7 @@ const context = (
     window,
     ...fill,
   },
+  changed_tokens: 0,
   ...rest,
 });
 

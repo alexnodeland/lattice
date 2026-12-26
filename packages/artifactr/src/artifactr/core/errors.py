@@ -281,6 +281,36 @@ class BelowLeast(InvalidState):
         }
 
 
+SummaryRefusal = Literal["not_in_effect", "not_summarized", "withheld", "too_many_lines", "no_room"]
+"""Why a summary isn't changed (ADR-0117)."""
+
+_SUMMARY_REFUSALS: Final[dict[SummaryRefusal, str]] = {
+    "not_in_effect": "that version is no longer the one in effect: read the summary again",
+    "not_summarized": "nothing of this thread is summarized",
+    "withheld": "you can read only part of that line, so taking it out is for someone who can read "
+    "all of it",
+    "too_many_lines": "the summary has as many lines of people's own as it may",
+    "no_room": "the thread would be too full to answer another message",
+}
+
+
+class SummaryUnchanged(InvalidState):
+    """A thread's summary can't be changed like that.
+
+    Its type is ``invalid_state``, and it says why in ``reason``, so a page can say it without
+    reading its words (ADR-0117).
+    """
+
+    def __init__(self, reason: SummaryRefusal) -> None:
+        super().__init__(_SUMMARY_REFUSALS[reason])
+        self.reason: SummaryRefusal = reason
+
+    @override
+    def details(self) -> dict[str, JsonValue]:
+        """Return why."""
+        return {"reason": self.reason}
+
+
 class UnsupportedProtocol(Rejection):
     """The client asked for a protocol version the server does not speak."""
 

@@ -52,6 +52,7 @@ export type Command =
   | SetThreadMode
   | SetThreadSetting
   | CompactThread
+  | EditSummary
   | AnswerDeferred
   | GiveFeedback
   | StopRun
@@ -126,6 +127,181 @@ export type Value = boolean | number | ("newest" | "fade" | "words") | null;
 export type CompactionId = string;
 export type Note = string;
 export type Type11 = "compact_thread";
+/**
+ * @maxItems 20
+ */
+export type Adds =
+  | []
+  | [string]
+  | [string, string]
+  | [string, string, string]
+  | [string, string, string, string]
+  | [string, string, string, string, string]
+  | [string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string, string, string, string, string, string]
+  | [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string
+    ]
+  | [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string
+    ]
+  | [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string
+    ]
+  | [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string
+    ]
+  | [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string
+    ]
+  | [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string
+    ]
+  | [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string
+    ]
+  | [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string
+    ];
+/**
+ * This interface was referenced by `ArtifactrV1`'s JSON-Schema
+ * via the `definition` "LineId".
+ */
+export type LineId = string;
+/**
+ * @maxItems 500
+ */
+export type TakesOut = LineId[];
+export type Type12 = "edit_summary";
 export type Approved = boolean | null;
 /**
  * This interface was referenced by `ArtifactrV1`'s JSON-Schema
@@ -133,7 +309,7 @@ export type Approved = boolean | null;
  */
 export type RunId = string;
 export type ToolCallId = string;
-export type Type12 = "answer_deferred";
+export type Type13 = "answer_deferred";
 export type FeedbackType = string;
 /**
  * This interface was referenced by `ArtifactrV1`'s JSON-Schema
@@ -145,13 +321,13 @@ export type Version = number;
 export type Kind5 = "thread";
 export type Kind6 = "turn";
 export type Kind7 = "message";
-export type Type13 = "give_feedback";
-export type Type14 = "stop_run";
-export type Type15 = "watch_run";
-export type Type16 = "watch_artifact";
-export type Type17 = "unwatch_artifact";
+export type Type14 = "give_feedback";
+export type Type15 = "stop_run";
+export type Type16 = "watch_run";
+export type Type17 = "watch_artifact";
+export type Type18 = "unwatch_artifact";
 export type CommandId = string;
-export type Type18 = "command";
+export type Type19 = "command";
 export type BaseVersion2 = number;
 /**
  * @maxItems 100
@@ -168,7 +344,7 @@ export type Y = number;
  */
 export type Selection = string[];
 export type Seq = number;
-export type Type19 = "presence";
+export type Type20 = "presence";
 export type Server =
   | Welcome
   | EventFrame
@@ -183,7 +359,7 @@ export type ActiveRuns = ActiveRun[];
 export type HeadSeq = number;
 export type Protocol1 = string;
 export type Reset = boolean;
-export type Type20 = "welcome";
+export type Type21 = "welcome";
 /**
  * This interface was referenced by `ArtifactrV1`'s JSON-Schema
  * via the `definition` "WorkspaceId".
@@ -226,13 +402,16 @@ export type Event =
   | AppEvent
   | UnknownEvent;
 export type Title1 = string;
-export type Type21 = "thread_created";
+export type Type22 = "thread_created";
 export type Mode1 = "edit" | "suggest";
-export type Type22 = "thread_mode_changed";
+export type Type23 = "thread_mode_changed";
 export type Key1 = string;
 export type Model2 = string | null;
-export type Type23 = "thread_setting_changed";
+export type Type24 = "thread_setting_changed";
 export type Value2 = boolean | number | string | null;
+export type At = string;
+export type Text = string;
+export type Added = AddedLine[];
 export type MaximumTokens = number;
 export type StartTokens = number;
 export type UsedTokens = number;
@@ -241,10 +420,11 @@ export type Id1 = string;
 export type Kind13 = "proposal" | "approval" | "question" | "artifact";
 export type Tool1 = string | null;
 export type Carries = Carried[];
+export type Change1 = ("edited" | "redone" | "undone") | null;
 export type ClearsTo = string;
 export type Read = ArtifactId[];
 export type Reason1 = string;
-export type Text = string;
+export type Text1 = string;
 export type Dropped = DroppedLine[];
 export type Form = number;
 export type How = string | null;
@@ -255,7 +435,7 @@ export type Origin = "person" | "agent" | "tool";
 export type Quote = string;
 export type Read1 = ArtifactId[];
 export type Section = "goal" | "decided" | "limits" | "open" | "facts" | "replies";
-export type Text1 = string;
+export type Text2 = string;
 export type Lines = SummaryLine[];
 export type Model3 = string | null;
 export type Note1 = string;
@@ -263,7 +443,7 @@ export type Reason2 = string;
 export type SummarizesTo = string | null;
 export type TokensAfter = number;
 export type TokensBefore = number;
-export type Type24 = "thread_compacted";
+export type Type25 = "thread_compacted";
 export type CacheReadTokens = number;
 export type CacheWriteTokens = number;
 export type DurationMs = number | null;
@@ -273,30 +453,30 @@ export type OutputTokens = number;
 export type ReasoningTokens = number;
 export type WordsFrom = string | null;
 export type ArtifactIds1 = ArtifactId[];
-export type Type25 = "focus_changed";
+export type Type26 = "focus_changed";
 export type Content1 = string;
 export type Kind14 = "message" | "notice";
 export type Model5 = string | null;
-export type Type26 = "message_posted";
+export type Type27 = "message_posted";
 export type Kind15 = string;
-export type Type27 = "artifact_created";
+export type Type28 = "artifact_created";
 export type Version2 = number;
 export type Kind16 = string;
 export type Patch1 = JsonPatch | TextEdits;
 export type Summary1 = string;
-export type Type28 = "artifact_changed";
+export type Type29 = "artifact_changed";
 export type Version3 = number;
 export type Kind17 = string;
-export type Type29 = "artifact_archived";
+export type Type30 = "artifact_archived";
 export type Version4 = number;
-export type Change1 = CreateArtifact | EditArtifact | ArchiveArtifact;
+export type Change2 = CreateArtifact | EditArtifact | ArchiveArtifact;
 export type Rationale1 = string | null;
-export type Type30 = "proposal_created";
+export type Type31 = "proposal_created";
 export type Changes1 = (JsonPatch | TextEdits) | null;
 export type Decision1 = "accept" | "reject";
 export type ProposedBy = UserActor | AgentActor | ExternalAgentActor | SystemActor | EvaluatorActor;
 export type Reason3 = string | null;
-export type Type31 = "proposal_resolved";
+export type Type32 = "proposal_resolved";
 export type Version5 = number | null;
 export type MessageIds = MessageId[];
 export type Model6 = string | null;
@@ -306,32 +486,32 @@ export type Model6 = string | null;
  */
 export type TraceId = string;
 export type Trigger = "message" | "resume" | "api";
-export type Type32 = "run_started";
+export type Type33 = "run_started";
 export type ArgsSummary = string;
 export type ArgsTruncated = boolean;
 export type ToolCallId1 = string;
 export type ToolName = string;
-export type Type33 = "tool_called";
+export type Type34 = "tool_called";
 export type Status = "ok" | "error" | "retry";
 export type Summary2 = string;
 export type ToolCallId2 = string;
 export type ToolName1 = string;
 export type Truncated = boolean;
-export type Type34 = "tool_returned";
+export type Type35 = "tool_returned";
 /**
  * @minItems 1
  */
 export type Requests = [DeferredRequest, ...DeferredRequest[]];
 export type Approval = string | null;
 export type Kind18 = "question" | "approval";
-export type At = string;
+export type At1 = string;
 export type Capability = string | null;
 export type Event1 = string | null;
 export type Read2 = ReadCause[];
 export type ToolCallId3 = string;
 export type ToolName2 = string;
 export type Withheld = boolean;
-export type Type35 = "run_paused";
+export type Type36 = "run_paused";
 export type CacheReadTokens1 = number;
 export type CacheWriteTokens1 = number;
 export type InputTokens1 = number;
@@ -343,22 +523,22 @@ export type Steps = StepUsage[];
 export type Approved1 = boolean | null;
 export type ToolCallId4 = string;
 export type ToolName3 = string | null;
-export type Type36 = "deferred_answered";
+export type Type37 = "deferred_answered";
 export type Error = string | null;
 export type Reason4 = string | null;
 export type Status1 = "completed" | "stopped" | "failed";
-export type Type37 = "run_ended";
+export type Type38 = "run_ended";
 export type FeedbackType1 = string;
-export type Type38 = "feedback_given";
+export type Type39 = "feedback_given";
 export type Name5 = string;
-export type Type39 = "app_event";
-export type Type40 = string;
+export type Type40 = "app_event";
+export type Type41 = string;
 export type Id2 = string;
 export type Seq1 = number;
 export type Traceparent = string | null;
 export type Ts = string;
-export type Type41 = "event";
-export type Type42 = "replay_complete";
+export type Type42 = "event";
+export type Type43 = "replay_complete";
 export type UpToSeq = number;
 export type Event2 =
   | PartStarted
@@ -373,53 +553,53 @@ export type Event2 =
 export type Part = number;
 export type PartKind = "text" | "thinking" | "tool_call";
 export type ToolName4 = string | null;
-export type Type43 = "part_started";
+export type Type44 = "part_started";
 export type Delta = string;
 export type Offset = number | null;
 export type Part1 = number;
-export type Type44 = "text_delta";
+export type Type45 = "text_delta";
 export type Delta1 = string;
 export type Offset1 = number | null;
 export type Part2 = number;
-export type Type45 = "thinking_delta";
+export type Type46 = "thinking_delta";
 export type Delta2 = string;
 export type Part3 = number;
-export type Type46 = "tool_args_delta";
+export type Type47 = "tool_args_delta";
 export type Part4 = number;
-export type Type47 = "part_ended";
+export type Type48 = "part_ended";
 export type Kind19 = string;
-export type Type48 = "draft";
+export type Type49 = "draft";
 export type Name6 = string;
-export type Type49 = "app_live";
+export type Type50 = "app_live";
 export type Exact = boolean;
 export type Step = number;
-export type Type50 = "usage";
+export type Type51 = "usage";
 export type Done = boolean;
-export type Type51 = "compacting";
-export type Type52 = "live";
+export type Type52 = "compacting";
+export type Type53 = "live";
 export type CommandId1 = string;
 export type Ok = boolean;
 export type Outcome = (Applied | Proposed | Resolved | Recorded | Watching) | null;
 export type Seq2 = number | null;
-export type Type53 = "applied";
+export type Type54 = "applied";
 export type Version6 = number;
 export type Seq3 = number | null;
-export type Type54 = "proposed";
+export type Type55 = "proposed";
 export type Decision2 = "accept" | "reject";
 export type Seq4 = number | null;
-export type Type55 = "resolved";
+export type Type56 = "resolved";
 export type Version7 = number | null;
 export type Seq5 = number | null;
-export type Type56 = "recorded";
+export type Type57 = "recorded";
 export type Peer = string;
 export type Rights = "view" | "edit";
-export type Type57 = "watching";
+export type Type58 = "watching";
 export type Rejection = {
   [k: string]: JsonValue;
 } | null;
-export type Type58 = "command_result";
+export type Type59 = "command_result";
 export type Message = string;
-export type Type59 = "error";
+export type Type60 = "error";
 export type Actor1 = UserActor | AgentActor | ExternalAgentActor | SystemActor | EvaluatorActor;
 export type BaseVersion3 = number;
 export type Editing1 = {
@@ -428,9 +608,9 @@ export type Editing1 = {
 export type Peer1 = string;
 export type Selection1 = string[];
 export type Seq6 = number;
-export type Type60 = "peer_presence";
+export type Type61 = "peer_presence";
 export type Peer2 = string;
-export type Type61 = "peer_left";
+export type Type62 = "peer_left";
 
 /**
  * Frames of the artifactr.v1 thread protocol: `client` is any frame a client sends, `server` any frame a server sends. `ask_user` is the `args` of a paused request whose `tool_name` is `ask_user`, and `ask_user_answer` the `answer` it takes.
@@ -527,7 +707,7 @@ export interface Hello {
 export interface CommandFrame {
   command: Command;
   command_id: CommandId;
-  type: Type18;
+  type: Type19;
 }
 /**
  * Create an artifact.
@@ -725,6 +905,24 @@ export interface CompactThread {
   type: Type11;
 }
 /**
+ * Take lines out of a thread's summary, and add lines in a person's own words (ADR-0117).
+ *
+ * Only a person may. A line with a quote is never reworded: it is taken out, and another may be
+ * added. All of it is one change, so that a thread's start changes once however many lines it is
+ * of. The version before is kept in the log, and the thread's history is as it was.
+ *
+ * This interface was referenced by `ArtifactrV1`'s JSON-Schema
+ * via the `definition` "EditSummary".
+ */
+export interface EditSummary {
+  adds?: Adds;
+  compaction_id?: CompactionId;
+  of: CompactionId;
+  takes_out?: TakesOut;
+  thread_id: ThreadId;
+  type: Type12;
+}
+/**
  * Answer a paused run's question, or approve or deny one of its tool calls.
  *
  * This interface was referenced by `ArtifactrV1`'s JSON-Schema
@@ -735,7 +933,7 @@ export interface AnswerDeferred {
   approved?: Approved;
   run_id: RunId;
   tool_call_id: ToolCallId;
-  type: Type12;
+  type: Type13;
 }
 /**
  * Give feedback of a registered type on an artifact version, a thread, a turn or a message.
@@ -749,7 +947,7 @@ export interface AnswerDeferred {
 export interface GiveFeedback {
   feedback_type: FeedbackType;
   target: FeedbackTarget;
-  type: Type13;
+  type: Type14;
   value?: Value1;
 }
 /**
@@ -810,7 +1008,7 @@ export interface Value1 {
  */
 export interface StopRun {
   run_id: RunId;
-  type: Type14;
+  type: Type15;
 }
 /**
  * Receive a run's live frames on this connection. WebSocket only.
@@ -820,7 +1018,7 @@ export interface StopRun {
  */
 export interface WatchRun {
   run_id: RunId;
-  type: Type15;
+  type: Type16;
 }
 /**
  * Receive the presence of the others with an artifact open, and send one's own.
@@ -832,7 +1030,7 @@ export interface WatchRun {
  */
 export interface WatchArtifact {
   artifact_id: ArtifactId;
-  type: Type16;
+  type: Type17;
 }
 /**
  * Stop watching an artifact: the others are told this connection left it.
@@ -842,7 +1040,7 @@ export interface WatchArtifact {
  */
 export interface UnwatchArtifact {
   artifact_id: ArtifactId;
-  type: Type17;
+  type: Type18;
 }
 /**
  * Where a person is on an artifact they watch, and what they are changing right now.
@@ -859,7 +1057,7 @@ export interface Presence {
   pointer?: Pointer | null;
   selection?: Selection;
   seq: Seq;
-  type: Type19;
+  type: Type20;
 }
 /**
  * Where a person's pointer is on a canvas, in the scene's own coordinates.
@@ -884,7 +1082,7 @@ export interface Welcome {
   head_seq: HeadSeq;
   protocol?: Protocol1;
   reset?: Reset;
-  type: Type20;
+  type: Type21;
   workspace_id: WorkspaceId;
 }
 /**
@@ -913,7 +1111,7 @@ export interface EventFrame {
   thread_id?: ThreadId | null;
   traceparent?: Traceparent;
   ts: Ts;
-  type: Type41;
+  type: Type42;
   workspace_id: WorkspaceId;
 }
 /**
@@ -991,7 +1189,7 @@ export interface EvaluatorActor {
 export interface ThreadCreated {
   thread_id: ThreadId;
   title: Title1;
-  type: Type21;
+  type: Type22;
 }
 /**
  * A thread switched between ``edit`` and ``suggest`` mode.
@@ -1002,7 +1200,7 @@ export interface ThreadCreated {
 export interface ThreadModeChanged {
   mode: Mode1;
   thread_id: ThreadId;
-  type: Type22;
+  type: Type23;
 }
 /**
  * One of a thread's own limits was set, or follows the settings again (ADR-0113).
@@ -1016,7 +1214,7 @@ export interface ThreadSettingChanged {
   key: Key1;
   model?: Model2;
   thread_id: ThreadId;
-  type: Type23;
+  type: Type24;
   value: Value2;
 }
 /**
@@ -1029,8 +1227,10 @@ export interface ThreadSettingChanged {
  * via the `definition` "ThreadCompacted".
  */
 export interface ThreadCompacted {
+  added?: Added;
   automatic?: AutomaticCompaction | null;
   carries?: Carries;
+  change?: Change1;
   clears_to: ClearsTo;
   compaction_id: CompactionId;
   dropped?: Dropped;
@@ -1038,6 +1238,7 @@ export interface ThreadCompacted {
   how?: How;
   left_out?: LeftOut;
   lines?: Lines;
+  made_from?: CompactionId | null;
   model?: Model3;
   note?: Note1;
   reason?: Reason2;
@@ -1045,9 +1246,25 @@ export interface ThreadCompacted {
   thread_id: ThreadId;
   tokens_after: TokensAfter;
   tokens_before: TokensBefore;
-  type: Type24;
+  told_under?: CompactionId | null;
+  type: Type25;
   usage?: StepUsage | null;
   words_from?: WordsFrom;
+}
+/**
+ * A line a person added to a summary, in their own words (ADR-0117).
+ *
+ * It is kept apart from what a model wrote, stays through later compactions, and never fades.
+ * Everyone in the thread reads it, as they read a message.
+ *
+ * This interface was referenced by `ArtifactrV1`'s JSON-Schema
+ * via the `definition` "AddedLine".
+ */
+export interface AddedLine {
+  at: At;
+  by: UserActor;
+  id: LineId;
+  text: Text;
 }
 /**
  * What a compaction nobody asked for went by, as a turn was about to start (ADR-0114).
@@ -1084,12 +1301,13 @@ export interface Carried {
 export interface DroppedLine {
   read?: Read;
   reason: Reason1;
-  text: Text;
+  text: Text1;
 }
 /**
  * One line of a summary: a statement, and the quote from the conversation it rests on.
  *
- * A line is data and is never rewritten (ADR-0112). Someone from whom one of ``artifacts`` is
+ * A line is data and is never rewritten (ADR-0112), though a person may take it out (ADR-0117).
+ * Someone from whom one of ``artifacts`` is
  * hidden doesn't read the line, and someone from whom one of ``read`` is hidden reads its quote
  * alone: the model that wrote the statement had read it.
  *
@@ -1099,11 +1317,13 @@ export interface DroppedLine {
 export interface SummaryLine {
   artifacts?: Artifacts1;
   faded?: Faded;
+  id?: LineId;
   origin: Origin;
   quote: Quote;
   read?: Read1;
   section: Section;
-  text: Text1;
+  text: Text2;
+  written_in?: CompactionId | null;
 }
 /**
  * Token counts of one model request, a step of a run, as the provider reported them.
@@ -1129,7 +1349,7 @@ export interface StepUsage {
 export interface FocusChanged {
   artifact_ids: ArtifactIds1;
   thread_id: ThreadId;
-  type: Type25;
+  type: Type26;
 }
 /**
  * A message, or a notice, was posted in a thread. Its author is the envelope's actor.
@@ -1144,7 +1364,7 @@ export interface MessagePosted {
   model?: Model5;
   run_id?: RunId | null;
   thread_id: ThreadId;
-  type: Type26;
+  type: Type27;
 }
 /**
  * An artifact was created at version 1.
@@ -1159,7 +1379,7 @@ export interface ArtifactCreated {
   proposal_id?: ProposalId | null;
   run_id?: RunId | null;
   thread_id?: ThreadId | null;
-  type: Type27;
+  type: Type28;
   version: Version2;
 }
 export interface Data1 {
@@ -1179,7 +1399,7 @@ export interface ArtifactChanged {
   run_id?: RunId | null;
   summary: Summary1;
   thread_id?: ThreadId | null;
-  type: Type28;
+  type: Type29;
   version: Version3;
 }
 /**
@@ -1194,7 +1414,7 @@ export interface ArtifactArchived {
   proposal_id?: ProposalId | null;
   run_id?: RunId | null;
   thread_id?: ThreadId | null;
-  type: Type29;
+  type: Type30;
   version: Version4;
 }
 /**
@@ -1204,12 +1424,12 @@ export interface ArtifactArchived {
  * via the `definition` "ProposalCreated".
  */
 export interface ProposalCreated {
-  change: Change1;
+  change: Change2;
   proposal_id: ProposalId;
   rationale?: Rationale1;
   run_id?: RunId | null;
   thread_id?: ThreadId | null;
-  type: Type30;
+  type: Type31;
 }
 /**
  * A proposal was accepted or rejected.
@@ -1226,7 +1446,7 @@ export interface ProposalResolved {
   reason?: Reason3;
   run_id?: RunId | null;
   thread_id?: ThreadId | null;
-  type: Type31;
+  type: Type32;
   version?: Version5;
 }
 /**
@@ -1242,7 +1462,7 @@ export interface RunStarted {
   thread_id: ThreadId;
   trace_id?: TraceId | null;
   trigger?: Trigger;
-  type: Type32;
+  type: Type33;
 }
 /**
  * The agent called a tool.
@@ -1258,7 +1478,7 @@ export interface ToolCalled {
   thread_id: ThreadId;
   tool_call_id: ToolCallId1;
   tool_name: ToolName;
-  type: Type33;
+  type: Type34;
 }
 /**
  * A tool call finished.
@@ -1275,7 +1495,7 @@ export interface ToolReturned {
   tool_call_id: ToolCallId2;
   tool_name?: ToolName1;
   truncated?: Truncated;
-  type: Type34;
+  type: Type35;
 }
 /**
  * A run paused until the listed requests are answered.
@@ -1287,7 +1507,7 @@ export interface RunPaused {
   requests: Requests;
   run_id: RunId;
   thread_id: ThreadId;
-  type: Type35;
+  type: Type36;
   usage?: RunUsage | null;
 }
 /**
@@ -1320,7 +1540,7 @@ export interface Args {
  * via the `definition` "ReadCause".
  */
 export interface ReadCause {
-  at: At;
+  at: At1;
   capability?: Capability;
   event?: Event1;
 }
@@ -1359,7 +1579,7 @@ export interface DeferredAnswered {
   thread_id: ThreadId;
   tool_call_id: ToolCallId4;
   tool_name?: ToolName3;
-  type: Type36;
+  type: Type37;
 }
 /**
  * An agent run ended.
@@ -1373,7 +1593,7 @@ export interface RunEnded {
   run_id: RunId;
   status: Status1;
   thread_id: ThreadId;
-  type: Type37;
+  type: Type38;
   usage?: RunUsage | null;
 }
 /**
@@ -1390,7 +1610,7 @@ export interface FeedbackGiven {
   run_id?: RunId | null;
   target: FeedbackTarget;
   thread_id?: ThreadId | null;
-  type: Type38;
+  type: Type39;
   value: Value3;
 }
 export interface Value3 {
@@ -1407,7 +1627,7 @@ export interface AppEvent {
   name: Name5;
   run_id?: RunId | null;
   thread_id?: ThreadId | null;
-  type: Type39;
+  type: Type40;
 }
 /**
  * An event type this version does not know, kept as-is so it round-trips.
@@ -1416,7 +1636,7 @@ export interface AppEvent {
  * via the `definition` "UnknownEvent".
  */
 export interface UnknownEvent {
-  type: Type40;
+  type: Type41;
   [k: string]: unknown;
 }
 /**
@@ -1426,7 +1646,7 @@ export interface UnknownEvent {
  * via the `definition` "ReplayComplete".
  */
 export interface ReplayComplete {
-  type: Type42;
+  type: Type43;
   up_to_seq: UpToSeq;
 }
 /**
@@ -1438,7 +1658,7 @@ export interface ReplayComplete {
 export interface LiveFrame {
   event: Event2;
   run_id: RunId;
-  type: Type52;
+  type: Type53;
 }
 /**
  * The model started a response part: text, thinking, or a tool call.
@@ -1450,7 +1670,7 @@ export interface PartStarted {
   part: Part;
   part_kind: PartKind;
   tool_name?: ToolName4;
-  type: Type43;
+  type: Type44;
 }
 /**
  * More text for a text part.
@@ -1462,7 +1682,7 @@ export interface TextDelta {
   delta: Delta;
   offset?: Offset;
   part: Part1;
-  type: Type44;
+  type: Type45;
 }
 /**
  * More text for a thinking part.
@@ -1474,7 +1694,7 @@ export interface ThinkingDelta {
   delta: Delta1;
   offset?: Offset1;
   part: Part2;
-  type: Type45;
+  type: Type46;
 }
 /**
  * More of a tool call's JSON arguments.
@@ -1485,7 +1705,7 @@ export interface ThinkingDelta {
 export interface ToolArgsDelta {
   delta: Delta2;
   part: Part3;
-  type: Type46;
+  type: Type47;
 }
 /**
  * A response part is complete.
@@ -1495,7 +1715,7 @@ export interface ToolArgsDelta {
  */
 export interface PartEnded {
   part: Part4;
-  type: Type47;
+  type: Type48;
 }
 /**
  * A full snapshot of an artifact being generated, not yet committed.
@@ -1507,7 +1727,7 @@ export interface Draft {
   artifact_id?: ArtifactId | null;
   data: Data2;
   kind: Kind19;
-  type: Type48;
+  type: Type49;
 }
 export interface Data2 {
   [k: string]: JsonValue;
@@ -1521,7 +1741,7 @@ export interface Data2 {
 export interface AppLive {
   data?: JsonValue;
   name: Name6;
-  type: Type49;
+  type: Type50;
 }
 /**
  * What a model request used, as the provider counted it, and what the run has so far.
@@ -1537,7 +1757,7 @@ export interface UsageUpdate {
   exact?: Exact;
   step: Step;
   total: RunUsage;
-  type: Type50;
+  type: Type51;
   usage: StepUsage;
 }
 /**
@@ -1553,7 +1773,7 @@ export interface UsageUpdate {
  */
 export interface Compacting {
   done?: Done;
-  type: Type51;
+  type: Type52;
 }
 /**
  * The result of one command frame.
@@ -1566,7 +1786,7 @@ export interface CommandResult {
   ok: Ok;
   outcome?: Outcome;
   rejection?: Rejection;
-  type: Type58;
+  type: Type59;
 }
 /**
  * The change was applied: the artifact is now at ``version``.
@@ -1577,7 +1797,7 @@ export interface CommandResult {
 export interface Applied {
   artifact_id: ArtifactId;
   seq?: Seq2;
-  type: Type53;
+  type: Type54;
   version: Version6;
 }
 /**
@@ -1589,7 +1809,7 @@ export interface Applied {
 export interface Proposed {
   proposal_id: ProposalId;
   seq?: Seq3;
-  type: Type54;
+  type: Type55;
 }
 /**
  * A proposal was accepted (the artifact is now at ``version``) or rejected.
@@ -1601,7 +1821,7 @@ export interface Resolved {
   decision: Decision2;
   proposal_id: ProposalId;
   seq?: Seq4;
-  type: Type55;
+  type: Type56;
   version?: Version7;
 }
 /**
@@ -1613,7 +1833,7 @@ export interface Resolved {
 export interface Recorded {
   run_id?: RunId | null;
   seq?: Seq5;
-  type: Type56;
+  type: Type57;
 }
 /**
  * A watch accepted: what the watcher may do on the artifact, ``view`` or ``edit``.
@@ -1625,7 +1845,7 @@ export interface Watching {
   artifact_id: ArtifactId;
   peer: Peer;
   rights: Rights;
-  type: Type57;
+  type: Type58;
 }
 /**
  * A frame the server could not understand, or a failure it could not attribute.
@@ -1635,7 +1855,7 @@ export interface Watching {
  */
 export interface ErrorFrame {
   message: Message;
-  type: Type59;
+  type: Type60;
 }
 /**
  * Another connection's presence on an artifact this one watches.
@@ -1655,7 +1875,7 @@ export interface PeerPresence {
   pointer?: Pointer | null;
   selection?: Selection1;
   seq: Seq6;
-  type: Type60;
+  type: Type61;
 }
 /**
  * A peer closed an artifact, left, lost its access, or fell silent.
@@ -1666,5 +1886,5 @@ export interface PeerPresence {
 export interface PeerLeft {
   artifact_id: ArtifactId;
   peer: Peer2;
-  type: Type61;
+  type: Type62;
 }

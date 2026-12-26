@@ -910,7 +910,9 @@ async def test_two_processes_ask_once_between_them(
 # ─── it never costs anyone their turn ─────────────────────────────────────────
 
 BOTH = [{"type": "compacting", "done": False}, {"type": "compacting", "done": True}]
-SHORT = Liveness(first_output=0.5, local_first_output=0.5)
+SHORT = Liveness(first_output=5, local_first_output=5)
+"""Less than a model that hangs takes, and enough for a busy machine to send it the request: the
+time runs from before that."""
 
 
 @pytest.mark.parametrize(

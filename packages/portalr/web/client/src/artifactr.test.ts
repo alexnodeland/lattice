@@ -67,6 +67,7 @@ test("a thread holds its title, mode, focus and messages", () => {
     activeAt: "2026-10-12T00:00:00Z",
     resized: 0,
     compactions: [],
+    versions: {},
   });
 });
 
@@ -89,8 +90,52 @@ test("a thread keeps where each compaction was, and whether it summarized, and n
   const once = apply(state, envelope({ ...compacted, summarizes_to: null }, 7));
   const twice = apply(once, envelope({ ...compacted, summarizes_to: "r2", lines: [line] }, 9));
   expect(twice.threads.thr_1?.compactions).toEqual([
-    { seq: 7, summarized: false },
-    { seq: 9, summarized: true },
+    { seq: 7, read: 7, summarized: false },
+    { seq: 9, read: 9, summarized: true },
+  ]);
+});
+
+/** A thread that is compacted at 3 and at 5, and then changed, from 7 on, as each of these says. */
+function changed(...changes: [id: string, change: string, made_from: string | null][]) {
+  const made = { type: "thread_compacted", thread_id: "thr_1" };
+  const events = [
+    { ...made, compaction_id: "cmp_a", summarizes_to: null },
+    { ...made, compaction_id: "cmp_b", summarizes_to: "r2" },
+    ...changes.map(([compaction_id, change, made_from]) => {
+      const whole = change === "undone" && made_from !== "cmp_b";
+      return { ...made, compaction_id, change, made_from, summarizes_to: whole ? null : "r2" };
+    }),
+  ];
+  return events.reduce(
+    (state, event, at) => apply(state, envelope(event, 3 + at * 2)),
+    replay({ type: "thread_created", thread_id: "thr_1", title: "Launch" }),
+  ).threads.thr_1?.compactions;
+}
+
+const FIRST = { seq: 3, read: 3, summarized: false };
+
+test("a change of what a compaction says is no compaction, and is read where that one stands", () => {
+  const edited = { seq: 5, read: 7, summarized: true };
+  expect(changed(["cmp_c", "edited", "cmp_b"])).toEqual([FIRST, edited]);
+  expect(changed(["cmp_c", "edited", "cmp_b"], ["cmp_d", "redone", "cmp_c"])).toEqual([
+    FIRST,
+    { ...edited, read: 9 },
+  ]);
+});
+
+test("an undo puts a version back with what stood before it, and is undone in the same way", () => {
+  expect(changed(["cmp_c", "undone", "cmp_a"])).toEqual([{ ...FIRST, read: 7 }]);
+  expect(changed(["cmp_c", "undone", null])).toEqual([]);
+  expect(changed(["cmp_c", "undone", null], ["cmp_d", "undone", "cmp_b"])).toEqual([
+    FIRST,
+    { seq: 5, read: 9, summarized: true },
+  ]);
+});
+
+test("a change of a version that isn't known is one of what stands last", () => {
+  expect(changed(["cmp_c", "edited", "cmp_x"])).toEqual([
+    FIRST,
+    { seq: 5, read: 7, summarized: true },
   ]);
 });
 

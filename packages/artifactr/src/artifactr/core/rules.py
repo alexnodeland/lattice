@@ -26,6 +26,7 @@ from artifactr.core.actors import (
 )
 from artifactr.core.artifacts import Artifact, Versioned, get_artifact_type, load_artifact
 from artifactr.core.commands import (
+    MOST_ADDED,
     AnswerDeferred,
     ArchiveArtifact,
     Command,
@@ -33,6 +34,7 @@ from artifactr.core.commands import (
     CreateArtifact,
     CreateThread,
     EditArtifact,
+    EditSummary,
     GiveFeedback,
     PostMessage,
     ProposeChange,
@@ -50,9 +52,11 @@ from artifactr.core.errors import (
     InvalidState,
     NotFound,
     PatchFailed,
+    SummaryUnchanged,
     VersionConflict,
 )
 from artifactr.core.events import (
+    AddedLine,
     AppEvent,
     ArtifactArchived,
     ArtifactChanged,
@@ -67,6 +71,7 @@ from artifactr.core.events import (
     RunEvent,
     RunPaused,
     RunStarted,
+    SummaryLine,
     ThreadCompacted,
     ThreadCreated,
     ThreadModeChanged,
@@ -81,7 +86,14 @@ from artifactr.core.feedback import (
     TurnTarget,
     load_feedback,
 )
-from artifactr.core.ids import ArtifactId, ProposalId, RunId, ThreadId, TraceId
+from artifactr.core.ids import (
+    ArtifactId,
+    ProposalId,
+    RunId,
+    ThreadId,
+    TraceId,
+    new_line_id,
+)
 from artifactr.core.limits import Ceiling
 from artifactr.core.patches import Patch, apply_patch, describe_patch, diff
 from artifactr.core.questions import ASK_USER, check_answer
@@ -157,7 +169,9 @@ def _wanted(item: Command | Fact, actor: Actor, state: State) -> Needs:
             )
         case PostMessage():
             return Needs(threads=frozenset({item.thread_id}), messages=frozenset({item.message_id}))
-        case CreateThread() | SetThreadMode() | SetThreadSetting() | CompactThread():
+        case (
+            CreateThread() | SetThreadMode() | SetThreadSetting() | CompactThread() | EditSummary()
+        ):
             return Needs(threads=frozenset({item.thread_id}))
         case SetFocus():
             return Needs(
@@ -250,6 +264,8 @@ def commit(
             return _set_thread_setting(command, state, ceiling)
         case CompactThread():
             return _compact_thread(command, state, cut)
+        case EditSummary():
+            return _edit_summary(command, state, actor, cut)
         case AnswerDeferred():
             return _answer(command, state)
         case GiveFeedback():
@@ -690,7 +706,11 @@ def _compact_thread(command: CompactThread, state: State, cut: Cut | None) -> Co
         raise InvalidState(NOTHING_TO_CLEAR if in_effect is None else NOTHING_NEW)
     if in_effect is not None and cut.clears_to is not None and cut.clears_to <= in_effect.clears_to:
         raise InvalidState(NOTHING_NEW)
-    before = () if in_effect is None else in_effect.lines
+    # Each line has an id from here on, also one from before lines had any (ADR-0117).
+    before = () if in_effect is None else tuple(_named(line) for line in in_effect.lines)
+    written = tuple(
+        _named(line).model_copy(update={"written_in": command.compaction_id}) for line in cut.lines
+    )
     left_out = (*(() if in_effect is None else in_effect.left_out), *cut.left_out)
     compaction = Compaction(
         compaction_id=command.compaction_id,
@@ -699,7 +719,7 @@ def _compact_thread(command: CompactThread, state: State, cut: Cut | None) -> Co
         tokens_after=cut.tokens_after,
         note=command.note,
         summarizes_to=cut.summarizes_to or (in_effect.summarizes_to if in_effect else None),
-        lines=faded((*before, *cut.lines), cut.lines_most),
+        lines=faded((*before, *written), cut.lines_most),
         words_from=cut.words_from,
         how=cut.how,
         carries=cut.carries,
@@ -709,11 +729,78 @@ def _compact_thread(command: CompactThread, state: State, cut: Cut | None) -> Co
         model=cut.model,
         usage=cut.usage,
         automatic=cut.automatic,
+        added=() if in_effect is None else in_effect.added,
     )
+    return _compacted(thread, compaction)
+
+
+def _compacted(thread: Thread, compaction: Compaction) -> CommitResult:
     return CommitResult(
         outcome=Recorded(),
         events=(ThreadCompacted(thread_id=thread.id, **compaction.model_dump(mode="python")),),
         threads=(thread.model_copy(update={"compaction": compaction}),),
+    )
+
+
+def _named(line: SummaryLine) -> SummaryLine:
+    return line if line.id else line.model_copy(update={"id": new_line_id()})
+
+
+def _edit_summary(
+    command: EditSummary, state: State, actor: Actor, cut: Cut | None
+) -> CommitResult:
+    """Take lines out of the version in effect, and add a person's (ADR-0117).
+
+    It is made of the version as it was saved, whatever of it the actor may read: which lines they
+    may take out is asked before, by whoever knows what is hidden from them.
+    """
+    thread = _thread(state, command.thread_id)
+    if not isinstance(actor, UserActor):
+        raise Forbidden("a summary is changed by a person")
+    if cut is None or cut.at is None:
+        raise InvalidState(
+            "a summary is changed by whoever reads the thread's history to measure it: carry the "
+            "command out through a Runner"
+        )
+    was = thread.compaction
+    if was is None or was.summarizes_to is None:
+        raise SummaryUnchanged("not_summarized")
+    if command.of != was.compaction_id:
+        raise SummaryUnchanged("not_in_effect")
+    if missing := set(command.takes_out) - {line.id for line in (*was.lines, *was.added)}:
+        raise NotFound("summary line", min(missing))
+    version = edited(was, command, by=actor, at=cut.at)
+    if len(version.added) > MOST_ADDED:
+        raise SummaryUnchanged("too_many_lines")
+    if cut.tokens_after > cut.tokens_before and not cut.room:
+        raise SummaryUnchanged("no_room")
+    tokens = {"tokens_before": cut.tokens_before, "tokens_after": cut.tokens_after}
+    return _compacted(thread, version.model_copy(update=tokens))
+
+
+def edited(was: Compaction, command: EditSummary, *, by: UserActor, at: datetime) -> Compaction:
+    """The version an edit makes of another, but for how long it is, which the history says.
+
+    What says how a version was made, such as its note and what it cost, stays with that one.
+    """
+    out = command.takes_out
+    return was.model_copy(
+        update={
+            "compaction_id": command.compaction_id,
+            "lines": tuple(line for line in was.lines if line.id not in out),
+            "added": (
+                *(line for line in was.added if line.id not in out),
+                *(AddedLine(id=new_line_id(), text=text, by=by, at=at) for text in command.adds),
+            ),
+            "change": "edited",
+            "made_from": was.compaction_id,
+            "told_under": was.mark,
+            "note": "",
+            "dropped": (),
+            "reason": "",
+            "usage": None,
+            "automatic": None,
+        }
     )
 
 

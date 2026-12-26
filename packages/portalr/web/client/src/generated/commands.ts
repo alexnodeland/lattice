@@ -13,6 +13,7 @@ export const COMMANDS = [
   "artifactr.create_artifact",
   "artifactr.create_thread",
   "artifactr.edit_artifact",
+  "artifactr.edit_summary",
   "artifactr.edit_text",
   "artifactr.give_feedback",
   "artifactr.list_artifacts",

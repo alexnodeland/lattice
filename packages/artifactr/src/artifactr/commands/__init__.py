@@ -31,6 +31,7 @@ from artifactr.commands.arguments import (
     CreateArguments,
     DeferredArguments,
     EditArguments,
+    EditSummaryArguments,
     EditTextArguments,
     EventsArguments,
     FeedbackArguments,
@@ -299,6 +300,15 @@ _SPECS: Final[tuple[_Spec, ...]] = (
         CompactArguments,
         reversibility="irreversible",  # until a compaction can be undone (RFC-0018)
         route=f"{HERE}/threads/{{thread_id}}",
+    ),
+    _Spec(
+        "artifactr.edit_summary",
+        "Take lines out of a compacted thread's summary, or add lines in your own words.",
+        "artifactr:compact_thread",
+        EditSummaryArguments,
+        exposure=NotExposed(reason="a summary is corrected by a person, never a model"),
+        route=f"{HERE}/threads/{{thread_id}}",
+        surfaces=frozenset({"portalr"}),
     ),
     _read(
         "artifactr.list_files",

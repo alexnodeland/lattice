@@ -2,9 +2,10 @@
  * What a compaction of a chat says (portalr ADR-0117; artifactr ADR-0112, ADR-0116), loaded the
  * first time one is opened: the summary's lines, each with the words it rests on and whose they
  * are, what the agent no longer reads of it, and how it was made. It is read as it is opened, as
- * the reader may see it then. A model wrote the lines and anyone may be quoted in them, so all of
- * it is drawn as plain text. Why a model's lines were refused may hold its error, and isn't shown.
- * It imports nothing of the kit, whose parts the chat hands it.
+ * the reader may see it then, with what people have changed since (artifactr ADR-0117). A model
+ * wrote the lines and anyone may be quoted in them, so all of it is drawn as plain text. Why a
+ * model's lines were refused may hold its error, and isn't shown. It imports nothing of the kit,
+ * whose parts the chat hands it.
  */
 
 import { type ArtifactrV1, usePeople, WAYS } from "@portalr/client";
@@ -39,6 +40,13 @@ const CARRIED: Record<ArtifactrV1.Carried["kind"], readonly [string, string]> = 
   approval: ["approval", "approvals"],
   question: ["question", "questions"],
   artifact: ["file it follows", "files it follows"],
+};
+
+/** What was done to make a version of another, by its `change`; "Changed" for one not known here. */
+const CHANGES: Readonly<Record<string, string>> = {
+  edited: "Edited",
+  redone: "Written again",
+  undone: "Put back",
 };
 
 const count = (tokens: number) => tokens.toLocaleString("en");
@@ -108,11 +116,12 @@ export function Summary({
   const { queries, config } = context;
   const read = useQuery(queries.artifactr.compaction(tenant, workspace, thread, seq));
   const actor = read.data?.actor;
+  const added = read.data?.event.added ?? [];
   const names = usePeople(
     queries,
     config.people,
     tenant,
-    unnamedPeople(actor ? [{ actor }] : [], me),
+    unnamedPeople(actor ? [{ actor }, ...added.map(({ by }) => ({ actor: by }))] : [], me),
   );
   if (read.isError) {
     return (
@@ -134,18 +143,19 @@ export function Summary({
   const carried = carriedIn(event.carries ?? []);
   const left = event.left_out?.length ?? 0;
   const summarized = event.summarizes_to != null;
-  const { automatic, how } = event;
+  const { automatic, change, how } = event;
   const by = author(read.data.actor, me, names);
   const made = (
     <dl className="m-0 flex flex-col gap-2 text-sm">
-      <Row name="When">
+      <Row name={change == null ? "When" : (CHANGES[change] ?? "Changed")}>
         <parts.Minute at={at} />, {automatic ? "by itself" : `by ${by === "You" ? "you" : by}`}
         {automatic &&
           `, at ${count(automatic.used_tokens)} of ${count(automatic.maximum_tokens)} tokens`}
       </Row>
       <Row name="Messages">
-        About {count(event.tokens_before)} tokens before, and about {count(event.tokens_after)}{" "}
-        after
+        {change == null
+          ? `About ${count(event.tokens_before)} tokens before, and about ${count(event.tokens_after)} after`
+          : `About ${count(event.tokens_after)} tokens now`}
       </Row>
       <Row name="How">
         {how == null
@@ -171,7 +181,9 @@ export function Summary({
   }
   return (
     <>
-      {sent.length === 0 && <p className="text-muted text-sm">There are no lines.</p>}
+      {sent.length + added.length === 0 && (
+        <p className="text-muted text-sm">There are no lines.</p>
+      )}
       {[...SECTIONS, [null, "Other"] as const].map(([section, name]) => {
         const mine = sent.filter((line) =>
           section === null
@@ -189,6 +201,21 @@ export function Summary({
           )
         );
       })}
+      {added.length > 0 && (
+        <section aria-label="Added by people" className="flex flex-col gap-2">
+          <parts.Heading level={3} look="label">
+            Added by people
+          </parts.Heading>
+          <ul className="m-0 flex flex-col gap-3 p-0">
+            {added.map((line) => (
+              <li key={line.id} className="flex min-w-0 flex-col gap-0.5 break-words text-sm">
+                <span>{line.text}</span>
+                <span className="text-muted">{author(line.by, me, names)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {event.words_from != null && (
         <p className="text-muted text-sm">
           It also reads what people wrote in the newest of those messages, word for word.

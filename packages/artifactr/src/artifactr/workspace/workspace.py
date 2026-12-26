@@ -75,6 +75,7 @@ from artifactr.core import (
     RunStatus,
     SetThreadSetting,
     State,
+    SummaryUnchanged,
     TenantId,
     Thread,
     ThreadContext,
@@ -97,7 +98,13 @@ from artifactr.core import (
     thread_context,
     thread_usage,
 )
-from artifactr.core.commands import AnswerDeferred, CompactThread, SetFocus, SetThreadMode
+from artifactr.core.commands import (
+    AnswerDeferred,
+    CompactThread,
+    EditSummary,
+    SetFocus,
+    SetThreadMode,
+)
 from artifactr.core.visibility import (
     Hides,
     Visibility,
@@ -576,6 +583,7 @@ class Workspace:
         | SetThreadMode
         | SetThreadSetting
         | CompactThread
+        | EditSummary
         | AnswerDeferred
         | GiveFeedback,
         *,
@@ -639,6 +647,7 @@ class Workspace:
                 for access in asked:
                     await self._authorize(access)
                 self._check_kind(command)
+                await self._check_lines(command)
                 if (check := self._context.checks.get(command.type)) is not None:
                     await check(self, command)
                 direct = await self._direct(command)
@@ -912,6 +921,30 @@ class Workspace:
         created = command.change if isinstance(command, ProposeChange) else command
         if isinstance(created, CreateArtifact) and created.kind not in self._kinds:
             raise NotFound("artifact type", created.kind)
+
+    async def _check_lines(self, command: Command) -> None:
+        """Refuse to take out of a summary what its actor can't read (ADR-0117).
+
+        A line that is hidden from them is missing to them. One of which they read the quote alone,
+        since its model had read something hidden from them, isn't theirs to take out: someone else
+        would lose what they don't know of. Of another version than the one in effect, core says
+        only that: or what is hidden would be told apart from what isn't there.
+        """
+        if not isinstance(command, EditSummary):
+            return
+        thread = await self._storage.thread(self._scope, command.thread_id)
+        if thread is None or thread.compaction is None:
+            return
+        if thread.compaction.compaction_id != command.of:
+            return
+        hidden = await self.hidden()
+        for line in thread.compaction.lines:
+            if line.id not in command.takes_out:
+                continue
+            if not hidden.artifacts.isdisjoint(line.artifacts):
+                raise NotFound("summary line", line.id)
+            if not hidden.artifacts.isdisjoint(line.read):
+                raise SummaryUnchanged("withheld")
 
     # ─── reads ────────────────────────────────────────────────────────────────
 
@@ -1503,12 +1536,15 @@ def _access(command: Command, cut: Cut | None) -> Access:
     """What a command asks ``authorize`` for: its type, and the thread and artifact it names.
 
     A compaction nobody asked for is a step of the turn it makes room for, as its cut says
-    (ADR-0114).
+    (ADR-0114). Whoever may have a thread summarized may correct the summary, so an edit asks what a
+    compaction does (ADR-0117).
     """
     action = f"artifactr:{command.type}"
     match command:
         case CompactThread() if cut is not None and cut.automatic is not None:
             return Access(action="artifactr:record", thread_id=command.thread_id)
+        case EditSummary():
+            return Access(action="artifactr:compact_thread", thread_id=command.thread_id)
         case ProposeChange(change=change):
             return Access(action=action, thread_id=change.thread_id, artifact_id=change.artifact_id)
         case CreateArtifact() | EditArtifact() | ArchiveArtifact():

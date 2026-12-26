@@ -36,7 +36,11 @@ type MessageId = str
 """Identifies a message in a thread."""
 
 type CompactionId = str
-"""Identifies one compaction of a thread (ADR-0110)."""
+"""Identifies one compaction of a thread (ADR-0110), or a version of one (ADR-0117)."""
+
+type LineId = str
+"""Identifies one line of a summary (ADR-0117). A place in the list would tell a reader that there
+are lines they don't see."""
 
 type TraceId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 """An OpenTelemetry trace id, as 32 lowercase hexadecimal digits."""
@@ -82,3 +86,8 @@ def new_message_id() -> MessageId:
 def new_compaction_id() -> CompactionId:
     """Return a new compaction identifier."""
     return new_id("cmp")
+
+
+def new_line_id() -> LineId:
+    """Return a new line's id."""
+    return new_id("ln")

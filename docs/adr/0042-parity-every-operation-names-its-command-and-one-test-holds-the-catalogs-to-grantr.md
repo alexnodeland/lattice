@@ -1,6 +1,6 @@
 # ADR-0042: Parity: every operation names its command, and one test holds the catalogs to grantr
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-26 (see Amendment)
 **Date:** 2026-11-01
 **Deciders:** Alex Nodeland
 **Implements:** [RFC-0014](../rfcs/0014-portr-the-command-catalog-and-the-mcp-acp-gateway.md)'s parity test (P13, #916), on [ADR-0041](0041-the-command-declaration-a-capability-with-its-toolset-exposure-route-and-surfaces-in-a-static-catalog.md)'s catalogs
@@ -61,3 +61,7 @@ Option A costs a line per route and wins where the gaps show: the route, the doc
 - Harder: every route a library adds takes `openapi_extra`, and every action a command or a reason.
 - The libraries' documents change by an extension only, which `client:types` doesn't carry into the client's types.
 - To revisit: the client's side and portr's tools (#916, #917); the catalogs composed through RFC-0011's entry points once the libraries register them, where the test imports each catalog today.
+
+## Amendment (2026-12-26): a frame may be a command that asks another's action
+
+A frame's `type` was held to be some command's gate, `<package>:<type>`. artifactr's `edit_summary` asks `artifactr:compact_thread`, since whoever may have a chat summarized may correct the summary (artifactr [ADR-0117](../artifactr/adr/0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md)), so its `type` is no action. The test now also takes a frame whose `type` is a command's own name, `<package>.<type>`. The catalog then says which action it asks, and the other checks hold that action to grantr's.

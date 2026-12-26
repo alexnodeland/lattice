@@ -148,10 +148,12 @@ def test_a_summary_and_the_clearing_are_one_event_and_the_thread_holds_both() ->
     assert isinstance(event, ThreadCompacted)
     held = result.threads[0].compaction
     assert held is not None
-    assert (event.clears_to, event.summarizes_to, event.lines) == (AT, "run-9", cut.lines)
+    assert (event.clears_to, event.summarizes_to, event.lines) == (AT, "run-9", held.lines)
     assert (event.carries, event.dropped, event.model) == (cut.carries, cut.dropped, "local")
     assert event.usage == cut.usage
-    assert held.lines == cut.lines
+    [line], [kept] = cut.lines, held.lines
+    assert kept == line.model_copy(update={"id": kept.id, "written_in": held.compaction_id})
+    assert kept.id
     assert held.summarizes_to == "run-9"
 
 

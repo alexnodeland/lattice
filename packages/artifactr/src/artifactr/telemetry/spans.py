@@ -15,6 +15,7 @@ from artifactr.core import (
     CreateArtifact,
     CreateThread,
     EditArtifact,
+    EditSummary,
     GiveFeedback,
     MessageTarget,
     Outcome,
@@ -75,6 +76,7 @@ def command_attributes(
             | SetThreadMode()
             | SetThreadSetting()
             | CompactThread()
+            | EditSummary()
         ):
             thread_id = command.thread_id
         case AnswerDeferred():

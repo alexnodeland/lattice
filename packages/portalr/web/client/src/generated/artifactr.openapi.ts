@@ -239,6 +239,24 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AddedLine
+         * @description A line a person added to a summary, in their own words (ADR-0117).
+         *
+         *     It is kept apart from what a model wrote, stays through later compactions, and never fades.
+         *     Everyone in the thread reads it, as they read a message.
+         */
+        AddedLine: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            by: components["schemas"]["UserActor"];
+            id: components["schemas"]["LineId"];
+            /** Text */
+            text: string;
+        };
+        /**
          * AgentActor
          * @description The built-in agent of one thread, acting within one run.
          *
@@ -453,7 +471,7 @@ export interface components {
          */
         CommandFrame: {
             /** Command */
-            command: components["schemas"]["CreateArtifact"] | components["schemas"]["EditArtifact"] | components["schemas"]["ArchiveArtifact"] | components["schemas"]["ProposeChange"] | components["schemas"]["RespondToProposal"] | components["schemas"]["CreateThread"] | components["schemas"]["PostMessage"] | components["schemas"]["SetFocus"] | components["schemas"]["SetThreadMode"] | components["schemas"]["SetThreadSetting"] | components["schemas"]["CompactThread"] | components["schemas"]["AnswerDeferred"] | components["schemas"]["GiveFeedback"] | components["schemas"]["StopRun"] | components["schemas"]["WatchRun"] | components["schemas"]["WatchArtifact"] | components["schemas"]["UnwatchArtifact"];
+            command: components["schemas"]["CreateArtifact"] | components["schemas"]["EditArtifact"] | components["schemas"]["ArchiveArtifact"] | components["schemas"]["ProposeChange"] | components["schemas"]["RespondToProposal"] | components["schemas"]["CreateThread"] | components["schemas"]["PostMessage"] | components["schemas"]["SetFocus"] | components["schemas"]["SetThreadMode"] | components["schemas"]["SetThreadSetting"] | components["schemas"]["CompactThread"] | components["schemas"]["EditSummary"] | components["schemas"]["AnswerDeferred"] | components["schemas"]["GiveFeedback"] | components["schemas"]["StopRun"] | components["schemas"]["WatchRun"] | components["schemas"]["WatchArtifact"] | components["schemas"]["UnwatchArtifact"];
             /** Command Id */
             command_id: string;
             /**
@@ -516,12 +534,19 @@ export interface components {
          *     does with it is :func:`artifactr.agent.cleared`'s.
          */
         Compaction: {
+            /**
+             * Added
+             * @default []
+             */
+            added: components["schemas"]["AddedLine"][];
             automatic?: components["schemas"]["AutomaticCompaction"] | null;
             /**
              * Carries
              * @default []
              */
             carries: components["schemas"]["Carried"][];
+            /** Change */
+            change?: ("edited" | "redone" | "undone") | null;
             /**
              * Clears To
              * Format: date-time
@@ -550,6 +575,7 @@ export interface components {
              * @default []
              */
             lines: components["schemas"]["SummaryLine"][];
+            made_from?: components["schemas"]["CompactionId"] | null;
             /** Model */
             model?: string | null;
             /**
@@ -574,6 +600,7 @@ export interface components {
              * @default 0
              */
             tokens_before: number;
+            told_under?: components["schemas"]["CompactionId"] | null;
             usage?: components["schemas"]["StepUsage"] | null;
             /** Words From */
             words_from?: string | null;
@@ -762,6 +789,34 @@ export interface components {
             type: "edit_artifact";
         };
         /**
+         * EditSummary
+         * @description Take lines out of a thread's summary, and add lines in a person's own words (ADR-0117).
+         *
+         *     Only a person may. A line with a quote is never reworded: it is taken out, and another may be
+         *     added. All of it is one change, so that a thread's start changes once however many lines it is
+         *     of. The version before is kept in the log, and the thread's history is as it was.
+         */
+        EditSummary: {
+            /**
+             * Adds
+             * @default []
+             */
+            adds: string[];
+            compaction_id?: components["schemas"]["CompactionId"];
+            of: components["schemas"]["CompactionId"];
+            /**
+             * Takes Out
+             * @default []
+             */
+            takes_out: components["schemas"]["LineId"][];
+            thread_id: components["schemas"]["ThreadId"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "edit_summary";
+        };
+        /**
          * Envelope
          * @description A stored event with its position and attribution. Its shape is also the wire shape.
          */
@@ -916,6 +971,7 @@ export interface components {
             }[];
         };
         JsonValue: unknown;
+        LineId: string;
         /**
          * MaximumInEffect
          * @description The most tokens a chat may use with one model, and who says so.
@@ -1535,7 +1591,8 @@ export interface components {
          * SummaryLine
          * @description One line of a summary: a statement, and the quote from the conversation it rests on.
          *
-         *     A line is data and is never rewritten (ADR-0112). Someone from whom one of ``artifacts`` is
+         *     A line is data and is never rewritten (ADR-0112), though a person may take it out (ADR-0117).
+         *     Someone from whom one of ``artifacts`` is
          *     hidden doesn't read the line, and someone from whom one of ``read`` is hidden reads its quote
          *     alone: the model that wrote the statement had read it.
          */
@@ -1550,6 +1607,8 @@ export interface components {
              * @default false
              */
             faded: boolean;
+            /** @default  */
+            id: components["schemas"]["LineId"];
             /**
              * Origin
              * @enum {string}
@@ -1569,6 +1628,7 @@ export interface components {
             section: "goal" | "decided" | "limits" | "open" | "facts" | "replies";
             /** Text */
             text: string;
+            written_in?: components["schemas"]["CompactionId"] | null;
         };
         /**
          * SwitchInEffect
@@ -1671,12 +1731,19 @@ export interface components {
          *     the Runner, and ``automatic`` says why (ADR-0114).
          */
         ThreadCompacted: {
+            /**
+             * Added
+             * @default []
+             */
+            added: components["schemas"]["AddedLine"][];
             automatic?: components["schemas"]["AutomaticCompaction"] | null;
             /**
              * Carries
              * @default []
              */
             carries: components["schemas"]["Carried"][];
+            /** Change */
+            change?: ("edited" | "redone" | "undone") | null;
             /**
              * Clears To
              * Format: date-time
@@ -1705,6 +1772,7 @@ export interface components {
              * @default []
              */
             lines: components["schemas"]["SummaryLine"][];
+            made_from?: components["schemas"]["CompactionId"] | null;
             /** Model */
             model?: string | null;
             /**
@@ -1724,6 +1792,7 @@ export interface components {
             tokens_after: number;
             /** Tokens Before */
             tokens_before: number;
+            told_under?: components["schemas"]["CompactionId"] | null;
             /**
              * Type
              * @default thread_compacted
@@ -1739,6 +1808,11 @@ export interface components {
          * @description How full a thread is for the model that will answer its next message.
          */
         ThreadContext: {
+            /**
+             * Changed Tokens
+             * @default 0
+             */
+            changed_tokens: number;
             fill: components["schemas"]["ContextFill"];
             /** Fraction Of Maximum */
             fraction_of_maximum?: number | null;

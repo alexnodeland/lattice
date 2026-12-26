@@ -396,7 +396,8 @@ class TooFull:
     """A thread that its next message, and room for a reply, wouldn't fit, in tokens."""
 
     used: int
-    """What its last request used, as the provider counted it."""
+    """What its last request used, as the provider counted it, with what people have changed of
+    its summary since."""
 
     message: int
     """The next message, estimated."""

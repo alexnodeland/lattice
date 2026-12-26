@@ -1,6 +1,34 @@
 {
   "components": {
     "schemas": {
+      "AddedLine": {
+        "description": "A line a person added to a summary, in their own words (ADR-0117).\n\nIt is kept apart from what a model wrote, stays through later compactions, and never fades.\nEveryone in the thread reads it, as they read a message.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/UserActor"
+          },
+          "id": {
+            "$ref": "#/components/schemas/LineId"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "by",
+          "at"
+        ],
+        "title": "AddedLine",
+        "type": "object"
+      },
       "AgentActor": {
         "description": "The built-in agent of one thread, acting within one run.\n\nA run acts for whoever's message or answer started it: its ``on_behalf_of``, which every\ncheck sees. A run started by the system, or by another agent, acts for no one.",
         "properties": {
@@ -536,6 +564,7 @@
                 "create_artifact": "#/components/schemas/CreateArtifact",
                 "create_thread": "#/components/schemas/CreateThread",
                 "edit_artifact": "#/components/schemas/EditArtifact",
+                "edit_summary": "#/components/schemas/EditSummary",
                 "give_feedback": "#/components/schemas/GiveFeedback",
                 "post_message": "#/components/schemas/PostMessage",
                 "propose_change": "#/components/schemas/ProposeChange",
@@ -583,6 +612,9 @@
               },
               {
                 "$ref": "#/components/schemas/CompactThread"
+              },
+              {
+                "$ref": "#/components/schemas/EditSummary"
               },
               {
                 "$ref": "#/components/schemas/AnswerDeferred"
@@ -734,6 +766,14 @@
       "Compaction": {
         "description": "A compaction of a thread: where its old tool results end, as the log recorded it.\n\nIt is the cut, worked out once and then read by every request (ADR-0110); what a request\ndoes with it is :func:`artifactr.agent.cleared`'s.",
         "properties": {
+          "added": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AddedLine"
+            },
+            "title": "Added",
+            "type": "array"
+          },
           "automatic": {
             "anyOf": [
               {
@@ -751,6 +791,22 @@
             },
             "title": "Carries",
             "type": "array"
+          },
+          "change": {
+            "anyOf": [
+              {
+                "enum": [
+                  "edited",
+                  "redone",
+                  "undone"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
           },
           "clears_to": {
             "format": "date-time",
@@ -800,6 +856,16 @@
             "title": "Lines",
             "type": "array"
           },
+          "made_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompactionId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model": {
             "anyOf": [
               {
@@ -843,6 +909,16 @@
             "minimum": 0.0,
             "title": "Tokens Before",
             "type": "integer"
+          },
+          "told_under": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompactionId"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "usage": {
             "anyOf": [
@@ -1284,6 +1360,53 @@
         "title": "EditArtifact",
         "type": "object"
       },
+      "EditSummary": {
+        "additionalProperties": false,
+        "description": "Take lines out of a thread's summary, and add lines in a person's own words (ADR-0117).\n\nOnly a person may. A line with a quote is never reworded: it is taken out, and another may be\nadded. All of it is one change, so that a thread's start changes once however many lines it is\nof. The version before is kept in the log, and the thread's history is as it was.",
+        "properties": {
+          "adds": {
+            "default": [],
+            "items": {
+              "maxLength": 400,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Adds",
+            "type": "array"
+          },
+          "compaction_id": {
+            "$ref": "#/components/schemas/CompactionId"
+          },
+          "of": {
+            "$ref": "#/components/schemas/CompactionId"
+          },
+          "takes_out": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LineId"
+            },
+            "maxItems": 500,
+            "title": "Takes Out",
+            "type": "array"
+          },
+          "thread_id": {
+            "$ref": "#/components/schemas/ThreadId"
+          },
+          "type": {
+            "const": "edit_summary",
+            "default": "edit_summary",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "of",
+          "type"
+        ],
+        "title": "EditSummary",
+        "type": "object"
+      },
       "Envelope": {
         "description": "A stored event with its position and attribution. Its shape is also the wire shape.",
         "properties": {
@@ -1713,6 +1836,9 @@
         "type": "object"
       },
       "JsonValue": {},
+      "LineId": {
+        "type": "string"
+      },
       "MaximumInEffect": {
         "description": "The most tokens a chat may use with one model, and who says so.",
         "properties": {
@@ -3291,7 +3417,7 @@
         "type": "object"
       },
       "SummaryLine": {
-        "description": "One line of a summary: a statement, and the quote from the conversation it rests on.\n\nA line is data and is never rewritten (ADR-0112). Someone from whom one of ``artifacts`` is\nhidden doesn't read the line, and someone from whom one of ``read`` is hidden reads its quote\nalone: the model that wrote the statement had read it.",
+        "description": "One line of a summary: a statement, and the quote from the conversation it rests on.\n\nA line is data and is never rewritten (ADR-0112), though a person may take it out (ADR-0117).\nSomeone from whom one of ``artifacts`` is\nhidden doesn't read the line, and someone from whom one of ``read`` is hidden reads its quote\nalone: the model that wrote the statement had read it.",
         "properties": {
           "artifacts": {
             "default": [],
@@ -3305,6 +3431,10 @@
             "default": false,
             "title": "Faded",
             "type": "boolean"
+          },
+          "id": {
+            "$ref": "#/components/schemas/LineId",
+            "default": ""
           },
           "origin": {
             "enum": [
@@ -3342,6 +3472,16 @@
           "text": {
             "title": "Text",
             "type": "string"
+          },
+          "written_in": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompactionId"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -3517,6 +3657,14 @@
       "ThreadCompacted": {
         "description": "A thread's old tool results are left out of what its agent is sent, from now on.\n\nNothing is deleted. Who asked is the envelope's actor (ADR-0110); where nobody did, that is\nthe Runner, and ``automatic`` says why (ADR-0114).",
         "properties": {
+          "added": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AddedLine"
+            },
+            "title": "Added",
+            "type": "array"
+          },
           "automatic": {
             "anyOf": [
               {
@@ -3534,6 +3682,22 @@
             },
             "title": "Carries",
             "type": "array"
+          },
+          "change": {
+            "anyOf": [
+              {
+                "enum": [
+                  "edited",
+                  "redone",
+                  "undone"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
           },
           "clears_to": {
             "format": "date-time",
@@ -3583,6 +3747,16 @@
             "title": "Lines",
             "type": "array"
           },
+          "made_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompactionId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model": {
             "anyOf": [
               {
@@ -3628,6 +3802,16 @@
             "title": "Tokens Before",
             "type": "integer"
           },
+          "told_under": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompactionId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "type": {
             "const": "thread_compacted",
             "default": "thread_compacted",
@@ -3670,6 +3854,11 @@
       "ThreadContext": {
         "description": "How full a thread is for the model that will answer its next message.",
         "properties": {
+          "changed_tokens": {
+            "default": 0,
+            "title": "Changed Tokens",
+            "type": "integer"
+          },
           "fill": {
             "$ref": "#/components/schemas/ContextFill"
           },

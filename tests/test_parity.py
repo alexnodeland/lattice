@@ -138,8 +138,10 @@ def operation_gaps(world: Composed) -> Iterator[str]:
                 for kind in sorted(set(says.none) - set(types or ())):
                     yield f"{name}: {where} says why {kind} asks nothing, but carries no {kind}"
                 for kind in types or ():
-                    if kind not in says.none and f"{package}:{kind}" not in gates:
-                        yield f"{name}: {where} carries {kind}, which is no command's action"
+                    # A command that asks another's action is known by its own name.
+                    known = f"{package}:{kind}" in gates or f"{package}.{kind}" in world.commands
+                    if kind not in says.none and not known:
+                        yield f"{name}: {where} carries {kind}, which is no command or its action"
                 continue
             for command in says:
                 if command not in world.commands:
@@ -272,7 +274,8 @@ COMMANDS = "POST /workspaces/{workspace_id}/commands"
                 COMMANDS,
                 lambda o: o[EXTENSION]["none"].pop("watch_run"),
             ),
-            f"artifactr.openapi.json: {COMMANDS} carries watch_run, which is no command's action",
+            f"artifactr.openapi.json: {COMMANDS} carries watch_run, which is no command or its "
+            "action",
             id="a frame that asks no action, for no reason",
         ),
         pytest.param(
@@ -290,8 +293,14 @@ COMMANDS = "POST /workspaces/{workspace_id}/commands"
             id="an action without its command",
         ),
         pytest.param(
+            _without("artifactr.edit_summary"),
+            f"artifactr.openapi.json: {COMMANDS} carries edit_summary, which is no command or its "
+            "action",
+            id="a frame that asks another command's action, without its own",
+        ),
+        pytest.param(
             _without("reflexr.publish_event"),
-            f"reflexr.openapi.json: {COMMANDS} carries publish, which is no command's action",
+            f"reflexr.openapi.json: {COMMANDS} carries publish, which is no command or its action",
             id="a frame whose action is no command's",
         ),
         pytest.param(

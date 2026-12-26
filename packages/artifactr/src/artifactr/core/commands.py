@@ -23,6 +23,7 @@ from artifactr.core.feedback import FeedbackTarget
 from artifactr.core.ids import (
     ArtifactId,
     CompactionId,
+    LineId,
     MessageId,
     ProposalId,
     RunId,
@@ -235,6 +236,54 @@ class CompactThread(_Command):
     that summarizes the older turns."""
 
 
+ADDED_TAG: Final = "people-added"
+"""The tag around what people added to a summary, in what its agent is sent."""
+
+MOST_ADDED: Final = 20
+"""The most lines of people's own a summary may have."""
+
+
+def _own_words(text: str) -> str:
+    """A person's line as it is kept: one line, that can't end the block it is sent in."""
+    line = " ".join(text.split())
+    if not line:
+        raise ValueError("a line has words in it")
+    if ADDED_TAG in line.lower():
+        raise ValueError(f"a line can't have {ADDED_TAG!r} in it")
+    return line
+
+
+OwnWords = Annotated[str, Field(max_length=400), AfterValidator(_own_words)]
+"""A line a person adds to a summary."""
+
+
+class EditSummary(_Command):
+    """Take lines out of a thread's summary, and add lines in a person's own words (ADR-0117).
+
+    Only a person may. A line with a quote is never reworded: it is taken out, and another may be
+    added. All of it is one change, so that a thread's start changes once however many lines it is
+    of. The version before is kept in the log, and the thread's history is as it was.
+    """
+
+    type: Literal["edit_summary"] = "edit_summary"
+    thread_id: ThreadId
+    of: CompactionId
+    """The version whose lines these are. It is refused if another is in effect by then: whoever
+    edits would change what they haven't read."""
+
+    compaction_id: Annotated[CompactionId, _NOT_EMPTY] = Field(default_factory=new_compaction_id)
+    takes_out: tuple[Annotated[LineId, _NOT_EMPTY], ...] = Field(default=(), max_length=500)
+    """The lines to take out, by id: the summary's, and those people added."""
+
+    adds: tuple[OwnWords, ...] = Field(default=(), max_length=MOST_ADDED)
+
+    @model_validator(mode="after")
+    def _changes_something(self) -> Self:
+        if not self.takes_out and not self.adds:
+            raise ValueError("an edit takes a line out or adds one")
+        return self
+
+
 class AnswerDeferred(_Command):
     """Answer a paused run's question, or approve or deny one of its tool calls."""
 
@@ -270,6 +319,7 @@ Command = Annotated[
     | SetThreadMode
     | SetThreadSetting
     | CompactThread
+    | EditSummary
     | AnswerDeferred
     | GiveFeedback,
     Field(discriminator="type"),

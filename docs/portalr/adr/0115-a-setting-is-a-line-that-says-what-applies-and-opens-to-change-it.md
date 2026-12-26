@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
-**Amends:** [ADR-0067](0067-settings-in-admin.md) (a setting's field always drawn) and [ADR-0069](0069-a-connected-apps-tools-chosen-in-admin-and-a-way-in-for-workspace-admins.md) (where the first 99 workspaces are said)
+**Amends:** [ADR-0067](0067-settings-in-admin.md) (a setting's field always drawn) and [ADR-0069](0069-a-connected-apps-tools-chosen-in-admin-and-a-way-in-for-workspace-admins.md) (where the first 99 workspaces are said), and [ADR-0114](0114-an-admin-page-opens-on-what-it-is-about.md) (Settings as it was)
 
 ## Context
 
@@ -13,7 +13,7 @@ Most visits are to see what applies. Few are to change it.
 
 ## Decision
 
-1. **A setting is one line: its name, and what applies here.** "Set here" stands before the value where this level set it, and "Set here, doesn't apply" where a layer above has since overruled it. The value is short: "60", "On", one or two names, or "3 of 12".
+1. **A setting is one line: its name, and what applies here.** "Set here" stands before the value where this level set it, and "Set here, doesn't apply" where a layer above has since overruled it. The value is short: "60", "On", one or two names, or "3 of 12". A choice is called the same there, in its list and in every sentence, with the registry's own words for it, a sentence, beneath it in the list.
 2. **The line opens to the rest:** the setting's sentence, what applies in full, how far this level may go and which layer says so, who set it here and when, its field, and its buttons. More than one may be open at once.
 3. **The field's name is for a screen reader alone,** as the line above it has said it.
 4. **Save is quiet until the field differs from what is set,** then takes the working colour. It can be pressed before that, as setting a value here that is the same as the one above still holds it here.

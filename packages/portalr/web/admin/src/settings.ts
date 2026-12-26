@@ -25,6 +25,8 @@ export interface SettingRow {
   readonly name: string;
   readonly description: string;
   readonly kind: SettingState["kind"];
+  /** What each of a choice's names means, where its name here is a short one of admin's. */
+  readonly choiceLines: Readonly<Record<string, string>>;
   /** What applies at this level, in as few words as a line has room for. */
   readonly brief: string;
   /** What applies at this level, said, and as it is. */
@@ -100,6 +102,19 @@ export function brieflyIn(kind: SettingState["kind"], value: Said): string {
     ? names.map((name) => words?.[name] ?? name).join(", ")
     : `${names.length} of ${Math.max(names.length, kind.universe?.length ?? 0)}`;
 }
+
+/**
+ * What each name of a choice is called here, by its setting's key: the registry's own words for it
+ * are a sentence, which is said beneath once the setting is opened. A test holds that every choice
+ * lattice-core declares has them.
+ */
+const CHOICES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "compact:how": {
+    newest: "Newest part whole",
+    fade: "Fading with age",
+    words: "Nothing summarized",
+  },
+};
 
 const SETTERS = {
   default: "the default",
@@ -214,13 +229,19 @@ export function settingRowsOf(
   workspace: boolean,
   names: Names,
 ): SettingRow[] {
-  return states.map((state) => {
+  return states.map((declared) => {
+    const short = CHOICES[declared.key];
+    const labels = declared.kind.labels ?? {};
+    const state = short
+      ? { ...declared, kind: { ...declared.kind, labels: { ...labels, ...short } } }
+      : declared;
     const here = workspace ? state.workspace : state.tenant;
     return {
       key: state.key,
       name: nameOf(state),
       description: state.description,
       kind: state.kind,
+      choiceLines: short ? labels : {},
       brief: brieflyIn(state.kind, state.effective),
       effective: sayIn(state.kind, state.effective),
       effectiveValue: state.effective,

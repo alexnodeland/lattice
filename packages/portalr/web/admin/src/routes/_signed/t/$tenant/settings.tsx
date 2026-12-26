@@ -508,6 +508,7 @@ function Setting({
                 options={(row.kind.universe ?? []).map((name) => ({
                   value: name,
                   label: row.kind.labels?.[name] ?? name,
+                  line: row.choiceLines[name],
                 }))}
               />
             )}

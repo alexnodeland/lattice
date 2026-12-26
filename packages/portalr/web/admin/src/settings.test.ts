@@ -74,6 +74,35 @@ test("a line has a value in few words: as it is, one or two names, or how many o
   expect(brieflyIn(of(null), { gone: 1 })).toBe("1 of 1");
 });
 
+test("a choice is called the same on its line, in its list and in every sentence, its own words beneath", () => {
+  const kind: Parameters<typeof brieflyIn>[0] = {
+    ...RANGE,
+    type: "choice",
+    universe: ["newest", "words"],
+    labels: { newest: "The newest part stays whole", words: "Nothing is ever summarized" },
+    rule: "nearest",
+  };
+  const [row] = settingRowsOf(
+    [state({ key: "compact:how", kind, tenant: null, ceiling: "newest", effective: "words" })],
+    false,
+    (id) => id,
+  );
+  expect(row).toMatchObject({
+    brief: "Nothing summarized",
+    effective: "Nothing summarized",
+    ceiling: "Yours to choose here. Unset, it is Newest part whole: the operator's value.",
+    choiceLines: { newest: "The newest part stays whole", words: "Nothing is ever summarized" },
+  });
+  expect(row?.kind.labels?.newest).toBe("Newest part whole");
+  // A choice with no short names keeps the registry's, and says them once.
+  const [other] = settingRowsOf(
+    [state({ key: "new:one", kind, tenant: null, ceiling: "newest", effective: "words" })],
+    false,
+    (id) => id,
+  );
+  expect([other?.brief, other?.choiceLines]).toEqual(["Nothing is ever summarized", {}]);
+});
+
 test("the settings are in sections in the page's order, and what no section holds is last", () => {
   const keys = ["new:one", "connect-tools:solidcraft", "compact:next", "taint:ask", "context-max"];
   const rows = settingRowsOf(

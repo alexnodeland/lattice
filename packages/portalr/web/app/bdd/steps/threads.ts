@@ -76,6 +76,7 @@ async function limits(page: Page) {
 
 When("they have it compacted with {string}", async ({ page }, way: string) => {
   const options = await limits(page);
+  await options.getByRole("button", { name: /^How it is compacted/ }).click();
   await options.getByRole("radio", { name: way }).click();
   await options.getByRole("button", { name: "Save" }).click();
   await expect(options.getByRole("region", { name: "Chat size" })).toBeVisible();
@@ -84,10 +85,8 @@ When("they have it compacted with {string}", async ({ page }, way: string) => {
 
 Then("its limits say it is compacted with {string}", async ({ page }, way: string) => {
   const options = await limits(page);
-  await expect(options.getByRole("radio", { name: way })).toBeChecked();
-  await expect(
-    options.getByRole("radiogroup", { name: "How it is compacted" }),
-  ).toHaveAccessibleDescription("Set for this chat.");
+  await expect(options.getByRole("button", { name: `How it is compacted ${way}` })).toBeVisible();
+  await expect(options.getByText(/Set for this chat\.$/)).toBeVisible();
 });
 
 When("they enter {string}", async ({ page }, line: string) => {

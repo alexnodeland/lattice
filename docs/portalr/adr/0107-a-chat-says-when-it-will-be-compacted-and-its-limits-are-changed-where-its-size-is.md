@@ -59,6 +59,8 @@ A chat can be compacted in one of three ways ([artifactr ADR-0116](../../artifac
 
 - **Each way has a short name and a line that says what it does with what is older.** They are "Newest part whole", "Fading with age" and "Nothing summarized", in `@portalr/client`, so that every page that offers the choice calls it the same.
 - **The line of "Nothing summarized" says that the chat can still fill up,** since a long chat of mostly talk does, and then takes no more messages.
+- **It is one line until it is opened,** which says the way there is and what it does. The three with their lines are as tall as the rest of the form, and few chats need another way.
 - **It changes nothing until the next compaction,** as the setting does.
+- **The panel stays over the box as it grows.** Past the room there is it scrolls, where it used to move to the box's other side. That holds for every panel of the kit that opens from a button.
 
 How much of the chat stays (`compact:keep`) isn't there yet.

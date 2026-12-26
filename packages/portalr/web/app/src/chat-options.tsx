@@ -11,6 +11,7 @@ import { type Artifactr, fellBack, type OfferedModel } from "@portalr/client";
 import {
   Button,
   ChoiceList,
+  Disclosure,
   glyphs,
   Icon,
   IconButton,
@@ -35,7 +36,15 @@ export type Showing = "options" | "size" | "limits";
 export const loadSize = () => import("./on-demand/chat-size");
 
 /** The kit's parts the size's chunk draws with: imported there, they would be one every page names. */
-const PARTS = { Button, ChoiceList, IconButton, Switch, TextField, back: glyphs.chevronLeft };
+const PARTS = {
+  Button,
+  ChoiceList,
+  Disclosure,
+  IconButton,
+  Switch,
+  TextField,
+  back: glyphs.chevronLeft,
+};
 
 /** How much of its maximum a chat uses, as a ring that fills: a picture of the words beside it. */
 function Ring({ fraction, tight }: Pick<Standing, "fraction" | "tight">) {
@@ -139,7 +148,7 @@ export function ChatOptions({
       open={showing !== null}
       onOpenChange={(next) => onShow(next ? "options" : null)}
       done={limiting ? "Cancel" : "Done"}
-      className="w-80 max-w-full gap-4"
+      className="w-88 max-w-full gap-4"
       trigger={
         <Button ref={trigger} variant="ghost" size="sm" className="min-w-0 gap-1.5 px-2">
           <span className="sr-only">Chat options{(current || asks || stands?.near) && ": "}</span>

@@ -8,7 +8,16 @@
  */
 
 import { type OfferedModel, type ThreadContext, WAYS, type Way } from "@portalr/client";
-import type { Button, ChoiceList, IconButton, Ran, Sent, Switch, TextField } from "@portalr/ui";
+import type {
+  Button,
+  ChoiceList,
+  Disclosure,
+  IconButton,
+  Ran,
+  Sent,
+  Switch,
+  TextField,
+} from "@portalr/ui";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { type Compacting, NEARLY, type SizeRead, type Standing, standing } from "../chat-standing";
 
@@ -383,6 +392,7 @@ export function ChatLimits({
   parts: {
     readonly Button: typeof Button;
     readonly ChoiceList: typeof ChoiceList;
+    readonly Disclosure: typeof Disclosure;
     readonly IconButton: typeof IconButton;
     readonly Switch: typeof Switch;
     readonly TextField: typeof TextField;
@@ -394,6 +404,7 @@ export function ChatLimits({
   const [on, setOn] = useState(auto.value);
   const [start, setStart] = useState(String(at.value));
   const [way, setWay] = useState(how.value);
+  const [choosing, setChoosing] = useState(false);
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Limit, string>>>({});
   const byItself = useId();
@@ -536,18 +547,34 @@ export function ChatLimits({
         </div>
       )}
       <div className="flex flex-col gap-1">
-        <parts.ChoiceList
-          showLabel
-          label="How it is compacted"
-          value={way}
-          options={(Object.keys(WAYS) as Way[]).map((each) => ({
-            value: each,
-            label: WAYS[each],
-            line: MEANS[each],
-          }))}
-          hint={WHOSE[how.source]}
-          onChange={setWay}
-        />
+        {/* Folded: one line says the way there is, and few need another. */}
+        <parts.Disclosure
+          look="block"
+          open={choosing}
+          onOpenChange={setChoosing}
+          triggerClassName="text-fg text-sm"
+          summary={
+            <span className="flex flex-1 flex-wrap justify-between gap-x-3">
+              <span className="font-semibold">How it is compacted</span>
+              <span>{WAYS[way]}</span>
+            </span>
+          }
+        >
+          <parts.ChoiceList
+            label="How it is compacted"
+            value={way}
+            options={(Object.keys(WAYS) as Way[]).map((each) => ({
+              value: each,
+              label: WAYS[each],
+              line: MEANS[each],
+            }))}
+            onChange={setWay}
+          />
+        </parts.Disclosure>
+        <span className="text-muted text-xs">
+          {/* Open, the choices say what each does. */}
+          {said(!choosing && MEANS[way], WHOSE[how.source])}
+        </span>
         {errors["compact:how"] && (
           <p role="alert" className="text-fg text-sm">
             {errors["compact:how"]}

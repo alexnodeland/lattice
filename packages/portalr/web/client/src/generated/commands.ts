@@ -34,6 +34,7 @@ export const COMMANDS = [
   "artifactr.set_thread_mode",
   "artifactr.set_thread_setting",
   "artifactr.stop_run",
+  "artifactr.undo_compaction",
   "grantr.add_member",
   "grantr.answer_approval",
   "grantr.bind",

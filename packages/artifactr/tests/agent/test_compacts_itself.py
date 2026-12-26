@@ -38,6 +38,7 @@ from artifactr.core import (
     SystemActor,
     Thread,
     ThreadCompacted,
+    UndoCompaction,
     UserActor,
     Visibility,
     acting_for,
@@ -1140,3 +1141,31 @@ async def test_where_no_model_is_asked_there_is_nothing_to_wait_for(make: MakeRo
     await run.wait()
     assert len(await room.compactions()) == 1
     assert "compacting" not in frames
+
+
+# ─── after an undo (ADR-0117) ─────────────────────────────────────────────────
+
+
+async def test_once_undone_a_thread_is_asked_about_again_and_once_a_tenth(make: MakeRoom) -> None:
+    """The turns an undo puts back are behind the mark of when a summary was last asked for, which
+    only moves forward: it starts afresh, or the thread would fill with none."""
+    room = await make()
+    for _ in range(3):
+        await room.turn(2_200)
+    while not (made := await room.compactions()):
+        await room.turn(300)
+    ws = await room.as_(ALICE)
+
+    async def auto(*, on: bool) -> None:
+        await ws.commit(SetThreadSetting(thread_id=room.thread.id, key="compact:auto", value=on))
+
+    await auto(on=False)
+    undo = UndoCompaction(thread_id=room.thread.id, of=made[0].compaction_id)
+    assert (await room.runner.execute(ws, undo, command_id="u")).ok
+    await auto(on=True)
+    room.writes = fails
+    asked, after = len(room.asked), list[int]()
+    for _ in range(4):
+        await room.turn(50)
+        after.append(len(room.asked) - asked)
+    assert after == [1, 1, 1, 1], "of the same turns as before, and not at every turn"

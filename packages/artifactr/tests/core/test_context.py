@@ -1,6 +1,6 @@
 """A thread's fullness: what its last request really used, and an estimate of what came after."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import count
 from typing import Literal
 
@@ -29,6 +29,7 @@ from artifactr.core import (
     limits_in_effect,
     thread_context,
     thread_usage,
+    would_compact,
 )
 from artifactr.core.events import DeferredRequest
 from lattice_core.context import UNKNOWN_WINDOW, ContextWindow, estimate_tokens
@@ -37,19 +38,20 @@ ALICE = UserActor(id="alice", name="Alice")
 WINDOW = ContextWindow(tokens=10_000, source="operator")
 
 
-def log(*events: KnownEvent) -> list[Envelope]:
+def log(*events: KnownEvent, every: float = 1.0) -> list[Envelope]:
+    """A thread's log, with so many seconds between its events."""
     seq = count(1)
     return [
         Envelope(
             seq=next(seq),
             id="e",
-            ts=datetime(2026, 1, 1, tzinfo=UTC),
+            ts=datetime(2026, 1, 1, tzinfo=UTC) + timedelta(seconds=n * every),
             workspace_id="w",
             thread_id="t1",
             actor=ALICE,
             event=event,
         )
-        for event in events
+        for n, event in enumerate(events)
     ]
 
 
@@ -311,6 +313,139 @@ def test_a_change_of_a_summary_makes_no_compaction_known_again_and_is_in_the_nex
 def test_a_change_made_while_a_run_was_under_way_is_taken_to_be_in_its_count() -> None:
     usage = thread_usage(log(started("r1"), edited(700, 1_900), ended(step(5_000, 0))))
     assert (usage.compacted, usage.changed_tokens, usage.estimated_tokens) == (False, 0, 0)
+
+
+def version(
+    before: int, after: int, id_: str, change: str | None = None, of: str | None = None
+) -> ThreadCompacted:
+    """A compaction by this id, or what a person did to make this version of another."""
+    update = {"compaction_id": id_, "change": change, "made_from": of}
+    return compacted(before, after).model_copy(update=update)
+
+
+@pytest.mark.parametrize(
+    ("since", "known"),
+    [
+        ([version(6_000, 700, "b")], None),
+        ([version(6_000, 700, "b"), version(700, 6_000, "c", "undone")], 0),
+        ([version(6_000, 700, "b"), version(700, 6_004, "c", "undone")], 4),
+        ([version(6_000, 700, "b"), version(700, 5_990, "c", "undone", "a")], -10),
+        ([version(700, 6_000, "b", "undone")], 5_300),
+        ([version(700, 690, "b", "undone", "a")], -10),
+        (
+            [
+                version(6_000, 700, "b"),
+                version(700, 6_000, "c", "undone"),
+                version(6_000, 700, "d", "undone", "b"),
+            ],
+            None,
+        ),
+        (
+            [
+                version(6_000, 700, "b"),
+                version(700, 750, "c", "edited", "b"),
+                version(750, 300, "d"),
+                version(300, 750, "e", "undone", "c"),
+            ],
+            None,
+        ),
+        (
+            [
+                version(700, 900, "b", "edited", "a"),
+                version(900, 400, "c"),
+                version(400, 900, "d", "undone", "b"),
+            ],
+            200,
+        ),
+    ],
+    ids=[
+        "compacted",
+        "and undone",
+        "with a few tokens more by another measure",
+        "to one that was edited before the count",
+        "one from before the count, undone",
+        "and an edit from before it",
+        "the undo undone: compacted again",
+        "back to an edit of a compaction since the count",
+        "back to an edit of what was counted",
+    ],
+)
+def test_a_thread_is_known_by_which_version_is_in_effect_and_not_by_its_size(
+    since: list[ThreadCompacted], known: int | None
+) -> None:
+    usage = thread_usage(log(started("r1"), ended(step(9_000, 0)), *since))
+    assert usage.compacted is (known is None)
+    if known is not None:
+        assert usage.changed_tokens == known
+
+
+@pytest.mark.parametrize(
+    ("during", "after", "read", "sent_before"),
+    [
+        ([version(6_000, 700, "b")], [], None, None),
+        ([version(6_000, 700, "b")], [version(700, 6_000, "c", "undone")], 5_300, 0),
+        ([version(6_000, 700, "b", "undone", "a")], [], None, -5_300),
+        ([version(700, 750, "b", "edited", "a")], [], 0, 50),
+        (
+            [version(6_000, 700, "b"), version(700, 750, "c", "edited", "b")],
+            [version(750, 6_000, "d", "undone")],
+            5_250,
+            0,
+        ),
+        ([version(6_000, 700, "b"), version(700, 750, "c", "edited", "b")], [], None, None),
+    ],
+    ids=["compacted", "undone after", "undone", "edited", "both, undone after", "both"],
+)
+def test_what_was_done_during_a_run_is_in_its_count_if_its_last_request_was_sent_after(
+    during: list[ThreadCompacted],
+    after: list[ThreadCompacted],
+    read: int | None,
+    sent_before: int | None,
+) -> None:
+    """The run ends at once with its last request, which took ten milliseconds, or an hour."""
+    for duration, known in ((10, read), (3_600_000, sent_before)):
+        counted = ended(step(9_000, 0, duration=duration))
+        usage = thread_usage(log(started("r1"), *during, counted, *after))
+        assert usage.compacted is (known is None)
+        if known is not None:
+            assert usage.changed_tokens == known
+
+
+def test_a_run_that_goes_on_reads_what_was_done_to_the_thread_before_it_did() -> None:
+    request = DeferredRequest(tool_call_id="c1", tool_name="ask_user", kind="question", args={})
+    usage = RunUsage(steps=(step(5_000, 0),))
+    asks = RunPaused(run_id="r1", thread_id="t1", requests=(request,), usage=usage)
+    begun = [started("r1"), version(6_000, 700, "b"), asks]
+    assert thread_usage(log(*begun)).compacted
+    assert not thread_usage(log(*begun, started("r1"), ended(step(9_000, 0)))).compacted
+    lost = [started("r1"), version(6_000, 700, "b"), started("r1"), ended(step(9_000, 0))]
+    assert not thread_usage(log(*lost)).compacted, "one whose process was lost starts again"
+
+
+@pytest.mark.parametrize(
+    ("used", "auto", "more", "would"),
+    [
+        (5_000, True, 2_499, False),
+        (5_000, True, 2_500, True),
+        (5_000, False, 4_000, False),
+    ],
+)
+def test_a_thread_would_be_compacted_by_itself_at_its_next_message(
+    used: int, more: int, *, auto: bool, would: bool
+) -> None:
+    """At 8,000 of 10,000, with a message as long as the 500 kept for a reply."""
+    assert would_compact(_full(used, auto=auto), more) is would
+
+
+def test_a_thread_that_isnt_known_to_be_near_its_start_wouldnt_be_compacted() -> None:
+    known = _full(7_900)
+    nothing = thread_context(ThreadUsage(), model=None, window=WINDOW, limits=known.limits)
+    for context in (
+        known.model_copy(update={"limits": None}),
+        nothing,
+        _full(7_900, window=UNKNOWN_WINDOW),
+    ):
+        assert not would_compact(context, 5_000)
 
 
 def test_what_people_add_to_a_summary_counts_towards_when_it_is_due() -> None:

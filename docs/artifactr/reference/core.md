@@ -88,6 +88,8 @@ Intents to change a workspace. See [Commands and outcomes](../guides/workspaces.
 
 ::: artifactr.core.EditSummary
 
+::: artifactr.core.UndoCompaction
+
 ::: artifactr.core.ThreadMode
 
 ::: artifactr.core.AnswerDeferred

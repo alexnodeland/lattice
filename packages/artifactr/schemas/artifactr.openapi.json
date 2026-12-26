@@ -573,6 +573,7 @@
                 "set_thread_mode": "#/components/schemas/SetThreadMode",
                 "set_thread_setting": "#/components/schemas/SetThreadSetting",
                 "stop_run": "#/components/schemas/StopRun",
+                "undo_compaction": "#/components/schemas/UndoCompaction",
                 "unwatch_artifact": "#/components/schemas/UnwatchArtifact",
                 "watch_artifact": "#/components/schemas/WatchArtifact",
                 "watch_run": "#/components/schemas/WatchRun"
@@ -615,6 +616,9 @@
               },
               {
                 "$ref": "#/components/schemas/EditSummary"
+              },
+              {
+                "$ref": "#/components/schemas/UndoCompaction"
               },
               {
                 "$ref": "#/components/schemas/AnswerDeferred"
@@ -911,6 +915,16 @@
             "type": "integer"
           },
           "told_under": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompactionId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "undone_at": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CompactionId"
@@ -3818,6 +3832,16 @@
             "title": "Type",
             "type": "string"
           },
+          "undone_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompactionId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "usage": {
             "anyOf": [
               {
@@ -4302,6 +4326,44 @@
           "kind"
         ],
         "title": "TurnTarget",
+        "type": "object"
+      },
+      "UndoCompaction": {
+        "additionalProperties": false,
+        "description": "Put back what a thread's agent read before a compaction, or a change of one (ADR-0117).\n\nOnly a person may. It names an earlier version, or none for the messages whole, and is itself\nundone by naming the version it replaced. What people added to the summary since goes with it.",
+        "properties": {
+          "compaction_id": {
+            "$ref": "#/components/schemas/CompactionId"
+          },
+          "of": {
+            "$ref": "#/components/schemas/CompactionId"
+          },
+          "thread_id": {
+            "$ref": "#/components/schemas/ThreadId"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompactionId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "undo_compaction",
+            "default": "undo_compaction",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "of",
+          "type"
+        ],
+        "title": "UndoCompaction",
         "type": "object"
       },
       "UnknownEvent": {

@@ -51,6 +51,7 @@ def test_what_only_a_person_does_is_portalrs_alone() -> None:
         "artifactr.answer_deferred",
         "artifactr.edit_summary",
         "artifactr.set_focus",
+        "artifactr.undo_compaction",
     }
     assert all(COMMANDS[n].surfaces == {"portalr"} for n in hidden)
 

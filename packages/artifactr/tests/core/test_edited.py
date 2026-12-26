@@ -31,6 +31,7 @@ from artifactr.core import (
     SystemActor,
     Thread,
     ThreadCompacted,
+    UndoCompaction,
     UserActor,
     commit,
     needs,
@@ -237,3 +238,147 @@ def test_an_edit_that_says_nothing_or_too_much_is_no_command(fields: dict[str, A
 def test_a_line_has_an_id_that_says_nothing_of_its_place() -> None:
     assert new_line_id().startswith("ln_")
     assert new_line_id() != new_line_id()
+
+
+# ─── undoing ──────────────────────────────────────────────────────────────────
+
+LATER = HELD.model_copy(update={"compaction_id": "cmp_2", "told_under": None, "added": ()})
+"""What is in effect: a compaction after :data:`HELD`, without what people added."""
+
+LONGER = Cut(tokens_before=90, tokens_after=100)
+
+
+def undo(
+    to: str | None = None,
+    held: Compaction | None = LATER,
+    *,
+    of: str = "cmp_2",
+    by: Actor = ALICE,
+    cut: Cut | None = LONGER,
+) -> Compaction:
+    command = UndoCompaction(thread_id="t1", of=of, to=to, compaction_id="cmp_3")
+    assert needs(command, actor=by).threads == {"t1"}
+    state = State(threads={"t1": Thread(id="t1", compaction=held)})
+    [event], [thread] = (result := commit(command, state, actor=by, cut=cut)).events, result.threads
+    assert isinstance(event, ThreadCompacted)
+    assert thread.compaction is not None
+    assert event == ThreadCompacted(thread_id="t1", **thread.compaction.model_dump())
+    return thread.compaction
+
+
+def test_an_undo_puts_back_a_version_with_all_that_was_in_it() -> None:
+    version = undo("cmp_1", cut=LONGER.model_copy(update={"puts_back": HELD}))
+    assert version == HELD.model_copy(
+        update={
+            "compaction_id": "cmp_3",
+            "tokens_before": 90,
+            "tokens_after": 100,
+            "change": "undone",
+            "made_from": "cmp_1",
+            "undone_at": "cmp_3",
+            "told_under": "cmp_1",
+            "note": "",
+            "dropped": (),
+            "reason": "",
+            "usage": None,
+            "automatic": None,
+        }
+    )
+    assert version.mark == "cmp_1", "what was told of files under it holds again"
+
+
+def test_a_line_from_before_lines_had_ids_is_given_one_as_it_is_put_back() -> None:
+    old = HELD.model_copy(update={"lines": (line("Ship on Friday"),)})
+    [named] = undo("cmp_1", cut=LONGER.model_copy(update={"puts_back": old})).lines
+    assert named.id.startswith("ln_")
+
+
+def test_an_undo_to_no_version_leaves_nothing_out() -> None:
+    version = undo()
+    assert version.whole
+    assert (version.lines, version.added, version.summarizes_to) == ((), (), None)
+    assert (version.change, version.made_from, version.mark) == ("undone", None, None)
+    assert not HELD.whole
+    assert not Compaction(compaction_id="c", clears_to=AT).whole, "it leaves old results out"
+
+
+def test_an_undo_to_a_version_that_was_whole_is_one_to_no_version() -> None:
+    """A page would otherwise draw where a compaction was that leaves nothing out."""
+    whole = undo()
+    cut = LONGER.model_copy(update={"puts_back": whole})
+    assert undo("cmp_0", cut=cut).model_copy(update={"compaction_id": "x"}) == whole.model_copy(
+        update={"compaction_id": "x"}
+    )
+    with pytest.raises(SummaryUnchanged) as again:
+        undo("cmp_0", whole, of="cmp_3", cut=cut)
+    assert again.value.reason == "already"
+
+
+def test_the_last_undo_is_named_by_every_version_after_it() -> None:
+    undone = undo()
+    cut = Cut(
+        in_effect="cmp_3",
+        tokens_before=9,
+        tokens_after=5,
+        summarizes_to="run-4",
+        lines=(line("Ship on Friday"),),
+    )
+    state = State(threads={"t1": Thread(id="t1", compaction=undone)})
+    [thread] = commit(CompactThread(thread_id="t1"), state, actor=ALICE, cut=cut).threads
+    assert thread.compaction is not None
+    assert thread.compaction.undone_at == "cmp_3"
+    command = EditSummary(thread_id="t1", of=thread.compaction.compaction_id, adds=("Mine.",))
+    assert edit(command, thread.compaction).undone_at == "cmp_3"
+    with pytest.raises(InvalidState, match="no tool results older"):
+        commit(
+            CompactThread(thread_id="t1"),
+            state,
+            actor=ALICE,
+            cut=Cut(in_effect="cmp_3", tokens_before=9, tokens_after=9),
+        )
+
+
+@pytest.mark.parametrize(
+    ("how", "reason"),
+    [
+        ({"of": "cmp_1"}, "not_in_effect"),
+        ({"held": None}, "not_in_effect"),
+        ({"to": "cmp_2", "cut": LONGER.model_copy(update={"puts_back": LATER})}, "already"),
+        ({"held": LATER.model_copy(update={"change": "undone"})}, "already"),
+        ({"cut": LONGER.model_copy(update={"busy": True, "room": False})}, "busy"),
+        ({"cut": LONGER.model_copy(update={"room": False, "compacts": True})}, "no_room"),
+        ({"cut": LONGER.model_copy(update={"compacts": True})}, "would_compact"),
+    ],
+)
+def test_an_undo_is_refused_for_a_reason_a_page_can_say(how: dict[str, Any], reason: str) -> None:
+    with pytest.raises(SummaryUnchanged) as refused:
+        undo(**how)
+    assert refused.value.details() == {"reason": reason}
+
+
+def test_an_undo_that_makes_the_thread_no_longer_is_taken_whatever_there_is_no_room_for() -> None:
+    tight = Cut(tokens_before=90, tokens_after=90, busy=True, room=False, compacts=True)
+    assert undo(cut=tight).whole
+
+
+def test_a_version_the_thread_never_had_is_missing() -> None:
+    with pytest.raises(NotFound, match="cmp_9"):
+        undo("cmp_9")
+
+
+@pytest.mark.parametrize(
+    "actor",
+    [
+        AgentActor(thread_id="t1", on_behalf_of=ALICE),
+        ExternalAgentActor(client_id="app", on_behalf_of=ALICE),
+        SystemActor(),
+    ],
+)
+def test_only_a_person_undoes_a_compaction(actor: Actor) -> None:
+    with pytest.raises(Forbidden, match="by a person"):
+        undo(by=actor)
+
+
+def test_an_undo_is_carried_out_by_whoever_can_measure_it() -> None:
+    with pytest.raises(InvalidState, match="through a Runner"):
+        undo(cut=None)

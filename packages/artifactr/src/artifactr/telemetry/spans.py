@@ -34,6 +34,7 @@ from artifactr.core import (
     ThreadId,
     ThreadTarget,
     TurnTarget,
+    UndoCompaction,
     WorkspaceId,
 )
 from artifactr.telemetry.attributes import (
@@ -77,6 +78,7 @@ def command_attributes(
             | SetThreadSetting()
             | CompactThread()
             | EditSummary()
+            | UndoCompaction()
         ):
             thread_id = command.thread_id
         case AnswerDeferred():

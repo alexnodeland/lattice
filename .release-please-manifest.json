@@ -1,12 +1,12 @@
 {
-  "packages/artifactr": "0.26.1",
+  "packages/artifactr": "0.27.0",
   "packages/reflexr": "0.10.0",
   "packages/evalr": "0.1.1",
   "packages/lattice-core": "0.24.1",
   "packages/stackr": "0.17.0",
-  "packages/relayr": "0.10.1",
+  "packages/relayr": "0.11.0",
   "packages/grantr": "0.21.1",
-  "packages/portalr": "0.48.0",
+  "packages/portalr": "0.49.0",
   "packages/portr": "0.3.0",
   "packages/codr": "0.1.0"
 }

@@ -1,6 +1,6 @@
 # ADR-0116: The message box runs a line that is a command, and sends every other
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 **Implements:** `/compact`, `/context` and `/autocompact` of [RFC-0018](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md)'s [amendment](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts) ([#1423](https://github.com/alexnodeland/lattice/issues/1423))

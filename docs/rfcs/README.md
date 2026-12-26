@@ -21,7 +21,7 @@ Outside this series, an RFC is named as "lattice RFC-0001".
 | [0015](0015-ports-and-adapters-for-code-sessions-forge-coding-agent-ide-and-sandbox.md) | Ports and adapters for code sessions: forge, coding agent, IDE and sandbox | Accepted, amended by lattice RFC-0016 |
 | [0016](0016-connectors-connections-actions-and-neutral-event-types.md) | Connectors: connections, actions and neutral event types | Accepted, amended on 2026-12-23 |
 | [0017](0017-lattice-at-home.md) | lattice at home | Accepted, amended by 0019 |
-| [0018](0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md) | Long chats: compaction, summaries people can edit, and search over everything said | Accepted, amended on 2026-12-24 and 2026-12-25 |
+| [0018](0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md) | Long chats: compaction, summaries people can edit, and search over everything said | Accepted, amended on 2026-12-24, 2026-12-25 and 2026-12-26 |
 | [0019](0019-installing-lattice-one-compose-file-every-part-optional-and-your-own-services.md) | Installing lattice: one Compose file, every part optional, and your own services | Accepted |
 | [0020](0020-home-one-main-chat-a-feed-and-projects.md) | Home: one main chat, a feed, and projects | Accepted |
 

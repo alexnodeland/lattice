@@ -9,9 +9,10 @@ from typing import Any
 
 from pydantic_ai import (
     ModelMessage,
+    ModelMessagesTypeAdapter,
     ModelRequest,
     ModelResponse,
-    RetryPromptPart,
+    RetryFeedbackPart,
     TextContent,
     TextPart,
     ThinkingPart,
@@ -19,6 +20,7 @@ from pydantic_ai import (
     ToolReturnPart,
     UserPromptPart,
 )
+from pydantic_ai.messages import RetryInfo
 
 from artifactr.agent.compaction import PEOPLES_WORDS, cleared, cut_of, left_out, message_tokens
 from artifactr.agent.shown import artifact_told, shown, unfollowed_told
@@ -152,9 +154,7 @@ def test_the_answers_to_questions_are_people_s_words_and_never_left_out() -> Non
 
 
 def test_calls_replies_prompts_and_retries_are_left_as_they_were() -> None:
-    retry = RetryPromptPart(
-        "Try again, with an exact passage.", tool_name="edit_text", timestamp=at(1)
-    )
+    retry = ToolReturnPart("edit_text", LONG, "e1", timestamp=at(1), outcome="retried")
     messages: list[ModelMessage] = [
         *turn("a long prompt " * 20, ("web", 1, LONG)),
         ModelRequest(parts=[retry]),
@@ -164,6 +164,19 @@ def test_calls_replies_prompts_and_retries_are_left_as_they_were() -> None:
         m for m in messages if not isinstance(m, ModelRequest) or m.parts == [retry]
     ]
     assert out[0] is messages[0]
+
+
+def test_a_retry_stored_by_an_older_pydantic_ai_is_left_as_it_was_too() -> None:
+    stored = (
+        '[{"kind": "request", "parts": ['
+        f'{{"part_kind": "retry-prompt", "content": "{LONG}", "tool_name": "edit_text",'
+        ' "tool_call_id": "e1", "timestamp": "2026-12-24T09:00:01Z"},'
+        ' {"part_kind": "retry-prompt", "content": "Answer.", "timestamp": "2026-12-24T09:00:02Z"}'
+        "]}]"
+    )
+    messages = ModelMessagesTypeAdapter.validate_json(stored)
+    assert cleared(messages, compaction(9)) == messages
+    assert message_tokens(messages) > message_tokens(turn(LONG))
 
 
 def test_a_form_this_version_does_not_know_reads_as_the_first() -> None:
@@ -288,6 +301,19 @@ def test_only_what_a_request_would_leave_out_sets_the_cut() -> None:
     assert cut.clears_to == at(1), "neither people's words nor a result shorter than its line"
 
 
+def test_a_refused_call_neither_sets_the_cut_nor_stops_it() -> None:
+    def refused(seconds: int) -> ModelRequest:
+        part = ToolReturnPart(
+            "edit_text", LONG, f"e{seconds}", timestamp=at(seconds), outcome="retried"
+        )
+        return ModelRequest(parts=[part])
+
+    chunks = [[*turn("one", ("web", 1, LONG)), refused(5)], [*turn("two"), refused(1)], turn("3")]
+    cut = cut_of(chunks, None, "cmp_1")
+    assert cut is not None
+    assert cut.clears_to == at(1)
+
+
 def test_a_second_cut_must_reach_a_result_the_first_did_not() -> None:
     chunks = [
         turn("one", ("web", 1, LONG)),
@@ -326,8 +352,8 @@ def test_tokens_are_an_estimate_of_the_messages_a_request_sends() -> None:
     full = message_tokens(messages)
     short = message_tokens(cleared(messages, compaction(9)))
     assert full - short > 40
-    with_system = [*messages, ModelRequest(parts=[RetryPromptPart("again", tool_name="web")])]
-    assert message_tokens(with_system) > full
+    feedback = RetryFeedbackPart("Answer again.", retry=RetryInfo("model_retry"))
+    assert message_tokens([*messages, ModelRequest(parts=[feedback])]) > full
 
 
 def test_what_a_model_thought_is_not_counted_in_what_a_request_adds() -> None:

@@ -15,11 +15,14 @@ from pydantic_ai import (
     DeferredToolResults,
     FunctionToolset,
     ModelMessage,
+    ModelMessagesTypeAdapter,
     ModelRequest,
     ModelResponse,
     ModelRetry,
     NativeToolCallPart,
     NativeToolReturnPart,
+    PydanticAIDeprecationWarning,
+    RetryFeedbackPart,
     RetryPromptPart,
     RunContext,
     SkipToolExecution,
@@ -34,6 +37,7 @@ from pydantic_ai import (
     UserPromptPart,
 )
 from pydantic_ai.capabilities import AbstractCapability, NativeTool, ToolSearch, Toolset
+from pydantic_ai.messages import RetryInfo
 from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.native_tools import AbstractNativeTool, WebSearchTool
@@ -230,7 +234,7 @@ class World:
         """The tool returns and retries in what the model was sent last, or at the request."""
         last = self.seen[request][-1]
         assert isinstance(last, ModelRequest)
-        return [p for p in last.parts if isinstance(p, ToolReturnPart | RetryPromptPart)]
+        return [p for p in last.parts if isinstance(p, ToolReturnPart)]
 
 
 def call(tool: str, call_id: str = "c1", **args: Any) -> ModelResponse:
@@ -666,28 +670,30 @@ async def test_a_tool_the_names_do_not_know_taints_whoever_reads_its_result() ->
 
 
 @pytest.mark.parametrize(
-    ("tool", "kind", "taints"),
+    ("tool", "kind", "content", "taints"),
     [
-        ("web_search", None, True),
-        ("tool_search", "tool-search", False),
-        ("tool_search", None, True),
+        ("web_search", None, "x", True),
+        ("tool_search", "tool-search", {"discovered_tools": []}, False),
+        ("tool_search", None, {"discovered_tools": []}, True),
+        ("tool_search", "tool-search", "x", True),
     ],
-    ids=["a web search", "a tool search", "a tool only named as one"],
+    ids=["a web search", "a tool search", "a tool only named as one", "one that found no tools"],
 )
 async def test_a_result_the_models_provider_read_taints_unless_it_only_found_the_agents_tools(
-    tool: str, kind: Literal["tool-search"] | None, taints: bool
+    tool: str, kind: Literal["tool-search"] | None, content: object, taints: bool
 ) -> None:
     world = World()
     ran = NativeToolCallPart(tool_name=tool, args={}, tool_call_id="n1")
     read = NativeToolReturnPart(
-        tool_name=tool, content="x", tool_call_id="n1", timestamp=EARLIER, tool_kind=kind
+        tool_name=tool, content=content, tool_call_id="n1", timestamp=EARLIER, tool_kind=kind
     )
     earlier: list[ModelMessage] = [
         ModelRequest(parts=[UserPromptPart("Look it up.")]),
         ModelResponse(parts=[ran, read, TextPart("Found.")]),
     ]
+    stored = ModelMessagesTypeAdapter.dump_json(earlier)
     result = await world.agent(call("send", to="a@b.c"), say("Sent.")).run(
-        "Mail", message_history=earlier
+        "Mail", message_history=ModelMessagesTypeAdapter.validate_json(stored)
     )
     assert isinstance(result.output, DeferredToolRequests) is taints
     causes = (Cause(capability=tool, at=EARLIER),)
@@ -719,7 +725,7 @@ async def test_a_retry_that_names_no_tool_taints_nobody() -> None:
     retried: list[ModelMessage] = [
         ModelRequest(parts=[UserPromptPart("Earlier.")]),
         ModelResponse(parts=[TextPart("Bad.")]),
-        ModelRequest(parts=[RetryPromptPart("Try again.")]),
+        ModelRequest(parts=[RetryFeedbackPart("Try again.", retry=RetryInfo("model_retry"))]),
         ModelResponse(parts=[TextPart("Earlier.")]),
     ]
     result = await world.agent(call("send", to="a@b.c"), say("Sent.")).run(
@@ -741,6 +747,33 @@ async def test_a_retry_or_a_failure_of_a_tool_that_reads_taints_as_its_result_do
     agent = world.agent(call("fetch", "c1", url="x"), call("send", "c2", to="a@b.c"), say("."))
     result = await agent.run("Go")
     assert isinstance(result.output, DeferredToolRequests)
+
+
+@pytest.mark.parametrize(
+    ("tool", "taints"),
+    [("fetch", True), ("note", False), (None, False)],
+    ids=["a tool that reads", "one that doesn't", "no tool"],
+)
+@pytest.mark.parametrize("loaded", [True, False], ids=["loaded", "passed on as it is"])
+async def test_a_retry_an_older_pydantic_ai_made_taints_as_its_result_does(
+    tool: str | None, taints: bool, loaded: bool
+) -> None:
+    with pytest.warns(PydanticAIDeprecationWarning):
+        retry = RetryPromptPart("again", tool_name=tool, tool_call_id="c0", timestamp=EARLIER)
+    earlier: list[ModelMessage] = [
+        ModelRequest(parts=[UserPromptPart("Earlier.")]),
+        ModelResponse(parts=[ToolCallPart(tool or "note", {}, "c0")]),
+        ModelRequest(parts=[retry]),
+        ModelResponse(parts=[TextPart("Earlier.")]),
+    ]
+    if loaded:
+        stored = ModelMessagesTypeAdapter.dump_json(earlier)
+        earlier = ModelMessagesTypeAdapter.validate_json(stored)
+    world = World()
+    result = await world.agent(call("send", to="a@b.c"), say("Sent.")).run(
+        "Mail", message_history=earlier
+    )
+    assert isinstance(result.output, DeferredToolRequests) is taints
 
 
 async def test_the_starting_taint_is_joined_with_what_was_read_with_each_cause_once() -> None:
@@ -788,8 +821,7 @@ async def test_a_tools_retry_reaches_the_model_as_a_retry_and_is_audited_as_a_fa
     world.tools.instead["note"] = ModelRetry("say it shorter")
     await world.agent(call("note", text="hi"), say("Ok.")).run("Note")
     [retry] = world.returned(1)
-    assert isinstance(retry, RetryPromptPart)
-    assert retry.content == "say it shorter"
+    assert (retry.outcome, retry.content) == ("retried", "say it shorter")
     assert world.audit.entries[0].outcome == "failed"
 
 

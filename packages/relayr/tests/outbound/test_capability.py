@@ -7,7 +7,7 @@ from datetime import timedelta
 from typing import Any
 
 from pydantic_ai import Agent, ModelMessage, ModelResponse, TextPart, ToolCallPart
-from pydantic_ai.messages import RetryPromptPart, ToolReturnPart
+from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 import reflexr
@@ -39,9 +39,8 @@ def script(steps: list[Step]) -> tuple[FunctionModel, list[str]]:
     def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         for part in messages[-1].parts:
             if isinstance(part, ToolReturnPart):
-                returned.append(str(part.content))
-            elif isinstance(part, RetryPromptPart):
-                returned.append(f"retry: {part.model_response()}")
+                told = "retry: " if part.outcome == "retried" else ""
+                returned.append(f"{told}{part.content}")
         step = next(calls, None)
         if step is None:
             return ModelResponse(parts=[TextPart("Done.")])

@@ -15,7 +15,6 @@ from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
     ModelResponse,
-    RetryPromptPart,
     ToolReturnPart,
 )
 from pydantic_ai.models import ModelRequestContext
@@ -208,8 +207,9 @@ class LiteLLMGateway(AbstractCapability[Session[Any]]):
     ) -> AsyncIterable[AgentStreamEvent]:
         """Turn a guardrail's block into a typed run failure in a streamed run too.
 
-        A streamed request is sent as its events are first read, so its HTTP error surfaces
-        here rather than in :meth:`on_model_request_error`.
+        An error once the answer has begun surfaces here, not in :meth:`on_model_request_error`.
+        So does one before it, in the versions of pydantic-ai that send a streamed request only as
+        its events are first read.
         """
         try:
             async for event in super().wrap_run_event_stream(ctx, stream=stream):
@@ -228,7 +228,6 @@ def _only_echoes(messages: Sequence[ModelMessage], echo_tools: Collection[str]) 
         if isinstance(message, ModelRequest)
         for part in message.parts
         if isinstance(part, ToolReturnPart)
-        or (isinstance(part, RetryPromptPart) and part.tool_name is not None)
     ]
     return bool(tools) and all(tool in echo_tools for tool in tools)
 

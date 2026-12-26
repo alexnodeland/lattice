@@ -291,6 +291,33 @@ async def test_errors_raised_before_a_stream_are_classified_too() -> None:
         await gateway.on_model_request_error(ctx, request_context=request, error=other)
 
 
+@pytest.mark.parametrize(
+    ("message", "reason"),
+    [("guardrail_name: 'pii'", GUARDRAIL_BLOCKED), ("rate limited", None)],
+    ids=["a guardrail's block", "another error"],
+)
+async def test_errors_raised_once_the_answer_has_begun_are_classified_too(
+    message: str, reason: str | None
+) -> None:
+    async def stream(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str]:
+        yield "The first "
+        raise ModelHTTPError(400, "m", {"message": message})
+
+    fake: Agent[Session[None], Any] = Agent(
+        FunctionModel(stream_function=stream),
+        deps_type=Session[None],
+        capabilities=[ArtifactWorkspace(types=[Note]), LiteLLMGateway()],
+    )
+    ws = await workspace("acme", "launch")
+    thread = await ws.create_thread()
+    handle = started(await Runner(fake, app=None).send(ws, thread.id, "hi"))
+    with pytest.raises(GuardrailBlocked if reason else ModelHTTPError):
+        await handle.wait()
+    ended = (await ws.read())[-1].event
+    assert isinstance(ended, RunEnded)
+    assert (ended.status, ended.reason) == ("failed", reason)
+
+
 def test_classifying_errors() -> None:
     unnamed = guardrail_block(ModelHTTPError(400, "m", {"message": "Guardrail violated"}))
     assert unnamed is not None

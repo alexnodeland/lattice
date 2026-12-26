@@ -44,7 +44,7 @@ and takes each call through the enforcer where it runs, the tool's own work bein
   untouched, an image or a ``ToolReturn`` included.
 """
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from dataclasses import KW_ONLY, dataclass, field
 from datetime import datetime
 from typing import Any, Final, override
@@ -53,8 +53,8 @@ from pydantic import JsonValue, TypeAdapter
 from pydantic_ai import (
     ApprovalRequired,
     CallDeferred,
+    ModelMessage,
     NativeToolReturnPart,
-    RetryPromptPart,
     RunContext,
     SkipToolExecution,
     Tool,
@@ -190,8 +190,19 @@ _SEARCHED: Final[ToolPartKind] = "tool-search"
 """How pydantic-ai marks a search of the agent's own tools, run by the provider or here."""
 
 
-def _searched(part: ToolReturnPart | RetryPromptPart | NativeToolReturnPart) -> bool:
-    return not isinstance(part, RetryPromptPart) and part.tool_kind == _SEARCHED
+def _read_in(messages: Iterable[ModelMessage]) -> Iterator[tuple[str, datetime]]:
+    """Each tool the messages hold a result of, a failure or a retry included, and when it came.
+
+    A retry is a result whose outcome says so. pydantic-ai's older part for one is still counted,
+    where an application passes it on: it turns those into results only as it loads them.
+    """
+    for message in messages:
+        for part in message.parts:
+            if isinstance(part, ToolReturnPart | NativeToolReturnPart):
+                if part.tool_kind != _SEARCHED:
+                    yield part.tool_name, part.timestamp
+            elif part.part_kind == "retry-prompt" and part.tool_name:
+                yield part.tool_name, part.timestamp
 
 
 def _unnamed(tool: str) -> ValueError:
@@ -365,16 +376,7 @@ class Enforced[D](AbstractCapability[D]):
         """
         start = context.taint
         causes = list(start.causes) if isinstance(start, Tainted) else []
-        read = (
-            (part.tool_name, part.timestamp)
-            for message in ctx.messages
-            for part in message.parts
-            if (
-                isinstance(part, ToolReturnPart | RetryPromptPart | NativeToolReturnPart)
-                and part.tool_name
-                and not _searched(part)
-            )
-        )
+        read = _read_in(ctx.messages)
         causes.extend(cause for tool, at in read if (cause := self._cause(context, tool, at)))
         distinct = list(dict.fromkeys(causes))
         if not distinct:

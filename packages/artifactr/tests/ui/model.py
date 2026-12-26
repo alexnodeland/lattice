@@ -10,6 +10,7 @@ from pydantic_ai import (
     TextPart,
     ToolCallPart,
     ToolDefinition,
+    ToolReturnPart,
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
@@ -51,6 +52,11 @@ class Script:
         last = self.requests[request][-1]
         assert isinstance(last, ModelRequest)
         return list(last.parts)
+
+    def retries(self, request: int) -> list[ToolReturnPart]:
+        """The calls a request's last message sends back for the model to try again."""
+        parts = self.last_parts(request)
+        return [p for p in parts if isinstance(p, ToolReturnPart) and p.outcome == "retried"]
 
     def calls(self, request: int) -> list[ToolCallPart]:
         """Every tool call the model made before a request, as the request's history holds it."""

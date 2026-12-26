@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import Any, Literal
 
 import pytest
-from pydantic_ai import Agent, BinaryContent, RetryPromptPart, ToolReturnPart
+from pydantic_ai import Agent, BinaryContent, ToolReturnPart
 
 from artifactr.agent import ArtifactWorkspace, Runner, Session
 from artifactr.core import CreateArtifact, RespondToProposal, Thread
@@ -130,11 +130,12 @@ async def _accepted(ws: Workspace) -> Diagram:
 
 
 def _returned(script: Script, request: int) -> list[Any]:
-    return [p.content for p in script.last_parts(request) if isinstance(p, ToolReturnPart)]
+    parts = script.last_parts(request)
+    return [p.content for p in parts if isinstance(p, ToolReturnPart) and p.outcome != "retried"]
 
 
 def _retried(script: Script, request: int) -> list[str]:
-    return [str(p.content) for p in script.last_parts(request) if isinstance(p, RetryPromptPart)]
+    return [str(p.content) for p in script.retries(request)]
 
 
 async def test_mermaid_is_drawn_as_a_new_diagram_the_agent_proposes(

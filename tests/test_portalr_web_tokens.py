@@ -48,12 +48,10 @@ def test_no_source_but_the_tokens_writes_a_colour() -> None:
 ARBITRARY = re.compile(r"[\w:-]*\[[^\]\s\"]*?\d(?:\.\d+)?(?:px|r?em)[^\]\s\"]*\]|color-mix\(")
 STYLESHEETS = {"tokens.css", "base.css", "styles.css"}
 REMAINING = (
-    ("app/src/editor-frame.tsx", "h-[min(80dvh,48rem)]"),
     ("app/src/native-inline.tsx", "h-[min(80dvh,48rem)]"),
     ("ui/src/dashboard-view.tsx", "grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]"),
     ("ui/src/file-preview.tsx", "h-[min(70dvh,32rem)]"),
     ("ui/src/log-list.tsx", "lg:grid-cols-[minmax(0,1fr)_22rem]"),
-    ("ui/src/file-pages.tsx", "grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]"),
     ("ui/src/select-field.tsx", "max-h-[min(18rem,var(--available-height))]"),
     ("ui/src/trace-view.tsx", "lg:grid-cols-[minmax(0,1fr)_22rem]"),
     ("ui/src/trace-view.tsx", "grid-cols-[minmax(0,1fr)_4.5rem]"),

@@ -175,9 +175,10 @@ export function CheckOut({
     }
     return busy === null;
   };
-  // In a thread, the editor takes the preview's box, and the switch to it sits above it.
-  const slots = here ? use(ViewSlotsContext) : null;
-  const flips = slots?.viewport != null && slots.toggle != null;
+  // The editor takes the preview's box, and what starts an edit sits above it, in reach however
+  // long the file is.
+  const { viewport, toggle } = use(ViewSlotsContext);
+  const start = (button: ReactNode) => toggle && createPortal(button, toggle);
   /**
    * Back to the preview, the check-out let go: the version checked out is checked in again as it
    * was, which changes nothing and ends the check-out, so a file isn't held by a closed editor.
@@ -280,7 +281,7 @@ export function CheckOut({
       onSaid({
         tone: "info",
         text: `Checked out until ${until}. ${app} is opening here.`,
-        quiet: flips,
+        quiet: true,
       });
       return;
     }
@@ -306,42 +307,27 @@ export function CheckOut({
   };
   const checkout = leased ?? own;
   if (checkout === null) {
-    if (lease === null && flips && slots?.toggle) {
-      return (
-        <>
-          {createPortal(
-            <Button size="sm" pending={pending} onClick={checkOut}>
-              Edit in {app}
-            </Button>,
-            slots.toggle,
-          )}
-          <p className="text-muted text-sm">
-            Editing checks it out, so no one else changes it meanwhile, and turns the preview into{" "}
-            {app}, on a site of its own that can't see your session. When you save there, it is
-            checked in; back to the preview, the check-out ends.
-          </p>
-        </>
-      );
-    }
     return lease === null ? (
-      <div className="flex flex-col items-start gap-2">
-        <Button pending={pending} onClick={checkOut}>
-          {here
-            ? `Edit here in ${app}`
-            : editor === null
-              ? "Check out and download"
-              : `Check out and open ${app}`}
-        </Button>
+      <>
+        {start(
+          <Button size="sm" pending={pending} onClick={checkOut}>
+            {here
+              ? `Edit in ${app}`
+              : editor === null
+                ? "Check out and download"
+                : `Check out and open ${app}`}
+          </Button>,
+        )}
         <p className="text-muted text-sm">
           {here
-            ? `Editing checks it out, so no one else changes it meanwhile, and opens it in ${app} here, on a site of its own that can't see your session. When you save there, it is checked in, and your check-out ends.`
+            ? `Editing checks it out, so no one else changes it meanwhile, and turns the preview into ${app}, on a site of its own that can't see your session. When you save there, it is checked in; back to the preview, the check-out ends.`
             : editor === null
               ? nowhere
                 ? `${app} can't be edited in this window. Checking it out holds it for you and downloads it: open it in ${app} yourself.`
                 : `Checking it out holds it for you and downloads it. No editor is hosted here: open it in ${app} yourself.`
               : `Checking it out holds it for you, downloads it, and opens ${app} in a new tab, on a site of its own that can't see your session. Open the downloaded file there.`}
         </p>
-      </div>
+      </>
     ) : null; // someone else's, or an agent's: who has it says so
   }
   const opened = base ?? status.version;
@@ -353,27 +339,24 @@ export function CheckOut({
       editor={editor}
       checkout={checkout}
       version={opened}
-      flipped={flips}
       onSaid={onSaid}
       onEnded={() => {
         setEditing(false);
         keep(null);
       }}
       onAnswered={reread}
-      onClose={() => (flips ? void release(checkout) : setEditing(false))}
+      onClose={() => void release(checkout)}
     />
   );
   return (
     <div className="flex flex-col gap-3">
-      {flips && slots?.viewport ? frame && createPortal(frame, slots.viewport) : frame}
-      {flips &&
-        slots?.toggle &&
+      {frame && viewport && createPortal(frame, viewport)}
+      {here &&
         !editing &&
-        createPortal(
+        start(
           <Button size="sm" disabled={pending} onClick={() => setEditing(true)}>
             Edit in {app}
           </Button>,
-          slots.toggle,
         )}
       <p className="text-sm">
         {lease !== null && leased !== null ? (
@@ -390,11 +373,6 @@ export function CheckOut({
             : `Edit it in ${app}, save it to this computer, then check it in here.`}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        {here && !editing && !flips && (
-          <Button size="sm" disabled={pending} onClick={() => setEditing(true)}>
-            Edit here in {app}
-          </Button>
-        )}
         {editor !== null && !here && (
           <TextLink variant="external" href={editor}>
             Open {app}

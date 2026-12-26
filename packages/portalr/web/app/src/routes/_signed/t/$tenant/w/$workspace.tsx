@@ -3,7 +3,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { AppAccount } from "../../../../../analytics";
 import { SearchButton, SearchPalette } from "../../../../../search";
-import { AllChats, ChatsAtHand, NewChat, Places, Waiting } from "../../../../../side";
+import { AllChats, AllFiles, ChatsAtHand, NewChat, Places, Waiting } from "../../../../../side";
 import { WorkspaceAddons, WorkspaceStreams } from "../../../../../workspace";
 
 /**
@@ -43,6 +43,7 @@ function Workspace() {
   // A chat is a task of its own: on a phone its foot is its composer, not the places, and its way
   // back to them is at its top.
   const chat = matches({ to: "/t/$tenant/w/$workspace/threads/$thread", params, fuzzy: true });
+  const file = matches({ to: "/t/$tenant/w/$workspace/artifacts/$artifact", params });
   const switcher = (
     <Switcher
       tenant={tenant}
@@ -85,7 +86,9 @@ function Workspace() {
                     // Its title and its file are the page's own (portalr ADR-0108).
                     start: <AllChats {...params} />,
                   }
-                : null
+                : file
+                  ? { start: <AllFiles {...params} /> }
+                  : null
           }
           tabs={chat ? null : <Places {...params} phone />}
         >

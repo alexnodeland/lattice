@@ -14,7 +14,7 @@ Feature: Files
     And they open the workspace's files
     And they open the note
     Then the note reads "Launch on Tuesday."
-    And its latest revision removed "Monday" and added "Tuesday"
+    And its latest version removed "Monday" and added "Tuesday"
 
   Scenario: Accepting a proposal on the note's own page
     When they start the chat "On the note"

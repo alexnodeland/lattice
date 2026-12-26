@@ -22,9 +22,13 @@ When("they keep the note the assistant proposed an edit to", async ({ page, scen
   scenario.note = await proposedTo(page);
 });
 
-/** The artifact's page: the region its heading names, which holds its content and its actions. */
+/** The artifact's page: the region its heading names, which holds its content and its versions. */
 const artifactPage = (page: Page) =>
   page.getByRole("region").filter({ has: page.getByRole("heading", { level: 1 }) });
+
+/** Open the menu of what can be done with it: its title's (portalr ADR-0111). */
+const openActions = (page: Page) =>
+  page.getByRole("heading", { level: 1 }).getByRole("button").click();
 
 When("they open the note", async ({ page, scenario }) => {
   const note = kept(scenario.note);
@@ -34,9 +38,9 @@ When("they open the note", async ({ page, scenario }) => {
   expect(title).not.toBe(note);
   await link.click();
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-  // Its page's line is its kind and version; its id is a press away, in its overflow (portalr ADR-0085).
+  // Its page's line is what it is, and since when; its id is a press away (portalr ADR-0085).
   await expect(page).toHaveURL(new RegExp(`/artifacts/${note}$`));
-  await artifactPage(page).getByRole("button", { name: "File actions" }).click();
+  await openActions(page);
   await expect(page.getByRole("menuitem", { name: "Copy id" })).toBeVisible();
   await page.keyboard.press("Escape");
 });
@@ -49,9 +53,9 @@ Then("the note reads {string}", async ({ page }, text: string) => {
 });
 
 Then(
-  "its latest revision removed {string} and added {string}",
+  "its latest version removed {string} and added {string}",
   async ({ page }, removed: string, added: string) => {
-    const latest = page.getByRole("list", { name: "Revisions" }).getByRole("listitem").first();
+    const latest = page.getByRole("list", { name: "Versions" }).getByRole("listitem").first();
     // Closed until asked (portalr ADR-0085): the reader opens it.
     await latest.getByRole("button", { name: /^Version/ }).click();
     await expect(latest.getByRole("deletion")).toHaveText(`removed: ${removed}`);
@@ -88,9 +92,9 @@ Then("they are told it isn't found", async ({ page }) => {
   });
 });
 
-/** The artifact's thumbs are items of its actions menu, checked as given (portalr ADR-0080). */
+/** The artifact's thumbs are items of its title's menu, checked as given (portalr ADR-0080). */
 When("they find the note helpful", async ({ page }) => {
-  await artifactPage(page).getByRole("button", { name: "File actions" }).click();
+  await openActions(page);
   await page
     .getByRole("menu")
     .getByRole("menuitemcheckbox", { name: "Helpful", exact: true })
@@ -98,7 +102,7 @@ When("they find the note helpful", async ({ page }) => {
 });
 
 Then("the note shows them finding it helpful", async ({ page }) => {
-  await artifactPage(page).getByRole("button", { name: "File actions" }).click();
+  await openActions(page);
   await expect(
     page.getByRole("menuitemcheckbox", { name: "Helpful", exact: true }),
   ).toHaveAttribute("aria-checked", "true");

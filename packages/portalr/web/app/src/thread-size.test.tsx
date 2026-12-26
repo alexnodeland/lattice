@@ -84,7 +84,7 @@ afterEach(() => {
 });
 
 test("nothing is read as the page loads, once as the box takes the focus, and not as a message is posted", async () => {
-  const { screen, reads, box } = await chat({ tokens: 23_300 });
+  const { screen, reads, box, options } = await chat({ tokens: 23_300 });
   expect(reads).toEqual([]);
   await box.click();
   await expect
@@ -96,24 +96,22 @@ test("nothing is read as the page loads, once as the box takes the focus, and no
     .element(screen.getByRole("log", { name: "Messages" }).getByText("Hello?"))
     .toBeVisible();
   // What else shows it reads nothing of its own.
-  await screen.getByRole("button", { name: "Chat actions" }).click();
-  await expect
-    .element(screen.getByText("23,300 of 32,000 tokens used (73%) with Default."))
-    .toBeVisible();
+  const panel = await options();
+  await expect.element(panel.getByText("23,300 of 32,000 tokens")).toBeVisible();
   expect(reads).toEqual([null]);
 });
 
-test("the menu reads it as it opens, and a turn that ends then is one read more, for the menu and the line alike", async () => {
+test("the options read it as they open, and a turn that ends then is one read more, for them and the line alike", async () => {
   const uses = { tokens: 14_200 };
-  const { screen, reads } = await chat(uses);
-  await screen.getByRole("button", { name: "Chat actions" }).click();
-  await expect.element(screen.getByText(/^14,200 of 32,000 tokens used/)).toBeVisible();
+  const { screen, reads, options } = await chat(uses);
+  const panel = await options();
+  await expect.element(panel.getByText("14,200 of 32,000 tokens")).toBeVisible();
   deliver(at(3, { type: "run_started", run_id: "run_1", thread_id: "thr_1" }, AGENT));
   uses.tokens = 26_000;
   deliver(
     at(4, { type: "run_ended", run_id: "run_1", thread_id: "thr_1", status: "completed" }, AGENT),
   );
-  await expect.element(screen.getByText(/^26,000 of 32,000 tokens used/)).toBeVisible();
+  await expect.element(panel.getByText("26,000 of 32,000 tokens")).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect
     .element(screen.getByText("This chat is compacted before its next answer."))

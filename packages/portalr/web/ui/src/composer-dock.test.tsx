@@ -49,6 +49,29 @@ for (const [width, height] of [
   });
 }
 
+test("what scrolls out under it goes out of focus there, and not where it is in the page's flow", async () => {
+  onTestFinished(() => page.viewport(414, 896));
+  const dock = (pinned: boolean) => (
+    <ComposerDock pinned={pinned}>
+      <textarea aria-label="Message" />
+    </ComposerDock>
+  );
+  const screen = await render(dock(true));
+  const box = screen.getByRole("textbox", { name: "Message" }).element().parentElement as Element;
+  const drawn = () => {
+    const foot = getComputedStyle(box, "::before");
+    return [getComputedStyle(box).position, foot.content !== "none" && foot.display !== "none"];
+  };
+  await page.viewport(1280, 800);
+  await expect.poll(drawn).toEqual(["sticky", true]);
+  // A window under 30rem tall.
+  await page.viewport(1280, 400);
+  await expect.poll(drawn).toEqual(["static", false]);
+  await page.viewport(1280, 800);
+  await screen.rerender(dock(false));
+  await expect.poll(drawn).toEqual(["static", false]);
+});
+
 for (const [width, height] of [
   [1280, 800],
   [390, 844],

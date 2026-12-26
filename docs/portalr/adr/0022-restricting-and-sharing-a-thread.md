@@ -1,6 +1,6 @@
 # ADR-0022: Restricting and sharing a thread, from its menu
 
-**Status:** Accepted, amended by [ADR-0038](0038-people-by-email.md)
+**Status:** Accepted, amended by [ADR-0038](0038-people-by-email.md) and [ADR-0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) (where the menu and the sharing are reached)
 **Date:** 2026-10-12
 **Deciders:** Alex Nodeland
 

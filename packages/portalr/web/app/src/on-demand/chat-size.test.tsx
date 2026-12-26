@@ -3,18 +3,16 @@ import { Button, glyphs, IconButton, Switch, TextField } from "@portalr/ui";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { NEARLY, standing } from "../chat-standing";
+import { standing } from "../chat-standing";
 import { limitsOf, sized } from "../test/size";
 import {
   ChatLimits,
-  ChatMeter,
   ChatSize,
   FAILED,
   figure,
   LOADING,
   Nearing,
   notes,
-  say,
   unset,
   warning,
   whole,
@@ -46,136 +44,6 @@ const OFFERED = [
   { id: "default", label: "Default" },
   { id: "deep", label: "Deep" },
 ];
-
-test.each([
-  // measured, a known window: the exact figures, and a share that says 0% and 100% only of empty and full
-  [measured(0.4), "4,000 of 10,000 tokens used (40%).", 0.4],
-  [measured(0.001), "10 of 10,000 tokens used (less than 1%).", 0.001],
-  [measured(0.005), "50 of 10,000 tokens used (1%).", 0.005],
-  [measured(0.794), "7,940 of 10,000 tokens used (79%).", 0.794],
-  [measured(NEARLY), "Nearly full: 8,000 of 10,000 tokens used (80%).", NEARLY],
-  [measured(0.994), "Nearly full: 9,940 of 10,000 tokens used (99%).", 0.994],
-  [measured(0.995), "Nearly full: 9,950 of 10,000 tokens used (more than 99%).", 0.995],
-  [measured(1), "Full: 10,000 of 10,000 tokens used (100%).", 1],
-  [
-    measured(1.003),
-    "Over the maximum: 10,030 of 10,000 tokens (just over 100%). The next message may fail.",
-    1.003,
-  ],
-  [
-    measured(1.2),
-    "Over the maximum: 12,000 of 10,000 tokens (120%). The next message may fail.",
-    1.2,
-  ],
-  [measured(0), "0 of 10,000 tokens used (0%).", 0],
-  // some of it said since the last request: an estimate, and said to be one
-  [
-    context({ fraction: 0.4, used_tokens: 4000, estimated_tokens: 12 }),
-    "About 4,000 of 10,000 tokens used (40%).",
-    0.4,
-  ],
-  // just compacted: the last count, less an estimate of what was left out
-  [
-    context({ fraction: 0.2, used_tokens: 2000, estimated_tokens: -5300 }),
-    "About 2,000 of 10,000 tokens used (20%).",
-    0.2,
-  ],
-  [
-    context({ fraction: 0.9, used_tokens: 9000, estimated_tokens: 12 }),
-    "Nearly full: about 9,000 of 10,000 tokens used (90%).",
-    0.9,
-  ],
-  // measured by another model
-  [
-    context({ basis: "other_model", fraction: 0.4, used_tokens: 4000 }, { measured_model: "gone" }),
-    "4,000 of 10,000 tokens used (40%). Counted by gone, which counts differently.",
-    0.4,
-  ],
-  [
-    context({ basis: "other_model", fraction: 0.9, used_tokens: 9000 }),
-    "Nearly full: 9,000 of 10,000 tokens used (90%). Counted by another model, which counts differently.",
-    0.9,
-  ],
-  // nothing sent yet: no figure, but the maximum
-  [
-    context({ basis: "not_measured", estimated_tokens: 30 }),
-    "Nothing has been sent to a model yet. This one can read up to 10,000 tokens.",
-    null,
-  ],
-  [
-    context({ basis: "not_measured", estimated_tokens: 30 }, {}, { tokens: null, source: null }),
-    "Nothing has been sent to a model yet. The most this one can read isn't known.",
-    null,
-  ],
-  // a model whose size isn't known: what the chat used, if it is known
-  [
-    context({ used_tokens: 3214 }, {}, { tokens: null, source: null }),
-    "3,214 tokens used. The most this model can read isn't known.",
-    null,
-  ],
-  [
-    context({ used_tokens: 3214, estimated_tokens: 9 }, {}, {}),
-    "About 3,214 tokens used. The most this model can read isn't known.",
-    null,
-  ],
-  [context({}, {}, {}), "0 tokens used. The most this model can read isn't known.", null],
-])("%#: a read says its own sentence", (read, sentence, fraction) => {
-  expect(say(read)).toEqual({ sentence, fraction });
-});
-
-test.each([
-  [measured(0.4), "4,000 of 10,000 tokens used (40%) with Default."],
-  [measured(0.4, { model: "deep" }), "4,000 of 10,000 tokens used (40%) with Deep."],
-  [measured(0.4, { model: "gone" }), "4,000 of 10,000 tokens used (40%)."],
-  [
-    measured(1.2, { model: "deep" }),
-    "Over the maximum: 12,000 of 10,000 tokens (120%) with Deep. The next message may fail.",
-  ],
-  [
-    context({ basis: "other_model", fraction: 0.4, used_tokens: 4000 }, { measured_model: "deep" }),
-    "4,000 of 10,000 tokens used (40%) with Default. Counted by Deep, which counts differently.",
-  ],
-  [
-    context({ basis: "not_measured" }, { model: "deep" }),
-    "Nothing has been sent to a model yet. Deep can read up to 10,000 tokens.",
-  ],
-  [
-    context({ used_tokens: 3214 }, { model: "deep" }, {}),
-    "3,214 tokens used. The most Deep can read isn't known.",
-  ],
-])(
-  "%#: where there is a choice of models, the sentence names the one it is for",
-  (read, sentence) => {
-    expect(say(read, OFFERED).sentence).toBe(sentence);
-  },
-);
-
-test("one model is no choice, and isn't named", () => {
-  expect(say(measured(0.4), OFFERED.slice(0, 1)).sentence).toBe(
-    "4,000 of 10,000 tokens used (40%).",
-  );
-});
-
-test("a chat's own maximum is what the sentence counts by, not what its model can read", () => {
-  const read = sized(4000, limitsOf({ most: { value: 8000, source: "chat" } }));
-  expect(say(read)).toEqual({ sentence: "4,000 of 8,000 tokens used (50%).", fraction: 0.5 });
-  const unsent = {
-    ...read,
-    fill: { ...read.fill, basis: "not_measured", used_tokens: null } as const,
-  };
-  expect(say(unsent).sentence).toBe(
-    "Nothing has been sent to a model yet. This chat may use up to 8,000 tokens.",
-  );
-  expect(say({ ...unsent, model: "deep" }, OFFERED).sentence).toBe(
-    "Nothing has been sent to a model yet. This chat may use up to 8,000 tokens with Deep.",
-  );
-});
-
-test("a chat due for compaction isn't nearly full: room is made before its next answer", () => {
-  expect(say(sized(28_800)).sentence).toBe("28,800 of 32,000 tokens used (90%).");
-  const off = limitsOf({ auto: { value: false } });
-  expect(say(sized(28_800, off)).sentence).toBe("Nearly full: 28,800 of 32,000 tokens used (90%).");
-});
 
 const UNSENT: Partial<ThreadContext["fill"]> = { basis: "not_measured", used_tokens: null };
 const filled = (read: ThreadContext, fill: Partial<ThreadContext["fill"]>): ThreadContext => ({
@@ -235,6 +103,23 @@ test.each([
     "14,200 of 32,000 tokens",
     "Its limits couldn't be read, so it isn't compacted by itself just now.",
   ],
+  // Counted by a model no longer offered, and by one the server doesn't name.
+  [
+    context({ basis: "other_model", fraction: 0.4, used_tokens: 4000 }, { measured_model: "gone" }),
+    "4,000 of 10,000 tokens",
+    "Counted by gone, which counts differently.",
+  ],
+  [
+    context({ basis: "other_model", fraction: 0.9, used_tokens: 9000 }),
+    "9,000 of 10,000 tokens",
+    "Nearly full. Counted by another model, which counts differently.",
+  ],
+  // Just compacted: the last count, less an estimate of what was left out.
+  [
+    context({ fraction: 0.2, used_tokens: 2000, estimated_tokens: -5300 }),
+    "About 2,000 of 10,000 tokens",
+    "",
+  ],
   // A server that tells no limits, of a chat at 40% and at 92%.
   [measured(0.4), "4,000 of 10,000 tokens", ""],
   [measured(0.92), "9,200 of 10,000 tokens", "Nearly full."],
@@ -250,7 +135,6 @@ test("what the colour says of little room, words say too", () => {
       const words = /full|over the maximum/i;
       const { tight } = standing(read);
       expect([used, words.test(notes(read))]).toEqual([used, tight]);
-      expect([used, words.test(say(read).sentence)]).toEqual([used, tight]);
     }
   }
 });
@@ -260,42 +144,40 @@ test.each([
   [sized(23_300), "About 2,300 tokens until this chat is compacted."],
   [sized(25_600), "This chat is compacted before its next answer."],
   [sized(27_400, off()), "This chat is 86% full."],
+  [sized(31_900, off()), "This chat is more than 99% full."],
+  [sized(32_000, off()), "This chat is 100% full."],
+  [sized(32_100, off()), "This chat is just over 100% full."],
 ])("%#: the line over the box, from ten points before the start", (read, line) => {
   expect(warning(standing(read))).toBe(line);
 });
 
-test("while it is read the meter says so, a read that fails says that, and neither has a bar", async () => {
-  const screen = await render(
-    <ChatMeter size={{ read: undefined, failed: false }} offered={[]} id="said" />,
-  );
-  await expect.element(screen.getByText(LOADING)).toBeVisible();
-  await screen.rerender(
-    <ChatMeter size={{ read: undefined, failed: true }} offered={[]} id="said" />,
-  );
-  await expect.element(screen.getByText(FAILED)).toBeVisible();
-  expect(screen.container.querySelector("[aria-hidden]")).toBeNull();
-});
-
 const meter = (read: ThreadContext) => (
-  <ChatMeter size={{ read, failed: false }} offered={[]} id="said" />
+  <ChatSize
+    size={{ read, failed: false }}
+    offered={[]}
+    compacting={null}
+    onCompact={undefined}
+    onLimits={undefined}
+    parts={{ Button }}
+  />
 );
 
 test("a state with no figure has words only: nothing sent, an unknown size, an empty chat", async () => {
-  for (const [read, sentence] of [
+  for (const [read, words] of [
     [context({ basis: "not_measured" }), /^Nothing has been sent/],
-    [context({ used_tokens: 10 }, {}, {}), /^10 tokens used/],
+    [context({ used_tokens: 10 }, {}, {}), /^10 tokens/],
     [measured(0), /^0 of 10,000/],
   ] as const) {
     const screen = await render(meter(read));
-    await expect.element(screen.getByText(sentence)).toBeVisible();
+    await expect.element(screen.getByText(words)).toBeVisible();
     expect(screen.container.querySelector("[aria-hidden]")).toBeNull();
     await screen.unmount();
   }
 });
 
-test("a figure is its sentence, and a bar that is only its picture, which assistive technology skips", async () => {
+test("the bar is only the figure's picture, which assistive technology skips", async () => {
   const screen = await render(meter(measured(0.4)));
-  await expect.element(screen.getByText("4,000 of 10,000 tokens used (40%).")).toBeVisible();
+  await expect.element(screen.getByText("4,000 of 10,000 tokens")).toBeVisible();
   const bar = screen.container.querySelector<HTMLElement>("[aria-hidden] > div > [style]");
   expect(bar?.style.transform).toBe("scaleX(0.4)");
   expect(screen.container.querySelector("[role], meter, [aria-live]")).toBeNull();

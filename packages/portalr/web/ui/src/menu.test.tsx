@@ -52,36 +52,3 @@ test("an icon menu is an overflow: its items hold a state, shown checked, and ch
   expect(thumb).toHaveBeenCalledOnce();
   await expect.element(screen.getByRole("menu")).not.toBeInTheDocument();
 });
-
-test("a note above the actions is said, not an action: text the menu is described by", async () => {
-  const share = vi.fn();
-  const screen = await render(
-    <Menu
-      label="Chat actions"
-      icon={glyphs.more}
-      items={[{ label: "Share…", onSelect: share }]}
-      note={<p id="said">About 40% of the room</p>}
-      describedBy="said"
-    />,
-  );
-  await screen.getByRole("button", { name: "Chat actions" }).click();
-  const menu = screen.getByRole("menu");
-  await expect.element(menu).toHaveAttribute("aria-describedby", "said");
-  await expect.element(menu.getByText("About 40% of the room")).toBeVisible();
-  await expect.element(menu.getByRole("menuitem")).toHaveLength(1);
-  await expect.element(menu.getByRole("separator")).toBeInTheDocument();
-  await menu.getByRole("menuitem", { name: "Share…" }).click();
-  expect(share).toHaveBeenCalledOnce();
-});
-
-test("a menu with no note has no separator", async () => {
-  const screen = await render(
-    <Menu
-      label="Chat actions"
-      icon={glyphs.more}
-      items={[{ label: "Share…", onSelect: vi.fn() }]}
-    />,
-  );
-  await screen.getByRole("button", { name: "Chat actions" }).click();
-  expect(screen.getByRole("menu").element().querySelector("[role=separator]")).toBeNull();
-});

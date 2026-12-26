@@ -2,12 +2,9 @@ import {
   type Artifactr,
   type ArtifactrV1,
   allowedIn,
-  changedAccess,
-  type GrantrApi,
   thumbs,
   useMe,
   usePeople,
-  workspaceOf,
 } from "@portalr/client";
 import {
   Alert,
@@ -44,25 +41,15 @@ import {
   useLoaded,
   type Waiting,
 } from "@portalr/ui";
-import {
-  type UseSuspenseQueryOptions,
-  useSuspenseQueries,
-  useSuspenseQuery,
-} from "@tanstack/react-query";
-import { CatchBoundary, createFileRoute, Link, useRouterState } from "@tanstack/react-router";
-import {
-  type ReactNode,
-  Suspense,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { author, unnamedPeople } from "../../../../../../../author";
+import { prefetchAccess } from "../../../../../../../chat-access";
 import { useChatModel } from "../../../../../../../chat-model";
 import { AnsweredBy, ChatOptions, loadSize } from "../../../../../../../chat-options";
 import { standing, useChatSize, useCompacting } from "../../../../../../../chat-standing";
+import { ChatTop } from "../../../../../../../chat-top";
 import { NativeProposal } from "../../../../../../../files";
 import { NATIVE } from "../../../../../../../native";
 import type { Refusal } from "../../../../../../../on-demand/full-chat";
@@ -70,10 +57,8 @@ import { fullOf, loadFull, usePosting } from "../../../../../../../posting";
 import { RENDERERS } from "../../../../../../../renderers";
 import { RuleProposal } from "../../../../../../../rule-proposal";
 import { markSeen } from "../../../../../../../seen";
-import { ShareDialog } from "../../../../../../../share-dialog";
 import { ThreadArtifact } from "../../../../../../../thread-artifact";
 import { type Asking, RETRY_TAKEN, retryOf, threadLog } from "../../../../../../../thread-log";
-import { type Fill, ThreadMenu } from "../../../../../../../thread-menu";
 import { Uploader } from "../../../../../../../upload";
 import { Connection, useStream, useWorkspace } from "../../../../../../../workspace";
 
@@ -93,16 +78,8 @@ const ACTIONS = [
   "grantr:restrict",
 ] as const;
 
-/** Listing a workspace's grants, and its restrictions, is asked on the workspace. */
-const LISTS = ["grantr:grant", "grantr:restrict"] as const;
-
-/** Listing the tenant's members, to share with any of them, is asked on the tenant. */
-const MEMBERS = ["grantr:add_member"] as const;
-
 const threadOf = (workspace: string, thread: string) =>
   ({ kind: "thread", workspace, id: thread }) as const;
-
-const TENANT = { kind: "tenant" } as const;
 
 /** From this width a thread's artifact, and an approval, sit beside it (portalr ADR-0087). */
 const SPLIT = "(min-width: 1100px)";
@@ -127,44 +104,10 @@ export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/threads/$t
     const { queries, queryClient } = context;
     const checks = allowedIn(queries, tenant, threadOf(workspace, thread), ACTIONS);
     const allowed = checks.select(await queryClient.ensureQueryData(checks));
-    if (allowed.has("grantr:grant") || allowed.has("grantr:restrict")) {
-      await prefetchAccess(context, tenant, workspace);
-    }
+    await prefetchAccess(context, tenant, workspace, allowed);
   },
   component: Chat,
 });
-
-type Context = ReturnType<typeof Route.useRouteContext>;
-
-/** What the access subtree reads, read ahead, as far as grantr allows; it never throws. */
-async function prefetchAccess({ queries, queryClient }: Context, tenant: string, ws: string) {
-  const lists = allowedIn(queries, tenant, workspaceOf(ws), LISTS);
-  const members = allowedIn(queries, tenant, TENANT, MEMBERS);
-  const [inWorkspace, inTenant] = await Promise.all([
-    queryClient.ensureQueryData(lists).then(lists.select),
-    queryClient.ensureQueryData(members).then(members.select),
-  ]).catch(() => [new Set<string>(), new Set<string>()]);
-  await Promise.all(
-    readsFor(queries, tenant, ws, inWorkspace, inTenant).map(
-      (read) => read && queryClient.prefetchQuery(read),
-    ),
-  );
-}
-
-/** The access reads grantr allows: the workspace's grants and restrictions, and the members. */
-function readsFor(
-  queries: Context["queries"],
-  tenant: string,
-  ws: string,
-  inWorkspace: ReadonlySet<string>,
-  inTenant: ReadonlySet<string>,
-) {
-  return [
-    inWorkspace.has("grantr:grant") ? queries.grantr.grants(tenant, ws) : null,
-    inWorkspace.has("grantr:restrict") ? queries.grantr.restrictions(tenant, ws) : null,
-    inTenant.has("grantr:add_member") ? queries.grantr.members(tenant) : null,
-  ] as const;
-}
 
 function Chat() {
   const { tenant, workspace, thread: id } = Route.useParams();
@@ -363,12 +306,11 @@ function Chat() {
   const approvals = active.flatMap((run) =>
     run.requests.flatMap((request) => (request.kind === "approval" ? [{ run, request }] : [])),
   );
-  const beside = wide
-    ? inline.reduce<(typeof inline)[number] | undefined>(
-        (latest, artifact) => (latest && latest.seq > artifact.seq ? latest : artifact),
-        undefined,
-      )
-    : undefined;
+  const latest = inline.reduce<(typeof inline)[number] | undefined>(
+    (newest, artifact) => (newest && newest.seq > artifact.seq ? newest : artifact),
+    undefined,
+  );
+  const beside = wide ? latest : undefined;
   const split = beside !== undefined || (wide && approvals.length > 0);
 
   const give = (message: Artifactr.Message) => (up: boolean, comment: string | null) =>
@@ -586,274 +528,263 @@ function Chat() {
       aria-labelledby="thread"
       data-portalr-replay="block"
       // The composer at the window's foot, under however few messages (portalr ADR-0087).
-      className={`flex min-w-0 flex-1 flex-col gap-6 ${split ? "" : "mx-auto w-full max-w-190"}`}
+      className="flex min-w-0 flex-1 flex-col gap-6"
     >
-      <PageHeader
-        title={thread.title || "Untitled"}
+      <ChatTop
+        key={id}
         id="thread"
-        actions={
-          (allowed.has("grantr:grant") || allowed.has("grantr:restrict")) && (
-            <CatchBoundary
-              getResetKey={() => id}
-              errorComponent={() => (
-                <Alert tone="error">Who has access to it couldn't be read.</Alert>
-              )}
-            >
-              <Suspense fallback={null}>
-                <Access
-                  tenant={tenant}
-                  workspace={workspace}
-                  thread={id}
-                  allowed={allowed}
-                  fill={{ size, offered: chosen.offered, onOpen: look }}
-                />
-              </Suspense>
-            </CatchBoundary>
-          )
-        }
+        title={thread.title || "Untitled"}
+        tenant={tenant}
+        workspace={workspace}
+        thread={id}
+        allowed={allowed}
+        file={beside ? undefined : latest}
       />
-      <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the chat" />
-      <Messages>
-        {log.map((entry) => {
-          switch (entry.kind) {
-            case "message":
-              return (
-                <Message
-                  key={entry.message.id}
-                  message={entry.message}
-                  author={author(entry.message.actor, me, names)}
-                  mine={entry.message.actor.kind === "user" && entry.message.actor.id === me}
-                  thumbs={thumbs(entry.message.feedback, me)}
-                  {...(entry.message.runId !== null && { onThumbs: give(entry.message) })}
-                />
-              );
-            case "tools":
-              return (
-                <RunSteps
-                  key={entry.tools[0]?.[0]}
-                  tools={entry.tools}
-                  running={entry.run.status === "running"}
-                />
-              );
-            case "question":
-              // One that waits is in the tray, until it is answered.
-              return waitsFor(entry) ? null : (
-                <li
-                  key={entry.question.request.tool_call_id}
-                  id={`request-${entry.question.request.tool_call_id}`}
-                  tabIndex={-1}
-                  className="outline-none"
-                >
-                  {questions(entry)}
-                </li>
-              );
-            case "proposal":
-              return <ProposalLine key={entry.proposal.id} proposal={entry.proposal} />;
-            case "artifact":
-              return entry.artifact === beside ? null : (
-                <ThreadArtifact
-                  key={entry.updatedBy ? `call:${entry.updatedBy}` : `art:${entry.artifact.id}`}
-                  context={context}
-                  me={me}
-                  tenant={tenant}
-                  workspace={workspace}
-                  artifact={entry.artifact}
-                  fired={firedOf(Object.values(proposals), entry.artifact.id)}
-                  waiting={waitingOn(entry.artifact.id)}
-                  {...(entry.superseded && { superseded: entry.superseded })}
-                />
-              );
-            case "partial":
-              return [
-                (entry.run.text !== "" || entry.run.live.thinking !== "") && (
-                  <Streaming
-                    key={`${entry.run.id}-partial`}
-                    text={entry.run.text}
-                    live={entry.run.live}
-                    ended={entry.run.status}
-                    author="Assistant"
+      <div className={`flex flex-1 flex-col gap-6 ${split ? "" : "mx-auto w-full max-w-190"}`}>
+        <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the chat" />
+        <Messages>
+          {log.map((entry) => {
+            switch (entry.kind) {
+              case "message":
+                return (
+                  <Message
+                    key={entry.message.id}
+                    message={entry.message}
+                    author={author(entry.message.actor, me, names)}
+                    mine={entry.message.actor.kind === "user" && entry.message.actor.id === me}
+                    thumbs={thumbs(entry.message.feedback, me)}
+                    {...(entry.message.runId !== null && { onThumbs: give(entry.message) })}
                   />
-                ),
-                // A line of the log, which announces it: the one end nothing else says, as the
-                // status mark and word the Runs page shows (portalr ADR-0085).
-                entry.run.status === "stopped" && (
-                  <li key={`${entry.run.id}-stopped`} className="self-start">
-                    <StatusBadge tone="stopped">Stopped</StatusBadge>
+                );
+              case "tools":
+                return (
+                  <RunSteps
+                    key={entry.tools[0]?.[0]}
+                    tools={entry.tools}
+                    running={entry.run.status === "running"}
+                  />
+                );
+              case "question":
+                // One that waits is in the tray, until it is answered.
+                return waitsFor(entry) ? null : (
+                  <li
+                    key={entry.question.request.tool_call_id}
+                    id={`request-${entry.question.request.tool_call_id}`}
+                    tabIndex={-1}
+                    className="outline-none"
+                  >
+                    {questions(entry)}
                   </li>
-                ),
-              ];
-            case "failed":
-              return (
-                <RunFailed
-                  key={entry.run.id}
-                  reason={entry.run.reason}
-                  // What it failed with, which may name the reader's own words, is its author's.
-                  error={entry.run.actsFor === me ? entry.run.error : null}
-                  // One that failed while the page was open is announced, whoever started it.
-                  live={(atLoad?.id === id && (entry.run.ended ?? 0) > atLoad.seq) || undefined}
-                  {...(retry?.run === entry.run.id &&
-                    (retry.id === null
-                      ? { retryRefused: RETRY_TAKEN }
-                      : { onRetry: () => send(retry.content, retry.id) }))}
-                />
-              );
-            default:
-              return entry satisfies never;
-          }
-        })}
-        {posting.map(({ id: posted, content, unsent }) => (
-          <Message
-            key={posted}
-            message={{
-              id: posted,
-              seq: snapshot.seq,
-              actor: { kind: "user", id: me },
-              content,
-              kind: "message",
-              runId: null,
-              feedback: [],
-            }}
-            author="You"
-            mine
-            sending
-            {...(unsent && { onSendAgain: () => send(content, posted) })}
-          />
-        ))}
-        {active
-          .filter((run) => run.status === "running")
-          .map((run) => (
-            <Streaming key={run.id} text={run.text} live={run.live} author="Assistant" />
-          ))}
-      </Messages>
-      {active.map((run) => (
-        // In the thread's own flow, so a waiting approval's card can hold the window's foot.
-        <div key={run.id} className="contents">
-          {(!canPost || run.status !== "running") && strip(run)}
-          {focused && <AnsweredBy offered={chosen.offered} run={run} />}
-          {[
-            // An approval waits in its own card, which holds the window's foot (ADR-0085).
-            ...run.requests
-              .filter((request) => request.kind === "approval" && !split)
-              .map((request) => ({ request, by: undefined })),
-            // A form stays where it was asked once it is answered, until its run ends, and says by whom.
-            ...run.answered
-              .filter(({ request }) => request.tool_name === ASK_FORM)
-              .map(({ request, actor }) => ({ request, by: author(actor, me, names) })),
-          ].map(({ request, by }) => asked(run, request, by))}
-        </div>
-      ))}
-      {canPost && (
-        // While an approval waits in the column, the dock stays in the flow under it, so it never
-        // covers Deny and Approve (portalr ADR-0087).
-        <ComposerDock
-          className={`mt-auto flex flex-col gap-2 ${approvals.length > 0 && !split ? "static" : ""}`}
-        >
-          <Tray waiting={waiting} reach={arrived ? latestRequest?.tool_call_id : undefined} />
-          {active.filter((run) => run.status === "running").map(strip)}
-          {full?.thread === id && full.model === model && (
-            <full.card.FullChat
-              key={full.nth}
-              refusal={full.refusal}
-              changed={thread.resized > full.resized}
-              place={place}
-              onRoom={(command) => stream.send({ ...command, thread_id: id })}
-              onDone={toWords}
-              // With the words, which the Threads page's composer then has.
-              newChat={
-                <ButtonLink
-                  size="sm"
-                  render={
-                    <Link
-                      to="/t/$tenant/w/$workspace"
-                      params={{ tenant, workspace }}
-                      hash="new"
-                      // This page is under it, and isn't it.
-                      activeOptions={{ exact: true }}
-                    />
-                  }
-                  onClick={() =>
-                    moveDraft(
-                      `${tenant}/${user}/${id}`,
-                      `${tenant}/${user}/${workspace}`,
-                      full.content,
-                    )
-                  }
-                >
-                  New chat
-                </ButtonLink>
-              }
-              parts={{ Alert, Button }}
-            />
-          )}
-          {near && sizing && full?.thread !== id && (
-            <sizing.Nearing
-              stands={stands}
-              compacting={compacting}
-              onCompact={compacts}
-              onRest={toWords}
-              parts={{ Button }}
-            />
-          )}
-          {/* The composer's first focus reads the models (portalr ADR-0086). */}
-          <div className="contents" ref={composer}>
-            <Composer
-              onSend={send}
-              onFiles={setDropped}
-              // Each thread's words are its own: another thread's page starts with its draft.
-              key={id}
-              draft={`${tenant}/${user}/${id}`}
-              attach={
-                <Uploader
-                  context={context}
-                  tenant={tenant}
-                  workspace={workspace}
-                  thread={id}
-                  attach
-                  files={dropped}
-                />
-              }
-              options={
-                <>
-                  <ChatOptions
-                    models={chosen}
-                    running={active.length > 0}
-                    mode={thread.mode}
-                    live={snapshot.status === "live"}
-                    size={size}
-                    onMode={setMode}
-                    compacting={compacting}
-                    onCompact={compacts}
-                    onLimit={
-                      allowed.has("artifactr:set_thread_setting")
-                        ? (command) => stream.send({ ...command, thread_id: id })
-                        : undefined
-                    }
-                    onOpen={look}
+                );
+              case "proposal":
+                return <ProposalLine key={entry.proposal.id} proposal={entry.proposal} />;
+              case "artifact":
+                return entry.artifact === beside ? null : (
+                  <ThreadArtifact
+                    key={entry.updatedBy ? `call:${entry.updatedBy}` : `art:${entry.artifact.id}`}
+                    context={context}
+                    me={me}
+                    tenant={tenant}
+                    workspace={workspace}
+                    artifact={entry.artifact}
+                    fired={firedOf(Object.values(proposals), entry.artifact.id)}
+                    waiting={waitingOn(entry.artifact.id)}
+                    {...(entry.superseded && { superseded: entry.superseded })}
                   />
-                  {/* A phone's thumb bar: the request's next step, at the row's end (portalr ADR-0082). */}
-                  {latestRequest !== undefined && (
-                    <ThumbBar target={`request-${latestRequest.tool_call_id}`} />
-                  )}
-                </>
-              }
+                );
+              case "partial":
+                return [
+                  (entry.run.text !== "" || entry.run.live.thinking !== "") && (
+                    <Streaming
+                      key={`${entry.run.id}-partial`}
+                      text={entry.run.text}
+                      live={entry.run.live}
+                      ended={entry.run.status}
+                      author="Assistant"
+                    />
+                  ),
+                  // A line of the log, which announces it: the one end nothing else says, as the
+                  // status mark and word the Runs page shows (portalr ADR-0085).
+                  entry.run.status === "stopped" && (
+                    <li key={`${entry.run.id}-stopped`} className="self-start">
+                      <StatusBadge tone="stopped">Stopped</StatusBadge>
+                    </li>
+                  ),
+                ];
+              case "failed":
+                return (
+                  <RunFailed
+                    key={entry.run.id}
+                    reason={entry.run.reason}
+                    // What it failed with, which may name the reader's own words, is its author's.
+                    error={entry.run.actsFor === me ? entry.run.error : null}
+                    // One that failed while the page was open is announced, whoever started it.
+                    live={(atLoad?.id === id && (entry.run.ended ?? 0) > atLoad.seq) || undefined}
+                    {...(retry?.run === entry.run.id &&
+                      (retry.id === null
+                        ? { retryRefused: RETRY_TAKEN }
+                        : { onRetry: () => send(retry.content, retry.id) }))}
+                  />
+                );
+              default:
+                return entry satisfies never;
+            }
+          })}
+          {posting.map(({ id: posted, content, unsent }) => (
+            <Message
+              key={posted}
+              message={{
+                id: posted,
+                seq: snapshot.seq,
+                actor: { kind: "user", id: me },
+                content,
+                kind: "message",
+                runId: null,
+                feedback: [],
+              }}
+              author="You"
+              mine
+              sending
+              {...(unsent && { onSendAgain: () => send(content, posted) })}
             />
+          ))}
+          {active
+            .filter((run) => run.status === "running")
+            .map((run) => (
+              <Streaming key={run.id} text={run.text} live={run.live} author="Assistant" />
+            ))}
+        </Messages>
+        {active.map((run) => (
+          // In the thread's own flow, so a waiting approval's card can hold the window's foot.
+          <div key={run.id} className="contents">
+            {(!canPost || run.status !== "running") && strip(run)}
+            {focused && <AnsweredBy offered={chosen.offered} run={run} />}
+            {[
+              // An approval waits in its own card, which holds the window's foot (ADR-0085).
+              ...run.requests
+                .filter((request) => request.kind === "approval" && !split)
+                .map((request) => ({ request, by: undefined })),
+              // A form stays where it was asked once it is answered, until its run ends, and says by whom.
+              ...run.answered
+                .filter(({ request }) => request.tool_name === ASK_FORM)
+                .map(({ request, actor }) => ({ request, by: author(actor, me, names) })),
+            ].map(({ request, by }) => asked(run, request, by))}
           </div>
-        </ComposerDock>
-      )}
-      {!canPost && <Tray waiting={waiting} />}
-      {snapshot.status !== "closed" && !allowed.has("artifactr:post_message") && (
-        <>
-          {/* Who may set the mode but not post has it on its own, where the composer would be. */}
-          {setMode && (
-            <ModeSwitch
-              mode={thread.mode}
-              disabled={snapshot.status !== "live"}
-              onChange={setMode}
-            />
-          )}
-          <Uploader context={context} tenant={tenant} workspace={workspace} thread={id} />
-        </>
-      )}
+        ))}
+        {canPost && (
+          // While an approval waits in the column, the dock stays in the flow under it, so it never
+          // covers Deny and Approve (portalr ADR-0087).
+          <ComposerDock
+            pinned={approvals.length === 0 || split}
+            className="mt-auto flex flex-col gap-2"
+          >
+            <Tray waiting={waiting} reach={arrived ? latestRequest?.tool_call_id : undefined} />
+            {active.filter((run) => run.status === "running").map(strip)}
+            {full?.thread === id && full.model === model && (
+              <full.card.FullChat
+                key={full.nth}
+                refusal={full.refusal}
+                changed={thread.resized > full.resized}
+                place={place}
+                onRoom={(command) => stream.send({ ...command, thread_id: id })}
+                onDone={toWords}
+                // With the words, which the Threads page's composer then has.
+                newChat={
+                  <ButtonLink
+                    size="sm"
+                    render={
+                      <Link
+                        to="/t/$tenant/w/$workspace"
+                        params={{ tenant, workspace }}
+                        hash="new"
+                        // This page is under it, and isn't it.
+                        activeOptions={{ exact: true }}
+                      />
+                    }
+                    onClick={() =>
+                      moveDraft(
+                        `${tenant}/${user}/${id}`,
+                        `${tenant}/${user}/${workspace}`,
+                        full.content,
+                      )
+                    }
+                  >
+                    New chat
+                  </ButtonLink>
+                }
+                parts={{ Alert, Button }}
+              />
+            )}
+            {near && sizing && full?.thread !== id && (
+              <sizing.Nearing
+                stands={stands}
+                compacting={compacting}
+                onCompact={compacts}
+                onRest={toWords}
+                parts={{ Button }}
+              />
+            )}
+            {/* The composer's first focus reads the models (portalr ADR-0086). */}
+            <div className="contents" ref={composer}>
+              <Composer
+                onSend={send}
+                onFiles={setDropped}
+                // Each thread's words are its own: another thread's page starts with its draft.
+                key={id}
+                draft={`${tenant}/${user}/${id}`}
+                attach={
+                  <Uploader
+                    context={context}
+                    tenant={tenant}
+                    workspace={workspace}
+                    thread={id}
+                    attach
+                    files={dropped}
+                  />
+                }
+                options={
+                  <>
+                    <ChatOptions
+                      models={chosen}
+                      running={active.length > 0}
+                      mode={thread.mode}
+                      live={snapshot.status === "live"}
+                      size={size}
+                      onMode={setMode}
+                      compacting={compacting}
+                      onCompact={compacts}
+                      onLimit={
+                        allowed.has("artifactr:set_thread_setting")
+                          ? (command) => stream.send({ ...command, thread_id: id })
+                          : undefined
+                      }
+                      onOpen={look}
+                    />
+                    {/* A phone's thumb bar: the request's next step, at the row's end (portalr ADR-0082). */}
+                    {latestRequest !== undefined && (
+                      <ThumbBar target={`request-${latestRequest.tool_call_id}`} />
+                    )}
+                  </>
+                }
+              />
+            </div>
+          </ComposerDock>
+        )}
+        {!canPost && <Tray waiting={waiting} />}
+        {snapshot.status !== "closed" && !allowed.has("artifactr:post_message") && (
+          <>
+            {/* Who may set the mode but not post has it on its own, where the composer would be. */}
+            {setMode && (
+              <ModeSwitch
+                mode={thread.mode}
+                disabled={snapshot.status !== "live"}
+                onChange={setMode}
+              />
+            )}
+            <Uploader context={context} tenant={tenant} workspace={workspace} thread={id} />
+          </>
+        )}
+      </div>
     </section>
   );
   return split ? (
@@ -884,181 +815,6 @@ function Chat() {
     </div>
   ) : (
     chat
-  );
-}
-
-/** A read where grantr allows it, or null without a request where it doesn't. */
-function Read<T>({
-  options,
-  children,
-}: {
-  options: UseSuspenseQueryOptions<T, Error, T, readonly unknown[]> | null;
-  children: (data: T | null) => ReactNode;
-}) {
-  return options === null ? children(null) : <Reading options={options}>{children}</Reading>;
-}
-
-function Reading<T>({
-  options,
-  children,
-}: {
-  options: UseSuspenseQueryOptions<T, Error, T, readonly unknown[]>;
-  children: (data: T) => ReactNode;
-}) {
-  return children(useSuspenseQuery(options).data);
-}
-
-/**
- * The thread's menu and its sharing, for whoever grantr lets grant or restrict on it. Its lists
- * are read where grantr allows them: the workspace's grants and restrictions on the workspace,
- * and the tenant's members on the tenant.
- */
-function Access({
-  tenant,
-  workspace,
-  thread,
-  allowed,
-  fill,
-}: {
-  tenant: string;
-  workspace: string;
-  thread: string;
-  allowed: ReadonlySet<string>;
-  /** How full the chat is, said in the menu. */
-  fill: Fill;
-}) {
-  const { queries } = Route.useRouteContext();
-  const [inWorkspace, inTenant] = useSuspenseQueries({
-    queries: [
-      allowedIn(queries, tenant, workspaceOf(workspace), LISTS),
-      allowedIn(queries, tenant, TENANT, MEMBERS),
-    ],
-  }).map((answer) => answer.data);
-  const [grants, restrictions, members] = readsFor(
-    queries,
-    tenant,
-    workspace,
-    inWorkspace ?? new Set(),
-    inTenant ?? new Set(),
-  );
-  return (
-    <Read<Grant[]> options={grants}>
-      {(granted) => (
-        <Read<Resource[]> options={restrictions}>
-          {(restricted) => (
-            <Read<Member[]> options={members}>
-              {(listed) => (
-                <Sharing
-                  tenant={tenant}
-                  workspace={workspace}
-                  thread={thread}
-                  allowed={allowed}
-                  granted={granted}
-                  restricted={restricted}
-                  members={listed}
-                  fill={fill}
-                />
-              )}
-            </Read>
-          )}
-        </Read>
-      )}
-    </Read>
-  );
-}
-
-type Grant = GrantrApi.components["schemas"]["Grant"];
-type Resource = GrantrApi.components["schemas"]["Resource"];
-type Member = GrantrApi.components["schemas"]["Member"];
-
-/** The menu, the restriction it shows, and the sharing dialog, over what was read. */
-function Sharing({
-  tenant,
-  workspace,
-  thread,
-  allowed,
-  granted,
-  restricted,
-  members,
-  fill,
-}: {
-  tenant: string;
-  workspace: string;
-  thread: string;
-  allowed: ReadonlySet<string>;
-  granted: readonly Grant[] | null;
-  restricted: readonly Resource[] | null;
-  members: readonly Member[] | null;
-  fill: Fill;
-}) {
-  const { commands, queryClient, queries, config } = Route.useRouteContext();
-  const [sharing, setSharing] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const on = threadOf(workspace, thread);
-  const held =
-    granted?.filter((grant) => grant.on.kind === "thread" && grant.on.id === thread) ?? null;
-  const isRestricted =
-    allowed.has("grantr:restrict") && restricted !== null
-      ? restricted.some((item) => item.kind === "thread" && item.id === thread)
-      : null;
-  // The people it may be shared with: those with a role in the workspace, and, for whoever may
-  // list them, the tenant's members; less those who hold a role on it already.
-  const holding = new Set(
-    (held ?? []).flatMap((grant) => (grant.to.kind === "user" ? [grant.to.id] : [])),
-  );
-  const people = [
-    ...new Set([
-      ...(granted ?? []).flatMap((grant) =>
-        grant.on.kind === "workspace" && grant.to.kind === "user" ? [grant.to.id] : [],
-      ),
-      ...(members ?? []).flatMap((member) => (member.kind === "user" ? [member.id] : [])),
-    ]),
-  ]
-    .filter((person) => !holding.has(person))
-    .sort();
-  const names = usePeople(queries, config.people, tenant, [
-    ...people,
-    ...(held ?? []).flatMap((grant) => (grant.to.kind === "user" ? [grant.to.id] : [])),
-  ]);
-  /** A change to access, done or not, after which grantr's answers in the tenant are read again. */
-  const changed = <A,>(answer: Promise<A>) => changedAccess(queryClient, tenant, answer);
-  const canShare = allowed.has("grantr:grant");
-  return (
-    <div className="flex items-center gap-2">
-      {isRestricted && (
-        <p className="text-muted text-xs">
-          Restricted<span className="sr-only"> to the people it's shared with</span>
-        </p>
-      )}
-      <ThreadMenu
-        restricted={isRestricted}
-        triggerRef={trigger}
-        fill={fill}
-        onRestrict={() =>
-          changed(commands.grantr.restrict(tenant, { on, restricted: !isRestricted }))
-        }
-        onShare={canShare ? () => setSharing(true) : null}
-      />
-      {canShare && (
-        <ShareDialog
-          open={sharing}
-          onOpenChange={setSharing}
-          grants={held}
-          people={people}
-          names={names}
-          canRevoke={allowed.has("grantr:revoke")}
-          finalFocus={trigger}
-          onGrant={(person, role) =>
-            changed(commands.grantr.grant(tenant, { role, on, to: { kind: "user", id: person } }))
-          }
-          onRevoke={(grant) =>
-            changed(
-              commands.grantr.revoke(tenant, { role: grant.role, on: grant.on, to: grant.to }),
-            )
-          }
-        />
-      )}
-    </div>
   );
 }
 

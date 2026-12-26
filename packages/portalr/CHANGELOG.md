@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.31.0...portalr-v0.32.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** the portal says chats, files and automations ([#1765](https://github.com/alexnodeland/lattice/issues/1765)) ([ad9a2da](https://github.com/alexnodeland/lattice/commit/ad9a2dac8cc716950d6dc73347cd7366124cb866))
+
 ## [0.31.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.30.1...portalr-v0.31.0) (2026-12-26)
 
 

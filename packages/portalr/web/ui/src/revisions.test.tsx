@@ -114,10 +114,10 @@ test("an app's revision: its title and summary as text, then its Changes, Source
   await expect
     .element(latest.getByRole("tab", { name: "Changes" }))
     .toHaveAttribute("aria-selected", "true");
-  // The chosen tab is underlined in the working colour; the others aren't.
-  const edge = (name: string) =>
-    getComputedStyle(latest.getByRole("tab", { name }).element()).borderBottomColor;
-  expect(edge("Changes")).not.toBe(edge("Source"));
+  // The chosen tab is raised off the track, in the heavier weight; the others aren't.
+  const look = (name: string) => getComputedStyle(latest.getByRole("tab", { name }).element());
+  expect(look("Changes").backgroundColor).not.toBe(look("Source").backgroundColor);
+  expect(Number(look("Changes").fontWeight)).toBeGreaterThan(Number(look("Source").fontWeight));
   // The title's words, and the HTML's lines, each said to a reader as added or removed.
   const html = latest.getByRole("region", { name: "Changes to the HTML" });
   await expect

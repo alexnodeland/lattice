@@ -2,7 +2,7 @@
 
 Admin, at `/portalr/admin/`, is the UI for a tenant's **owners and admins**: who has access, what changed, what people thought of the agent, what it costs, and what it did. An editor or a viewer who opens it is told there is no access. Operators have areas of their own, in [the runbook](operators.md).
 
-Every area shows only where grantr allows its read, and every read names its tenant. Each area's page opens with its own state: a tool that is down or isn't configured fails that area's cards alone, and says so in a notice, a shape beside its words ([ADR-0023](../adr/0023-admins-shell-and-home.md), [ADR-0039](../adr/0039-elevation-status-colour-states-and-density.md)). Admin is compact: a table's rows are 36px high, where the app's are 48px. A chart's figures are also a table, under **Show the figures**, for a keyboard or a screen reader.
+Every area shows only where grantr allows its read, and every read names its tenant. Each area's page opens with its own state: a tool that is down or isn't configured fails that area's cards alone, and says so in a notice, a shape beside its words ([ADR-0023](../adr/0023-admins-shell-and-home.md), [ADR-0039](../adr/0039-elevation-status-colour-states-and-density.md)). The rail has them in two groups: **Manage** (Access, Integrations, Settings) and **Watch** (Runs, Feedback, Usage, Adoption, Traces, Logs, Audit). What acts on a page, such as **Invite…**, **Filter…** or its window of days, is at the end of its title's line. Admin is compact: a table's rows are 36px high, where the app's are 48px. A chart's figures are also a table, under **Show the figures**, for a keyboard or a screen reader.
 
 !!! info "What each area needs"
 
@@ -10,7 +10,7 @@ Every area shows only where grantr allows its read, and every read names its ten
 
 ## Home
 
-Cards for the tenant: members, workspaces, feedback, failed turns and spend. Each is read on its own, and a card whose tool is unavailable or unconfigured says why and leaves the others. The spend card says **Near budget** at 80% of it and **Over budget** past it, each a word, a shape and a colour: gold, then red.
+Cards for the tenant: members, workspaces, feedback, failed turns and spend. A card opens the page that says more, where you may see it: failed turns opens Logs, with the last day's. Each is read on its own, and a card whose tool is unavailable or unconfigured says why and leaves the others; one that failed to load has **Try again**. The spend card says **Near budget** at 80% of it and **Over budget** past it, each a word, a shape and a colour: gold, then red.
 
 ## Access
 
@@ -59,7 +59,7 @@ People's thumbs per day, each evaluation's mean per day, each workspace's share 
 
 ## Usage
 
-Spend per day against the tenant's LiteLLM budget, each day against its share of it where there is a budget, and each workspace's part from its `tenant-workspace:` tag, in a window of at most 91 days. A day near its share (80% or more) or over it is a level of the tracker, named in its legend, and the one over is hatched, so colour is never the only cue.
+Spend per day against the tenant's LiteLLM budget, each day against its share of it where there is a budget, and each workspace's part from its `tenant-workspace:` tag, in a window of at most 91 days. A day's level is its height in the tracker, named in the legend: under its share, near it (80% or more), or over it. A day over its share is orange and hatched as well, so colour is never the only cue. Each workspace's share is a bar in its row, and **No workspace** is what no tag names.
 
 ## Traces
 

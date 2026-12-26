@@ -144,7 +144,9 @@ function Groups() {
         actions={(group) => (
           <>
             <Button variant="ghost" size="sm" onClick={() => void change(group.name)}>
-              Change<span className="sr-only"> {possessive(group.name)}</span> members
+              <span>
+                Change<span className="sr-only"> {possessive(group.name)}</span> members
+              </span>
             </Button>
             <ConfirmDialog
               label="Delete"

@@ -1,7 +1,8 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { Children, type ComponentProps, type ReactElement, type ReactNode, useId } from "react";
 import { cn } from "./cn";
+import { Heading } from "./heading";
 import { Icon } from "./icon";
 import type { Glyph } from "./icons";
 import { FEEDBACK, RING } from "./states";
@@ -12,6 +13,27 @@ export function SideNav({ label, children }: { label: string; children: ReactNod
     <nav aria-label={label}>
       <ul className="flex flex-col gap-0.5">{children}</ul>
     </nav>
+  );
+}
+
+/**
+ * Areas that belong together, under a quiet heading of their own, as the app's panel heads a
+ * `SideList` (portalr ADR-0114). A group of areas the reader has none of isn't there.
+ */
+export function NavGroup({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  if (Children.toArray(children).length === 0) {
+    return null;
+  }
+  return (
+    <li className="flex flex-col gap-1 pt-3">
+      <Heading level={2} look="note" id={id} className="ps-(--nav-pad-x)">
+        {label}
+      </Heading>
+      <ul aria-labelledby={id} className="flex flex-col gap-0.5">
+        {children}
+      </ul>
+    </li>
   );
 }
 

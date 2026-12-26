@@ -4,8 +4,6 @@ import {
   EmptyState,
   type LineReveal,
   LogList,
-  PageHeader,
-  SectionTitle,
   SegmentedFilter,
   TextField,
 } from "@portalr/ui";
@@ -21,10 +19,11 @@ import { Folded, Toolbar } from "../../../../folded";
 import { Health } from "../../../../health";
 import { healthWindow, LOG_RANGES, logWindow, type Shown, shownOf } from "../../../../logs";
 import { ReadFailed } from "../../../../read-failed";
+import { SectionTop, TitleLine, Top } from "../../../../title-line";
 import { ID_PATTERN } from "../../../../traces";
 import { Unanswered } from "../../../../unanswered";
 
-const HEADER = <PageHeader title="Logs" meta="What the application wrote, and how it is doing" />;
+const HEADER = <Top title="Logs" meta="What the application wrote, and how it is doing" />;
 
 /**
  * A tenant's logs from Loki, and its health from Prometheus, for whoever may read its telemetry.
@@ -143,13 +142,15 @@ function Body({ shown }: { shown: Required<Shown> }) {
         onWindow={(hours) => void navigate({ search: shownOf({ ...shown, health: hours }) })}
       />
       <section aria-labelledby="records" className="flex flex-col gap-4">
-        <SectionTitle id="records">Logs</SectionTitle>
-        <Filter shown={shown} />
-        <Records
-          reading={logs.data}
-          reveal={reveal}
-          filtered={shown.thread !== undefined || shown.run !== undefined}
-        />
+        <TitleLine>
+          <SectionTop id="records">Logs</SectionTop>
+          <Filter shown={shown} />
+          <Records
+            reading={logs.data}
+            reveal={reveal}
+            filtered={shown.thread !== undefined || shown.run !== undefined}
+          />
+        </TitleLine>
       </section>
     </div>
   );

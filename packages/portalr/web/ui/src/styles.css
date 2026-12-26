@@ -19,7 +19,6 @@
 @source not "./breadcrumbs.tsx";
 @source not "./integration-list.tsx";
 @source not "./log-list.tsx";
-@source not "./tab-nav.tsx";
 @source not "./trace-view.tsx";
 @source not "./tracker.tsx";
 @source not "./error-state.tsx";
@@ -217,6 +216,15 @@
   margin: -0.5rem -0.25rem;
   padding: 0.5rem 0.25rem;
   mask-image: linear-gradient(transparent, black 0.5rem, black calc(100% - 0.5rem), transparent);
+}
+
+/* A fill hatched over by the surface, so it is told from the fills beside it without its colour. */
+@utility as-hatched {
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0 3px,
+    color-mix(in srgb, transparent, var(--surface) calc(var(--chart-hatched) * 100%)) 3px 6px
+  );
 }
 
 /*

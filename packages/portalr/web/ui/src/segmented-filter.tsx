@@ -14,21 +14,23 @@ export type Segment<V extends string> = {
 
 /** The track, and one part of it, which a switch between pages takes too (`page-switch.tsx`). */
 export const TRACK =
-  "inline-flex gap-0.5 self-start rounded-(--segmented-radius) border border-transparent bg-subtle p-(--segmented-pad)";
+  "inline-flex gap-0.5 self-start rounded-(--segmented-radius) border border-transparent bg-subtle p-(--segmented-pad) forced-colors:[&_:is([data-checked],[aria-current=page],[aria-selected=true]):not(:focus-visible)]:outline-(length:--focus-width) forced-colors:[&_:is([data-checked],[aria-current=page],[aria-selected=true]):not(:focus-visible)]:-outline-offset-(--focus-width) forced-colors:[&_:is([data-checked],[aria-current=page],[aria-selected=true]):not(:focus-visible)]:outline-solid forced-colors:[&_:is([data-checked],[aria-current=page],[aria-selected=true]):not(:focus-visible)]:outline-system-highlight";
 export const PART =
   "inline-flex items-center gap-1.5 rounded-(--segmented-item-radius) px-(--segmented-item-pad-x) py-(--segmented-item-pad-y) font-medium text-muted";
 
-/** On one line, from edge to edge of a narrow page, with the chosen segment in the middle. */
-function OneLine({ value, children }: { value: string; children: ReactNode }) {
+/**
+ * On one line, from edge to edge of a narrow page, with the part `chosen` selects in the middle:
+ * a segment here, and the page open in a `PageSwitch`.
+ */
+export function OneLine({ chosen, children }: { chosen: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   // Moved by its own scroll, never `scrollIntoView`, which would move the page as well.
   useLayoutEffect(() => {
-    const chosen = box.current?.querySelector<HTMLElement>(`[data-value="${CSS.escape(value)}"]`);
-    if (box.current && chosen) {
-      box.current.scrollLeft =
-        chosen.offsetLeft - (box.current.clientWidth - chosen.offsetWidth) / 2;
+    const part = box.current?.querySelector<HTMLElement>(chosen);
+    if (box.current && part) {
+      box.current.scrollLeft = part.offsetLeft - (box.current.clientWidth - part.offsetWidth) / 2;
     }
-  }, [value]);
+  }, [chosen]);
   return (
     <div
       ref={box}
@@ -129,7 +131,7 @@ export function SegmentedFilter<V extends string>({
   );
   if (!written.showLabel) {
     const named = group({ "aria-label": written.label });
-    return line ? <OneLine value={value}>{named}</OneLine> : named;
+    return line ? <OneLine chosen={`[data-value="${CSS.escape(value)}"]`}>{named}</OneLine> : named;
   }
   return (
     <FieldGroup label={written.label} hint={written.hint} error={written.error ?? null}>

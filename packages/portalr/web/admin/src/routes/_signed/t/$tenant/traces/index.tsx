@@ -6,8 +6,7 @@ import {
   duration,
   EmptyState,
   ItemTable,
-  Moment,
-  PageHeader,
+  Minute,
   SegmentedFilter,
   TextField,
   TextLink,
@@ -23,6 +22,7 @@ import { type FormEvent, useState } from "react";
 import { opening } from "../../../../../access";
 import { Folded, Toolbar } from "../../../../../folded";
 import { ReadFailed } from "../../../../../read-failed";
+import { Top } from "../../../../../title-line";
 import {
   ID_PATTERN,
   RANGES,
@@ -33,7 +33,7 @@ import {
 } from "../../../../../traces";
 import { Unanswered } from "../../../../../unanswered";
 
-const HEADER = <PageHeader title="Traces" meta="What the agents did, step by step" />;
+const HEADER = <Top title="Traces" meta="What the agents did, step by step" />;
 
 /**
  * A tenant's traces from Tempo, for whoever may read its telemetry: the newest first, in the last
@@ -153,7 +153,7 @@ function Traces() {
           {
             key: "at",
             label: "Began",
-            cell: (trace) => <Moment at={startedAt(trace.start_ns)} />,
+            cell: (trace) => <Minute at={startedAt(trace.start_ns)} />,
           },
           {
             key: "took",

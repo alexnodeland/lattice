@@ -1,6 +1,6 @@
 # ADR-0028: Usage and spend, per day and per workspace, against the budget's share
 
-**Status:** Accepted
+**Status:** Accepted; [ADR-0114](0114-an-admin-page-opens-on-what-it-is-about.md) (Proposed) would amend it (the donut of the workspaces' spend)
 **Date:** 2026-10-15
 **Deciders:** Alex Nodeland
 

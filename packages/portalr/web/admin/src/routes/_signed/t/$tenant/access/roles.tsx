@@ -136,7 +136,9 @@ function Roles() {
         actions={(role) => (
           <>
             <Button variant="ghost" size="sm" onClick={() => void change(role.name)}>
-              Change<span className="sr-only"> {possessive(role.name)}</span> actions
+              <span>
+                Change<span className="sr-only"> {possessive(role.name)}</span> actions
+              </span>
             </Button>
             <ConfirmDialog
               label="Delete"

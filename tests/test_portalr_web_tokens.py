@@ -60,8 +60,6 @@ REMAINING = (
         "ui/src/trace-view.tsx",
         "bg-[repeating-linear-gradient(45deg,var(--fg)_0_3px,var(--surface)_3px_6px)]",
     ),
-    ("ui/src/tracker.tsx", "color-mix("),
-    ("ui/src/tracker.tsx", "rounded-[1px]"),
 )
 
 

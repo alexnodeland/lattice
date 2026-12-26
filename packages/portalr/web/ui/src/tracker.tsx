@@ -1,15 +1,15 @@
 /**
  * A tracker, adapted from Tremor's Tracker (Apache-2.0; see NOTICE): a row of blocks, one for
  * each day, say, each in the mark of its level, such as a day's spend against its share of a
- * budget. The levels take the muted line, then the inks, as marks and never as text; the blocks
- * touch, so the last, over its budget, is hatched, and the mode hatches the rest (portalr
- * ADR-0036), so colour is never its only cue. Each level is named in a legend, each block in a
- * title, and the figures are a table beneath, for those who read them rather than look.
+ * budget. A block's height is its level, so it is read without a colour. One that is over is in the
+ * kit's orange for what is bad, and hatched whatever the mode; the rest are in the first of a
+ * chart's inks (portalr ADR-0114). Each level is named in a legend, each block in a title, and the figures are
+ * a table beneath, for those who read them rather than look.
  */
 
-import type { CSSProperties } from "react";
 import { useId } from "react";
-import { ADJACENT, ink, Legend } from "./chart-theme";
+import { Legend } from "./chart-theme";
+import { cn } from "./cn";
 import { Disclosure } from "./disclosure";
 import { type Column, ItemTable } from "./item-table";
 
@@ -27,20 +27,23 @@ export interface Block {
   readonly figure: string;
 }
 
-/** A stripe of an ink, then the same ink hatched over by the surface where the mode asks, at an angle. */
-const stripes = (colour: string, angle: number) =>
-  `repeating-linear-gradient(${angle}deg, ${colour} 0 3px, color-mix(in srgb, ${colour}, var(--surface) calc(var(--chart-hatch) * 100%)) 3px 6px)`;
+/**
+ * The levels' marks, the least first: a line at the foot, half the height, most of it, and, over,
+ * all of it, hatched. Under forced colours, where a ground goes, each keeps its own, in the system's.
+ */
+const MARKS = [
+  "h-0.5 bg-edge",
+  "h-1/2 bg-(--chart-1)",
+  "h-3/4 bg-(--chart-1)",
+  "h-full bg-bad as-hatched",
+] as const;
 
-/** The levels' marks, the least first: nothing, then each ink, the last, over budget, hatched whatever the mode. */
-const MARKS: readonly CSSProperties[] = [
-  { background: "var(--line)" },
-  { background: ink(0) },
-  { background: stripes(ink(1), 135) },
-  { ...ADJACENT, background: stripes(ink(2), 45) },
-];
-
-/** A level's mark, by its place: past the last, the muted line's. A tracker names `MARKS.length`. */
-const mark = (level: number): CSSProperties => MARKS[level] ?? { background: "var(--line)" };
+/** A level's mark, by its place: past the last, the least's. */
+const mark = (level: number) =>
+  cn(
+    "w-full rounded-xs forced-color-adjust-none forced-colors:bg-system-text",
+    MARKS[level] ?? MARKS[0],
+  );
 
 /** A tracker: its blocks in a row, its levels named in a legend, and its figures as a table. */
 export function Tracker({
@@ -75,7 +78,9 @@ export function Tracker({
           key: level.key,
           name: level.name,
           mark: (
-            <span aria-hidden="true" className="h-2.5 w-4 shrink-0 rounded-xs" style={mark(at)} />
+            <span aria-hidden="true" className="flex h-3 w-2 shrink-0 items-end">
+              <span className={mark(at)} />
+            </span>
           ),
         }))}
       />
@@ -87,9 +92,9 @@ export function Tracker({
               .filter(Boolean)
               .join(", ")}
             data-level={block.level}
-            className="flex-1 px-px first:rounded-l-sm first:pl-0 last:rounded-r-sm last:pr-0"
+            className="flex flex-1 items-end px-px first:pl-0 last:pr-0"
           >
-            <div className="size-full rounded-[1px]" style={mark(block.level)} />
+            <div className={mark(block.level)} />
           </div>
         ))}
       </div>

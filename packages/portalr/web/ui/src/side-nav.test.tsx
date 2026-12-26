@@ -2,7 +2,7 @@ import { expect, onTestFinished, test } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { glyphs } from "./icons";
-import { NavLink, SideNav } from "./side-nav";
+import { NavGroup, NavLink, SideNav } from "./side-nav";
 import { contrast, over, token } from "./test/colours";
 
 function Nav() {
@@ -25,6 +25,33 @@ test("the navigation is named, and each area is a link named by its word and wha
   await expect.element(nav.getByRole("link", { name: "Chats 1 waiting for you" })).toBeVisible();
   await expect.element(nav.getByRole("link", { name: "Files" })).toBeVisible();
   await expect.element(nav.getByRole("link", { name: "Runs", exact: true })).toBeVisible();
+});
+
+test("areas that belong together are a list under a heading, and a group of none isn't there", async () => {
+  const none: readonly string[] = [];
+  const screen = await render(
+    <SideNav label="Tenant">
+      <NavLink href="#home">Home</NavLink>
+      <NavGroup label="Manage">
+        <NavLink href="#access">Access</NavLink>
+        {none.includes("settings") && <NavLink href="#settings">Settings</NavLink>}
+      </NavGroup>
+      <NavGroup label="Watch">
+        {none.includes("runs") && <NavLink href="#runs">Runs</NavLink>}
+        {none.includes("logs") && <NavLink href="#logs">Logs</NavLink>}
+      </NavGroup>
+    </SideNav>,
+  );
+  const nav = screen.getByRole("navigation", { name: "Tenant" });
+  await expect.element(nav.getByRole("heading", { name: "Manage", level: 2 })).toBeVisible();
+  const manage = nav.getByRole("list", { name: "Manage" });
+  expect(
+    manage
+      .getByRole("link")
+      .elements()
+      .map((link) => link.textContent),
+  ).toEqual(["Access"]);
+  await expect.element(nav.getByText("Watch")).not.toBeInTheDocument();
 });
 
 test("the current area is raised off the glass, where the rest are plain", async () => {

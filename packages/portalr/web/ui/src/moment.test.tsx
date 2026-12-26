@@ -25,7 +25,10 @@ test("a planned moment is said to the minute, and how soon it is on hover", asyn
   // The hour and the minute, and no seconds.
   expect(time?.textContent?.match(/\d\d?:\d\d(:\d\d)?/)?.[1]).toBeUndefined();
   expect(time?.getAttribute("dateTime")).toBe("2026-10-13T15:00:00Z");
-  expect(time?.getAttribute("title")).toBe("in 3 hours");
+  // How soon it is, and the moment to the second, on hover.
+  expect(time?.getAttribute("title")).toBe(
+    `in 3 hours, ${new Date("2026-10-13T15:00:00Z").toLocaleString()}`,
+  );
 });
 
 test("Ago says how long ago, with the moment on hover; one ahead of the clock is now", async () => {

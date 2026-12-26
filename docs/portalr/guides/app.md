@@ -37,6 +37,8 @@ Each chat is a conversation with the agent, and its page shows:
   - **Before it changes something**: **Ask me**, and the agent proposes its changes for someone to accept, or **Go ahead**, and it makes them itself, unless review is required.
   - **Chat size**: how full the chat is, when it is compacted by itself, and where you change that ([How full a chat is](#how-full-a-chat-is)).
 
+A turn may make only so many requests to the model (50, unless a setting lowers it). One that reaches the limit is not a failure: its chat says **This turn reached its limit of 50 requests to the model. What it did is kept.**, with the real number, and the chat's latest turn has **Go on** for whoever may post, which sends "Go on." as them. The Runs page says **Reached its limit** for it ([artifactr ADR-0118](../../artifactr/adr/0118-a-turn-that-reaches-its-limit-of-requests-stops-keeps-its-work-and-says-so.md)).
+
 Markdown renders through Streamdown, with no raw HTML; links go to the web, mail, the page and the application only, and images only from the app's own origin. GitHub's callouts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) show as notes with their word, and a block of code names its language, is highlighted in the common languages, and has **Wrap** and **Copy**. Math between `$$` shows as math, within a line or on lines of its own; a single `$` is a price. **Copy** under a message copies it as the Markdown it was written in. A Mermaid diagram shows as its source: diagrams aren't drawn yet, and where Mermaid is off in the workspace, the line under it says so.
 
 ### How full a chat is

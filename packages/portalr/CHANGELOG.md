@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.45.0...portalr-v0.46.0) (2026-12-26)
+
+
+### Features
+
+* **artifactr:** people take lines out of a chat's summary and add their own ([#1853](https://github.com/alexnodeland/lattice/issues/1853)) ([34e8e40](https://github.com/alexnodeland/lattice/commit/34e8e40a7e05bb9efefd06f22749b89763d99e90))
+
 ## [0.45.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.44.0...portalr-v0.45.0) (2026-12-26)
 
 

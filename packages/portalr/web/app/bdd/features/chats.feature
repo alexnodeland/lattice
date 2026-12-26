@@ -29,3 +29,10 @@ Feature: Every chat
     And they open the workspace's files
     And they search for their chat, and go to it
     Then their chat is open
+
+  Scenario: A chat is renamed from its menu, and someone with it open sees the new name at once
+    When they start a chat of their own
+    And they rename it to "Moving the photo library"
+    Then the chat is named "Moving the photo library"
+    When alice renames it to "Moving the photo library, then the music" in a window of her own, while they have it open
+    Then the chat is named "Moving the photo library, then the music"

@@ -591,6 +591,14 @@ function Chat() {
         workspace={workspace}
         thread={id}
         allowed={allowed}
+        rename={
+          allowed.has("artifactr:post_message")
+            ? {
+                name: thread.title,
+                send: (title) => stream.send({ type: "rename_thread", thread_id: id, title }),
+              }
+            : undefined
+        }
         file={latest}
         pane={
           wide

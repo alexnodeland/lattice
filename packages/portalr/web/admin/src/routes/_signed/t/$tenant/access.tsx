@@ -1,8 +1,9 @@
-import { EmptyState, PageHeader, PageSwitch, PageSwitchLink } from "@portalr/ui";
+import { EmptyState, PageSwitch, PageSwitchLink } from "@portalr/ui";
 import { createFileRoute, type ErrorComponentProps, Link, Outlet } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { PARTS, useAccess } from "../../../../access";
 import { ReadFailed } from "../../../../read-failed";
+import { Top } from "../../../../title-line";
 
 /**
  * Who may see and do what in a tenant: its members, groups and keys, each a part shown where
@@ -34,7 +35,7 @@ function Parts({ children }: { children: ReactNode }) {
   const { allowed } = useAccess(tenant);
   return (
     <>
-      <PageHeader title="Access" meta="Who may see and do what in the tenant" />
+      <Top title="Access" meta="Who may see and do what in the tenant" />
       {/* The switch with the part's toolbar close under it, one group (portalr ADR-0085). */}
       <div className="flex flex-col gap-4">
         <PageSwitch label="Access">
@@ -58,7 +59,7 @@ function Failed({ error, reset }: ErrorComponentProps) {
   return (
     <ReadFailed
       title="This part of Access couldn't be read"
-      header={<PageHeader title="Access" meta="Who may see and do what in the tenant" />}
+      header={<Top title="Access" meta="Who may see and do what in the tenant" />}
       error={error}
       reset={reset}
     />

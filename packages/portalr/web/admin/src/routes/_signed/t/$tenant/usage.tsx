@@ -7,8 +7,6 @@ import {
   Heading,
   ItemTable,
   Num,
-  PageHeader,
-  SegmentedFilter,
   StatusBadge,
   Tracker,
 } from "@portalr/ui";
@@ -20,7 +18,9 @@ import {
 } from "@tanstack/react-router";
 import { opening } from "../../../../access";
 import { dollars, numbers } from "../../../../format";
+import { Period } from "../../../../period";
 import { ReadFailed } from "../../../../read-failed";
+import { Top } from "../../../../title-line";
 import { Unanswered } from "../../../../unanswered";
 import {
   askedOf,
@@ -32,11 +32,13 @@ import {
   shownOf,
   trackerLabel,
 } from "../../../../usage";
-import { WINDOWS, windowOf } from "../../../../window";
+import { windowOf } from "../../../../window";
 
 type Usage = PortalrApi.components["schemas"]["Usage"];
 
-const HEADER = <PageHeader title="Usage" meta="What the tenant's agents spent, from LiteLLM" />;
+const HEADER = (
+  <Top title="Usage" meta="What the tenant's agents spent, from LiteLLM, by day in UTC" />
+);
 
 /** What the axes and tables call a day: one in UTC, as LiteLLM sums them. */
 const DAY = { key: "day", name: "Day (UTC)" } as const;
@@ -192,7 +194,10 @@ function Share({ of }: { of: number }) {
           style={{ transform: `scaleX(${of})` }}
         />
       </span>
-      <Num>{percent.format(of)}</Num>
+      {/* As wide as "100%", so the bars above one another end together. */}
+      <span className="w-10 text-right">
+        <Num>{percent.format(of)}</Num>
+      </span>
     </span>
   );
 }
@@ -243,13 +248,6 @@ function Workspaces({ usage, listed, more }: { usage: Usage; listed: boolean; mo
 function Filter({ shown }: { shown: Required<Shown> }) {
   const navigate = Route.useNavigate();
   return (
-    <SegmentedFilter
-      label="Window"
-      showLabel
-      hint="Whole days, in UTC."
-      segments={WINDOWS.map((days) => ({ value: String(days), label: `${days} days` }))}
-      value={String(shown.days)}
-      onValueChange={(days) => void navigate({ search: shownOf({ days }) })}
-    />
+    <Period days={shown.days} onDays={(days) => void navigate({ search: shownOf({ days }) })} />
   );
 }

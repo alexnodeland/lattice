@@ -5,7 +5,6 @@ import {
   FailureAlert,
   ItemTable,
   Minute,
-  PageHeader,
   SelectField,
   TextField,
 } from "@portalr/ui";
@@ -25,8 +24,9 @@ import {
 } from "../../../../audit";
 import { Folded, Toolbar } from "../../../../folded";
 import { ReadFailed } from "../../../../read-failed";
+import { Top } from "../../../../title-line";
 
-const HEADER = <PageHeader title="Audit" meta="Every change to who may see and do what" />;
+const HEADER = <Top title="Audit" meta="Every change to who may see and do what" />;
 
 /**
  * A tenant's audit log, for whoever may read it: each change, who made it, and when, the newest

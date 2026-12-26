@@ -8,6 +8,7 @@ import type { Signed } from "@portalr/client";
 import { Account, RailShell, TenantSwitcher } from "@portalr/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { TitleLine } from "./title-line";
 
 export function Frame({
   tenant,
@@ -42,7 +43,7 @@ export function Frame({
       nav={nav}
       account={<Account signed={signed} />}
     >
-      {children}
+      <TitleLine>{children}</TitleLine>
     </RailShell>
   );
 }

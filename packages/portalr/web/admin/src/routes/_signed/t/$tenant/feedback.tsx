@@ -9,8 +9,6 @@ import {
   LineChart,
   MAX_SERIES,
   Minute,
-  PageHeader,
-  SegmentedFilter,
   SelectField,
   StatusBadge,
   TextLink,
@@ -25,15 +23,19 @@ import {
 import { opening } from "../../../../access";
 import { type Shown, shownOf, unknownDays } from "../../../../feedback";
 import { figure } from "../../../../format";
+import { Period } from "../../../../period";
 import { ReadFailed } from "../../../../read-failed";
+import { Top } from "../../../../title-line";
 import { Unanswered } from "../../../../unanswered";
-import { WINDOWS, windowOf } from "../../../../window";
+import { windowOf } from "../../../../window";
 
 type Summary = PortalrApi.components["schemas"]["Feedback"];
 type Comment = PortalrApi.components["schemas"]["Comment"];
 type Evaluation = Summary["evaluations"][number];
 
-const HEADER = <PageHeader title="Feedback" meta="What people and evaluators said of the agent" />;
+const HEADER = (
+  <Top title="Feedback" meta="What people and evaluators said of the agent, by day in UTC" />
+);
 
 /** A mean as people read it: two places. */
 const mean = (value: number) => value.toFixed(2);
@@ -325,15 +327,8 @@ function Filter({ tenant, shown }: { tenant: string; shown: Required<Shown> }) {
     ...new Set([...(workspaces ?? []), ...(shown.workspace ? [shown.workspace] : [])]),
   ];
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <SegmentedFilter
-        label="Window"
-        showLabel
-        hint="Whole days, in UTC."
-        segments={WINDOWS.map((days) => ({ value: String(days), label: `${days} days` }))}
-        value={String(shown.days)}
-        onValueChange={(days) => go({ days })}
-      />
+    <div className="flex flex-col gap-3 sm:max-w-xs">
+      <Period days={shown.days} onDays={(days) => go({ days })} />
       <SelectField
         label="Workspace"
         value={shown.workspace ?? ""}

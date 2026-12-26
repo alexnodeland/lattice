@@ -1,13 +1,5 @@
 import { keys, orThrow } from "@portalr/client";
-import {
-  Alert,
-  Button,
-  ConfirmDialog,
-  ItemTable,
-  PageHeader,
-  StatusBadge,
-  TextField,
-} from "@portalr/ui";
+import { Alert, Button, ConfirmDialog, ItemTable, StatusBadge, TextField } from "@portalr/ui";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, type ErrorComponentProps } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
@@ -23,8 +15,9 @@ import {
   rowsFor,
   spendSaid,
 } from "../../../tenants";
+import { Top } from "../../../title-line";
 
-const HEADER = <PageHeader title="Tenants" meta="Every tenant in grantr, and what it spends" />;
+const HEADER = <Top title="Tenants" meta="Every tenant in grantr, and what it spends" />;
 
 /**
  * Every tenant, for the deployment's operators: each with its LiteLLM team's spend and budget, a

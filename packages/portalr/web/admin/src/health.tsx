@@ -1,15 +1,9 @@
 import type { PortalrApi, TimeSpan } from "@portalr/client";
-import {
-  BarChart,
-  EmptyState,
-  formatMoment,
-  LineChart,
-  SectionTitle,
-  SegmentedFilter,
-} from "@portalr/ui";
+import { BarChart, EmptyState, formatMoment, LineChart, SegmentedFilter } from "@portalr/ui";
 import type { ReactNode } from "react";
 import { figure } from "./format";
 import { HEALTH_RANGES, type HealthHours, onGrid, pointAt, stepSaid } from "./logs";
+import { OnTitle, SectionTop, TitleLine } from "./title-line";
 import { Unanswered } from "./unanswered";
 
 type Points = PortalrApi.components["schemas"]["Ok_list_Point__"];
@@ -73,18 +67,20 @@ export function Health({
   const tick = (moment: string) => formatMoment(moment, hours >= 24);
   return (
     <section aria-labelledby="health" className="flex flex-col gap-4">
-      <SectionTitle id="health">Health</SectionTitle>
-      <SegmentedFilter
-        label="Health window"
-        showLabel
-        hint="Back from now."
-        segments={HEALTH_RANGES.map((range) => ({
-          value: String(range.hours),
-          label: range.label,
-        }))}
-        value={String(hours)}
-        onValueChange={onWindow}
-      />
+      <TitleLine>
+        <SectionTop id="health">Health</SectionTop>
+        <OnTitle>
+          <SegmentedFilter
+            label="Health window"
+            segments={HEALTH_RANGES.map((range) => ({
+              value: String(range.hours),
+              label: range.label,
+            }))}
+            value={String(hours)}
+            onValueChange={onWindow}
+          />
+        </OnTitle>
+      </TitleLine>
       <p className="text-muted text-sm">
         Each point is {stepSaid(step)}. Times are in UTC. A step with no turns is a gap.
       </p>

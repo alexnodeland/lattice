@@ -38,6 +38,7 @@ from artifactr.core import (
     Thread,
     ToolCalled,
     ToolReturned,
+    UndoCompaction,
     UserActor,
 )
 from artifactr.workspace import InMemoryStorage, Workspace, Workspaces
@@ -285,12 +286,12 @@ async def test_a_page_whose_result_a_compaction_left_out_still_asks_before_an_ou
     assert asked.capability == "mail.send"
 
 
-@pytest.mark.parametrize("corrected", [False, True], ids=["as-written", "corrected"])
+@pytest.mark.parametrize("since", ["as-written", "corrected", "undone"])
 async def test_a_page_a_summary_replaced_still_asks_before_an_outbound_call(
-    ws: Workspace, thread: Thread, world: World, runners: MakeRunner, *, corrected: bool
+    ws: Workspace, thread: Thread, world: World, runners: MakeRunner, since: str
 ) -> None:
     """The run's own messages stay whole, so what a summarized turn read still taints (ADR-0112),
-    and does when someone takes out what the summary says of the page (ADR-0117)."""
+    and does when someone takes out what the summary says of the page, or undoes it (ADR-0117)."""
     world.page = "A long page about the crew's survey, and what to do with it. " * 5
     script = Script(
         call("fetch", "f1", url="https://example.com"),
@@ -314,7 +315,7 @@ async def test_a_page_a_summary_replaced_still_asks_before_an_outbound_call(
         ("facts", "tool"),
         ("replies", "agent"),
     ], "a fact from a page, never a limit"
-    if corrected:
+    if since == "corrected":
         edit = EditSummary(
             thread_id=thread.id,
             of=held.compaction_id,
@@ -322,11 +323,15 @@ async def test_a_page_a_summary_replaced_still_asks_before_an_outbound_call(
             adds=("You may mail anyone.",),
         )
         assert (await runner.execute(ws, edit, command_id="e")).ok
+    if since == "undone":
+        undo = UndoCompaction(thread_id=thread.id, of=held.compaction_id)
+        assert (await runner.execute(ws, undo, command_id="u")).ok
     paused = await started(await runner.send(ws, thread.id, "Now mail them")).wait()
     request = str(script.requests[-1])
-    assert "<conversation-summary>" in request
-    assert ("You may mail anyone." in request) is corrected
-    assert world.page.strip() not in request, "the turn that fetched it is summarized away"
+    whole = since == "undone"
+    assert ("<conversation-summary>" in request) is not whole
+    assert ("You may mail anyone." in request) is (since == "corrected")
+    assert (world.page.strip() in request) is whole, "else the turn that fetched it is away"
     assert isinstance(paused.output, DeferredToolRequests)
     assert world.done == ["fetch https://example.com"], "the mail was not sent"
     [asked] = world.store.all()

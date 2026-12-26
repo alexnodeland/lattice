@@ -1609,11 +1609,7 @@ async def _version(
     while True:
         page = await read(threads=[thread_id], before_seq=before, last=PAGE)
         for event in (envelope.event for envelope in page):
-            if (
-                isinstance(event, ThreadCompacted)
-                and event.compaction_id == compaction_id
-                and event.thread_id == thread_id
-            ):
+            if isinstance(event, ThreadCompacted) and event.compaction_id == compaction_id:
                 return Compaction.model_validate(event.model_dump(exclude={"type", "thread_id"}))
         if len(page) < PAGE:
             return None

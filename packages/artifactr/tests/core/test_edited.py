@@ -302,6 +302,18 @@ def test_an_undo_to_no_version_leaves_nothing_out() -> None:
     assert not Compaction(compaction_id="c", clears_to=AT).whole, "it leaves old results out"
 
 
+def test_an_undo_to_a_version_that_was_whole_is_one_to_no_version() -> None:
+    """A page would otherwise draw where a compaction was that leaves nothing out."""
+    whole = undo()
+    cut = LONGER.model_copy(update={"puts_back": whole})
+    assert undo("cmp_0", cut=cut).model_copy(update={"compaction_id": "x"}) == whole.model_copy(
+        update={"compaction_id": "x"}
+    )
+    with pytest.raises(SummaryUnchanged) as again:
+        undo("cmp_0", whole, of="cmp_3", cut=cut)
+    assert again.value.reason == "already"
+
+
 def test_the_last_undo_is_named_by_every_version_after_it() -> None:
     undone = undo()
     cut = Cut(

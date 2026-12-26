@@ -60,6 +60,7 @@ from tests.agent.test_compacts_itself import (
     MakeRoom,
     Port,
     Room,
+    Step,
     capped,
     fails,
     making,
@@ -495,7 +496,8 @@ async def test_a_compaction_that_frees_little_is_one_too(make: MakeRoom) -> None
 
 
 async def test_a_thread_compacted_while_its_last_run_went_on_isnt_refused(make: MakeRoom) -> None:
-    """The run's last request may have been sent before, and its count is of the longer thread."""
+    """The run's last request was sent before, so its count is of the longer thread, and what the
+    compaction took out is taken off."""
     room = await filled(make, **capped(12_000))
     room.held = Gate()
     first = await say(room)
@@ -504,7 +506,7 @@ async def test_a_thread_compacted_while_its_last_run_went_on_isnt_refused(make: 
     room.held.release.set()
     await accepted(room, first)
     assert (await limit(room, "context-max", MAXIMUM)).ok
-    assert await room.used() > MAXIMUM - 500
+    assert await room.used() < MAXIMUM - 500
     await accepted(room, await say(room))
 
 
@@ -1269,3 +1271,30 @@ async def test_once_undone_a_summary_that_came_to_nothing_before_is_no_reason_no
     assert "compact" not in refused(await say(room, message))["ways"], "it has just been tried"
     assert await undoes(room) == ""
     assert "compact" in refused(await say(room, message))["ways"]
+
+
+@pytest.mark.parametrize("read", [False, True], ids=["not-read-by-the-turn", "read-by-it"])
+async def test_a_thread_compacted_during_a_turn_and_undone_after_it_is_as_full_as_it_was(
+    make: MakeRoom, *, read: bool
+) -> None:
+    """The turn's last request may have been sent before the thread was compacted, or after."""
+    room = await make()
+    assert (await limit(room, "compact:auto", value=False)).ok
+    await room.turn(1_400)
+    while (left := MAXIMUM - 1_300 - await room.used()) > 50:
+        await room.turn(min(left - 20, 1_400))
+    message = words(9, 1_000)
+    refused(await say(room, message))
+    whole = await room.used()
+    room.held = Gate()
+    steps: list[Step] = [("look_up", {"tokens": 10}), "Ok."] if read else ["Ok."]
+    turn = await room.begin(20, *steps)
+    await room.held.entered.wait()
+    assert (await do(room, CompactThread(thread_id=room.thread.id))).ok
+    room.held.release.set()
+    await turn.wait()
+    await rest(room)
+    assert await undoes(room) == ""
+    assert whole <= await room.used() < whole + 250, "as before it, and what the turn added"
+    refused(await say(room, message))
+    await accepted(room, await say(room))

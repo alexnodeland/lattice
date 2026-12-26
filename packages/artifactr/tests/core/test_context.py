@@ -1,6 +1,6 @@
 """A thread's fullness: what its last request really used, and an estimate of what came after."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import count
 from typing import Literal
 
@@ -38,19 +38,20 @@ ALICE = UserActor(id="alice", name="Alice")
 WINDOW = ContextWindow(tokens=10_000, source="operator")
 
 
-def log(*events: KnownEvent) -> list[Envelope]:
+def log(*events: KnownEvent, every: float = 1.0) -> list[Envelope]:
+    """A thread's log, with so many seconds between its events."""
     seq = count(1)
     return [
         Envelope(
             seq=next(seq),
             id="e",
-            ts=datetime(2026, 1, 1, tzinfo=UTC),
+            ts=datetime(2026, 1, 1, tzinfo=UTC) + timedelta(seconds=n * every),
             workspace_id="w",
             thread_id="t1",
             actor=ALICE,
             event=event,
         )
-        for event in events
+        for n, event in enumerate(events)
     ]
 
 
@@ -378,12 +379,47 @@ def test_a_thread_is_known_by_which_version_is_in_effect_and_not_by_its_size(
         assert usage.changed_tokens == known
 
 
-def test_a_count_made_while_someone_compacted_is_doubtful_whatever_is_undone_since() -> None:
-    begun = log(started("r1"), compacted(), ended(step(9_000, 0)))
-    after = [*begun, *log(version(700, 6_000, "b", "undone"))]
-    assert thread_usage(after).compacted
-    during = log(started("r1"), version(6_000, 700, "b", "undone", "a"), ended(step(9_000, 0)))
-    assert thread_usage(during).compacted, "it may have been counted before it got shorter"
+@pytest.mark.parametrize(
+    ("during", "after", "read", "sent_before"),
+    [
+        ([version(6_000, 700, "b")], [], None, None),
+        ([version(6_000, 700, "b")], [version(700, 6_000, "c", "undone")], 5_300, 0),
+        ([version(6_000, 700, "b", "undone", "a")], [], None, -5_300),
+        ([version(700, 750, "b", "edited", "a")], [], 0, 50),
+        (
+            [version(6_000, 700, "b"), version(700, 750, "c", "edited", "b")],
+            [version(750, 6_000, "d", "undone")],
+            5_250,
+            0,
+        ),
+        ([version(6_000, 700, "b"), version(700, 750, "c", "edited", "b")], [], None, None),
+    ],
+    ids=["compacted", "undone after", "undone", "edited", "both, undone after", "both"],
+)
+def test_what_was_done_during_a_run_is_in_its_count_if_its_last_request_was_sent_after(
+    during: list[ThreadCompacted],
+    after: list[ThreadCompacted],
+    read: int | None,
+    sent_before: int | None,
+) -> None:
+    """The run ends at once with its last request, which took ten milliseconds, or an hour."""
+    for duration, known in ((10, read), (3_600_000, sent_before)):
+        counted = ended(step(9_000, 0, duration=duration))
+        usage = thread_usage(log(started("r1"), *during, counted, *after))
+        assert usage.compacted is (known is None)
+        if known is not None:
+            assert usage.changed_tokens == known
+
+
+def test_a_run_that_goes_on_reads_what_was_done_to_the_thread_before_it_did() -> None:
+    request = DeferredRequest(tool_call_id="c1", tool_name="ask_user", kind="question", args={})
+    usage = RunUsage(steps=(step(5_000, 0),))
+    asks = RunPaused(run_id="r1", thread_id="t1", requests=(request,), usage=usage)
+    begun = [started("r1"), version(6_000, 700, "b"), asks]
+    assert thread_usage(log(*begun)).compacted
+    assert not thread_usage(log(*begun, started("r1"), ended(step(9_000, 0)))).compacted
+    lost = [started("r1"), version(6_000, 700, "b"), started("r1"), ended(step(9_000, 0))]
+    assert not thread_usage(log(*lost)).compacted, "one whose process was lost starts again"
 
 
 @pytest.mark.parametrize(

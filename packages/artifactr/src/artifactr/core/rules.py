@@ -832,7 +832,10 @@ def _undo_compaction(
         raise SummaryUnchanged("not_in_effect")
     if command.to is not None and cut.puts_back is None:
         raise NotFound("compaction", command.to)
-    if command.to == was.compaction_id or (was.change == "undone" and command.to == was.made_from):
+    back = restored(cut.puts_back, command)
+    if command.to == was.compaction_id or (
+        was.change == "undone" and back.made_from == was.made_from
+    ):
         raise SummaryUnchanged("already")
     if cut.tokens_after > cut.tokens_before:
         if cut.busy:
@@ -842,7 +845,7 @@ def _undo_compaction(
         if cut.compacts:
             raise SummaryUnchanged("would_compact")
     tokens = {"tokens_before": cut.tokens_before, "tokens_after": cut.tokens_after}
-    return _compacted(thread, restored(cut.puts_back, command).model_copy(update=tokens))
+    return _compacted(thread, back.model_copy(update=tokens))
 
 
 def restored(version: Compaction | None, command: UndoCompaction) -> Compaction:
@@ -857,7 +860,7 @@ def restored(version: Compaction | None, command: UndoCompaction) -> Compaction:
             "compaction_id": command.compaction_id,
             "lines": tuple(_named(line) for line in back.lines),
             "change": "undone",
-            "made_from": command.to,
+            "made_from": None if back.whole else command.to,
             "undone_at": command.compaction_id,
             "told_under": back.mark,
             "note": "",

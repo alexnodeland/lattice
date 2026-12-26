@@ -127,6 +127,15 @@ async def test_compacted_again_after_an_undo_a_thread_has_no_earlier_summary(cha
     assert GOAL in user_texts(chat.sent[8])[0]
 
 
+async def test_a_chat_whose_messages_are_whole_has_no_summary_to_edit(chat: Chat) -> None:
+    chat.script += [*BEFORE, SUMMARY]
+    await four_turns(chat)
+    await chat.compact()
+    assert (await undo(chat)).ok
+    assert why(await edit(chat, adds=("Mine.",))) == "not_summarized"
+    await chat.client.aclose()
+
+
 async def test_the_size_is_counted_as_a_request_sends_it(chat: Chat) -> None:
     chat.script += [*BEFORE, SUMMARY]
     await four_turns(chat)
@@ -313,6 +322,8 @@ async def test_a_version_is_found_in_sql_however_far_back_and_kept(
         **first.model_dump(exclude={"type", "thread_id"})
     )
     assert await ws.version(chat.thread.id, "cmp_none") is None
+    other = await ws.create_thread("Another")
+    assert await ws.version(other.id, first.compaction_id) is None, "it is of the other thread"
     await chat.say("Anything more?")
     await chat.client.aclose()
 

@@ -920,9 +920,9 @@ class Runner[AppDepsT]:
         if was is not None and was.compaction_id == command.of:
             if command.to is not None:
                 back = await _runner(workspace).version(thread_id, command.to)
-            if back is not None or command.to is None:
-                version = restored(back, command)
-                cut = await self._measured(workspace, thread_id, was, version)
+                if back is None:
+                    raise NotFound("compaction", command.to)
+            cut = await self._measured(workspace, thread_id, was, restored(back, command))
         return await workspace.commit(command, cut=cut)
 
     @staticmethod

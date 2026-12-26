@@ -59,6 +59,21 @@ export function Ago({ at, now = new Date() }: { at: string; now?: Date }) {
   );
 }
 
+const MINUTE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/**
+ * A `<time>` to the minute, in the reader's zone, with how long ago, or how soon, on hover: for
+ * what is planned, where a second says nothing.
+ */
+export function Minute({ at, now = new Date() }: { at: string; now?: Date }) {
+  const when = new Date(at);
+  return (
+    <time dateTime={at} title={ago(when, now)}>
+      {MINUTE.format(when)}
+    </time>
+  );
+}
+
 /** A `<time>`: the moment in the reader's zone, and, on hover, how long ago it was. */
 export function Moment({ at, now = new Date() }: { at: string; now?: Date }) {
   const when = new Date(at);

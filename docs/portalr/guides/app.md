@@ -98,12 +98,12 @@ Every open proposal in the workspace, each linking to the file it would change, 
 
 ## Runs
 
-Reached from **Automations**. The agent's **turns** and the automations' **runs**, newest first:
+The switch at the top of **Automations** leads here and back. The automations' **runs**, then the agent's **turns** in chats, each newest first:
 
 | What | Shows | Offers |
 |---|---|---|
-| A turn | Its chat and status | **Stop**, while it runs |
 | An automation's run | Its automation, its attempt, how often it was retried, and *Dead-lettered* where it failed every attempt; where the workspace files into a task tracker, **Filed as** and the items its chain filed or commented on, and **From** and the items whose changes set it off | **Retry** when dead-lettered, **Skip** when dead-lettered or retrying, **Cancel** when queued, running or retrying |
+| A turn | Its chat and status | **Stop**, while it runs |
 
 An item's link opens it in its tracker, Plane or Vikunja, in a new tab; the tracker decides whether you may see it. An item a person deleted shows its name, struck through, and *deleted*. The links show whether or not the tracker is switched on in the workspace: switching it off stops filing and reading, not what was filed.
 
@@ -113,9 +113,11 @@ Each button shows only where grantr allows the action in that workspace: a viewe
 
 ## Automations
 
-The workspace's automations: code automations first, then stored ones, each with its origin, its version if stored, whether it is enabled, how far behind the log it is, and its dead letters. The schedules that tick into the workspace are listed with their next and last ticks, in the reader's time zone. An automation's page shows its origin and whether it is enabled, then the automation as its pipeline, the same view a file of the `rule` kind has, code automations and stored automations alike, above its JSON. Opened first, before any chat, an automation's page loads the chat's code too (about 280 KB compressed, against the Automations list's 96 KB): the pipeline shares its code with the files' views.
+The workspace's automations: code automations first, then stored ones, each by what it is for, in its author's words, with its id, its origin and its version if stored beneath. Write a rule's `description` and it leads the row; without one, the id does. A row's end says only what is out of the ordinary: that the automation is disabled, how many events it is behind, and how many it couldn't handle. The schedules that tick into the workspace, if there are any, are listed with their next and last ticks, in the reader's time zone.
 
-Where grantr allows, a **stored automation** can be installed from reflexr's JSON, edited and saved, or archived. The browser checks only that the text is JSON; reflexr checks the rest, and its reasons are what the field says. An update names the version it replaces: a change made over someone else's is refused, and the page says which version was saved since, with a button that loads it. Renaming an automation is installing a new one. A code automation has none of these.
+An automation's page shows its origin and whether it is enabled, then the automation as its pipeline, the same view a file of the `rule` kind has, code automations and stored automations alike. What it leaves out is one line at the end, such as "No filter, dedupe or timeout". Its JSON is folded beneath. Where there are events it couldn't handle, the page says how many: they failed as the automation weighed them, before any run, so Runs doesn't have them. Why is in [reflexr's dead letters](../../reflexr/protocol.md), and not shown here ([ADR-0113](../adr/0113-automations-say-what-they-are-for-and-a-page-that-cant-be-read-keeps-its-frame.md)). Opened first, before any chat, an automation's page loads the chat's code too (about 280 KB compressed, against the Automations list's 96 KB): the pipeline shares its code with the files' views.
+
+Where grantr allows, a **stored automation** can be installed from reflexr's JSON, edited and saved, under **Edit its JSON…**, or archived. The browser checks only that the text is JSON; reflexr checks the rest, and its reasons are what the field says. An update names the version it replaces: a change made over someone else's is refused, and the page says which version was saved since, with a button that loads it. Renaming an automation is installing a new one. A code automation has none of these.
 
 !!! note "Automations from chat"
 

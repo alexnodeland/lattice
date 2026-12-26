@@ -268,4 +268,7 @@ test("an approval alice may not see isn't there, with the way back to the list",
   await expect
     .element(screen.getByRole("link", { name: "All approvals" }))
     .toHaveAttribute("href", "/t/acme/approvals");
+  await expect
+    .element(screen.getByRole("link", { name: "All approvals" }))
+    .not.toHaveAttribute("aria-current");
 });

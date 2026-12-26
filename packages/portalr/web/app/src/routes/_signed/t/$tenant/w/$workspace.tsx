@@ -2,6 +2,7 @@ import { SideShell, Switcher } from "@portalr/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { AppAccount } from "../../../../../analytics";
+import { InFrame } from "../../../../../in-frame";
 import { SearchButton, SearchPalette } from "../../../../../search";
 import { AllChats, AllFiles, ChatsAtHand, NewChat, Places, Waiting } from "../../../../../side";
 import { WorkspaceAddons, WorkspaceStreams } from "../../../../../workspace";
@@ -93,7 +94,9 @@ function Workspace() {
           tabs={chat ? null : <Places {...params} phone />}
         >
           <WorkspaceAddons queries={queries} tenant={tenant} workspace={workspace}>
-            <Outlet />
+            <InFrame>
+              <Outlet />
+            </InFrame>
           </WorkspaceAddons>
         </SideShell>
       </SearchPalette>

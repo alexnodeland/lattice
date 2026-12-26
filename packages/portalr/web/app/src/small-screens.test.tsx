@@ -78,6 +78,47 @@ for (const [what, path, fold] of RULES) {
   }
 }
 
+// The automations, one with a long word in what it is for and everything out of the ordinary, and
+// their runs: each page has a switch beside its title.
+const AUTOMATIONS = [
+  {
+    rule: "operations:page-on-call-when-severe-tickets-pile-up",
+    origin: "stored",
+    version: 12,
+    description: `Page ${"on-call".repeat(12)} when severe tickets pile up.`,
+    enabled: false,
+    cursor: 1,
+    lag: 1240,
+    generation: 0,
+    dead_letters: 38,
+  },
+];
+for (const [what, path, seen] of [
+  ["the automations", "/t/acme/w/notes/rules", "1240 events behind"],
+  ["the runs", "/t/acme/w/notes/runs", "Automations' runs"],
+] as const) {
+  for (const width of WIDTHS) {
+    test(`${what} at ${width}px are never wider than the page`, async () => {
+      await page.viewport(width, 900);
+      const { screen } = await open(
+        path,
+        async (request, asked) =>
+          asked === "/reflexr/v1/workspaces/notes/rules"
+            ? Response.json(AUTOMATIONS)
+            : asked === "/reflexr/v1/workspaces/notes/schedules"
+              ? Response.json([])
+              : serve(request, asked),
+        () => null,
+        WORLD,
+      );
+      await expect.element(screen.getByText(seen, { exact: false }).first()).toBeVisible();
+      const found = wider();
+      expect(found, found.join("\n")).toEqual([]);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+    });
+  }
+}
+
 test("a thread at 200% text is never wider than the page", async () => {
   // The text doubled, as a reader's zoom doubles it (WCAG 1.4.4); the reflow at 320px (1.4.10) is
   // the 320px case above.

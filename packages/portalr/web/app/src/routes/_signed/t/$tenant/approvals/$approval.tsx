@@ -189,7 +189,11 @@ function NotFound() {
     <NotFoundPage
       title="Approval not found"
       action={
-        <ButtonLink render={<Link to="/t/$tenant/approvals" params={{ tenant }} />}>
+        <ButtonLink
+          render={
+            <Link to="/t/$tenant/approvals" params={{ tenant }} activeOptions={{ exact: true }} />
+          }
+        >
           All approvals
         </ButtonLink>
       }

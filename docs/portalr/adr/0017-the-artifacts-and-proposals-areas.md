@@ -1,6 +1,6 @@
 # ADR-0017: The Artifacts and Proposals areas: renderers by kind, and diffs by revision
 
-**Status:** Accepted; [ADR-0110](0110-the-files-page-shows-what-each-file-holds.md) (Proposed) would amend it (what a kind's renderer says)
+**Status:** Accepted; [ADR-0110](0110-the-files-page-shows-what-each-file-holds.md) (Proposed) would amend it (what a kind's renderer says), and so would [ADR-0113](0113-automations-say-what-they-are-for-and-a-page-that-cant-be-read-keeps-its-frame.md) (Proposed) (how a stage that an automation leaves out is drawn)
 **Date:** 2026-10-12
 **Deciders:** Alex Nodeland
 

@@ -20,6 +20,10 @@ test("a page under a tenant one administers is not found inside the frame, with 
   await expect
     .element(screen.getByRole("link", { name: "Home" }).last())
     .toHaveAttribute("href", "/t/acme");
+  // It leads elsewhere, so it isn't marked as the page the reader is on.
+  await expect
+    .element(screen.getByRole("link", { name: "Home" }).last())
+    .not.toHaveAttribute("aria-current");
   await expect.poll(() => document.title).toMatch(/^Page not found · /);
 });
 

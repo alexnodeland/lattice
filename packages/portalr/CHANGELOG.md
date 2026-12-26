@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.38.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.37.0...portalr-v0.38.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** a file is read in a pane beside its chat, and is one box wherever it is ([#1797](https://github.com/alexnodeland/lattice/issues/1797)) ([0cf3e09](https://github.com/alexnodeland/lattice/commit/0cf3e0906ce146911313f77aaed250ee6db2c838))
+* **reflexr:** the status of a workspace's rules says what each is for ([#1798](https://github.com/alexnodeland/lattice/issues/1798)) ([0956377](https://github.com/alexnodeland/lattice/commit/09563779b8a9381203528750b4d71ccd00191104))
+
 ## [0.37.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.36.0...portalr-v0.37.0) (2026-12-26)
 
 

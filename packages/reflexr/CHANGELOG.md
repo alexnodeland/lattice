@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0](https://github.com/alexnodeland/lattice/compare/reflexr-v0.9.0...reflexr-v0.10.0) (2026-12-26)
+
+
+### Features
+
+* **reflexr:** the status of a workspace's rules says what each is for ([#1798](https://github.com/alexnodeland/lattice/issues/1798)) ([0956377](https://github.com/alexnodeland/lattice/commit/09563779b8a9381203528750b4d71ccd00191104))
+
 ## [0.9.0](https://github.com/alexnodeland/lattice/compare/reflexr-v0.8.0...reflexr-v0.9.0) (2026-12-24)
 
 

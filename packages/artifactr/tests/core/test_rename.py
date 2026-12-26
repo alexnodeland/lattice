@@ -65,10 +65,13 @@ def test_a_name_is_as_long_as_a_chat_started_by_its_first_line_gets() -> None:
         RenameThread(thread_id="t1", title="x" * (THREAD_TITLE_MAX + 1))
 
 
-def test_the_length_is_that_of_the_name_after_it_is_folded() -> None:
+def test_the_length_is_that_of_the_name_as_it_is_written_as_the_arguments_count_it() -> None:
     padded = "x" * 40 + " \n " * 20 + "y" * 39
     assert len(padded) > THREAD_TITLE_MAX
-    assert len(RenameThread(thread_id="t1", title=padded).title) == 80
+    with pytest.raises(ValidationError):
+        RenameThread(thread_id="t1", title=padded)
+    with pytest.raises(ValidationError):
+        ARGUMENTS["artifactr.rename_thread"].model_validate({"thread_id": "t1", "title": padded})
 
 
 @pytest.mark.parametrize("title", ["", "   ", "\n\t"])

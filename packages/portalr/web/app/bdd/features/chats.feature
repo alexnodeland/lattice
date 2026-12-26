@@ -32,7 +32,7 @@ Feature: Every chat
 
   Scenario: A chat is renamed from its menu, and someone with it open sees the new name at once
     When they start a chat of their own
-    And they rename it to "Moving the photo library"
-    Then the chat is named "Moving the photo library"
-    When alice renames it to "Moving the photo library, then the music" in a window of her own, while they have it open
-    Then the chat is named "Moving the photo library, then the music"
+    And they rename it
+    Then the chat has its new name
+    When alice renames it in a window of her own, while they have it open
+    Then the chat has its new name

@@ -2636,7 +2636,6 @@
           },
           "title": {
             "maxLength": 80,
-            "minLength": 1,
             "title": "Title",
             "type": "string"
           },

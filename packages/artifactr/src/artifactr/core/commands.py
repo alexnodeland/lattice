@@ -11,7 +11,6 @@ from typing import Annotated, Final, Literal, Self
 from pydantic import (
     AfterValidator,
     BaseModel,
-    BeforeValidator,
     ConfigDict,
     Field,
     JsonValue,
@@ -187,16 +186,17 @@ THREAD_TITLE_MAX: Final = 80
 first message to."""
 
 
-def _one_line(value: object) -> object:
-    """A name as it is kept: one line, its whitespace folded to single spaces."""
-    return " ".join(value.split()) if isinstance(value, str) else value
+def _one_line(value: str) -> str:
+    """A name as it is kept: one line, its whitespace folded to single spaces, never empty."""
+    title = " ".join(value.split())
+    if not title:
+        raise ValueError("a name has words in it")
+    return title
 
 
-ThreadTitle = Annotated[
-    str, BeforeValidator(_one_line), Field(min_length=1, max_length=THREAD_TITLE_MAX)
-]
-"""A name a person gives a chat: one line of up to :data:`THREAD_TITLE_MAX` characters, never
-empty, with its whitespace folded. It is the length of the name after that."""
+ThreadTitle = Annotated[str, Field(max_length=THREAD_TITLE_MAX), AfterValidator(_one_line)]
+"""A name a person gives a chat: up to :data:`THREAD_TITLE_MAX` characters as written, kept as one
+line with its whitespace folded, never empty. The catalog's arguments count the same."""
 
 
 class RenameThread(_Command):

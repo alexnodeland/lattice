@@ -17,14 +17,19 @@ async function rename(page: Page, name: string) {
   await expect(dialog(page)).toHaveCount(0);
 }
 
-When("they rename it to {string}", async ({ page, scenario }, name: string) => {
+/** A name no chat in the workspace has, as a run of the scenario leaves chats behind it. */
+const newName = (what: string) => `${what} ${crypto.randomUUID().slice(0, 8)}`;
+
+When("they rename it", async ({ page, scenario }) => {
+  const name = newName("Renamed");
   await rename(page, name);
   scenario.thread = name;
 });
 
 When(
-  "alice renames it to {string} in a window of her own, while they have it open",
-  async ({ browser, baseURL, scenario }, name: string) => {
+  "alice renames it in a window of her own, while they have it open",
+  async ({ browser, baseURL, scenario }) => {
+    const name = newName("Renamed again");
     const other = await browser.newContext({ baseURL: started(baseURL ?? null, "set a baseURL") });
     try {
       const alice = await other.newPage();
@@ -41,9 +46,15 @@ When(
 );
 
 /** Its page, and the panel's list of chats, which says the same: nobody reloaded either. */
-Then("the chat is named {string}", async ({ page }, name: string) => {
+Then("the chat has its new name", async ({ page, scenario }) => {
+  const name = started(scenario.thread);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
-  await expect(page.getByRole("list", { name: "Chats" }).getByRole("link", { name })).toBeVisible();
+  // Its link may say more where the chat changed since it was read.
+  await expect(
+    page
+      .getByRole("list", { name: "Chats" })
+      .getByRole("link", { name: new RegExp(`^${name}\\b`) }),
+  ).toBeVisible();
 });
 
 /** What they may do with a chat they write in and don't manage: rename it, and nothing else. */

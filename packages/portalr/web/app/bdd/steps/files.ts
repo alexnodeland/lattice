@@ -121,6 +121,23 @@ Then("they have {string}", ({ scenario }, name: string) => {
   expect(scenario.downloaded).toBe(name);
 });
 
+When("they follow the version at the page's top", async ({ page }) => {
+  await page.getByRole("link", { name: /^Version \d+$/ }).click();
+});
+
+Then("its versions are in view, on the same page", async ({ page, scenario }) => {
+  const document = started(scenario.document, DOCUMENT);
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${document}#versions$`));
+  const versions = page.getByRole("heading", { level: 2, name: "Versions" });
+  await expect(versions).toBeInViewport();
+  // Below the row that floats at the page's top, not behind it.
+  const [row, at] = await Promise.all([
+    page.getByRole("heading", { level: 1 }).boundingBox(),
+    versions.boundingBox(),
+  ]);
+  expect(at?.y).toBeGreaterThanOrEqual((row?.y ?? 0) + (row?.height ?? 0));
+});
+
 /** The hosted editor's address, which the scenarios' script names. */
 const editorUrl = () => {
   const url = process.env.PORTALR_EDITOR_URL;

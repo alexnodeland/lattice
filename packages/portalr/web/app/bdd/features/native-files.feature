@@ -24,6 +24,8 @@ Feature: Native files
     And it is available to check out
     When they download it
     Then they have "brief.docx"
+    When they follow the version at the page's top
+    Then its versions are in view, on the same page
 
   Scenario: A document is told by its first page, among the workspace's files
     When they open the workspace's files

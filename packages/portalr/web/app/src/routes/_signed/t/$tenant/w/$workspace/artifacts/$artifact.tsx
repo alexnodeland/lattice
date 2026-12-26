@@ -32,7 +32,7 @@ import { KillSwitch } from "../../../../../../../kill-switch";
 import { NATIVE, wordsChanged } from "../../../../../../../native";
 import { RENDERERS } from "../../../../../../../renderers";
 import { RuleProposal } from "../../../../../../../rule-proposal";
-import { kindName } from "../../../../../../../thread-artifact";
+import { kindName, VERSIONS } from "../../../../../../../thread-artifact";
 import { titleOf, untitled } from "../../../../../../../titles";
 import { Connection, useStream, useWorkspace } from "../../../../../../../workspace";
 
@@ -168,7 +168,7 @@ function Artifact() {
             {/* A phone's row is the title's: the versions are under the file there. */}
             {!phone && (
               // The page's own part, so the browser's own link: it isn't another place.
-              <ButtonLink variant="ghost" size="sm" className="rounded-full" href="#versions">
+              <ButtonLink variant="ghost" size="sm" className="rounded-full" href={`#${VERSIONS}`}>
                 Version {latest.version}
               </ButtonLink>
             )}
@@ -254,8 +254,8 @@ function Artifact() {
             </FormHostContext>
           )}
         </Card>
-        <section aria-labelledby="versions" className="flex flex-col gap-3">
-          <SectionTitle id="versions">Versions</SectionTitle>
+        <section aria-labelledby={VERSIONS} className="flex flex-col gap-3">
+          <SectionTitle id={VERSIONS}>Versions</SectionTitle>
           {/* An app's revision runs in its preview, one at a time, as the page's apps do. */}
           <AppHostContext value={apps}>
             <Revisions

@@ -2033,6 +2033,11 @@
             "title": "Dead Letters",
             "type": "integer"
           },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"

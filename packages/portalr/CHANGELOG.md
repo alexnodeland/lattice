@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.50.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.49.0...portalr-v0.50.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** the portal can be installed, with the name, colours and icon of its deployment ([#1875](https://github.com/alexnodeland/lattice/issues/1875)) ([903a10a](https://github.com/alexnodeland/lattice/commit/903a10adc733a2b87e7ade26fef0205503f0674b))
+
 ## [0.49.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.48.0...portalr-v0.49.0) (2026-12-26)
 
 

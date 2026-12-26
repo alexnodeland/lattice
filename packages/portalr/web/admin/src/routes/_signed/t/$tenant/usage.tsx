@@ -2,14 +2,11 @@ import type { PortalrApi } from "@portalr/client";
 import {
   Alert,
   BarChart,
-  DonutChart,
   EmptyState,
   formatDay,
   Heading,
   ItemTable,
   Num,
-  PageHeader,
-  SegmentedFilter,
   StatusBadge,
   Tracker,
 } from "@portalr/ui";
@@ -21,23 +18,27 @@ import {
 } from "@tanstack/react-router";
 import { opening } from "../../../../access";
 import { dollars, numbers } from "../../../../format";
+import { Period } from "../../../../period";
 import { ReadFailed } from "../../../../read-failed";
+import { Top } from "../../../../title-line";
 import { Unanswered } from "../../../../unanswered";
 import {
   askedOf,
   blocksOf,
   LEVELS,
   MOST_WORKSPACES,
-  partsOf,
   type Shown,
+  sharesOf,
   shownOf,
   trackerLabel,
 } from "../../../../usage";
-import { WINDOWS, windowOf } from "../../../../window";
+import { windowOf } from "../../../../window";
 
 type Usage = PortalrApi.components["schemas"]["Usage"];
 
-const HEADER = <PageHeader title="Usage" meta="What the tenant's agents spent, from LiteLLM" />;
+const HEADER = (
+  <Top title="Usage" meta="What the tenant's agents spent, from LiteLLM, by day in UTC" />
+);
 
 /** What the axes and tables call a day: one in UTC, as LiteLLM sums them. */
 const DAY = { key: "day", name: "Day (UTC)" } as const;
@@ -177,32 +178,58 @@ function Spent({ usage }: { usage: Usage }) {
   );
 }
 
+/** A share of the whole, from 0 to 1, as a percentage. */
+const percent = new Intl.NumberFormat(undefined, { style: "percent" });
+
+/** A share as a bar, which its figure beside it says (portalr ADR-0114). */
+function Share({ of }: { of: number }) {
+  return (
+    <span className="flex items-center justify-end gap-3">
+      <span
+        aria-hidden="true"
+        className="h-(--progress-height) min-w-16 flex-1 overflow-hidden rounded-(--progress-radius) bg-line"
+      >
+        <span
+          className="block h-full origin-left bg-(--chart-1) forced-color-adjust-none forced-colors:bg-system-text"
+          style={{ transform: `scaleX(${of})` }}
+        />
+      </span>
+      {/* As wide as "100%", so the bars above one another end together. */}
+      <span className="w-10 text-right">
+        <Num>{percent.format(of)}</Num>
+      </span>
+    </span>
+  );
+}
+
 /** Each workspace's part of the spend, from its tag, and what no workspace's tag holds. */
 function Workspaces({ usage, listed, more }: { usage: Usage; listed: boolean; more: boolean }) {
-  const parts = partsOf(usage);
   return (
     <section aria-labelledby="by-workspace" className="flex flex-col gap-3">
       <Heading id="by-workspace" level={2} look="subsection">
         By workspace
       </Heading>
-      {/* A part of a whole needs two parts with something in them; one, or none, is the table's. */}
-      {parts.filter((part) => part.value > 0).length > 1 && (
-        <DonutChart label="Spend by workspace" parts={parts} format={dollars} />
-      )}
       <ItemTable
         caption="Each workspace's spend"
         columns={[
-          { key: "workspace", label: "Workspace", cell: (place) => place.workspace },
+          { key: "workspace", label: "Workspace", cell: (place) => place.name },
+          {
+            key: "share",
+            label: "Share of spend",
+            numeric: true,
+            cell: (place) => <Share of={place.share} />,
+          },
           { key: "spend", label: "Spend", numeric: true, cell: (place) => dollars(place.spend) },
           {
             key: "tokens",
             label: "Tokens",
             numeric: true,
-            cell: (place) => numbers.format(place.tokens),
+            absent: "Not known",
+            cell: (place) => (place.tokens === null ? null : numbers.format(place.tokens)),
           },
         ]}
-        items={usage.workspaces}
-        keyOf={(place) => place.workspace}
+        items={sharesOf(usage)}
+        keyOf={(place) => place.key}
         empty={{
           title: "No workspace's spend in this window",
           body: "Spend is split by the workspace each request's tag names.",
@@ -222,13 +249,6 @@ function Workspaces({ usage, listed, more }: { usage: Usage; listed: boolean; mo
 function Filter({ shown }: { shown: Required<Shown> }) {
   const navigate = Route.useNavigate();
   return (
-    <SegmentedFilter
-      label="Window"
-      showLabel
-      hint="Whole days, in UTC."
-      segments={WINDOWS.map((days) => ({ value: String(days), label: `${days} days` }))}
-      value={String(shown.days)}
-      onValueChange={(days) => void navigate({ search: shownOf({ days }) })}
-    />
+    <Period days={shown.days} onDays={(days) => void navigate({ search: shownOf({ days }) })} />
   );
 }

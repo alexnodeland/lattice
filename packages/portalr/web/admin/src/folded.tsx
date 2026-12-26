@@ -1,8 +1,9 @@
 /**
- * A toolbar action (portalr ADR-0081): a button in the row above a table, Invite… or Find…, which
- * opens its form in a card beneath the row, so a page opens on what is there, not on blank
- * fields. A `Toolbar` holds the buttons together at the row's end, and the open forms in a row
- * of their own beneath, in the order of their buttons, so what is read follows what is seen. As a
+ * A toolbar action (portalr ADR-0081): a button on the title's line, Invite… or Find…, which
+ * opens its form in a card beneath, so a page opens on what is there, not on blank fields. A
+ * `Toolbar` puts the buttons together at the line's end (portalr ADR-0114), and the open forms in
+ * a row of their own where it is, in the order of their buttons, so what is read follows what is
+ * seen. As a
  * form opens its first field takes the focus; Escape closes it and the focus comes back to its
  * button. A filter's action says what is in effect beside it while it is closed. On a phone a
  * form that makes something opens as a sheet over the page instead (portalr ADR-0082); a filter
@@ -22,6 +23,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { OnTitle } from "./title-line";
 
 /** Where a toolbar's open forms go: the row beneath its buttons. */
 const Beneath = createContext<HTMLDivElement | null>(null);
@@ -30,7 +32,7 @@ const Beneath = createContext<HTMLDivElement | null>(null);
 const places = new WeakMap<Element, HTMLButtonElement>();
 
 /**
- * The row above a table that holds its actions, and beneath it the forms they open. The row
+ * A table's actions, on the line of the title above it, and here the forms they open. The row
  * beneath is an element made once, so a form opens into it on the first render and never moves
  * (a move would drop the focus a page put on its heading).
  */
@@ -43,18 +45,16 @@ export function Toolbar({ children }: { children: ReactNode }) {
   });
   return (
     <Beneath value={beneath}>
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">{children}</div>
-        <div
-          // Attached once: moving it again would drop the focus from a field inside it.
-          ref={(node) => {
-            if (node && beneath.parentNode !== node) {
-              node.append(beneath);
-            }
-          }}
-          className="contents"
-        />
-      </div>
+      <OnTitle>{children}</OnTitle>
+      <div
+        // Attached once: moving it again would drop the focus from a field inside it.
+        ref={(node) => {
+          if (node && beneath.parentNode !== node) {
+            node.append(beneath);
+          }
+        }}
+        className="contents"
+      />
     </Beneath>
   );
 }
@@ -216,7 +216,11 @@ export function Folded({
   );
   return (
     <>
-      {said && !shown && <span className="text-muted text-xs">{said}</span>}
+      {said && !shown && (
+        <span title={said} className="max-w-24 truncate text-muted text-xs sm:max-w-80">
+          {said}
+        </span>
+      )}
       <Button
         ref={trigger}
         variant={primary ? "primary" : "secondary"}

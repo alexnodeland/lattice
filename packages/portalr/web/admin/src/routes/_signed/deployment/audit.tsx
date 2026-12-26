@@ -1,5 +1,5 @@
 import { usePeople } from "@portalr/client";
-import { Button, FailureAlert, ItemTable, Moment, PageHeader } from "@portalr/ui";
+import { Button, FailureAlert, ItemTable, Minute, PageHeader } from "@portalr/ui";
 import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, type ErrorComponentProps } from "@tanstack/react-router";
 import { actor, peopleOf, said } from "../../../audit";
@@ -53,8 +53,8 @@ function Audit() {
         caption="Deployment audit log"
         columns={[
           { key: "change", label: "Change", cell: (entry) => said(entry.event, names) },
-          { key: "by", label: "By", cell: (entry) => actor(entry.by, names) },
-          { key: "at", label: "When", cell: (entry) => <Moment at={entry.at} /> },
+          { key: "by", label: "By", plain: true, cell: (entry) => actor(entry.by, names) },
+          { key: "at", label: "When", plain: true, cell: (entry) => <Minute at={entry.at} /> },
         ]}
         items={entries}
         keyOf={(entry) => String(entry.seq)}

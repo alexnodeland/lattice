@@ -96,6 +96,24 @@ test("every tenant is listed by name, with its spend and its budget", async () =
   expect(names[0]).toMatch(/^acme/);
 });
 
+test("a budget nearly spent, and one overspent, each have a badge that says so", async () => {
+  tenants = ["acme", "globex", "initech"];
+  spend = {
+    status: "ok",
+    data: [team("acme", 79, 100), team("globex", 80, 100), team("initech", 101, 100)],
+  };
+  const { screen } = await open("/deployment/tenants");
+  const row = (name: RegExp) =>
+    screen.getByRole("table", { name: "Tenants" }).getByRole("row", { name });
+  await expect
+    .element(row(/^globex/))
+    .toHaveTextContent("globex$80.00$100.00 over 30 days, 80% spentNear budget");
+  await expect
+    .element(row(/^initech/))
+    .toHaveTextContent("initech$101.00$100.00 over 30 days, 101% spentOver budget");
+  await expect.element(row(/^acme/)).toHaveTextContent("acme$79.00$100.00 over 30 days, 79% spent");
+});
+
 test("a tenant LiteLLM has no team for says it has no budget", async () => {
   tenants = ["acme", "initech"];
   spend = { status: "ok", data: [team("acme", 1)] };

@@ -365,7 +365,8 @@ COMPONENTS: tuple[Group, ...] = (
         ),
     ),
     Group(
-        "Tabs: a tab's padding, and the width of the line under the current one.",
+        "Tabs: a tab's padding, and the width of the line under the current one. Nothing draws "
+        "them since ADR-0114; a kit may still name them.",
         (
             Row("component.tabs.pad-x", "--tabs-pad-x", "dimension"),
             Row("component.tabs.pad-y", "--tabs-pad-y", "dimension"),

@@ -428,6 +428,8 @@ for (const scene of Object.keys(SCENES)) {
             cleanup();
             continue;
           }
+          // Below the window's foot the pointer would reach nothing, and nothing would be recorded.
+          control.scrollIntoView({ block: "center", behavior: "instant" });
           control.dataset.probe = "";
           if (state === "hover") await commands.pointAt("[data-probe]");
           if (state === "focus-visible") {

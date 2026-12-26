@@ -4,8 +4,7 @@ import {
   EmptyState,
   FailureAlert,
   ItemTable,
-  Moment,
-  PageHeader,
+  Minute,
   SelectField,
   TextField,
 } from "@portalr/ui";
@@ -25,8 +24,9 @@ import {
 } from "../../../../audit";
 import { Folded, Toolbar } from "../../../../folded";
 import { ReadFailed } from "../../../../read-failed";
+import { Top } from "../../../../title-line";
 
-const HEADER = <PageHeader title="Audit" meta="Every change to who may see and do what" />;
+const HEADER = <Top title="Audit" meta="Every change to who may see and do what" />;
 
 /**
  * A tenant's audit log, for whoever may read it: each change, who made it, and when, the newest
@@ -72,8 +72,8 @@ function Audit() {
         caption="Audit log"
         columns={[
           { key: "change", label: "Change", cell: (entry) => said(entry.event, names) },
-          { key: "by", label: "By", cell: (entry) => actor(entry.by, names) },
-          { key: "at", label: "When", cell: (entry) => <Moment at={entry.at} /> },
+          { key: "by", label: "By", plain: true, cell: (entry) => actor(entry.by, names) },
+          { key: "at", label: "When", plain: true, cell: (entry) => <Minute at={entry.at} /> },
         ]}
         items={entries}
         keyOf={(entry) => String(entry.seq)}

@@ -1,6 +1,6 @@
 import { PageHeader } from "@portalr/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { SaidCard } from "../../../card";
 import { figure } from "../../../format";
 import { deploymentSpendSaid } from "../../../home";
@@ -18,9 +18,16 @@ function Home() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <SaidCard
           title="Tenants"
+          link={<Link to="/deployment/tenants" />}
           said={{ figure: figure(every?.tenants.length ?? 0), line: "in grantr" }}
         />
-        {every && <SaidCard title="Spend" said={deploymentSpendSaid(every.spend)} />}
+        {every && (
+          <SaidCard
+            title="Spend"
+            link={<Link to="/deployment/tenants" />}
+            said={deploymentSpendSaid(every.spend)}
+          />
+        )}
       </div>
     </>
   );

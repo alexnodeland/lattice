@@ -73,7 +73,7 @@ const LOOKS = {
     "a disclosure's trigger",
     "a run's tool calls' quiet line (muted, in the note size)",
   ],
-  headings: ["the page's (h1)", "a section's", "a label's"],
+  headings: ["the page's (h1)", "a section's", "a label's", "a group's, in the rail"],
   badges: [
     "StatusBadge waiting: the working colour on its wash",
     "StatusBadge working, failed, retrying, near and over: the text's colour on a quiet badge",

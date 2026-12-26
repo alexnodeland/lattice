@@ -1,6 +1,6 @@
 # ADR-0036: The chart theme: violet-led series, patterns only where marks touch, and a hook for colour-blind mode
 
-**Status:** Accepted, amended 2026-10-23 (a line's markers only in the modes that need them)
+**Status:** Accepted, amended 2026-10-23 (a line's markers only in the modes that need them); [ADR-0114](0114-an-admin-page-opens-on-what-it-is-about.md) (Proposed) would amend it (the tracker's marks)
 **Date:** 2026-10-16
 **Deciders:** Alex Nodeland
 **Amends:** the chart rule of [ADR-0021](0021-the-areas-on-the-frame-and-what-admin-needs.md) and [ADR-0027](0027-feedback-and-evaluations.md), and the tokens of [ADR-0019](0019-the-kits-look.md)

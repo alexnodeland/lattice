@@ -2973,6 +2973,17 @@
             ],
             "title": "Error"
           },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
           "reason": {
             "anyOf": [
               {

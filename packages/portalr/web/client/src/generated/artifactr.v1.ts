@@ -534,6 +534,7 @@ export type ToolCallId4 = string;
 export type ToolName3 = string | null;
 export type Type40 = "deferred_answered";
 export type Error = string | null;
+export type Limit = number | null;
 export type Reason4 = string | null;
 export type Status1 = "completed" | "stopped" | "failed";
 export type Type41 = "run_ended";
@@ -1638,6 +1639,7 @@ export interface DeferredAnswered {
  */
 export interface RunEnded {
   error?: Error;
+  limit?: Limit;
   reason?: Reason4;
   run_id: RunId;
   status: Status1;

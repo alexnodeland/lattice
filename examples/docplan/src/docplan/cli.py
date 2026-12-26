@@ -238,7 +238,11 @@ class Renderer:
                 self._line(f"[dim]{who} found the thread {done}, {quality}/5[/]")
             case "run_ended":
                 self._state.active_run = None
-                if event["status"] != "completed":
+                if event.get("reason") == "turn_requests":
+                    limit = event.get("limit")
+                    reached = f"its limit of {limit} requests" if limit else "its limit of requests"
+                    self._line(f"[yellow]{who}'s turn reached {reached}; its work is kept[/]")
+                elif event["status"] != "completed":
                     detail = f": {escape(event['error'])}" if event.get("error") else ""
                     self._line(f"[red]{who}'s run {event['status']}{detail}[/]")
             case _:

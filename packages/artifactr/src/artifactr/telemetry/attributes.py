@@ -91,11 +91,16 @@ TURN_TRIGGER: Final = "artifactr.turn.trigger"
 TURN_OUTCOME: Final = "artifactr.turn.outcome"
 """How a turn ended: ``completed``, ``paused``, ``stopped`` or ``failed``."""
 
+TURN_REASON: Final = "artifactr.turn.reason"
+"""Why a turn that was stopped ended, where it has a typed reason: ``turn_requests``, a turn that
+reached its limit of requests to the model and kept its work (ADR-0119)."""
+
 RUN_STATUS: Final = "artifactr.run.status"
 """How a run segment ended: ``completed``, ``paused``, ``stopped`` or ``failed``."""
 
 RUN_REASON: Final = "artifactr.run.reason"
-"""Why a run segment failed, when it has a typed reason, such as ``guardrail_blocked``."""
+"""Why a run segment failed or was stopped, when it has a typed reason, such as
+``guardrail_blocked``, or ``turn_requests`` for a turn that reached its limit of requests."""
 
 TOOL_STATUS: Final = "artifactr.tool.status"
 """How a tool call ended: ``ok``, ``retry`` or ``error``."""

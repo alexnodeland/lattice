@@ -20,7 +20,7 @@ export {
   peopleIn,
 } from "./approvals";
 export type * as Artifactr from "./artifactr";
-export { type ArtifactrStream, artifactr } from "./artifactr";
+export { type ArtifactrStream, artifactr, TURN_REQUESTS } from "./artifactr";
 export {
   type Answer,
   createCommands,

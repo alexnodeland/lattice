@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { open as opened } from "./test/admin";
+import { unfold } from "./test/unfold";
 
 const at = "2026-12-24T09:00:00Z";
 const by = { kind: "user", id: "alice" } as const;
@@ -183,6 +184,7 @@ afterEach(() => {
 
 test("a switch is on or off in words, with what applies and who may turn it on", async () => {
   const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "Compact a long chat by itself");
   const group = screen.getByRole("radiogroup", { name: "Compact a long chat by itself" });
   await expect.element(group).toBeVisible();
   await expect.element(group.getByRole("radio", { name: "On" })).toBeChecked();
@@ -195,6 +197,7 @@ test("a switch is on or off in words, with what applies and who may turn it on",
 
 test("a switch is turned off at the version read, said, and put back to what it inherits", async () => {
   const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "Compact a long chat by itself");
   const group = screen.getByRole("radiogroup", { name: "Compact a long chat by itself" });
   await group.getByRole("radio", { name: "Off" }).click();
   await screen.getByRole("button", { name: "Save Compact a long chat by itself" }).click();
@@ -218,6 +221,7 @@ test("a switch is turned off at the version read, said, and put back to what it 
 test("a workspace can't turn on what its tenant turned off, and says so in words", async () => {
   rows.set("compact:auto ", { value: false, version: 1 });
   const { screen } = await open("/t/acme/settings?workspace=notes");
+  await unfold(screen, "Compact a long chat by itself");
   const group = screen.getByRole("radiogroup", { name: "Compact a long chat by itself" });
   await expect.element(group.getByRole("radio", { name: "Off" })).toBeChecked();
   await expect
@@ -232,6 +236,7 @@ test("a workspace can't turn on what its tenant turned off, and says so in words
 
 test("a switch grantr refuses is said in the page's words", async () => {
   const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "Compact a long chat by itself");
   refusing = 422;
   await screen.getByRole("button", { name: "Save Compact a long chat by itself" }).click();
   await expect
@@ -246,6 +251,7 @@ test("a switch grantr refuses is said in the page's words", async () => {
 
 test("a number for each model is set for some, and the blank ones say nothing", async () => {
   const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "Most tokens a chat may use, for each model");
   const fast = screen.getByRole("textbox", { name: `Fast (${FAST})` });
   const standard = screen.getByRole("textbox", { name: `Standard (${STANDARD})` });
   await expect.element(fast).toHaveValue("");
@@ -275,6 +281,7 @@ test("a number for each model is set for some, and the blank ones say nothing", 
 test("a workspace is held to the tenant's number for the names it has, and to none for the rest", async () => {
   rows.set("context-max ", { value: { [FAST]: 100_000 }, version: 1 });
   const { screen } = await open("/t/acme/settings?workspace=notes");
+  await unfold(screen, "Most tokens a chat may use, for each model");
   await expect
     .element(
       screen.getByText(`Applies: ${FAST}: 100,000. At most ${FAST}: 100,000: the tenant's value.`),
@@ -298,6 +305,7 @@ test("a workspace is held to the tenant's number for the names it has, and to no
 
 test("a number that isn't a whole one in range is refused at its model's box, before grantr is asked", async () => {
   const { screen } = await open("/t/acme/settings");
+  await unfold(screen, "Most tokens a chat may use, for each model");
   const standard = screen.getByRole("textbox", { name: `Standard (${STANDARD})` });
   await standard.fill("lots");
   await screen
@@ -315,6 +323,7 @@ test("a number that isn't a whole one in range is refused at its model's box, be
 test("a number grantr refuses is said in the page's words on the first box", async () => {
   rows.set("context-max ", { value: { [FAST]: 100_000 }, version: 1 });
   const { screen } = await open("/t/acme/settings?workspace=notes");
+  await unfold(screen, "Most tokens a chat may use, for each model");
   refusing = 422;
   await screen.getByRole("textbox", { name: `Fast (${FAST})` }).fill("150000");
   await screen
@@ -333,7 +342,8 @@ test("a number grantr refuses is said in the page's words on the first box", asy
 test("a choice is made among its names, whatever the tenant chose, and unset to it", async () => {
   rows.set("drink ", { value: "coffee", version: 1 });
   const { screen } = await open("/t/acme/settings?workspace=notes");
-  const group = screen.getByRole("radiogroup", { name: "What to drink." });
+  await unfold(screen, "What to drink");
+  const group = screen.getByRole("radiogroup", { name: "What to drink" });
   await expect.element(group.getByRole("radio", { name: "coffee" })).toBeChecked();
   await expect
     .element(
@@ -343,24 +353,25 @@ test("a choice is made among its names, whatever the tenant chose, and unset to 
     )
     .toBeVisible();
   await group.getByRole("radio", { name: "Tea with milk" }).click();
-  await screen.getByRole("button", { name: "Save What to drink." }).click();
-  await expect.element(screen.getByText("What to drink.: Tea with milk applies.")).toBeVisible();
+  await screen.getByRole("button", { name: "Save What to drink" }).click();
+  await expect.element(screen.getByText("What to drink: Tea with milk applies.")).toBeVisible();
   await expect
     .element(screen.getByText(/^Set here to Tea with milk by alice@acme\.test/))
     .toBeVisible();
-  await screen.getByRole("button", { name: "Use the tenant's for What to drink." }).click();
+  await screen.getByRole("button", { name: "Use the tenant's for What to drink" }).click();
   await expect.element(group.getByRole("radio", { name: "coffee" })).toBeChecked();
   expect(sent).toEqual(['drink notes "0" {"value":"tea"}', 'drink notes "1" {"value":null}']);
 });
 
 test("a choice grantr refuses is said in the page's words, and keeps what was chosen", async () => {
   const { screen } = await open("/t/acme/settings");
-  const group = screen.getByRole("radiogroup", { name: "What to drink." });
+  await unfold(screen, "What to drink");
+  const group = screen.getByRole("radiogroup", { name: "What to drink" });
   await group.getByRole("radio", { name: "coffee" }).click();
   refusing = 422;
-  await screen.getByRole("button", { name: "Save What to drink." }).click();
+  await screen.getByRole("button", { name: "Save What to drink" }).click();
   await expect
-    .element(screen.getByText("What to drink. wasn't changed: that value isn't allowed here."))
+    .element(screen.getByText("What to drink wasn't changed: that value isn't allowed here."))
     .toBeVisible();
   await expect.element(group.getByRole("radio", { name: "coffee" })).toBeChecked();
 });
@@ -368,10 +379,11 @@ test("a choice grantr refuses is said in the page's words, and keeps what was ch
 test("a number that is a preference may be more than what the tenant chose", async () => {
   rows.set("cups ", { value: 2, version: 1 });
   const { screen } = await open("/t/acme/settings?workspace=notes");
-  const box = screen.getByRole("textbox", { name: "How many cups." });
+  await unfold(screen, "How many cups");
+  const box = screen.getByRole("textbox", { name: "How many cups" });
   await expect.element(screen.getByText("Enter a whole number from 1 to 9.")).toBeVisible();
   await box.fill("8");
-  await screen.getByRole("button", { name: "Save How many cups." }).click();
-  await expect.element(screen.getByText("How many cups.: 8 applies.")).toBeVisible();
+  await screen.getByRole("button", { name: "Save How many cups" }).click();
+  await expect.element(screen.getByText("How many cups: 8 applies.")).toBeVisible();
   expect(sent).toEqual(['cups notes "0" {"value":8}']);
 });

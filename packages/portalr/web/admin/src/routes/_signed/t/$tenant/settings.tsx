@@ -1,14 +1,16 @@
 import { keys, type SettingValue } from "@portalr/client";
 import {
   Alert,
+  Badge,
   Button,
   CheckboxGroup,
   ChoiceList,
+  Disclosure,
   EmptyState,
+  Minute,
   PageHeader,
-  Row,
   Rows,
-  SelectField,
+  SectionTitle,
   TextField,
 } from "@portalr/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -35,21 +37,25 @@ import {
   type SettingRow,
   said,
   sayIn,
+  sectionsOf,
   settersOf,
   settingRowsOf,
   settingsPlaces,
 } from "../../../../settings";
+import { Top } from "../../../../title-line";
+import { Where } from "../../../../where";
 
 const title = "Settings";
-const meta = "Limits a tenant or a workspace may lower, never raise, below the operator's";
+const meta = "What applies here. A tenant or a workspace may lower a limit, never raise it.";
 
 /**
  * A tenant's settings, for whoever may narrow them somewhere in it: its owners and admins on the
  * tenant and in each workspace, a workspace's admins in theirs (issue 627). The level is chosen in the
- * address, of those the reader may narrow. Each setting is lowered or narrowed at that level,
- * never past the layer above, or set back to what it inherits; each says what applies, how far
- * this level may go and which layer says so, and what is set here and by whom (lattice
- * ADR-0030, portalr ADR-0067, ADR-0069).
+ * address, of those the reader may narrow. Each setting is a line that says what applies, in a
+ * section of its own kind, and opens to how far this level may go and which layer says so, what is
+ * set here and by whom, and its field: it is lowered or narrowed at that level, never past the
+ * layer above, or set back to what it inherits (lattice ADR-0030, portalr ADR-0067, ADR-0069,
+ * ADR-0115).
  */
 export const Route = createFileRoute("/_signed/t/$tenant/settings")({
   head: ({ params, match }) => ({
@@ -122,27 +128,21 @@ function SettingsPage() {
   const known = workspace === undefined || workspaces.includes(workspace);
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={title} meta={meta} focus />
-      <SelectField
-        label="Where"
-        hint={
-          places.tenant
-            ? "A workspace may lower what the tenant allows, never raise it."
-            : `The workspaces you administer. A workspace may lower what the tenant allows.${
-                places.cut
-                  ? ` Only the first ${MOST_ASKED} workspaces by name are checked here; a later one's settings are changed through grantr's API.`
-                  : ""
-              }`
-        }
-        className="max-w-sm"
+      <Top title={title} meta={meta} focus />
+      <Where
         value={workspace ?? ""}
-        onValueChange={(chosen) => void navigate({ search: levelOf({ workspace: chosen }) })}
+        onChange={(chosen) => void navigate({ search: levelOf({ workspace: chosen }) })}
         options={[
           ...(places.tenant ? [{ value: "", label: "The tenant" }] : []),
           ...(mine || workspace === undefined ? [] : [{ value: workspace, label: workspace }]),
           ...places.workspaces.map((name) => ({ value: name, label: `Workspace ${name}` })),
         ]}
       />
+      {places.cut && (
+        <p className="text-muted text-sm">
+          {`Only the first ${MOST_ASKED} workspaces by name are checked here; a later one's settings are changed through grantr's API.`}
+        </p>
+      )}
       {mine ? (
         <LevelSettings key={workspace ?? ""} tenant={tenant} workspace={workspace} />
       ) : known ? (
@@ -166,13 +166,18 @@ function LevelSettings({ tenant, workspace }: { tenant: string; workspace: strin
   const names = useNames(tenant, settersOf(view.settings, inWorkspace));
   const rows = settingRowsOf(view.settings, inWorkspace, names);
   return (
-    <div className="flex flex-col gap-3">
-      <Rows label={inWorkspace ? `Settings in ${workspace}` : "Settings on the tenant"}>
-        {rows.map((row) => (
-          // Kept by its key alone, so a change read back keeps what has the focus.
-          <Setting key={row.key} row={row} tenant={tenant} workspace={workspace} />
-        ))}
-      </Rows>
+    <div className="flex flex-col gap-6">
+      {sectionsOf(rows).map((section) => (
+        <section key={section.title} className="flex flex-col gap-3">
+          <SectionTitle>{section.title}</SectionTitle>
+          <Rows label={`${section.title}, ${inWorkspace ? `in ${workspace}` : "on the tenant"}`}>
+            {section.rows.map((row) => (
+              // Kept by its key alone, so a change read back keeps what has the focus.
+              <Setting key={row.key} row={row} tenant={tenant} workspace={workspace} />
+            ))}
+          </Rows>
+        </section>
+      ))}
       {view.unknown.length > 0 && (
         <Alert tone="info">
           {`Also stored here, but no longer a setting, so never applied: ${view.unknown.join(", ")}.`}
@@ -264,7 +269,11 @@ function draftOf(row: SettingRow): Draft {
 /** A draft that holds for one version of a setting: what the reader typed, or kept after a 409. */
 type Held = { readonly version: number; readonly draft: Draft } | null;
 
-/** One setting at a level: what applies and why, and its field to narrow it, or unset it. */
+/**
+ * One setting at a level: a line with what applies, and, opened, why, and its field to narrow it,
+ * or unset it. A send that is refused, or that someone else was before, opens it again, so what
+ * came of it is never said where nobody sees it.
+ */
 function Setting({
   row,
   tenant,
@@ -297,9 +306,11 @@ function Setting({
     setErrorAt(at);
     if (said !== null) {
       setRefusals((count) => count + 1);
+      setOpen(true);
     }
   };
   const [done, setDone] = useState("");
+  const [open, setOpen] = useState(false);
   const [stale, setStale] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const sending = useRef(false);
@@ -353,6 +364,7 @@ function Setting({
       if (now !== undefined) {
         setKept({ version: now.version, draft: tried });
       }
+      setOpen(true);
       const here = workspace === undefined ? now?.tenant : now?.workspace;
       const what = value === null ? "unset it" : `set ${sayIn(row.kind, value)}`;
       setStale(
@@ -412,153 +424,179 @@ function Setting({
   const superset = row.kind.type === "superset";
   // Off above, a switch can only stay off: nothing on this level turns it on again.
   const locked = row.kind.type === "switch" && row.ceilingValue === false;
+  // Its line has said its name: the field has it for a screen reader alone.
+  const named = <span className="sr-only">{row.name}</span>;
+  const changed = JSON.stringify(draft) !== JSON.stringify(draftOf(row));
   return (
-    <Row
-      name={row.name}
-      meta={
-        <span className="flex flex-col gap-0.5">
-          <span>{row.description}</span>
-          <span>{`Applies: ${row.effective}. ${row.ceiling}`}</span>
-          {row.here && (
-            <span>{`Set here to ${sayIn(row.kind, row.here.value)} by ${row.here.by}, ${new Date(row.here.at).toLocaleString()}.`}</span>
-          )}
-          {row.clamped && <span>{row.clamped}</span>}
-        </span>
-      }
-      end={
-        <form
-          ref={form}
-          className="flex flex-col gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            save();
-          }}
-        >
-          {stale && (
-            <div ref={warning} tabIndex={-1}>
-              <Alert tone="warn">{stale}</Alert>
-            </div>
-          )}
-          {draft.kind === "number" && (
-            <TextField
-              id={field}
-              label={row.name}
-              hint={`Enter ${rangeOf(low, Math.max(low, ceiling))}.`}
-              inputMode="numeric"
-              value={draft.text}
-              onChange={(event) => setDraft({ kind: "number", text: event.currentTarget.value })}
-              error={error}
-            />
-          )}
-          {draft.kind === "switch" && (
-            <ChoiceList
-              label={row.name}
-              value={draft.on ? "on" : "off"}
-              disabled={locked}
-              onChange={(chosen) => setDraft({ kind: "switch", on: chosen === "on" })}
-              options={[
-                {
-                  value: "on",
-                  label: "On",
-                  line: locked
-                    ? `Not allowed: ${row.ceilingBy} turned it off.`
-                    : "It can still be turned off below this.",
-                },
-                { value: "off", label: "Off", line: "It can't be turned on below this." },
-              ]}
-            />
-          )}
-          {draft.kind === "choice" && (
-            <ChoiceList
-              label={row.name}
-              value={draft.name}
-              onChange={(name) => setDraft({ kind: "choice", name })}
-              options={(row.kind.universe ?? []).map((name) => ({
-                value: name,
-                label: row.kind.labels?.[name] ?? name,
-              }))}
-            />
-          )}
-          {draft.kind === "names" && (
-            <CheckboxGroup
-              legend={row.name}
-              hint={
-                superset
-                  ? `Checked ones are asked for here. One ${row.ceilingBy} asks for can't be unchecked.`
-                  : `Checked tools are offered here. A tool ${row.ceilingBy} doesn't offer can't be checked.`
-              }
-              value={draft.names}
-              onValueChange={(names) => setDraft({ kind: "names", names })}
-              error={error}
-              choices={(row.kind.universe ?? []).map((name) => {
-                const label = row.kind.labels?.[name];
-                // A subset's name outside the layer above can't be checked; a superset's inside it
-                // can't be unchecked.
-                const fixed = superset ? above.has(name) : !above.has(name);
-                const why = superset
-                  ? `Asked for by ${row.ceilingBy}`
-                  : `Not offered by ${row.ceilingBy}`;
-                return {
-                  value: name,
-                  label: label === undefined ? name : `${name} (${label})`,
-                  ...(fixed ? { disabled: true, description: why } : {}),
-                };
-              })}
-            />
-          )}
-          {draft.kind === "amounts" && (
-            <fieldset className="flex flex-col gap-2">
-              <legend className="font-medium text-sm">{row.name}</legend>
-              {Object.keys(draft.texts).map((name, at) => (
-                <TextField
-                  key={name}
-                  id={at === 0 ? field : `${field}-${at}`}
-                  label={labelOf(row, name)}
-                  hint={`Enter ${rangeOf(low, row.high ?? low)}, or leave it blank for no maximum here.${
-                    row.ceilingValue !== null &&
-                    typeof row.ceilingValue === "object" &&
-                    !Array.isArray(row.ceilingValue) &&
-                    name in row.ceilingValue
-                      ? ` At most ${said((row.ceilingValue as Readonly<Record<string, number>>)[name] ?? 0)} here.`
-                      : ""
-                  }`}
-                  inputMode="numeric"
-                  value={draft.texts[name] ?? ""}
-                  onChange={(event) =>
-                    setDraft({
-                      kind: "amounts",
-                      texts: { ...draft.texts, [name]: event.currentTarget.value },
-                    })
-                  }
-                  error={
-                    error !== null && (errorAt === null ? at === 0 : errorAt === name)
-                      ? error
-                      : null
-                  }
-                />
-              ))}
-            </fieldset>
-          )}
-          {(draft.kind === "switch" || draft.kind === "choice") && error !== null && (
-            <Alert tone="warn">{error}</Alert>
-          )}
-          {/* There before anything is said, so what is said is announced as it changes. */}
-          <p role="status" className="text-muted text-sm">
-            {done}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" pending={saving} disabled={locked}>
-              Save<span className="sr-only"> {row.name}</span>
-            </Button>
+    <li>
+      <Disclosure
+        look="block"
+        open={open}
+        onOpenChange={setOpen}
+        triggerClassName="items-center px-(--list-row-pad-x) py-(--list-row-pad-y) text-sm"
+        panelClassName="data-open:pt-0"
+        summary={
+          <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
+            <span className="min-w-0 break-words font-medium">{row.name}</span>
+            <span className="flex min-w-0 items-center gap-2 text-muted">
+              {row.here && <Badge>{row.clamped ? "Set here, doesn't apply" : "Set here"}</Badge>}
+              <span className="min-w-0 truncate tabular-nums">{row.brief}</span>
+            </span>
+          </span>
+        }
+      >
+        <div className="flex flex-col gap-3 ps-[calc(var(--list-row-pad-x)+var(--space-4)+var(--disclosure-gap))] pe-(--list-row-pad-x) pb-4 text-sm">
+          <div className="flex flex-col gap-0.5 text-muted">
+            {/* One this admin has no name for is named by its own sentence, which needs no second saying. */}
+            {!row.description.startsWith(row.name) && <p>{row.description}</p>}
+            <p>{`Applies: ${row.effective}. ${row.ceiling}`}</p>
             {row.here && (
-              <Button variant="secondary" pending={saving} onClick={() => void send(null)}>
-                {`Use ${row.inherits}`}
-                <span className="sr-only"> for {row.name}</span>
-              </Button>
+              <p>
+                {`Set here to ${sayIn(row.kind, row.here.value)} by ${row.here.by}, `}
+                <Minute at={row.here.at} />.
+              </p>
             )}
+            {row.clamped && <p>{row.clamped}</p>}
           </div>
-        </form>
-      }
-    />
+          <form
+            ref={form}
+            className="flex flex-col gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              save();
+            }}
+          >
+            {stale && (
+              <div ref={warning} tabIndex={-1}>
+                <Alert tone="warn">{stale}</Alert>
+              </div>
+            )}
+            {draft.kind === "number" && (
+              <TextField
+                id={field}
+                label={named}
+                hint={`Enter ${rangeOf(low, Math.max(low, ceiling))}.`}
+                inputMode="numeric"
+                value={draft.text}
+                onChange={(event) => setDraft({ kind: "number", text: event.currentTarget.value })}
+                error={error}
+              />
+            )}
+            {draft.kind === "switch" && (
+              <ChoiceList
+                label={row.name}
+                value={draft.on ? "on" : "off"}
+                disabled={locked}
+                onChange={(chosen) => setDraft({ kind: "switch", on: chosen === "on" })}
+                options={[
+                  {
+                    value: "on",
+                    label: "On",
+                    line: locked
+                      ? `Not allowed: ${row.ceilingBy} turned it off.`
+                      : "It can still be turned off below this.",
+                  },
+                  { value: "off", label: "Off", line: "It can't be turned on below this." },
+                ]}
+              />
+            )}
+            {draft.kind === "choice" && (
+              <ChoiceList
+                label={row.name}
+                value={draft.name}
+                onChange={(name) => setDraft({ kind: "choice", name })}
+                options={(row.kind.universe ?? []).map((name) => ({
+                  value: name,
+                  label: row.kind.labels?.[name] ?? name,
+                }))}
+              />
+            )}
+            {draft.kind === "names" && (
+              <CheckboxGroup
+                legend={named}
+                hint={
+                  superset
+                    ? `Checked ones are asked for here. One ${row.ceilingBy} asks for can't be unchecked.`
+                    : `Checked tools are offered here. A tool ${row.ceilingBy} doesn't offer can't be checked.`
+                }
+                value={draft.names}
+                onValueChange={(names) => setDraft({ kind: "names", names })}
+                error={error}
+                choices={(row.kind.universe ?? []).map((name) => {
+                  const label = row.kind.labels?.[name];
+                  // A subset's name outside the layer above can't be checked; a superset's inside it
+                  // can't be unchecked.
+                  const fixed = superset ? above.has(name) : !above.has(name);
+                  const why = superset
+                    ? `Asked for by ${row.ceilingBy}`
+                    : `Not offered by ${row.ceilingBy}`;
+                  return {
+                    value: name,
+                    label: label === undefined ? name : `${name} (${label})`,
+                    ...(fixed ? { disabled: true, description: why } : {}),
+                  };
+                })}
+              />
+            )}
+            {draft.kind === "amounts" && (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="sr-only">{row.name}</legend>
+                {Object.keys(draft.texts).map((name, at) => (
+                  <TextField
+                    key={name}
+                    id={at === 0 ? field : `${field}-${at}`}
+                    label={labelOf(row, name)}
+                    hint={`Enter ${rangeOf(low, row.high ?? low)}, or leave it blank for no maximum here.${
+                      row.ceilingValue !== null &&
+                      typeof row.ceilingValue === "object" &&
+                      !Array.isArray(row.ceilingValue) &&
+                      name in row.ceilingValue
+                        ? ` At most ${said((row.ceilingValue as Readonly<Record<string, number>>)[name] ?? 0)} here.`
+                        : ""
+                    }`}
+                    inputMode="numeric"
+                    value={draft.texts[name] ?? ""}
+                    onChange={(event) =>
+                      setDraft({
+                        kind: "amounts",
+                        texts: { ...draft.texts, [name]: event.currentTarget.value },
+                      })
+                    }
+                    error={
+                      error !== null && (errorAt === null ? at === 0 : errorAt === name)
+                        ? error
+                        : null
+                    }
+                  />
+                ))}
+              </fieldset>
+            )}
+            {(draft.kind === "switch" || draft.kind === "choice") && error !== null && (
+              <Alert tone="warn">{error}</Alert>
+            )}
+            {/* There before anything is said, so what is said is announced as it changes. */}
+            <p role="status" className="text-muted text-sm">
+              {done}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="submit"
+                variant={changed ? "primary" : "secondary"}
+                pending={saving}
+                disabled={locked}
+              >
+                Save<span className="sr-only"> {row.name}</span>
+              </Button>
+              {row.here && (
+                <Button variant="secondary" pending={saving} onClick={() => void send(null)}>
+                  {`Use ${row.inherits}`}
+                  <span className="sr-only"> for {row.name}</span>
+                </Button>
+              )}
+            </div>
+          </form>
+        </div>
+      </Disclosure>
+    </li>
   );
 }

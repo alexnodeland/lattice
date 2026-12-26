@@ -222,13 +222,15 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         captured: list[ModelMessage] = []
         try:
             try:
+                if session.make_room is not None:  # stopped here, the run is on the log to end
+                    await session.make_room(session)
                 with contextlib.ExitStack() as capturing:
                     if session.turn_requests is not None:
                         # A turn that reaches its limit keeps its messages, which a capture holds
-                        # where the limit arrives: this context's own list is not the run's.
+                        # where the limit arrives: this context's own list is not the run's. It
+                        # holds the first run within it, so it starts after the room is made,
+                        # which asks for a summary with a run of this same agent.
                         captured = capturing.enter_context(capture_run_messages())
-                    if session.make_room is not None:  # stopped here, the run is on the log
-                        await session.make_room(session)
                     result = await handler()
             finally:  # the watcher stops before the run's end is recorded, however it ends
                 watcher.cancel()

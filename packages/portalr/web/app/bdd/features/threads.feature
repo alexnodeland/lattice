@@ -63,6 +63,11 @@ Feature: Chats
     When they enter "/context"
     Then the chat's size says "Up to 16,000 tokens"
 
+  Scenario: Choosing how a chat is compacted
+    When they start the chat "Whole"
+    And they have it compacted with "Nothing summarized"
+    Then its limits say it is compacted with "Nothing summarized"
+
   Scenario: Sending a line that only looks like a command
     When they start the chat "Paths"
     And they enter "/etc/hosts is wrong"

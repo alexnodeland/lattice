@@ -1,7 +1,7 @@
 import type { Api, Artifactr, OfferedModel, ThreadContext } from "@portalr/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { DEFAULT, remembered, useChatModel } from "./chat-model";
@@ -271,7 +271,7 @@ test("the limits take the panel's place: Back, Escape and Save return to it and 
   ]) {
     await change.click();
     await expect.element(most).toBeVisible();
-    expect(panel.getByRole("radiogroup").elements()).toHaveLength(0);
+    expect(panel.getByRole("radiogroup", { name: "Model" }).elements()).toHaveLength(0);
     await leave();
     await expect.element(change).toHaveFocus();
     await expect.element(most).not.toBeInTheDocument();
@@ -289,6 +289,26 @@ test("the limits take the panel's place: Back, Escape and Save return to it and 
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
   await choices(screen);
   await expect.element(change).toBeVisible();
+});
+
+test("a panel that grows past the room over the box stays there, and scrolls", async () => {
+  await page.viewport(1000, 560);
+  onTestFinished(() => page.viewport(414, 896));
+  // There is room beside the box, where a panel that must not scroll would go.
+  const screen = await render(
+    <div className="flex h-screen flex-col justify-end ps-100">
+      {withQueries(<Chat read={api(MODELS).api} size={sized(14_200)} onLimit={vi.fn()} />)}
+    </div>,
+  );
+  const panel = await choices(screen);
+  await panel.getByRole("button", { name: "Change limits" }).click();
+  await panel.getByRole("button", { name: /^How it is compacted/ }).click();
+  await expect.element(panel.getByRole("radio", { name: "Nothing summarized" })).toBeVisible();
+  const box = (screen.container.querySelector("form") as HTMLElement).getBoundingClientRect();
+  const over = () => panel.element().getBoundingClientRect();
+  await expect.poll(() => over().bottom).toBeLessThanOrEqual(box.top);
+  expect(over().top).toBeGreaterThanOrEqual(0);
+  expect(panel.element().scrollHeight).toBeGreaterThan(panel.element().clientHeight);
 });
 
 test("a model's line says what is known of it, and nothing where nothing is", () => {

@@ -53,6 +53,10 @@ Everything said in a chat is sent to the model with each message, up to a maximu
 - **Most tokens**, for the model in use, up to what it can read or what the workspace allows. A lower one sends the model less with each message, and compacts the chat sooner.
 - **Compact by itself**, on or off. With it off, the line over the box says when the chat fills up, and has Compact now. A chat that is full takes no more messages until you make room or start another.
 - **Compact at**, in percent of the most tokens: 20 at the least, and at the most what the workspace has.
+- **How it is compacted**, one of three. In each, the newest part stays as it is, and what people wrote is kept in their own words as far as there is room.
+  - **Newest part whole:** what is older is summarized.
+  - **Fading with age:** what is older loses its tool results first, and is summarized later.
+  - **Nothing summarized:** only old tool results are left out. The chat can still fill up, and then takes no more messages until you choose another way or start another chat.
 
 Each says whose value it is. **Follow the settings** drops this chat's own.
 

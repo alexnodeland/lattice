@@ -51,6 +51,9 @@ export function Popover({
           align={align}
           {...(anchor && { anchor })}
           sideOffset={8}
+          // What it holds may grow as it is used: past the room there is, it scrolls where it is,
+          // and never moves to the anchor's other side.
+          collisionAvoidance={{ fallbackAxisSide: "none" }}
           className={`z-30 ${sheetPositioner}`}
         >
           <BasePopover.Popup

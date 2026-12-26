@@ -1,5 +1,5 @@
 import type { ThreadContext } from "@portalr/client";
-import { Button, glyphs, IconButton, Switch, TextField } from "@portalr/ui";
+import { Button, ChoiceList, Disclosure, glyphs, IconButton, Switch, TextField } from "@portalr/ui";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -236,7 +236,15 @@ test("the bar's mark is where the chat is compacted by itself, and there is none
   expect(await marked(measured(0.4))).toBe("80%");
 });
 
-const PARTS = { Button, IconButton, Switch, TextField, back: glyphs.chevronLeft };
+const PARTS = {
+  Button,
+  ChoiceList,
+  Disclosure,
+  IconButton,
+  Switch,
+  TextField,
+  back: glyphs.chevronLeft,
+};
 
 test("the panel says the size, and offers what the reader may do, where there is anything to do it to", async () => {
   const onCompact = vi.fn();
@@ -518,6 +526,56 @@ test("each of this chat's own can follow the settings again, one at a time", asy
     { key: "compact:auto", value: null },
     { key: "compact:at", value: null },
   ]);
+});
+
+test("how it is compacted is chosen by what each way does, and is the chat's own until it follows the settings", async () => {
+  const { screen, sent, onBack, save } = await form(limitsOf());
+  const line = screen.getByRole("button", { name: /^How it is compacted/ });
+  await expect.element(line).toHaveTextContent("How it is compactedNewest part whole");
+  const means = screen.getByText("What is older is summarized. From this workspace's settings.");
+  await expect.element(means).toBeVisible();
+  const ways = screen.getByRole("radiogroup", { name: "How it is compacted" });
+  expect(ways.elements()).toHaveLength(0);
+  await line.click();
+  // The choices say it now, so it isn't said twice.
+  await expect.element(means).not.toBeInTheDocument();
+  await expect.element(ways.getByRole("radio", { name: "Newest part whole" })).toBeChecked();
+  const words = ways.getByRole("radio", { name: "Nothing summarized" });
+  await expect
+    .element(words)
+    .toHaveAccessibleDescription(
+      "Only old tool results are left out, so the chat can still fill up.",
+    );
+  await words.click();
+  await expect.element(line).toHaveTextContent("How it is compactedNothing summarized");
+  expect(sent).toEqual([]);
+  await save.click();
+  await expect.poll(() => onBack.mock.calls.length).toBe(1);
+  expect(sent).toEqual([{ key: "compact:how", value: "words" }]);
+  await screen.unmount();
+  const own = await form({
+    ...limitsOf(),
+    compact_how: { value: "fade", source: "chat", workspace: "newest" },
+  });
+  await expect
+    .element(own.screen.getByRole("button", { name: /^How it is compacted/ }))
+    .toHaveTextContent("How it is compactedFading with age");
+  await own.screen
+    .getByRole("button", { name: "Follow the settings for how it is compacted" })
+    .click();
+  await expect.poll(() => own.sent).toEqual([{ key: "compact:how", value: null }]);
+});
+
+test("a way the server doesn't take says why under the choice", async () => {
+  const { screen, onBack, save } = await form(limitsOf(), () => ({ outcome: "closed" }));
+  await screen.getByRole("button", { name: /^How it is compacted/ }).click();
+  await screen.getByRole("radio", { name: "Fading with age" }).click();
+  await save.click();
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("That wasn't saved: the connection closed.");
+  await expect.element(screen.getByRole("radio", { name: "Fading with age" })).toBeChecked();
+  expect(onBack).not.toHaveBeenCalled();
 });
 
 test("a workspace that has it off can't be gone past, and a model with no name has no maximum to set", async () => {

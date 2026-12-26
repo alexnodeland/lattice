@@ -304,7 +304,7 @@ def test_the_portals_policy_frames_every_place_once_in_order_and_names_no_wildca
     assert "*" not in policy(made)
     assert policy(made) == (
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-        "font-src 'self'; connect-src 'self'"
+        "font-src 'self'; manifest-src 'self'; connect-src 'self'"
         f"{expected} object-src 'none'; base-uri 'self'; form-action 'self'; "
         "frame-ancestors 'none'"
     )

@@ -98,6 +98,15 @@ export function AllChats(params: Place) {
   );
 }
 
+/** A phone's way out of a file's page, to all the files. */
+export const AllFiles = (params: Place) => (
+  <IconButton
+    label="All files"
+    icon={glyphs.chevronLeft}
+    render={<Link to="/t/$tenant/w/$workspace/artifacts" params={params} />}
+  />
+);
+
 const PLACES: readonly {
   readonly to:
     | "/t/$tenant/w/$workspace"

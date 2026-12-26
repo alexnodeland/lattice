@@ -1,5 +1,6 @@
 /**
- * A native file in the thread it was made in (portalr ADR-0055): read there, a page at a time as
+ * A native file, in the thread it was made in (portalr ADR-0055) and on its own page (ADR-0111):
+ * read there, a page at a time as
  * its app rendered it, or, for a workbook, whose app renders none, as its sheets' cells; its
  * outline and its words beside; a download; and who has it, with checking it out and in, or its
  * editor framed here where its app's build hands the file over. Every read is the server's, as
@@ -154,8 +155,10 @@ export function NativeInline(props: {
   native: Native;
   me: string;
   unserved: ReactNode;
-  /** The entry's header, where its download goes once the file is read. */
+  /** The header, of its entry or its page, where its download goes once the file is read. */
   header?: HTMLElement | null;
+  /** Whether the page says its size, pages and version already. */
+  told?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const { near, seen } = useNear(box);
@@ -172,6 +175,7 @@ function FileView({
   me,
   unserved,
   header = null,
+  told = false,
   near,
   seen,
 }: {
@@ -180,6 +184,7 @@ function FileView({
   me: string;
   unserved: ReactNode;
   header?: HTMLElement | null;
+  told?: boolean;
   near: boolean;
   seen: boolean;
 }) {
@@ -262,7 +267,7 @@ function FileView({
     <div className="flex flex-col gap-3">
       {header && createPortal(downloadButton, header)}
       {/* Its name and its download are the entry's header's, above. */}
-      <p className="text-muted text-sm">{about.join(" · ")}</p>
+      {!told && <p className="text-muted text-sm">{about.join(" · ")}</p>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {editing ? (
           <p className="text-muted text-sm">Editing in {native.app}</p>

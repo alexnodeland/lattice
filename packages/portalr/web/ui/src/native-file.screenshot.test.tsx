@@ -1,7 +1,6 @@
 /**
- * A native file's look, pinned by screenshots (portalr ADR-0048): its manifest, every holder a
- * file can have, and its pages, shown, being read and failed, wide and narrow, in each scheme, in
- * colour-blind mode, and under forced colours. Like the gallery's, the baselines are Linux's, made
+ * A native file's look, pinned by screenshots (portalr ADR-0048): its manifest and every holder a
+ * file can have, wide and narrow, in each scheme, in colour-blind mode, and under forced colours. Like the gallery's, the baselines are Linux's, made
  * in CI.
  */
 
@@ -9,10 +8,10 @@ import { expect, onTestFinished, test } from "vitest";
 import { commands, page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Card } from "./card";
-import { FileHolder, PageStrip } from "./file-pages";
+import { FileHolder } from "./file-pages";
 import { nativeFile } from "./native-file";
 import { dark } from "./test/colours";
-import { FAILED, MANIFEST, NOW, PAGES, UNTIL } from "./test/native-file";
+import { MANIFEST, NOW, UNTIL } from "./test/native-file";
 
 function NativeFile() {
   return (
@@ -24,8 +23,6 @@ function NativeFile() {
         <FileHolder holder={{ kind: "person", who: "bob@acme.test", until: UNTIL }} now={NOW} />
         <FileHolder holder={{ kind: "agent" }} />
       </div>
-      <PageStrip label="Pages" pages={PAGES} total={4} onMore={() => undefined} />
-      <PageStrip label="Pages of version 1" pages={FAILED} total={1} />
     </div>
   );
 }

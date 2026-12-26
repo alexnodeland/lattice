@@ -35,6 +35,9 @@ import { fields, NATIVE } from "./native";
 import { RENDERERS } from "./renderers";
 import { titleOf, untitled } from "./titles";
 
+/** Where a file's page lists its versions: the part of it that a link to them names. */
+export const VERSIONS = "versions";
+
 /** What people call an artifact of a kind: a native file by its type, any other by its kind. */
 export function kindName(kind: string, data: Readonly<Record<string, unknown>>): string {
   return NATIVE.has(kind) && factsOf(data).type !== "File" ? factsOf(data).type : kindWords(kind);
@@ -104,7 +107,7 @@ export function ThreadArtifact({
     <Link
       to="/t/$tenant/w/$workspace/artifacts/$artifact"
       params={{ tenant, workspace, artifact: artifact.id }}
-      hash="revisions"
+      hash={VERSIONS}
     />
   );
   const native = NATIVE.get(artifact.kind);

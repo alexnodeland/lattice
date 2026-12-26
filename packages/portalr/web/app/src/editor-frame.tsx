@@ -73,7 +73,6 @@ export function EditorFrame({
   onEnded,
   onAnswered,
   onClose,
-  flipped = false,
 }: {
   place: Place;
   status: Status;
@@ -87,8 +86,6 @@ export function EditorFrame({
   onEnded: () => void;
   onAnswered: (refusal: number | null) => void;
   onClose: () => void;
-  /** Whether it took the preview's box, which "Back to preview" turns back to. */
-  flipped?: boolean;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [phase, setPhase] = useState<Phase>("starting");
@@ -303,33 +300,31 @@ export function EditorFrame({
       </Alert>
     );
   }
-  // On a phone, "Back"; in the page, "Back to preview" where it took the preview's box, or "Close".
-  const back = whole ? "Back" : flipped ? "Back to preview" : null;
+  // It took the preview's box, or, on a phone, the whole window.
+  const back = whole ? "Back" : "Back to preview";
   const closer = dirty ? (
     <ConfirmDialog
-      label={back ?? "Close without saving"}
+      label={back}
       size="sm"
       className="ms-auto"
-      title={flipped ? `Back to the preview without saving?` : `Close ${app} without saving?`}
-      confirm={flipped ? "Discard and go back" : "Close without saving"}
+      title="Back to the preview without saving?"
+      confirm="Discard and go back"
       dismiss="Keep editing"
       // Not while a save is being checked in: it would race the save on the same check-out.
       disabled={saving}
       onConfirm={async () => onClose()}
     >
-      Your changes to {status.name} in {app} haven't been saved, so they aren't checked in.
-      {flipped
-        ? ` Going back discards them: to keep them, save in ${app} first.`
-        : " Closing loses them."}
+      Your changes to {status.name} in {app} haven't been saved, so they aren't checked in. Going
+      back discards them: to keep them, save in {app} first.
     </ConfirmDialog>
   ) : (
     <Button variant="secondary" size="sm" className="ms-auto" disabled={saving} onClick={onClose}>
-      {back ?? `Close ${app}`}
+      {back}
     </Button>
   );
   const pad = whole ? "px-4" : "";
   const body = (
-    <div className={flipped || whole ? "flex h-full flex-col gap-2" : "flex flex-col gap-2"}>
+    <div className="flex h-full flex-col gap-2">
       <div className={`flex flex-wrap items-center gap-2 ${pad}`}>
         {phase === "failed" ? (
           <StatusBadge tone="stopped" live>
@@ -401,7 +396,7 @@ export function EditorFrame({
         allow="clipboard-read; clipboard-write"
         referrerPolicy="no-referrer"
         // The window's width and height in CSS pixels on a phone, which the editor lays out for.
-        className={`block w-full bg-paper ${whole ? "min-h-0 flex-1 border-edge border-t" : `rounded-md border border-edge forced-colors:border-[CanvasText] ${flipped ? "min-h-0 flex-1" : "h-[min(80dvh,48rem)]"}`}`}
+        className={`block min-h-0 w-full flex-1 border-edge bg-paper ${whole ? "border-t" : "rounded-md border forced-colors:border-[CanvasText]"}`}
       />
     </div>
   );

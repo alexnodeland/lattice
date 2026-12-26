@@ -79,6 +79,7 @@ export {
 export { Checkbox, type CheckboxChoice, CheckboxGroup } from "./checkbox";
 export { ChoiceList, type ChoiceOption } from "./choice-list";
 export { useColourBlind } from "./colour-blind";
+export type { ComposerCommand, Ran } from "./composer-commands";
 export { ComposerDock } from "./composer-dock";
 export { ConfirmDialog } from "./confirm-dialog";
 export { CopyButton } from "./copy-button";

@@ -56,6 +56,14 @@ Everything said in a chat is sent to the model with each message, up to a maximu
 
 Each says whose value it is. **Follow the settings** drops this chat's own.
 
+**The same from the message box:** type `/` first, and it lists what it can do ([ADR-0116](../adr/0116-the-message-box-runs-a-line-that-is-a-command.md)).
+
+- `/compact` compacts the chat now. Say what matters after it, such as `/compact keep the budget figures`.
+- `/context` shows the chat's size.
+- `/autocompact 200k` sets the most tokens this chat may use with the model in use, for everyone in it. `/autocompact auto` follows the settings again, and `/autocompact` alone opens Change limits.
+
+Any other line that starts with a slash, such as a path, is sent as a message.
+
 "About" means that part of the figure is an estimate, of what was said since the last answer. A chat that another model last counted says which, and that it counts differently. A model is named only where there is a choice of models. If the operator hasn't set a model's size (`context` in `LITELLM_MODELS`), the chat says that the most it can read isn't known. The size is read when you first click in the message box or open one of these, never as the page loads.
 
 ### Restricting and sharing a chat

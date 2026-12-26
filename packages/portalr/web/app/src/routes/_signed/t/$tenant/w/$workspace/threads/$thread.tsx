@@ -2,6 +2,7 @@ import {
   type Artifactr,
   type ArtifactrV1,
   allowedIn,
+  TURN_REQUESTS,
   thumbs,
   useMe,
   usePeople,
@@ -31,6 +32,7 @@ import {
   Questions,
   Request,
   RunFailed,
+  RunLimited,
   RunSteps,
   RunStrip,
   reachWaiting,
@@ -64,7 +66,14 @@ import { RENDERERS } from "../../../../../../../renderers";
 import { RuleProposal } from "../../../../../../../rule-proposal";
 import { markSeen } from "../../../../../../../seen";
 import { ThreadArtifact } from "../../../../../../../thread-artifact";
-import { type Asking, RETRY_TAKEN, retryOf, threadLog } from "../../../../../../../thread-log";
+import {
+  type Asking,
+  GO_ON,
+  goOnOf,
+  RETRY_TAKEN,
+  retryOf,
+  threadLog,
+} from "../../../../../../../thread-log";
 import { Uploader } from "../../../../../../../upload";
 import { Connection, useStream, useWorkspace } from "../../../../../../../workspace";
 
@@ -415,6 +424,8 @@ function Chat() {
   };
   // The thread's latest turn, if it failed, can be tried again by whoever may post.
   const retry = allowed.has("artifactr:post_message") ? retryOf(thread, runs, me) : null;
+  // The latest turn, if it reached its limit of requests, can be gone on with by whoever may post.
+  const goOn = allowed.has("artifactr:post_message") ? goOnOf(thread, runs) : null;
   const latestRequest = active.flatMap((run) => run.requests).at(-1);
   const arrived =
     latestRequest !== undefined &&
@@ -689,10 +700,18 @@ function Chat() {
                   ),
                   // A line of the log, which announces it: the one end nothing else says, as the
                   // status mark and word the Runs page shows (portalr ADR-0085).
-                  entry.run.status === "stopped" && (
+                  entry.run.status === "stopped" && entry.run.reason !== TURN_REQUESTS && (
                     <li key={`${entry.run.id}-stopped`} className="self-start">
                       <StatusBadge tone="stopped">Stopped</StatusBadge>
                     </li>
+                  ),
+                  // A turn that reached its limit kept its work, and says so, in its own words.
+                  entry.run.status === "stopped" && entry.run.reason === TURN_REQUESTS && (
+                    <RunLimited
+                      key={`${entry.run.id}-limited`}
+                      limit={entry.run.limit}
+                      {...(goOn?.run === entry.run.id && { onGoOn: () => send(GO_ON, goOn.id) })}
+                    />
                   ),
                 ];
               case "failed":

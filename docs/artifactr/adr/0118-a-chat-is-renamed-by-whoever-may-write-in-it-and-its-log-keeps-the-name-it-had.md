@@ -1,6 +1,6 @@
 # ADR-0118: A chat is renamed by whoever may write in it, and its log keeps the name it had
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 

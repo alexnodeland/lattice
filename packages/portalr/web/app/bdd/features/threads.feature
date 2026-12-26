@@ -1,7 +1,7 @@
 Feature: Chats
   A person chats with the workspace's agent in a chat: they see its answer as it streams,
   answer what it asks, approve what it would do, accept or reject what it proposes, and see why
-  a turn failed, and try it again.
+  a turn failed, and try it again, or that it reached its limit, and go on.
 
   Background:
     Given bob has signed in
@@ -38,6 +38,13 @@ Feature: Chats
     Then the chat says 1 turn failed
     When they try it again
     Then the chat says 2 turns failed
+
+  Scenario: A turn that reaches its limit of requests says so, and the chat goes on
+    When they start the chat "Limited"
+    And they post "loop"
+    Then the chat says its turn reached its limit of 8 requests to the model
+    When they go on
+    Then the assistant says "Going on from where it stopped."
 
   Scenario: Approving what the agent would do
     When they start the chat "Approval"

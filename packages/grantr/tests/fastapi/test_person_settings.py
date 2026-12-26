@@ -55,6 +55,7 @@ async def test_a_member_reads_and_sets_their_own_by_version(client: httpx.AsyncC
         "compact:at",
         "compact:how",
         "compact:keep",
+        "turn-requests",
         "context-max",
     ]
     set_ = await client.put(

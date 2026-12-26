@@ -23,6 +23,7 @@ from pydantic_ai import Agent, DeferredToolRequests, FunctionToolset
 from artifactr.agent import ArtifactWorkspace, Liveness, Runner, Session
 from artifactr.agent.compaction import Cover, grown_old
 from artifactr.agent.session import history_chunks
+from artifactr.agent.turn_limit import TurnRequestsReached
 from artifactr.core import (
     Actor,
     AnswerDeferred,
@@ -57,8 +58,10 @@ from lattice_core.context import ContextWindow, estimate_tokens
 from lattice_core.litellm import litellm_model
 from lattice_core.settings import (
     COMPACT_AUTO,
+    COMPACT_KEEP,
     CONTEXT_MAX,
     KNOWN_SETTINGS,
+    TURN_REQUESTS,
     AmountMap,
     FailedRead,
     SettingsDefaults,
@@ -528,6 +531,28 @@ async def test_a_thread_is_summarized_before_the_turn_that_would_fill_it(make: M
     log = [envelope.event.type for envelope in await room.log()][-4:]
     assert log == ["run_started", "thread_compacted", "message_posted", "run_ended"]
     assert await room.used() <= START - TENTH
+
+
+async def test_a_turn_that_made_room_first_and_reaches_its_limit_keeps_its_own_work(
+    make: MakeRoom,
+) -> None:
+    """The summary is asked for by the same agent, inside the turn: what is kept as the turn stops
+    is the turn's own messages, not that request's (ADR-0119)."""
+    room = await make(settings=SettingsDefaults(operator={COMPACT_KEEP: 10, TURN_REQUESTS: 2}))
+    await nearly_full(room)
+    await room.turn(1_400)
+    look: Step = ("look_up", {"tokens": 1})
+    with pytest.raises(TurnRequestsReached):
+        await (await room.begin(1_400, look, look)).wait()
+    await room.runner.drain()
+    assert len(room.asked) == 1, "it made room as it began"
+    ended = (await room.log())[-1].event
+    assert isinstance(ended, RunEnded)
+    assert ended.reason == "turn_requests"
+    stopped_at = len(room.sent)
+    after = await room.turn(10)
+    assert after.count("It says 7.") == 2, "both of its tools' results"
+    assert room.extends(stopped_at, stopped_at + 1), "and every byte its last request had"
 
 
 async def test_one_requests_start_changes_and_the_summarys_is_the_last_ones(

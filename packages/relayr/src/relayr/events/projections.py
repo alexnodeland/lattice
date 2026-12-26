@@ -104,6 +104,7 @@ def _default_set(envelope: a.Envelope) -> ArtifactrEvent | None:
                 usage=event.usage,
                 error=event.error,
                 reason=event.reason,
+                limit=event.limit,
             )
         case a.FeedbackGiven() as event:
             return FeedbackGiven(

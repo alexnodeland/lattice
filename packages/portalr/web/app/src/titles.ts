@@ -44,3 +44,19 @@ export function titlesOf(listed: unknown, renderers: Renderers = RENDERERS): Map
     }),
   );
 }
+
+/**
+ * A note's words without their first heading where it is the title, which its page, or its
+ * card in a chat, says over them, so it isn't said twice (portalr ADR-0085).
+ */
+export function untitled(
+  data: Readonly<Record<string, unknown>>,
+  title: string | null,
+): Readonly<Record<string, unknown>> {
+  const text = data.text;
+  if (title === null || typeof text !== "string") {
+    return data;
+  }
+  const [first, ...rest] = text.split("\n");
+  return first?.trim() === `# ${title}` ? { ...data, text: rest.join("\n").trimStart() } : data;
+}

@@ -371,6 +371,19 @@ test("Try again makes the frame afresh, and an app that says it runs is not said
   expect(said.query()).toBeNull();
 });
 
+test("a frame moved in the page, as its card moves down a chat, is made afresh and is heard", async () => {
+  const screen = await shown();
+  const frame = await frameIn(screen);
+  // Its place is the same, and it was taken out and put back, which gives a frame a new window.
+  const card = screen.getByRole("region", { name: "Dice" }).element();
+  (card.parentElement as Element).append(card);
+  const now = screen.getByTitle("Dice: an app made by the agent");
+  await expect.poll(() => now.element()).not.toBe(frame);
+  const fresh = await frameIn(screen);
+  fromFrame(fresh, { method: "ui/notifications/size-changed", params: { height: 333 } });
+  await expect.poll(() => fresh.style.height).toBe("333px");
+});
+
 test("a new version's HTML clears a stalled frame's card", async () => {
   stoodIn();
   faked();

@@ -6,7 +6,7 @@
  * app's build hands it over, edited in its editor framed in the thread, each save checked in.
  */
 
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import DIAGRAM from "../../ui/csp/diagram.json";
 import { deliver, open } from "./test/app";
@@ -225,6 +225,7 @@ test("a note is shown where it was made, named, with a full view that keeps it",
     artifactrLog: thread([["note_1", "note"]]),
   });
   const note = screen.getByRole("listitem", { name: "Plan" });
+  // Its name is its heading, once: the note's own first heading, the same, isn't drawn again.
   await expect.element(note.getByRole("heading", { name: "Plan" })).toBeVisible();
   await expect.element(note.getByText("Note", { exact: true })).toBeVisible();
   await note.getByRole("button", { name: "Full view" }).click();
@@ -470,14 +471,14 @@ test("accepting its changes turns the created card into the file, in the same pl
   expect(file.getByText(/Created empty/).elements()).toHaveLength(0);
 });
 
-test("beside a wide thread, the created card links to the change in the chat", async () => {
+test("beside a wide chat, the created file links to the change in the chat", async () => {
   await page.viewport(1280, 900);
   try {
     const { screen } = await open(THREAD, serving(), undefined, {
       artifactrLog: [...CREATED_BLANK, filling(4)],
     });
-    const beside = screen.getByRole("complementary", { name: "Beside the chat" });
-    await beside.getByRole("link", { name: /waiting for your review/ }).click();
+    const pane = screen.getByRole("region", { name: /, beside the chat$/ });
+    await pane.getByRole("link", { name: /waiting for your review/ }).click();
     await expect
       .element(screen.getByRole("region", { name: "Proposal: Write the travel plan" }))
       .toHaveFocus();
@@ -568,6 +569,79 @@ test("a file's download is in its header, beside its page, once it is read, and 
   await expect.element(full).toBeVisible();
   expect(full.getByRole("button", { name: "Download", exact: true }).elements()).toHaveLength(0);
 });
+
+test("beside the chat, a file's download is in the pane's row, and its page is the one that was drawn", async () => {
+  await page.viewport(1280, 900);
+  onTestFinished(() => page.viewport(414, 896));
+  const { screen } = await open(THREAD, serving(), undefined, {
+    artifactrLog: thread([["doc_1", "word_document"]]),
+  });
+  const pane = screen.getByRole("region", { name: "brief.docx, beside the chat" });
+  const named = () =>
+    [...pane.element().querySelectorAll("button, a")]
+      .slice(0, 5)
+      .map((each) => each.getAttribute("aria-label") ?? each.textContent);
+  await expect.element(pane.getByRole("button", { name: "Download", exact: true })).toBeVisible();
+  expect(named()).toEqual(["Close", "Full view", "Version 1", "Download", "Open its page"]);
+  const drawn = screen.getByRole("img", { name: "Page 1 of 3" });
+  await expect.element(drawn).toBeVisible();
+  const image = drawn.element();
+  await pane.getByRole("button", { name: "Close" }).click();
+  const file = screen.getByRole("listitem", { name: "brief.docx" });
+  await expect.element(file.getByRole("button", { name: "Download", exact: true })).toBeVisible();
+  await expect.element(file.getByRole("button", { name: "Show beside the chat" })).toBeVisible();
+  expect(drawn.element()).toBe(image);
+});
+
+test("a half-filled form is the same form as the window is made narrower and wide again", async () => {
+  await page.viewport(1280, 900);
+  onTestFinished(() => page.viewport(414, 896));
+  const { screen } = await open(THREAD, serving(), undefined, {
+    artifactrLog: thread([["form_1", "form"]]),
+  });
+  const pane = screen.getByRole("region", { name: "Lunch, beside the chat" });
+  const soup = screen.getByRole("radio", { name: "Soup" });
+  await pane.getByRole("radio", { name: "Soup" }).click();
+  await expect.element(soup).toBeChecked();
+  const field = soup.element();
+  await page.viewport(1000, 900);
+  await expect.element(pane).not.toBeInTheDocument();
+  await expect.element(soup).toBeChecked();
+  await page.viewport(1280, 900);
+  await expect.element(pane).toBeVisible();
+  await expect.element(soup).toBeChecked();
+  expect(soup.element()).toBe(field);
+});
+
+for (const writes of [false, true]) {
+  test(`a newer file ${writes ? "leaves the one someone is writing in" : "takes its place"} beside the chat`, async () => {
+    await page.viewport(1280, 900);
+    onTestFinished(() => page.viewport(414, 896));
+    const { screen } = await open(THREAD, serving(), undefined, {
+      artifactrLog: thread([["form_1", "form"]]),
+    });
+    const form = screen.getByRole("region", { name: "Lunch, beside the chat" });
+    await expect.element(form).toBeVisible();
+    if (writes) {
+      await form.getByRole("radio", { name: "Soup" }).click();
+    }
+    for (const event of thread([
+      ["form_1", "form"],
+      ["note_1", "note"],
+    ]).slice(-1)) {
+      deliver(event);
+    }
+    await expect.element(screen.getByRole("listitem", { name: "Plan" })).toBeInTheDocument();
+    await expect
+      .element(
+        screen.getByRole("region", {
+          name: writes ? "Lunch, beside the chat" : "Plan, beside the chat",
+        }),
+      )
+      .toBeVisible();
+    expect(screen.getByRole("region", { name: /, beside the chat$/ }).elements()).toHaveLength(1);
+  });
+}
 
 test("a file's status that can't be read says so", async () => {
   const { screen } = await open(

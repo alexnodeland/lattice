@@ -129,3 +129,26 @@ test("every dialog is blocked: the one that holds who has access, and the palett
   await expect.element(palette).toBeVisible();
   expect(palette.element().matches(BLOCKED)).toBe(true);
 });
+
+test("a file beside its chat is blocked, as it is in the chat", async () => {
+  await page.viewport(1280, 800);
+  const { screen } = await open("/t/acme/w/notes/threads/thr_1", serve, () => null, {
+    artifactrLog: [
+      chat(1, "thr_1", "Launch"),
+      {
+        ...chat(2, "thr_1", ""),
+        event: {
+          type: "artifact_created",
+          artifact_id: "note_1",
+          kind: "note",
+          version: 1,
+          thread_id: "thr_1",
+          run_id: null,
+        },
+      },
+    ],
+  });
+  const pane = screen.getByRole("region", { name: /beside the chat$/ });
+  await expect.element(pane).toBeVisible();
+  expect(pane.element().closest(BLOCKED)).not.toBeNull();
+});

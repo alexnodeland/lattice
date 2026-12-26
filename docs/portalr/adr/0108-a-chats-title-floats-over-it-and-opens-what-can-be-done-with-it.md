@@ -1,6 +1,6 @@
 # ADR-0108: A chat's title floats over it and opens what can be done with it
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0109](0109-a-file-is-read-in-a-pane-beside-its-chat-and-is-one-box-wherever-it-is.md) (the button for the latest file)
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0040](0040-scenarios-against-a-generated-application-and-size-budgets.md) (the native files' add-on's ceiling), [ADR-0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md) (what floats at the top of a phone's chat), [ADR-0085](0085-polish-one-shape-per-part-and-what-is-folded.md) (a chat's page header and its overflow), [ADR-0098](0098-a-chats-menu-says-how-full-the-chat-is-in-words-with-a-bar-for-a-picture.md) and [ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) (the chat's size leaves its menu), [ADR-0022](0022-restricting-and-sharing-a-thread.md) (where sharing is reached)

@@ -26,7 +26,7 @@ from collections.abc import (
     Sequence,
 )
 from datetime import datetime, timedelta
-from typing import Final, Literal, cast, overload
+from typing import Final, Literal, Protocol, cast, overload
 
 from opentelemetry.metrics import MeterProvider
 from opentelemetry.trace import StatusCode, TracerProvider
@@ -43,6 +43,7 @@ from artifactr.core import (
     Ceiling,
     Command,
     CommitResult,
+    Compaction,
     CreateArtifact,
     CreateThread,
     Cut,
@@ -78,6 +79,7 @@ from artifactr.core import (
     SummaryUnchanged,
     TenantId,
     Thread,
+    ThreadCompacted,
     ThreadContext,
     ThreadCreated,
     ThreadId,
@@ -100,10 +102,12 @@ from artifactr.core import (
 )
 from artifactr.core.commands import (
     AnswerDeferred,
+    CompactionId,
     CompactThread,
     EditSummary,
     SetFocus,
     SetThreadMode,
+    UndoCompaction,
 )
 from artifactr.core.visibility import (
     Hides,
@@ -284,6 +288,14 @@ _NOTHING: Final = Visibility()
 _WORKSPACES_PAGE: Final = 500
 """How many workspace ids :meth:`Workspaces.list` reads from storage at a time, whatever its
 ``limit``: a database can't take any number as a page's size."""
+
+
+class _ReadsPage(Protocol):
+    """Reads the newest page of a thread's log, before a ``seq`` if one is given."""
+
+    async def __call__(
+        self, *, threads: Collection[ThreadId], before_seq: int | None, last: int
+    ) -> list[Envelope]: ...
 
 
 class ThreadBusy(InvalidState):
@@ -584,6 +596,7 @@ class Workspace:
         | SetThreadSetting
         | CompactThread
         | EditSummary
+        | UndoCompaction
         | AnswerDeferred
         | GiveFeedback,
         *,
@@ -650,6 +663,9 @@ class Workspace:
                 await self._check_lines(command)
                 if (check := self._context.checks.get(command.type)) is not None:
                     await check(self, command)
+                if isinstance(command, UndoCompaction) and cut is not None:
+                    back = await self._saved_version(command)
+                    cut = cut.model_copy(update={"puts_back": back})
                 direct = await self._direct(command)
                 ceiling = await self._ceiling(command)
 
@@ -946,6 +962,16 @@ class Workspace:
             if not hidden.artifacts.isdisjoint(line.read):
                 raise SummaryUnchanged("withheld")
 
+    async def _saved_version(self, command: UndoCompaction) -> Compaction | None:
+        """The version an undo names as it was saved, whatever of it is hidden from its actor.
+
+        A version made of what they may read would lose the rest for everybody (ADR-0117).
+        """
+        if command.to is None:
+            return None
+        saved = functools.partial(self._storage.read, self._scope)
+        return await _version(saved, command.thread_id, command.to)
+
     # ─── reads ────────────────────────────────────────────────────────────────
 
     async def get[A: Artifact](
@@ -1210,6 +1236,18 @@ class Workspace:
             if usage.run_id in starts or begun or len(page) < PAGE:
                 return usage
             before = page[0].seq
+
+    async def version(self, thread_id: ThreadId, compaction_id: CompactionId) -> Compaction | None:
+        """Return what a compaction of a thread, or a change of one, made its agent read.
+
+        It is as this handle's actor may read it, or ``None`` if the thread has no such version.
+
+        Raises:
+            NotFound: If there is no such thread.
+        """
+        _check_text(thread_id, compaction_id)
+        await self.thread(thread_id)
+        return await _version(self.read, thread_id, compaction_id)
 
     # ─── the log ──────────────────────────────────────────────────────────────
 
@@ -1536,14 +1574,14 @@ def _access(command: Command, cut: Cut | None) -> Access:
     """What a command asks ``authorize`` for: its type, and the thread and artifact it names.
 
     A compaction nobody asked for is a step of the turn it makes room for, as its cut says
-    (ADR-0114). Whoever may have a thread summarized may correct the summary, so an edit asks what a
-    compaction does (ADR-0117).
+    (ADR-0114). Whoever may have a thread summarized may correct the summary, and undo it, so both
+    ask what a compaction does (ADR-0117).
     """
     action = f"artifactr:{command.type}"
     match command:
         case CompactThread() if cut is not None and cut.automatic is not None:
             return Access(action="artifactr:record", thread_id=command.thread_id)
-        case EditSummary():
+        case EditSummary() | UndoCompaction():
             return Access(action="artifactr:compact_thread", thread_id=command.thread_id)
         case ProposeChange(change=change):
             return Access(action=action, thread_id=change.thread_id, artifact_id=change.artifact_id)
@@ -1561,6 +1599,25 @@ def _access(command: Command, cut: Cut | None) -> Access:
             return Access(action=action, thread_id=thread_id)
         case _:
             return Access(action=action)
+
+
+async def _version(
+    read: _ReadsPage, thread_id: ThreadId, compaction_id: CompactionId
+) -> Compaction | None:
+    """A version of what a thread's agent reads, by its id, from the newest page of a log on."""
+    before: int | None = None
+    while True:
+        page = await read(threads=[thread_id], before_seq=before, last=PAGE)
+        for event in (envelope.event for envelope in page):
+            if (
+                isinstance(event, ThreadCompacted)
+                and event.compaction_id == compaction_id
+                and event.thread_id == thread_id
+            ):
+                return Compaction.model_validate(event.model_dump(exclude={"type", "thread_id"}))
+        if len(page) < PAGE:
+            return None
+        before = page[0].seq
 
 
 def _check_text(*values: object) -> None:

@@ -41,6 +41,7 @@ __all__ = [
     "RunArguments",
     "SettingArguments",
     "ThreadArguments",
+    "UndoCompactionArguments",
 ]
 
 
@@ -287,6 +288,16 @@ class EditSummaryArguments(ThreadArguments):
 
     adds: tuple[str, ...] = ()
     """Lines to add, in the person's own words."""
+
+
+class UndoCompactionArguments(ThreadArguments):
+    """Which compaction of a thread to undo, or change of its summary, and to what."""
+
+    of: str
+    """The version in effect that was read: another by then refuses it."""
+
+    to: str | None = None
+    """The version to put back, or none for the messages whole."""
 
 
 class FileArguments(ArtifactArguments):

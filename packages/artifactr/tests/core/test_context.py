@@ -29,6 +29,7 @@ from artifactr.core import (
     limits_in_effect,
     thread_context,
     thread_usage,
+    would_compact,
 )
 from artifactr.core.events import DeferredRequest
 from lattice_core.context import UNKNOWN_WINDOW, ContextWindow, estimate_tokens
@@ -311,6 +312,104 @@ def test_a_change_of_a_summary_makes_no_compaction_known_again_and_is_in_the_nex
 def test_a_change_made_while_a_run_was_under_way_is_taken_to_be_in_its_count() -> None:
     usage = thread_usage(log(started("r1"), edited(700, 1_900), ended(step(5_000, 0))))
     assert (usage.compacted, usage.changed_tokens, usage.estimated_tokens) == (False, 0, 0)
+
+
+def version(
+    before: int, after: int, id_: str, change: str | None = None, of: str | None = None
+) -> ThreadCompacted:
+    """A compaction by this id, or what a person did to make this version of another."""
+    update = {"compaction_id": id_, "change": change, "made_from": of}
+    return compacted(before, after).model_copy(update=update)
+
+
+@pytest.mark.parametrize(
+    ("since", "known"),
+    [
+        ([version(6_000, 700, "b")], None),
+        ([version(6_000, 700, "b"), version(700, 6_000, "c", "undone")], 0),
+        ([version(6_000, 700, "b"), version(700, 6_004, "c", "undone")], 4),
+        ([version(6_000, 700, "b"), version(700, 5_990, "c", "undone", "a")], -10),
+        ([version(700, 6_000, "b", "undone")], 5_300),
+        ([version(700, 690, "b", "undone", "a")], -10),
+        (
+            [
+                version(6_000, 700, "b"),
+                version(700, 6_000, "c", "undone"),
+                version(6_000, 700, "d", "undone", "b"),
+            ],
+            None,
+        ),
+        (
+            [
+                version(6_000, 700, "b"),
+                version(700, 750, "c", "edited", "b"),
+                version(750, 300, "d"),
+                version(300, 750, "e", "undone", "c"),
+            ],
+            None,
+        ),
+        (
+            [
+                version(700, 900, "b", "edited", "a"),
+                version(900, 400, "c"),
+                version(400, 900, "d", "undone", "b"),
+            ],
+            200,
+        ),
+    ],
+    ids=[
+        "compacted",
+        "and undone",
+        "with a few tokens more by another measure",
+        "to one that was edited before the count",
+        "one from before the count, undone",
+        "and an edit from before it",
+        "the undo undone: compacted again",
+        "back to an edit of a compaction since the count",
+        "back to an edit of what was counted",
+    ],
+)
+def test_a_thread_is_known_by_which_version_is_in_effect_and_not_by_its_size(
+    since: list[ThreadCompacted], known: int | None
+) -> None:
+    usage = thread_usage(log(started("r1"), ended(step(9_000, 0)), *since))
+    assert usage.compacted is (known is None)
+    if known is not None:
+        assert usage.changed_tokens == known
+
+
+def test_a_count_made_while_someone_compacted_is_doubtful_whatever_is_undone_since() -> None:
+    begun = log(started("r1"), compacted(), ended(step(9_000, 0)))
+    after = [*begun, *log(version(700, 6_000, "b", "undone"))]
+    assert thread_usage(after).compacted
+    during = log(started("r1"), version(6_000, 700, "b", "undone", "a"), ended(step(9_000, 0)))
+    assert thread_usage(during).compacted, "it may have been counted before it got shorter"
+
+
+@pytest.mark.parametrize(
+    ("used", "auto", "more", "would"),
+    [
+        (5_000, True, 2_499, False),
+        (5_000, True, 2_500, True),
+        (5_000, False, 4_000, False),
+    ],
+)
+def test_a_thread_would_be_compacted_by_itself_at_its_next_message(
+    used: int, more: int, *, auto: bool, would: bool
+) -> None:
+    """At 8,000 of 10,000, with a message as long as the 500 kept for a reply."""
+    assert would_compact(_full(used, auto=auto), more) is would
+
+
+def test_a_thread_that_isnt_known_to_be_near_its_start_wouldnt_be_compacted() -> None:
+    known = _full(7_900)
+    nothing = thread_context(ThreadUsage(), model=None, window=WINDOW, limits=known.limits)
+    for context in (
+        known.model_copy(update={"limits": None}),
+        nothing,
+        _full(7_900, window=UNKNOWN_WINDOW),
+    ):
+        assert not would_compact(context, 5_000)
 
 
 def test_what_people_add_to_a_summary_counts_towards_when_it_is_due() -> None:

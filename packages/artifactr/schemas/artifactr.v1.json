@@ -693,6 +693,7 @@
               "set_thread_mode": "#/$defs/SetThreadMode",
               "set_thread_setting": "#/$defs/SetThreadSetting",
               "stop_run": "#/$defs/StopRun",
+              "undo_compaction": "#/$defs/UndoCompaction",
               "unwatch_artifact": "#/$defs/UnwatchArtifact",
               "watch_artifact": "#/$defs/WatchArtifact",
               "watch_run": "#/$defs/WatchRun"
@@ -735,6 +736,9 @@
             },
             {
               "$ref": "#/$defs/EditSummary"
+            },
+            {
+              "$ref": "#/$defs/UndoCompaction"
             },
             {
               "$ref": "#/$defs/AnswerDeferred"
@@ -3756,6 +3760,17 @@
           "title": "Type",
           "type": "string"
         },
+        "undone_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompactionId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "usage": {
           "anyOf": [
             {
@@ -4093,6 +4108,45 @@
         "kind"
       ],
       "title": "TurnTarget",
+      "type": "object"
+    },
+    "UndoCompaction": {
+      "additionalProperties": false,
+      "description": "Put back what a thread's agent read before a compaction, or a change of one (ADR-0117).\n\nOnly a person may. It names an earlier version, or none for the messages whole, and is itself\nundone by naming the version it replaced. What people added to the summary since goes with it.",
+      "properties": {
+        "compaction_id": {
+          "$ref": "#/$defs/CompactionId"
+        },
+        "of": {
+          "$ref": "#/$defs/CompactionId"
+        },
+        "thread_id": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompactionId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "undo_compaction",
+          "default": "undo_compaction",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thread_id",
+        "of",
+        "type"
+      ],
+      "title": "UndoCompaction",
       "type": "object"
     },
     "UnknownEvent": {

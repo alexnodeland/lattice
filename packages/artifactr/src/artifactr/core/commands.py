@@ -284,6 +284,24 @@ class EditSummary(_Command):
         return self
 
 
+class UndoCompaction(_Command):
+    """Put back what a thread's agent read before a compaction, or a change of one (ADR-0117).
+
+    Only a person may. It names an earlier version, or none for the messages whole, and is itself
+    undone by naming the version it replaced. What people added to the summary since goes with it.
+    """
+
+    type: Literal["undo_compaction"] = "undo_compaction"
+    thread_id: ThreadId
+    of: CompactionId
+    """The version in effect as whoever undoes it read it. It is refused if another is by then."""
+
+    to: Annotated[CompactionId, _NOT_EMPTY] | None = None
+    """The version to put back, or ``None`` for the messages whole."""
+
+    compaction_id: Annotated[CompactionId, _NOT_EMPTY] = Field(default_factory=new_compaction_id)
+
+
 class AnswerDeferred(_Command):
     """Answer a paused run's question, or approve or deny one of its tool calls."""
 
@@ -320,6 +338,7 @@ Command = Annotated[
     | SetThreadSetting
     | CompactThread
     | EditSummary
+    | UndoCompaction
     | AnswerDeferred
     | GiveFeedback,
     Field(discriminator="type"),

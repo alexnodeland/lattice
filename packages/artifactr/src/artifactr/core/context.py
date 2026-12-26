@@ -24,8 +24,8 @@ from artifactr.core.events import (
     SummaryLine,
     ThreadCompacted,
 )
-from artifactr.core.ids import RunId
-from artifactr.core.limits import ThreadLimits, TooFull
+from artifactr.core.ids import CompactionId, RunId
+from artifactr.core.limits import ThreadLimits, TooFull, reply_room
 from lattice_core.context import (
     BYTES_PER_TOKEN,
     ContextFill,
@@ -77,8 +77,8 @@ class ThreadUsage(BaseModel):
     is no such thing."""
     changed_tokens: int = 0
     """What people's changes of the thread's summary added to it since that request, less what they
-    took out (ADR-0117). Each is measured before and after, so a thread is as well known after one
-    as before it."""
+    took out, and what undoing a compaction put back (ADR-0117). Each is measured before and
+    after, so a thread is as well known after one as before it."""
     answer_tokens: int = 0
     """Of ``measured_tokens``, that request's answer, where the provider didn't say that any of it
     was reasoning; 0 where it did. A model that thinks may have thought for some of it, which the
@@ -111,6 +111,11 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
     its last request, which may be a little low: too low lets a message through, and too high
     could refuse every message there is.
 
+    An undo makes the size known again, unless what it puts back comes of a compaction since the
+    count: the thread is then what was counted, but for what the estimates say it has more or less
+    of. So whether it is known goes by which version it is, and not by which is longer: or going
+    back to one a line shorter would let any message into a full thread.
+
     With ``kept``, a run that failed or was stopped counts nothing: the thread's history keeps
     none of its messages, so the next request may be far shorter than its last one was.
     """
@@ -119,10 +124,12 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
     said: list[str] = []
     active: set[RunId] = set()
     crossed: set[RunId] = set()  # the active runs someone compacted the thread during
-    compacted = False
+    doubtful = False  # whether the count was made while someone compacted the thread
+    loose: set[CompactionId] = set()  # the versions since that come of a compaction
+    latest: CompactionId | None = None  # the version since that is in effect
     since = 0  # how many of `said` were there at the last compaction
     freed = left = 0  # what compactions took out since the count, and what the last one left
-    changed = 0  # what people's changes of the summary added since the count
+    edited = 0  # what people's edits of the summary added since the count
     for envelope in envelopes:
         event = envelope.event
         if isinstance(event, RunStarted):
@@ -136,17 +143,18 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
             requests = [step for step in steps if step.duration_ms is not None]
             if requests:
                 measured = (requests[-1], asked.get(event.run_id), event.run_id)
-                said, since, freed, left, changed = [], 0, 0, 0, 0
-                compacted = event.run_id in crossed
+                said, since, freed, left, edited = [], 0, 0, 0, 0
+                doubtful, latest = event.run_id in crossed, None
+                loose.clear()
         elif isinstance(event, ThreadCompacted):
             freed += event.tokens_before - event.tokens_after
-            since, left = len(said), event.tokens_after
-            if event.change is not None:
-                changed += event.tokens_after - event.tokens_before
-                continue
-            if event.automatic is None:  # by itself, it comes before its run's first request
+            since, left, latest = len(said), event.tokens_after, event.compaction_id
+            if event.change is None or event.made_from in loose:
+                loose.add(latest)
+            if event.change == "edited":
+                edited += event.tokens_after - event.tokens_before
+            elif event.automatic is None:  # by itself, it comes before its run's first request
                 crossed |= active
-            compacted = True
         elif isinstance(event, MessagePosted):
             said.append(event.content)
     least = left + estimate_tokens(*said[since:])
@@ -160,8 +168,8 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
         measured_model=model,
         run_id=run_id,
         estimated_tokens=max(estimate_tokens(*said) - freed, least - tokens),
-        compacted=compacted,
-        changed_tokens=changed,
+        compacted=doubtful or latest in loose,
+        changed_tokens=edited if latest in loose else -freed,
         answer_tokens=0 if last.reasoning_tokens else carried,
     )
 
@@ -191,8 +199,8 @@ class ThreadContext(BaseModel):
     full. ``None`` where nothing measured it, or there is no maximum."""
 
     changed_tokens: int = 0
-    """What people's changes of its summary added since the last measured request, less what they
-    took out (ADR-0117). ``fill``'s estimated part has it too."""
+    """What people's changes of its summary, and undoing a compaction, added since the last
+    measured request, less what they took out (ADR-0117). ``fill``'s estimated part has it too."""
 
     @property
     def counted_tokens(self) -> int | None:
@@ -283,6 +291,19 @@ def takes_more(context: ThreadContext, more: int) -> bool:
     """
     known, used = _known(context, 0), context.fill.used_tokens
     return known is None or used is None or replace(known, used=used).takes_one(-more)
+
+
+def would_compact(context: ThreadContext, more: int) -> bool:
+    """Whether a thread this many tokens longer would be compacted by itself at its next message.
+
+    That is one as long as what is kept for a reply, as for :func:`takes_more`; and where the
+    thread's size or its limits aren't known, none would.
+    """
+    limits, used = context.limits, context.fill.used_tokens
+    if limits is None or not limits.compact_auto.value or used is None:
+        return False
+    start, most = limits.compact_at.tokens, limits.context_max.value
+    return start is not None and most is not None and used + more + reply_room(most) >= start
 
 
 def _known(context: ThreadContext, message: int) -> TooFull | None:

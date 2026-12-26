@@ -50,7 +50,7 @@ from artifactr.core import (
     SummaryLine,
     faded,
 )
-from artifactr.core.rules import EPOCH
+from artifactr.core.state import EPOCH
 from lattice_core.context import estimate_tokens
 
 __all__ = [

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.49.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.48.0...portalr-v0.49.0) (2026-12-26)
+
+
+### Features
+
+* **artifactr:** a chat can be renamed, by whoever may write in it ([#1870](https://github.com/alexnodeland/lattice/issues/1870)) ([d3bc6cf](https://github.com/alexnodeland/lattice/commit/d3bc6cf52f37814bf332559afe08122d4caaf7f6))
+
 ## [0.48.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.47.0...portalr-v0.48.0) (2026-12-26)
 
 

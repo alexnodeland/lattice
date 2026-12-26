@@ -151,7 +151,7 @@ brief = await ws.get(Brief, "brief")
 await ws.commit(brief.edit_text("We ship on Friday.", "We ship on Monday."))
 ```
 
-The edit is rejected with `PatchFailed` if the anchor does not occur (`the anchor '...' is not found`) or occurs more than once (`... is ambiguous: it occurs 3 times`). An empty anchor is allowed only to write into an empty field. Text edits work on any string field; pass `field=` to choose one other than `text`. The agent's generic `edit_text` tool uses the same edit, so any `MarkdownArtifact` is editable by the agent without application tools.
+The edit is rejected with `PatchFailed` if the anchor does not occur (`the anchor '...' is not found`) or occurs more than once (`... is ambiguous: it occurs 3 times`). The message also says what would help, such as that the text is there without the white space at the anchor's ends: a model that is told tries again. An empty anchor is allowed only to write into an empty field. Text edits work on any string field; pass `field=` to choose one other than `text`. The agent's generic `edit_text` tool uses the same edit, so any `MarkdownArtifact` is editable by the agent without application tools.
 
 ## How changes are expressed
 

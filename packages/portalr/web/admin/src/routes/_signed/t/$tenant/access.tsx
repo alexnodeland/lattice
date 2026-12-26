@@ -1,4 +1,4 @@
-import { EmptyState, PageHeader, TabLink, TabNav } from "@portalr/ui";
+import { EmptyState, PageHeader, PageSwitch, PageSwitchLink } from "@portalr/ui";
 import { createFileRoute, type ErrorComponentProps, Link, Outlet } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { PARTS, useAccess } from "../../../../access";
@@ -28,25 +28,25 @@ export const Route = createFileRoute("/_signed/t/$tenant/access")({
   errorComponent: Failed,
 });
 
-/** Access's heading and the tabs of the parts grantr allows, over what the part shows. */
+/** Access's heading and the switch between the parts grantr allows, over what the part shows. */
 function Parts({ children }: { children: ReactNode }) {
   const { tenant } = Route.useParams();
   const { allowed } = useAccess(tenant);
   return (
     <>
       <PageHeader title="Access" meta="Who may see and do what in the tenant" />
-      {/* The tabs with the part's toolbar close under them, one group (portalr ADR-0085). */}
+      {/* The switch with the part's toolbar close under it, one group (portalr ADR-0085). */}
       <div className="flex flex-col gap-4">
-        <TabNav label="Access">
+        <PageSwitch label="Access">
           {PARTS.filter(({ reads }) => allowed.has(reads)).map(({ part, label }) => (
-            <TabLink
+            <PageSwitchLink
               key={part}
               render={<Link to={`/t/$tenant/access/${part}`} params={{ tenant }} />}
             >
               {label}
-            </TabLink>
+            </PageSwitchLink>
           ))}
-        </TabNav>
+        </PageSwitch>
         {children}
       </div>
     </>

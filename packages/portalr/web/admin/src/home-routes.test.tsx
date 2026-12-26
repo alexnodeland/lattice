@@ -89,3 +89,17 @@ test("an operator's cards open the list of tenants", async () => {
       .toHaveAttribute("href", "/deployment/tenants");
   }
 });
+
+test("the rail groups what manages the tenant and what watches it, where the reader has any", async () => {
+  const { screen } = await open("/t/acme", ["portalr:read_telemetry", "grantr:read_audit"]);
+  const rail = screen.getByRole("navigation", { name: "Tenant" });
+  await expect.element(rail.getByRole("link", { name: "Home" })).toBeVisible();
+  const watch = rail.getByRole("list", { name: "Watch" });
+  expect(
+    watch
+      .getByRole("link")
+      .elements()
+      .map((link) => link.textContent),
+  ).toEqual(["Feedback", "Adoption", "Traces", "Logs", "Audit"]);
+  await expect.element(rail.getByText("Manage")).not.toBeInTheDocument();
+});

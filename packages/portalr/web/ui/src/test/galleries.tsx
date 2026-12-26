@@ -21,6 +21,7 @@ import { IconButton } from "../icon-button";
 import { glyphs } from "../icons";
 import { Menu } from "../menu";
 import { PageHeader } from "../page-header";
+import { PageSwitch, PageSwitchLink } from "../page-switch";
 import { Progress } from "../progress";
 import { Questions } from "../questions";
 import { RailShell } from "../rail-shell";
@@ -29,13 +30,12 @@ import { RunFailed } from "../run-failed";
 import { SectionTitle } from "../section-title";
 import { SegmentedFilter } from "../segmented-filter";
 import { SelectField } from "../select-field";
-import { NavLink, SideNav } from "../side-nav";
+import { NavGroup, NavLink, SideNav } from "../side-nav";
 import { Reading, Skeleton } from "../skeleton";
 import { StatCard } from "../stat-card";
 import { StatusBadge, type Tone } from "../status-badge";
 import { Switch } from "../switch";
 import { Switcher, TenantSwitcher } from "../switcher";
-import { TabLink, TabNav } from "../tab-nav";
 import { Table } from "../table";
 import { TextArea } from "../text-area";
 import { TextField } from "../text-field";
@@ -218,9 +218,11 @@ export function AdminGallery() {
           <NavLink href="#home" icon={glyphs.house} aria-current="page">
             Home
           </NavLink>
-          <NavLink href="#access" icon={glyphs.keyRound}>
-            Access
-          </NavLink>
+          <NavGroup label="Manage">
+            <NavLink href="#access" icon={glyphs.keyRound}>
+              Access
+            </NavLink>
+          </NavGroup>
         </SideNav>
       }
     >
@@ -581,12 +583,12 @@ export function Kit() {
         onValueChange={() => undefined}
         hint="As many as fit."
       />
-      <TabNav label="Sections">
-        <TabLink href="#one" aria-current="page">
+      <PageSwitch label="Sections">
+        <PageSwitchLink href="#one" aria-current="page">
           One
-        </TabLink>
-        <TabLink href="#two">Two</TabLink>
-      </TabNav>
+        </PageSwitchLink>
+        <PageSwitchLink href="#two">Two</PageSwitchLink>
+      </PageSwitch>
       <TextArea label="Note" error="It can't be empty." defaultValue="" />
       <p>
         Read <TextLink href="#more">more about it</TextLink> or open{" "}

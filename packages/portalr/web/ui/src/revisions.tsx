@@ -44,7 +44,9 @@ import { glyphs } from "./icons";
 import { IntegrationsContext } from "./integrations";
 import { LineDiff, lineCounts } from "./line-diff";
 import { ago } from "./moment";
+import { PART, TRACK } from "./segmented-filter";
 import { SourceView } from "./source-view";
+import { FEEDBACK, RING } from "./states";
 import { TYPE } from "./type";
 
 /** A revision, as a list of them shows it. */
@@ -306,8 +308,13 @@ export function ProposedChanges({
 
 type Tab = "preview" | "source" | "changes";
 
-const TAB =
-  "-mb-px shrink-0 cursor-default whitespace-nowrap border-transparent border-b-2 px-3 py-1.5 font-medium text-muted text-sm -outline-offset-(--focus-offset) hover:text-fg focus-visible:outline-(length:--focus-width) focus-visible:outline-focus aria-selected:border-accent aria-selected:text-fg forced-colors:border-system-canvas forced-colors:aria-selected:border-system-highlight";
+/** A version's tabs look as a page's switch does: a track, and the open one raised off it (portalr ADR-0114). */
+const TAB = cn(
+  PART,
+  "shrink-0 cursor-default whitespace-nowrap text-sm hover:text-fg aria-selected:bg-raised aria-selected:font-semibold aria-selected:text-fg aria-selected:shadow-(--card-shadow)",
+  RING,
+  FEEDBACK,
+);
 
 /** An open revision: its title and summary, where its kind has them, and its tabs. */
 function Opened({
@@ -355,10 +362,7 @@ function Opened({
         </div>
       )}
       <Tabs.Root value={tab} onValueChange={(chosen: Tab) => setTab(chosen)}>
-        <Tabs.List
-          aria-label={`Version ${revision.version}`}
-          className="flex gap-1 overflow-x-auto border-line border-b"
-        >
+        <Tabs.List aria-label={`Version ${revision.version}`} className={cn(TRACK, "max-w-full")}>
           {tabs.map(([value, label]) => (
             <Tabs.Tab key={value} value={value} className={TAB}>
               {label}

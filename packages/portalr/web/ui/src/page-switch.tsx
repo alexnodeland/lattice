@@ -2,18 +2,21 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { cn } from "./cn";
-import { PART, TRACK } from "./segmented-filter";
+import { OneLine, PART, TRACK } from "./segmented-filter";
 import { FEEDBACK, RING } from "./states";
 
 /**
  * A few pages that belong together, side by side at the top of each (portalr ADR-0113), such as
  * the automations and their runs. It looks as a `SegmentedFilter` does, and each part is a link
- * with an address of its own, so the browser's back button and a copied link keep which is open.
+ * with an address of its own, so the browser's back button and a copied link keep which is open. It
+ * stays on one line, which scrolls sideways where a phone hasn't room for every part.
  */
 export function PageSwitch({ label, children }: { label: string; children: ReactNode }) {
   return (
     <nav aria-label={label}>
-      <ul className={TRACK}>{children}</ul>
+      <OneLine chosen='[aria-current="page"]'>
+        <ul className={cn(TRACK, "shrink-0")}>{children}</ul>
+      </OneLine>
     </nav>
   );
 }

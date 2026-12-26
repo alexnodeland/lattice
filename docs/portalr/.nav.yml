@@ -125,7 +125,6 @@ nav:
   - adr/0111-a-files-own-page-opens-on-the-file.md
   - adr/0112-what-waits-in-the-inbox-is-answered-in-the-inbox.md
   - adr/0113-automations-say-what-they-are-for-and-a-page-that-cant-be-read-keeps-its-frame.md
-||||||| parent of 7bbc8d1f (feat(portalr): /compact, /context and /autocompact in a chat's message box)
   - adr/0116-the-message-box-runs-a-line-that-is-a-command.md
 - RFCs:
   - rfcs/README.md

@@ -234,18 +234,6 @@ test("Try again refused as already posted, by another tab, says nothing went wro
   expect(screen.getByText("That wasn't done: the server refused it.").elements()).toHaveLength(0);
 });
 
-test("a thread's page is marked in Threads, its way back up, with no breadcrumb", async () => {
-  const { screen } = await open("/t/acme/w/notes/threads/thr_1", serve, () => null, {
-    artifactrLog: LOG,
-  });
-  const threads = screen
-    .getByRole("navigation", { name: "Workspace" })
-    .first()
-    .getByRole("link", { name: "Chats" });
-  await expect.element(threads).toHaveAttribute("aria-current", "true");
-  expect(screen.getByRole("navigation", { name: "Breadcrumb" }).elements()).toHaveLength(0);
-});
-
 test("Try again refused in words alone, without the typed reason, is a refusal", async () => {
   const { screen } = await open(
     "/t/acme/w/notes/threads/thr_1",
@@ -265,7 +253,7 @@ test("Try again refused in words alone, without the typed reason, is a refusal",
 });
 
 test("following a thread's link from the list lands on the thread's heading, and Back on the list's", async () => {
-  const { screen, router } = await open("/t/acme/w/notes", serve, () => null, {
+  const { screen, router } = await open("/t/acme/w/notes/chats", serve, () => null, {
     artifactrLog: LOG,
   });
   const link = screen
@@ -415,7 +403,7 @@ test("a turn under way has a strip with Stop, which asks the run to stop", async
   expect(sent.at(-1)).toMatchObject({ type: "stop_run", run_id: "run_2" });
 });
 
-test("the thread's mode is switched in its head, where the reader may", async () => {
+test("whether the agent asks first is switched in the chat's options, where the reader may", async () => {
   const sent: { type: string; thread_id?: string; mode?: string }[] = [];
   const { screen } = await open(
     "/t/acme/w/notes/threads/thr_1",
@@ -426,9 +414,10 @@ test("the thread's mode is switched in its head, where the reader may", async ()
     },
     { artifactrLog: LOG },
   );
-  const mode = screen.getByRole("radiogroup", { name: "Agent mode" });
-  await expect.element(mode.getByRole("radio", { name: "Auto" })).toBeChecked();
-  await mode.getByRole("radio", { name: "Ask" }).click();
+  await screen.getByRole("button", { name: "Chat options" }).click();
+  const mode = screen.getByRole("radiogroup", { name: "Before it changes something" });
+  await expect.element(mode.getByRole("radio", { name: "Go ahead" })).toBeChecked();
+  await mode.getByRole("radio", { name: "Ask me" }).click();
   expect(sent.at(-1)).toMatchObject({
     type: "set_thread_mode",
     thread_id: "thr_1",

@@ -1,6 +1,6 @@
 # ADR-0040: Scenarios against a generated application, and size budgets
 
-**Status:** Accepted, amended by [ADR-0044](0044-highlighting-and-math-on-demand.md) (an add-on's chunks have a budget of their own) and [ADR-0051](0051-mini-apps-the-sandboxed-frame-and-its-bridge.md) (the app's total raised to 520 kB, for mini apps)
+**Status:** Accepted, amended by [ADR-0044](0044-highlighting-and-math-on-demand.md) (an add-on's chunks have a budget of their own), [ADR-0051](0051-mini-apps-the-sandboxed-frame-and-its-bridge.md) (the app's total raised to 520 kB, for mini apps), [ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) (the app's total raised from 515 to 526 kB) and [ADR-0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) (the native files' add-on raised from 15 to 16.6 kB)
 **Date:** 2026-10-16
 **Deciders:** Alex Nodeland
 
@@ -69,3 +69,7 @@ The approvals' pages (#1316, [ADR-0093](0093-approvals-on-their-own-page-and-a-c
 - admin's confirm page takes its `total` from 601,697 to 605,987, under its 610,000 ceiling but with less than 1% of headroom; it is raised to 620,000.
 
 The diff an approval shows is plain, not highlighted, so admin loads no highlighter for it. No other ceiling moved. Sizes at the time: app 207.7 / 503.0 / 88.4 kB, admin 225.5 / 606.0 / 114.4 kB. Ceilings: app 212 / 515 / 100 kB, admin 230 / 620 / 140 kB.
+
+## Amendment (2026-12-25)
+
+A chat's size and its limits ([ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md)) take the app's `total` to 515,673 gzipped bytes, over its ceiling of 515,000. It is raised to 526,000, which leaves the 2% of headroom that a ceiling near its size is given. The app's `initial` doesn't grow, and no other of these ceilings moved. Sizes at the time: app 207.2 / 515.7 / 88.3 kB, admin 221.8 / 610.2 / 114.4 kB. Ceilings: app 212 / 526 / 100 kB, admin 230 / 620 / 140 kB.

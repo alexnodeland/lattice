@@ -99,11 +99,12 @@ export function Palette({
       })),
     ...(
       [
-        ["Chats", "", glyphs.messageSquare],
-        ["Files", "/artifacts", glyphs.fileText],
-        ["Proposals", "/proposals", glyphs.workflow],
-        ["Runs", "/runs", glyphs.play],
+        ["Home", "", glyphs.house],
+        ["Chats", "/chats", glyphs.messageSquare],
+        ["Inbox", "/inbox", glyphs.inbox],
+        ["Files", "/artifacts", glyphs.files],
         ["Automations", "/rules", glyphs.zap],
+        ["Runs", "/runs", glyphs.play],
       ] as const
     )
       .filter(([label]) => matches(label))
@@ -120,7 +121,7 @@ export function Palette({
             key: "new",
             group: "Go to",
             label: "New chat",
-            icon: glyphs.plus,
+            icon: glyphs.compose,
             to: base,
             hash: "new",
           },

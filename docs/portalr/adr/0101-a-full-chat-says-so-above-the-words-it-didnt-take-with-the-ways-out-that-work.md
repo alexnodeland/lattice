@@ -53,5 +53,6 @@ The card is `app/src/on-demand/full-chat.tsx`, loaded as the first message is re
 
 1. [x] The card, its ways out, and the words taken to a new chat
 2. [x] The strip while a turn compacts the chat
-3. [ ] The notice from 10 points before a compaction, and the meter's mark where it starts
-4. [ ] The settings in the chat's menu and the account's, and the sizes in the choice of model
+3. [x] The notice from 10 points before a compaction, and the meter's mark where it starts ([ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md))
+4. [x] The chat's settings, in the box's options rather than its menu (ADR-0107)
+5. [ ] The account's settings, and the sizes in the choice of model

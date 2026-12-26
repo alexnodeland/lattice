@@ -3,8 +3,8 @@
  * menu, and then each page they open, by the router's name for its route, in their tenant.
  */
 
-import { afterEach, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { routeOf } from "./analytics";
 import { open } from "./test/app";
 import { FLAGS } from "./test/files";
@@ -79,6 +79,8 @@ async function openMenu(screen: Awaited<ReturnType<typeof open>>["screen"]) {
   await expect.element(screen.getByRole("menu")).toBeVisible();
 }
 
+// The account is at the foot of the panel, which a window this wide shows.
+beforeEach(() => page.viewport(1280, 800));
 afterEach(() => {
   vi.unstubAllGlobals();
 });

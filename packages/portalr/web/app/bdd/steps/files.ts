@@ -39,6 +39,27 @@ When("they open the document", async ({ page, scenario }) => {
   await expect(file(page)).toBeVisible();
 });
 
+/** The kept document's card among the workspace's files, by its link. */
+const card = (page: Page, document: string) =>
+  page
+    .getByRole("list", { name: "Files" })
+    .getByRole("listitem")
+    .filter({ has: page.locator(`a[href$="/artifacts/${document}"]`) });
+
+Then("the document's card shows its first page", async ({ page, scenario }) => {
+  // The picture is there for the eye alone, so it has no role to find it by.
+  const picture = card(page, started(scenario.document, DOCUMENT)).locator("img");
+  await expect(picture).toBeVisible();
+  await expect
+    .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+});
+
+When("they open the document from its card", async ({ page, scenario }) => {
+  await card(page, started(scenario.document, DOCUMENT)).getByRole("link").click();
+  await expect(file(page)).toBeVisible();
+});
+
 When("they ask the assistant to revise the document", async ({ page, scenario }) => {
   await page.goto(started(scenario.threadUrl, DOCUMENT));
   const message = `revise ${started(scenario.document, DOCUMENT)}`;

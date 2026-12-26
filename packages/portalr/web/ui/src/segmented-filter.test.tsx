@@ -149,3 +149,31 @@ test("a shown filter's refusal is said under it, describes it, and marks it inva
   // Its edge is the failed mark's colour, as a refused field's is (portalr ADR-0079).
   expect(getComputedStyle(group.element()).borderTopColor).toBe(token("status-failed"));
 });
+
+test("on one line it scrolls sideways where it doesn't fit, the chosen one in sight", async () => {
+  const many = ["one", "two", "three", "four", "five", "six"].map((value) => ({
+    value,
+    label: `The kind called ${value}`,
+  }));
+  const filter = (value: string) => (
+    <div style={{ marginTop: 2000, paddingInline: 16 }}>
+      <SegmentedFilter label="Show" segments={many} value={value} onValueChange={vi.fn()} line />
+    </div>
+  );
+  const screen = await render(filter("six"));
+  const group = screen.getByRole("radiogroup", { name: "Show" }).element();
+  const one = screen.getByRole("radio", { name: "The kind called one" }).element();
+  const six = screen.getByRole("radio", { name: "The kind called six" }).element();
+  const seen = (radio: Element) => {
+    const { left, right } = radio.getBoundingClientRect();
+    return left >= 0 && right <= innerWidth;
+  };
+  expect(one.getBoundingClientRect().top).toBe(six.getBoundingClientRect().top);
+  expect(group.scrollWidth).toBeGreaterThan(innerWidth);
+  expect([seen(one), seen(six)]).toEqual([false, true]);
+  await screen.rerender(filter("one"));
+  expect([seen(one), seen(six)]).toEqual([true, false]);
+  // The page stays where it was: only the line moves, and the page itself never sideways.
+  expect(scrollY).toBe(0);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(innerWidth);
+});

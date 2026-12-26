@@ -1,6 +1,6 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { cn } from "./cn";
 import { FieldGroup, type Grouped } from "./field-group";
 import { FEEDBACK, RING } from "./states";
@@ -11,6 +11,27 @@ export type Segment<V extends string> = {
   readonly label: string;
   readonly count?: number;
 };
+
+/** On one line, from edge to edge of a narrow page, with the chosen segment in the middle. */
+function OneLine({ value, children }: { value: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  // Moved by its own scroll, never `scrollIntoView`, which would move the page as well.
+  useLayoutEffect(() => {
+    const chosen = box.current?.querySelector<HTMLElement>(`[data-value="${CSS.escape(value)}"]`);
+    if (box.current && chosen) {
+      box.current.scrollLeft =
+        chosen.offsetLeft - (box.current.clientWidth - chosen.offsetWidth) / 2;
+    }
+  }, [value]);
+  return (
+    <div
+      ref={box}
+      className="relative -mx-4 -my-1 flex overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:px-0 phone:as-scroll-fade"
+    >
+      {children}
+    </div>
+  );
+}
 
 /**
  * One filter of a few, side by side, such as a window of hours, days or weeks: Base UI's radio
@@ -26,6 +47,8 @@ export function SegmentedFilter<V extends string>({
   onValueChange,
   disabled = false,
   size = "md",
+  fill = false,
+  line = false,
   ...written
 }: {
   name?: string;
@@ -36,6 +59,13 @@ export function SegmentedFilter<V extends string>({
   disabled?: boolean;
   /** `sm` for a setting in a row of controls, such as the composer's (portalr ADR-0085). */
   size?: "md" | "sm";
+  /** Take the width there is, each segment an equal part of it, as in a panel. */
+  fill?: boolean;
+  /**
+   * Keep to one line, which scrolls sideways where it doesn't fit, for a filter of a page's list
+   * that may have more segments than a phone has room for (portalr ADR-0110).
+   */
+  line?: boolean;
 } & (
   | {
       /** Write the group's name above it, as a field's, with a hint beneath. */
@@ -58,19 +88,22 @@ export function SegmentedFilter<V extends string>({
       className={cn(
         "inline-flex gap-0.5 self-start rounded-(--segmented-radius) border border-transparent bg-subtle p-(--segmented-pad) aria-invalid:border-status-failed",
         // In a row of controls, one line at its content's width, never squeezed into two.
-        size === "sm" ? "shrink-0" : "flex-wrap",
+        size === "sm" || line ? "shrink-0" : "flex-wrap",
+        fill && "w-full",
       )}
     >
       {segments.map((segment) => (
         <Radio.Root
           key={segment.value}
           value={segment.value}
+          data-value={segment.value}
           aria-label={
             segment.count === undefined ? undefined : `${segment.label}, ${segment.count}`
           }
           className={cn(
             "inline-flex cursor-default items-center gap-1.5 rounded-(--segmented-item-radius) px-(--segmented-item-pad-x) py-(--segmented-item-pad-y) font-medium text-muted hover:not-data-disabled:text-fg data-checked:bg-raised data-checked:font-semibold data-checked:text-fg data-checked:shadow-(--card-shadow) data-disabled:cursor-not-allowed data-disabled:text-muted",
             size === "sm" ? "text-xs" : "text-sm",
+            fill && "flex-1 justify-center",
             RING,
             FEEDBACK,
           )}
@@ -87,7 +120,8 @@ export function SegmentedFilter<V extends string>({
     </RadioGroup>
   );
   if (!written.showLabel) {
-    return group({ "aria-label": written.label });
+    const named = group({ "aria-label": written.label });
+    return line ? <OneLine value={value}>{named}</OneLine> : named;
   }
   return (
     <FieldGroup label={written.label} hint={written.hint} error={written.error ?? null}>

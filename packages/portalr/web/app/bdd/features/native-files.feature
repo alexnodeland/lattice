@@ -25,6 +25,12 @@ Feature: Native files
     When they download it
     Then they have "brief.docx"
 
+  Scenario: A document is told by its first page, among the workspace's files
+    When they open the workspace's files
+    Then the document's card shows its first page
+    When they open the document from its card
+    Then its first page of 2 is drawn
+
   Scenario: A check-out opens the editor apart, and a check-in is a revision
     When they open the document
     And they check it out
@@ -48,7 +54,7 @@ Feature: Native files
     And they accept the assistant's proposal there
     And they check in the brief with "Everyone comes." for "Who comes."
     Then the file says "brief.docx changed after you checked it out, so your check-in is a proposal"
-    When they open the workspace's proposals
+    When they open the workspace's inbox
     Then the check-in is a proposal there, with its pages beside version 2's
 
   Scenario: A check-in whose answer never came is sent again, and makes nothing new

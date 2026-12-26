@@ -1,17 +1,16 @@
 Feature: Workspaces
   A person opens the workspaces grantr lets them open, in the tenant they chose.
 
-  Scenario: Opening a workspace
+  Background:
     Given bob has signed in
+
+  Scenario: Opening a workspace
     When they open the workspace "notes"
     Then they are in the workspace "notes"
     When they go back to every workspace in "acme"
     Then they see the workspaces "notes" and "plans"
-    And each links to its areas
 
-  Scenario: A workspace's card opens one of its areas
-    Given bob has signed in
-    And they open the workspace "notes"
-    When they go back to every workspace in "acme"
-    And they open the "Runs" of the workspace "plans"
-    Then they see the page "Runs"
+  Scenario: Going from one workspace to another
+    When they open the workspace "notes"
+    And they go to the workspace "plans" by the switcher
+    Then they are in the workspace "plans"

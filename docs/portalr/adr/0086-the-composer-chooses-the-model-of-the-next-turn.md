@@ -1,6 +1,6 @@
 # ADR-0086: The composer chooses the model of the next turn
 
-**Status:** Accepted, amended by [ADR-0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) (on a phone the picker is a pill and a Select model sheet)
+**Status:** Accepted, amended by [ADR-0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) (on a phone the picker is a pill and a Select model sheet), and by [ADR-0106](0106-the-message-box-is-one-line-and-one-control-holds-what-a-message-is-sent-with.md) (the picker is in the message box's options at every width, and no add-on; the remembered model is named before the models are read)
 **Date:** 2026-10-27
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0083](0083-a-turn-shows-its-progress-phase-thinking-and-an-estimated-count.md) (the strip says when a turn answered with another model than it asked for)

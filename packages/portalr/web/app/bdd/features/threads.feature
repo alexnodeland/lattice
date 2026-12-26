@@ -46,6 +46,16 @@ Feature: Chats
     When they approve it
     Then the assistant says "Done: Published the notes"
 
+  Scenario: Having the agent ask before it changes something
+    When they start the chat "Asking first"
+    And they have the agent ask before it changes something
+    Then the message box says it asks first
+
+  Scenario: Having a chat compacted earlier
+    When they start the chat "Limits"
+    And they have it compacted at 50 percent
+    Then the chat's size says "Compacts by itself at 16,000, the mark."
+
   Scenario: Accepting a proposal
     When they start the chat "Accepting"
     And they post "propose an edit"

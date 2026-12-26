@@ -6,9 +6,9 @@
 import { afterEach, expect, test } from "vitest";
 import { commands } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { AppShell } from "./app-shell";
 import { Card } from "./card";
 import { token } from "./test/colours";
+import { Side } from "./test/side";
 
 const style = (element: Element, part?: string) => getComputedStyle(element, part);
 const LIGHTS = [
@@ -17,14 +17,18 @@ const LIGHTS = [
   [document.body, "::after"],
 ] as const;
 
+/** The scheme these tests run in, read before any of them asks the browser for something else. */
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+
 async function shell() {
   const screen = await render(
-    <AppShell home={<a href="#home" />} switcher={<span>acme</span>} account={<span>a</span>}>
+    <Side>
       <Card>A card</Card>
-    </AppShell>,
+    </Side>,
   );
   return {
-    bar: document.querySelector("header") as Element,
+    // Folded, on the narrow window a test starts at: the pill is the bar.
+    bar: document.querySelector("[data-frame-header] > div") as Element,
     card: screen.getByText("A card").element(),
   };
 }
@@ -96,7 +100,6 @@ test("asked for less transparency, the page has the plain surface for its glass 
 });
 
 test("the tests after it have their own scheme and their reduced motion back", async () => {
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   await commands.reduceTransparency(true);
   await commands.reduceTransparency(false);
   expect(matchMedia("(prefers-reduced-transparency: reduce)").matches).toBe(false);

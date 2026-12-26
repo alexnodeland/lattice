@@ -53,5 +53,20 @@
   "route": "path",
   "coins": "coins",
   "listChecks": "list-checks",
-  "wrench": "wrench"
+  "wrench": "wrench",
+  "inbox": "tray",
+  "sidebar": "sidebar-simple",
+  "compose": "note-pencil",
+  "files": "files",
+  "table": "table",
+  "slides": "presentation",
+  "chartBar": "chart-bar",
+  "appWindow": "app-window",
+  "shapes": "shapes",
+  "image": "image",
+  "cube": "cube",
+  "film": "film-strip",
+  "waveform": "waveform",
+  "lock": "lock-simple",
+  "userPlus": "user-plus"
 }

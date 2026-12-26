@@ -22,29 +22,30 @@ function Nav() {
 test("the navigation is named, and each area is a link named by its word and what waits there", async () => {
   const screen = await render(<Nav />);
   const nav = screen.getByRole("navigation", { name: "Workspace" });
-  await expect.element(nav.getByRole("link", { name: "Chats, 1 waiting for you" })).toBeVisible();
+  await expect.element(nav.getByRole("link", { name: "Chats 1 waiting for you" })).toBeVisible();
   await expect.element(nav.getByRole("link", { name: "Files" })).toBeVisible();
   await expect.element(nav.getByRole("link", { name: "Runs", exact: true })).toBeVisible();
 });
 
-test("the current area sits on the wash in the working colour, where the rest are plain", async () => {
+test("the current area is raised off the glass, where the rest are plain", async () => {
   const screen = await render(<Nav />);
   const current = screen.getByRole("link", { name: /^Chats/ });
   await expect.element(current).toHaveAttribute("aria-current", "page");
   const style = getComputedStyle(current.element());
-  expect(style.color).toBe(token("accent"));
-  expect(style.backgroundColor).toBe(token("wash"));
+  expect(style.color).toBe(token("fg"));
+  expect(style.backgroundColor).toBe(token("raised"));
+  expect(style.boxShadow).not.toBe("none");
   const other = getComputedStyle(screen.getByRole("link", { name: "Files" }).element());
   expect(other.color).toBe(token("fg"));
   expect(other.backgroundColor).toBe("rgba(0, 0, 0, 0)");
   const seen = over(style.backgroundColor, token("surface"));
   expect(contrast(style.color, seen)).toBeGreaterThanOrEqual(4.5);
-  // And in the heavier weight, a cue beside the colour (portalr ADR-0081); a page inside it too.
+  // And in the heavier weight, a cue beside the surface (portalr ADR-0081); a page inside it too.
   expect(style.fontWeight).toBe("600");
   expect(other.fontWeight).toBe("500");
 });
 
-test("the area a page inside belongs to is marked as the page's own is: wash, colour and weight", async () => {
+test("the area a page inside belongs to is marked as the page's own is: raised, and heavier", async () => {
   const screen = await render(
     <SideNav label="Workspace">
       <NavLink href="#threads" aria-current="true">
@@ -54,8 +55,7 @@ test("the area a page inside belongs to is marked as the page's own is: wash, co
   );
   const style = getComputedStyle(screen.getByRole("link", { name: "Chats" }).element());
   expect(style.fontWeight).toBe("600");
-  expect(style.color).toBe(token("accent"));
-  expect(style.backgroundColor).toBe(token("wash"));
+  expect(style.backgroundColor).toBe(token("raised"));
 });
 
 test("a link renders as the element it is given, such as the router's", async () => {

@@ -137,8 +137,10 @@ test("refused again, the card says it anew, and its ways are open again", async 
 test("a new chat starts with the words, which are no longer this one's", async () => {
   const { screen, say } = await chat();
   await say("What is left?");
-  await screen.getByRole("link", { name: "New chat" }).click();
-  await expect.element(screen.getByRole("heading", { name: "Chats" })).toBeVisible();
+  await screen.getByRole("alert").getByRole("link", { name: "New chat" }).click();
+  await expect
+    .element(screen.getByRole("heading", { name: "What should we work on?" }))
+    .toBeVisible();
   const box = screen.getByRole("textbox", { name: "Message" });
   await expect.element(box).toHaveValue("What is left?");
   await expect.element(box).toHaveFocus();
@@ -149,8 +151,8 @@ test("another model chosen may read more, so the card goes", async () => {
   const { screen, say } = await chat();
   await say("What is left?");
   await expect.element(screen.getByRole("alert").getByText(CARD)).toBeVisible();
-  await screen.getByRole("combobox", { name: "Model" }).click();
-  await screen.getByRole("option", { name: "Deep · thinks first" }).click();
+  await screen.getByRole("button", { name: /^Chat options/ }).click();
+  await screen.getByRole("radio", { name: "Deep" }).click();
   await expect.poll(() => screen.getByRole("alert").elements()).toHaveLength(0);
 });
 

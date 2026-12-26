@@ -1,7 +1,7 @@
 {
   "app": {
     "initial": 212000,
-    "total": 515000,
+    "total": 526000,
     "largest": 100000,
     "addons": {
       "highlight": { "total": 177000, "largest": 53000 },
@@ -10,15 +10,14 @@
       "dashboards": { "total": 150000, "largest": 130000 },
       "apps": { "total": 9000, "largest": 9000 },
       "analytics": { "total": 600, "largest": 600 },
-      "files": { "total": 15000, "largest": 15000 },
+      "files": { "total": 16600, "largest": 16600 },
       "canvas": { "total": 350000, "largest": 165000 },
       "replay-account": { "total": 1400, "largest": 1400 },
       "replay": { "total": 61000, "largest": 61000 },
       "streaming": { "total": 1300, "largest": 1300 },
       "json-view": { "total": 2800, "largest": 2800 },
       "touch": { "total": 2500, "largest": 2500 },
-      "model-picker": { "total": 1100, "largest": 1100 },
-      "chat-meter": { "total": 1700, "largest": 1700 },
+      "chat-size": { "total": 4300, "largest": 4300 },
       "full-chat": { "total": 1900, "largest": 1900 },
       "palette": { "total": 2430, "largest": 2430 }
     }

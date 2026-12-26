@@ -18,7 +18,7 @@ test("the account menu is named for who is signed in", async () => {
   );
   await expect
     .element(screen.getByRole("button", { name: "Account: Alex Nodeland" }))
-    .toHaveTextContent("ANAlex Nodeland");
+    .toHaveTextContent("Alex Nodeland");
 });
 
 test("it holds the scheme, chosen among three, and signing out", async () => {

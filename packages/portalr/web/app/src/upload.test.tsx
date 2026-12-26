@@ -49,7 +49,7 @@ test("files chosen together are sent one after another, each of its kind, and sa
   await expect
     .element(input)
     .toHaveAccessibleDescription(
-      "Or drop them here · up to 1 kB .docx, .dwg, .dxf, .DXF, up to 1 kB each; .fcproj, up to 500 bytes each.",
+      "Or drop them on the page · up to 1 kB .docx, .dwg, .dxf, .DXF, up to 1 kB each; .fcproj, up to 500 bytes each.",
     );
   await input.upload([new File(["one"], "brief.docx"), new File(["two"], "plan.dwg")]);
   const first = await sent(1);
@@ -131,47 +131,70 @@ test("one stopped, or whose answer never came, is sent again with the same id", 
     .toBeVisible();
 });
 
-test("a thread's files are made in it, beneath its composer", async () => {
-  vi.stubGlobal("XMLHttpRequest", Upload);
-  const uploads = serving(offered());
-  const thread = async (request: Request, path: string) => {
+/** A chat's page, whose workspace takes `uploads`, for whoever may do everything in it. */
+function chat(uploads: ReturnType<typeof serving>) {
+  return async (request: Request, path: string) => {
     if (path === "/grantr/v1/checks") {
       const asked: unknown[] = await request.json();
       return Response.json(asked.map(() => true));
     }
     return path.startsWith("/grantr/v1/tenants/acme/") ? Response.json([]) : uploads(request, path);
   };
-  const log = [
-    {
-      type: "event",
-      seq: 1,
-      id: "evt_1",
-      ts: "2026-10-20T00:00:00Z",
-      workspace_id: "notes",
-      actor: { kind: "user", id: "alice" },
-      event: { type: "thread_created", thread_id: "t_1", title: "Launch" },
-    },
-  ];
-  const { screen } = await open("/t/acme/w/notes/threads/t_1", thread, undefined, {
-    artifactrLog: log,
+}
+const CHAT = "/t/acme/w/notes/threads/t_1";
+const CHAT_LOG = [
+  {
+    type: "event",
+    seq: 1,
+    id: "evt_1",
+    ts: "2026-10-20T00:00:00Z",
+    workspace_id: "notes",
+    actor: { kind: "user", id: "alice" },
+    event: { type: "thread_created", thread_id: "t_1", title: "Launch" },
+  },
+];
+
+test("with every app off, a chat's + says why rather than open a chooser that takes nothing", async () => {
+  const off = KINDS.map((kind) => ({ ...kind, enabled: false }));
+  const { screen } = await open(CHAT, chat(serving(offered({ kinds: off }))), undefined, {
+    artifactrLog: CHAT_LOG,
   });
-  // The uploader is the composer's Attach (portalr ADR-0080): it opens the chooser above it.
-  expect(screen.getByLabelText("Add files to this chat").elements()).toHaveLength(0);
-  // Its name counts what is going, once something is.
-  const attach = screen.getByRole("button", { name: /^Attach/ });
-  await attach.click();
-  await expect.element(attach).toHaveAttribute("aria-expanded", "true");
-  await expect.element(screen.getByLabelText("Add files to this chat")).toHaveFocus();
-  await screen.getByLabelText("Add files to this chat").upload(new File(["x"], "brief.docx"));
+  const clicked = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
+  await screen.getByRole("button", { name: "Add files" }).click();
+  await expect.element(screen.getByText(/^No app for files is on in this workspace/)).toBeVisible();
+  expect(clicked).not.toHaveBeenCalled();
+  clicked.mockRestore();
+});
+
+test("a chat's files are made in it, from the box its words are written in", async () => {
+  vi.stubGlobal("XMLHttpRequest", Upload);
+  const { screen } = await open(CHAT, chat(serving(offered())), undefined, {
+    artifactrLog: CHAT_LOG,
+  });
+  // The uploader is the box's "+" (portalr ADR-0106): it opens the system's chooser at once.
+  const chooser = await vi.waitFor(() => {
+    const input = document.querySelector<HTMLInputElement>("form input[type=file]");
+    expect(input).not.toBeNull();
+    return input as HTMLInputElement;
+  });
+  expect(chooser.accept).toBe(".docx,.dwg,.dxf,.DXF,.fcproj");
+  const clicked = vi.spyOn(chooser, "click").mockImplementation(() => undefined);
+  await screen.getByRole("button", { name: "Add files" }).click();
+  expect(clicked).toHaveBeenCalledTimes(1);
+  clicked.mockRestore();
+  await userEvent.upload(chooser, new File(["x"], "brief.docx"));
   const first = await sent(1);
   expect(query(first).get("thread_id")).toBe("t_1");
+  // What is going has a row of its own in the box, over the words.
+  const list = screen.getByRole("list", { name: "Uploads" });
+  await expect.element(list).toBeVisible();
+  const words = screen.getByRole("textbox", { name: "Message" }).element();
+  expect(list.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    words.getBoundingClientRect().top,
+  );
   first.answer(200, { outcome: "applied", version: 1, proposal_id: null });
-  // The panel is a dialog with a dialog's manners: Escape closes it and the focus comes back.
-  await expect.element(screen.getByRole("dialog", { name: "Attach files" })).toBeVisible();
-  await userEvent.keyboard("{Escape}");
-  await expect.element(attach).toHaveAttribute("aria-expanded", "false");
-  await expect.element(attach).toHaveFocus();
-  // Dropped on the composer, a file goes the same way, and the list opens to show it.
+  await expect.element(list.getByText("Uploaded brief.docx.")).toBeVisible();
+  // Dropped on the composer, a file goes the same way, and the list shows it.
   const composer = screen
     .getByRole("textbox", { name: "Message" })
     .element()
@@ -182,7 +205,7 @@ test("a thread's files are made in it, beneath its composer", async () => {
     new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: files }),
   );
   expect(query(await sent(2)).get("thread_id")).toBe("t_1");
-  await expect.element(attach).toHaveAttribute("aria-expanded", "true");
+  await expect.element(list.getByText("plan.docx", { exact: true }).first()).toBeVisible();
 });
 
 test("with every app off the chooser says why and takes nothing", async () => {
@@ -193,8 +216,35 @@ test("with every app off the chooser says why and takes nothing", async () => {
   await expect
     .element(input)
     .toHaveAccessibleDescription(
-      "Or drop them here · No app for files is on in this workspace: an admin can switch one on in its integrations.",
+      "No app for files is on in this workspace: an admin can switch one on in its integrations.",
     );
+  // Said on the page as well, where there is nothing to list as taken, and a drop is not offered.
+  await expect.element(screen.getByText(/^No app for files is on/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Supported files" }).elements()).toEqual([]);
+  drag("dragenter");
+  expect(screen.getByText("Drop to upload").elements()).toEqual([]);
+});
+
+/** Files dragged from the desktop over the page, or dropped on it. */
+function drag(type: string, ...files: File[]) {
+  const dataTransfer = new DataTransfer();
+  for (const file of files.length > 0 ? files : [new File(["x"], "brief.docx")]) {
+    dataTransfer.items.add(file);
+  }
+  document.body.dispatchEvent(
+    new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }),
+  );
+}
+
+test("files dropped anywhere on the page are sent as chosen ones are", async () => {
+  vi.stubGlobal("XMLHttpRequest", Upload);
+  const { screen } = await open(PAGE, serving(offered()));
+  await expect.element(screen.getByLabelText("Upload files")).toBeEnabled();
+  drag("dragenter");
+  await expect.element(screen.getByText("Drop to upload")).toBeVisible();
+  drag("drop", new File(["one"], "brief.docx"), new File(["x"], "notes.txt"));
+  expect(query(await sent(1)).get("name")).toBe("brief.docx");
+  await expect.element(screen.getByText(/^notes.txt isn't a kind of file/).first()).toBeVisible();
 });
 
 test("whoever may not upload sees no chooser", async () => {

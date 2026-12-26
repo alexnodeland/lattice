@@ -2,6 +2,40 @@ import { expect, type Page } from "@playwright/test";
 import { Given, Then, When } from "./fixtures";
 import { password, signIn } from "./people";
 
+/**
+ * One of the frame's places, in the panel or along a phone's foot (portalr ADR-0105), by its name:
+ * how many wait there follows it.
+ */
+const place = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("link", { name: new RegExp(`^${name}( \\d+ waiting for you)?$`) });
+
+/**
+ * Go to a page of the workspace's by its name: a place; the chats, which the search finds whether
+ * or not there is one yet; or the runs, which the automations lead to.
+ */
+export async function goTo(page: Page, name: string) {
+  if (name === "Chats") {
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await page.getByRole("combobox", { name: "Search or go to" }).fill(name);
+    await page
+      .getByRole("group", { name: "Go to" })
+      .getByRole("option", { name, exact: true })
+      .click();
+  } else if (name === "Runs") {
+    await place(page, "Automations").click();
+    await page.getByRole("main").getByRole("link", { name, exact: true }).click();
+  } else {
+    await place(page, name).click();
+  }
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+}
+
+When("they open the workspace's {word}", async ({ page }, area: string) => {
+  await goTo(page, area.charAt(0).toUpperCase() + area.slice(1));
+});
+
 When("{word} signs in", async ({ page }, person: string) => {
   await signIn(page, person, password(person));
 });
@@ -40,6 +74,11 @@ When("they go back to every workspace in {string}", async ({ page }, tenant: str
   await page.getByRole("menuitem", { name: `Every workspace in ${tenant}` }).click();
 });
 
+When("they go to the workspace {string} by the switcher", async ({ page }, workspace: string) => {
+  await page.getByRole("button", { name: /^Workspace: / }).click();
+  await page.getByRole("menuitemradio", { name: workspace }).click();
+});
+
 When("they sign out", async ({ page }) => {
   await account(page).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
@@ -58,13 +97,12 @@ Then("they see the page {string}", async ({ page }, title: string) => {
 Then(
   "they see the workspaces {string} and {string}",
   async ({ page }, one: string, other: string) => {
-    // Each workspace is a row named by a link with its name; the links to its areas are at the
-    // row's end, a track named for the workspace (portalr ADR-0085).
+    // Each workspace is a row named by a link to its Home.
     const workspaces = page.getByRole("list", { name: "Workspaces" });
     for (const name of [one, other]) {
       await expect(workspaces.getByRole("link", { name, exact: true })).toBeVisible();
     }
-    await expect(workspaces.getByRole("navigation")).toHaveCount(2);
+    await expect(workspaces.getByRole("listitem")).toHaveCount(2);
   },
 );
 
@@ -75,23 +113,6 @@ Then("they see the workspace {string}", async ({ page }, workspace: string) => {
       .getByRole("link", { name: workspace, exact: true }),
   ).toBeVisible();
 });
-
-Then("each links to its areas", async ({ page }) => {
-  for (const workspace of ["notes", "plans"]) {
-    const areas = page.getByRole("navigation", { name: `${workspace}'s areas` }).getByRole("link");
-    await expect(areas).toHaveText(["Chats", "Files", "Proposals", "Runs", "Automations"]);
-  }
-});
-
-When(
-  "they open the {string} of the workspace {string}",
-  async ({ page }, area: string, workspace: string) => {
-    await page
-      .getByRole("navigation", { name: `${workspace}'s areas` })
-      .getByRole("link", { name: area })
-      .click();
-  },
-);
 
 Then("they see {string}", async ({ page }, text: string) => {
   await expect(page.getByText(text)).toBeVisible();

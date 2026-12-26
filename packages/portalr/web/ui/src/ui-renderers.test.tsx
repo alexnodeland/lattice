@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import type { Submission } from "./artifactr-ui";
-import { ArtifactContent, type Data, type Renderers } from "./artifacts";
+import { ArtifactContent, type Data, glanceAt, type Renderers } from "./artifacts";
 import { IntegrationsContext } from "./integrations";
 import { submissionId } from "./submission-id";
 import { SUPPORT } from "./test/dashboards";
@@ -463,5 +463,51 @@ describe("an app", () => {
     await expect
       .element(screen.getByRole("status").filter({ hasText: "can't be shown here" }))
       .toHaveTextContent("This app can't be shown here. Its data are below.");
+  });
+});
+
+describe("at a glance", () => {
+  const glance = (kind: string, data: Data) => glanceAt(kind, data, RENDERERS);
+
+  test("a form is what it asks, in its order, and no more than fits", () => {
+    expect(glance("form", POLL)).toEqual({ asks: ["Dish"] });
+    const asks = ["a", "b", "c", "d", "e"].map((name) => [name, { type: "string", title: name }]);
+    const long = {
+      ...POLL,
+      ui: null,
+      schema: { type: "object", properties: Object.fromEntries(asks) },
+    };
+    expect(glance("form", long)).toEqual({ asks: ["a", "b", "c", "d"] });
+    expect(glance("form", { ...long, ui: { order: ["e"] } })).toEqual({
+      asks: ["e", "a", "b", "c"],
+    });
+    expect(glance("form", { ...POLL, schema: { type: "object", properties: {} } })).toBeNull();
+    expect(glance("form", { title: "Not a form" })).toBeNull();
+  });
+
+  test("a dashboard is its first figures, or what its charts are of", () => {
+    const gas = { type: "stat", label: "Gas", value: 1980, unit: "kWh" };
+    const chart = { type: "bar", label: "By day", points: [{ x: "Mon", y: 1 }] };
+    const table = {
+      type: "table",
+      label: "Rooms",
+      columns: [{ key: "room", name: "Room" }],
+      rows: [{ room: "Attic" }],
+    };
+    expect(glance("dashboard", { panels: [chart, gas] })).toEqual({
+      figures: [{ label: "Gas", value: "1,980 kWh" }],
+    });
+    expect(glance("dashboard", { panels: [table, { type: "text", text: "Notes" }] })).toEqual({
+      lines: ["Rooms"],
+    });
+    expect(glance("dashboard", { panels: [] })).toBeNull();
+    expect(glance("dashboard", {})).toBeNull();
+  });
+
+  test("an app is what it says it is for, never what it runs", () => {
+    const app = { title: "Tip", summary: "Splits a bill.", html: "<b>Go</b>", state: {} };
+    expect(glance("app", app)).toEqual({ lines: ["Splits a bill."] });
+    expect(glance("app", { html: "<b>Go</b>" })).toBeNull();
+    expect(glance("submission", { form_id: "form_1", values: { dish: "Soup" } })).toBeNull();
   });
 });

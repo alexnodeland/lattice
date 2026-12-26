@@ -5,11 +5,14 @@ import { Button, buttonLook } from "./button";
 import { cn } from "./cn";
 import { Icon } from "./icon";
 import type { Glyph } from "./icons";
+import { Count } from "./side-nav";
 
 type Named = {
   /** What it does, in words: its name, and the tooltip a pointer or the keyboard shows. */
   label: string;
   icon: Glyph;
+  /** How many wait where it leads, at its icon's corner and said in its name. */
+  count?: number;
   className?: string;
   /**
    * Whether Escape, after it closes the tooltip, goes on to what holds the button: for a full
@@ -39,8 +42,9 @@ const OFFSET = 6;
  */
 export function IconButton(props: AsButton | AsLink) {
   const {
-    label,
+    label: what,
     icon,
+    count,
     className,
     render,
     escapeThrough = false,
@@ -48,12 +52,24 @@ export function IconButton(props: AsButton | AsLink) {
   } = props as Omit<AsButton, "render"> & {
     render?: ReactElement<object>;
   };
+  const label = count ? `${what} ${count} waiting for you` : what;
   const square = cn(
     buttonLook("ghost"),
+    count && "relative",
     "size-(--icon-button-size) shrink-0 rounded-(--icon-button-radius) p-0",
     className,
   );
-  const glyph = <Icon icon={icon} className="size-(--icon-button-icon)" />;
+  const glyph = (
+    <>
+      <Icon icon={icon} className="size-(--icon-button-icon)" />
+      {count ? (
+        // From the middle, where the icon is, so it keeps to the icon however large the target is.
+        <Count className="absolute start-1/2 bottom-1/2 ms-0.5 mb-0.5 h-4 min-w-4 px-1">
+          {count}
+        </Count>
+      ) : null}
+    </>
+  );
   return (
     <Tooltip.Root
       onOpenChange={(_, details) => {

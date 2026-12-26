@@ -654,15 +654,26 @@ export function InlineArtifact({
   );
 }
 
+/** Whether what is written takes more than a line of the box it is in. */
+function wraps(box: HTMLTextAreaElement): boolean {
+  const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(box);
+  const words = box.scrollHeight - Number.parseFloat(paddingTop) - Number.parseFloat(paddingBottom);
+  return words > 1.5 * Number.parseFloat(lineHeight);
+}
+
 /**
- * Write a message: Enter sends it, Shift+Enter starts a new line, and composing text waits. It
- * grows with its lines, to a height, then scrolls (portalr ADR-0079). It clears as it sends, as
- * the thread shows the message at once; one refused comes back.
+ * Write a message: Enter sends it, Shift+Enter starts a new line, and composing text waits. It is
+ * one line, what it adds at its start and its options and Send at its end, the same at every width
+ * (portalr ADR-0106); words that need more than that line take the box's whole width, over the
+ * controls, and it grows with them, to a height, then scrolls (portalr ADR-0079). It clears as it
+ * sends, as the thread shows the message at once; one refused comes back.
  */
 export function Composer({
   onSend,
   disabled = false,
+  placeholder = "Message",
   attach,
+  options,
   onFiles,
   keep = false,
   draft,
@@ -673,8 +684,16 @@ export function Composer({
    */
   onSend: (text: string) => Sent;
   disabled?: boolean;
-  /** A way to attach files, such as the page's uploader, at the start of the composer's row (portalr ADR-0080). */
+  /** What the empty box says. */
+  placeholder?: string;
+  /**
+   * A way to attach files, such as the page's uploader, at the start of the row (portalr
+   * ADR-0080). Each of its parts is an item of the row; one that is `order-first basis-full`, such
+   * as the files going, has a row of its own over the words.
+   */
   attach?: ReactNode;
+  /** What the message is sent with, such as the chat's options, before Send. */
+  options?: ReactNode;
   /** Files dropped on the composer, where the page takes them. */
   onFiles?: (files: FileList) => void;
   /**
@@ -694,6 +713,18 @@ export function Composer({
   const hint = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const { pending, unsent, send: sending } = useSending();
+  // Whether the words have a row of their own: from when they first take more than their line, and
+  // until they are shorter than they were then, as a row of their own is wider than that line.
+  const [tall, setTall] = useState(false);
+  const turned = useRef(0);
+  useLayoutEffect(() => {
+    if (tall) {
+      setTall(text.length >= turned.current);
+    } else if (wraps(box.current as HTMLTextAreaElement)) {
+      turned.current = text.length;
+      setTall(true);
+    }
+  }, [text, tall]);
   // A message on its way is kept until it is answered: a reload meanwhile brings its words back.
   useEffect(() => {
     if (kept && (text || !pending)) {
@@ -748,7 +779,7 @@ export function Composer({
   }
   return (
     <form
-      className="flex flex-col gap-1 as-glass-thick rounded-(--composer-radius) border border-transparent p-(--composer-pad) outline-offset-(--focus-offset) has-[textarea:focus-visible]:outline-(length:--focus-width) has-[textarea:focus-visible]:outline-focus data-over:border-accent"
+      className="flex flex-wrap items-center gap-1 as-glass-thick rounded-(--composer-radius) p-(--composer-pad) outline-offset-(--focus-offset) has-[textarea:focus-visible]:outline-(length:--focus-width) has-[textarea:focus-visible]:outline-focus data-over:outline-(length:--focus-width) data-over:outline-accent"
       onSubmit={submit}
       {...(onFiles && {
         onDragOver: (event: DragEvent<HTMLFormElement>) => {
@@ -772,40 +803,45 @@ export function Composer({
         },
       })}
     >
-      <Field.Root className="flex flex-col" disabled={disabled}>
+      {/* First to the keyboard and a screen reader, wherever it is drawn: the controls follow it. */}
+      <Field.Root
+        className={cn("flex min-w-24 flex-1 flex-col", tall ? "-order-1 basis-full" : "order-1")}
+        disabled={disabled}
+      >
         <Field.Label className="sr-only">Message</Field.Label>
         <Field.Control
           ref={box}
-          render={<textarea rows={1} enterKeyHint="send" aria-describedby={hint} />}
+          // The rows are for a browser that doesn't size a field by its content.
+          render={<textarea rows={tall ? 3 : 1} enterKeyHint="send" aria-describedby={hint} />}
           value={text}
-          placeholder="Write to the assistant"
+          placeholder={placeholder}
           onValueChange={(value) => setText(String(value))}
           onKeyDown={key}
-          className="max-h-64 min-h-14 phone:min-h-10 field-sizing-content resize-none bg-transparent px-2.5 py-2 text-base text-fg outline-none placeholder:text-muted data-disabled:cursor-not-allowed data-disabled:text-muted"
+          className="field-sizing-content max-h-64 min-h-10 resize-none bg-transparent px-2.5 py-2 text-base text-fg outline-none placeholder:text-muted data-disabled:cursor-not-allowed data-disabled:text-muted"
         />
-      </Field.Root>
-      <div className="flex items-center justify-between gap-2 px-2.5 pb-1">
-        {attach}
-        {/* The keys' hint, the words' description: shown where the row has room, said always. */}
-        <span id={hint} className={cn("text-muted text-xs", attach ? "sr-only" : "max-sm:hidden")}>
+        <span id={hint} className="sr-only">
           Enter sends, Shift+Enter starts a new line
         </span>
+      </Field.Root>
+      {attach}
+      <div className="order-2 ms-auto flex min-w-0 items-center gap-1">
+        {options}
         <Button
           type="submit"
           data-send=""
-          className="ml-auto"
+          className="size-(--icon-button-size) shrink-0 p-0"
           disabled={disabled || !text.trim()}
           pending={pending}
         >
-          {/* Its arrow alone on a phone, where the row is narrow; still named Send (portalr ADR-0087). */}
           <span className="sr-only">Send</span>
-          <span aria-hidden="true" className="phone:hidden">
-            Send
-          </span>
-          <Icon icon={glyphs.arrowRight} className="size-3.5" />
+          <Icon icon={glyphs.arrowUp} className="size-(--icon-button-icon)" />
         </Button>
       </div>
-      <Unsent reason={unsent} />
+      {unsent !== null && (
+        <div className="order-last basis-full">
+          <Unsent reason={unsent} />
+        </div>
+      )}
     </form>
   );
 }
@@ -1347,9 +1383,9 @@ export function RunStrip({
 }
 
 /**
- * The thread's mode (portalr ADR-0080), a small toggle in the composer's row beside Attach and
- * Send (ADR-0085): whether the agent edits artifacts itself or proposes changes for someone to
- * accept, a radio group named "Agent mode", switched where the reader may.
+ * Whether the agent asks before it changes something (portalr ADR-0080, ADR-0106): it proposes its
+ * changes for someone to accept, or makes them itself; a radio group, with what the choice means
+ * under it, switched where the reader may.
  */
 export function ModeSwitch({
   mode,
@@ -1357,19 +1393,22 @@ export function ModeSwitch({
   disabled = false,
 }: {
   mode: Artifactr.Thread["mode"];
-  onChange: (mode: Artifactr.Thread["mode"]) => Sent;
+  /** Change it; without one it is shown as it is, and not to be changed. */
+  onChange?: ((mode: Artifactr.Thread["mode"]) => Sent) | undefined;
   disabled?: boolean;
 }) {
   const { pending, unsent, send } = useSending();
   return (
     <div className="flex flex-col gap-1">
       <SegmentedFilter
-        label="Agent mode"
-        size="sm"
+        showLabel
+        fill
+        label={<span className={TYPE.labelQuiet}>Before it changes something</span>}
+        hint={MEANS[mode]}
         value={mode}
-        disabled={disabled || pending}
+        disabled={disabled || pending || !onChange}
         segments={MODES}
-        onValueChange={(chosen) => void send(() => onChange(chosen))}
+        onValueChange={(chosen) => onChange && void send(() => onChange(chosen))}
       />
       <Unsent reason={unsent} />
     </div>
@@ -1377,9 +1416,15 @@ export function ModeSwitch({
 }
 
 const MODES: readonly Segment<Artifactr.Thread["mode"]>[] = [
-  { value: "edit", label: "Auto" },
-  { value: "suggest", label: "Ask" },
+  { value: "suggest", label: "Ask me" },
+  { value: "edit", label: "Go ahead" },
 ];
+
+/** What each mode means, in a line. */
+const MEANS: Readonly<Record<Artifactr.Thread["mode"], string>> = {
+  suggest: "It proposes its changes, for someone to accept.",
+  edit: "It makes its changes itself, unless review is required.",
+};
 
 /** How a run is going, announced as it changes. */
 export function RunStatus({ status }: { status: Artifactr.Run["status"] }) {

@@ -6,7 +6,7 @@
  */
 
 import { useId } from "react";
-import { capped, type Data, type Renderer } from "./artifacts";
+import { capped, type Data, firstLines, type Renderer } from "./artifacts";
 
 /** What people call a native file's type, by its media type. */
 const TYPES: Readonly<Record<string, string>> = {
@@ -130,6 +130,11 @@ export function nativeFile(): Renderer {
       { name: "contents", text: factsOf(data).outline, diff: "lines", language: "text" },
     ],
     title: (data) => capped(factsOf(data).name),
+    // Its outline, such as a workbook's sheets: its first page, where it has one, is the app's.
+    glance: (data) => {
+      const lines = firstLines(factsOf(data).outline);
+      return lines.length === 0 ? null : { lines };
+    },
     diff: "lines",
     inline: true,
   };

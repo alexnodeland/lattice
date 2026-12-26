@@ -6,10 +6,12 @@
  */
 
 import { afterEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
 import routes from "../../../src/portalr/analytics/routes.json";
 import { BLOCKED } from "./on-demand/replay";
 import { open } from "./test/app";
 import { AT } from "./test/files";
+import { chat } from "./test/log";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -30,6 +32,8 @@ const PAGES: Record<string, { at: string; allowed: boolean }> = {
     at: "/t/acme/w/notes/artifacts/note_1",
     allowed: false,
   },
+  "/t/$tenant/w/$workspace/chats": { at: "/t/acme/w/notes/chats", allowed: false },
+  "/t/$tenant/w/$workspace/inbox": { at: "/t/acme/w/notes/inbox", allowed: false },
   "/t/$tenant/w/$workspace/proposals": { at: "/t/acme/w/notes/proposals", allowed: false },
   "/t/$tenant/w/$workspace/rules": { at: "/t/acme/w/notes/rules", allowed: false },
   "/t/$tenant/w/$workspace/rules/$rule": { at: "/t/acme/w/notes/rules/tidy", allowed: false },
@@ -103,6 +107,19 @@ test.each(Object.entries(PAGES))("%s: main is %s", async (_route, { at, allowed 
   for (const surface of document.querySelectorAll(surfaces)) {
     expect(surface.closest(BLOCKED), surface.outerHTML.slice(0, 80)).not.toBeNull();
   }
+});
+
+test("the panel's chats are blocked, as their titles are names, and the rest of the panel isn't", async () => {
+  await page.viewport(1280, 800);
+  await open("/t/acme/w/notes/runs", serve, () => null, {
+    artifactrLog: [chat(1, "thr_1", "Launch")],
+  });
+  const panel = () => document.querySelector("[data-side-panel]");
+  await expect.poll(() => panel()?.querySelector('a[href$="/threads/thr_1"]')).toBeTruthy();
+  for (const link of panel()?.querySelectorAll('a[href*="/threads/"]') ?? []) {
+    expect(link.closest(BLOCKED)).not.toBeNull();
+  }
+  expect(panel()?.querySelector("nav")?.closest(BLOCKED)).toBeNull();
 });
 
 test("every dialog is blocked: the one that holds who has access, and the palette", async () => {

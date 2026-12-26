@@ -26,7 +26,8 @@ const SECTIONS: readonly (readonly [Line["section"], string])[] = [
   ["replies", "How its other replies began"],
 ];
 
-const WHOSE: Record<Line["origin"], string> = {
+/** By any name: a page that has been open for long may read what a newer server wrote. */
+const WHOSE: Readonly<Record<string, string>> = {
   person: "A person",
   agent: "The agent",
   tool: "A tool",
@@ -62,7 +63,8 @@ function Lines({ lines }: { lines: readonly Line[] }) {
         <li key={at} className="flex min-w-0 flex-col gap-0.5 break-words text-sm">
           {line.text !== "" && <span>{line.text}</span>}
           <span className={line.text === "" ? undefined : "text-muted"}>
-            {line.section !== "replies" && `${WHOSE[line.origin]}: `}“{line.quote}”
+            {line.section !== "replies" && WHOSE[line.origin] && `${WHOSE[line.origin]}: `}“
+            {line.quote}”
           </span>
         </li>
       ))}
@@ -141,7 +143,7 @@ export function Summary({
         {automatic &&
           `, at ${count(automatic.used_tokens)} of ${count(automatic.maximum_tokens)} tokens`}
       </Row>
-      <Row name="Size">
+      <Row name="Messages">
         About {count(event.tokens_before)} tokens before, and about {count(event.tokens_after)}{" "}
         after
       </Row>
@@ -156,16 +158,29 @@ export function Summary({
     </dl>
   );
   if (!summarized) {
-    return made;
+    return (
+      <>
+        {event.reason && (
+          <p className="text-muted text-sm">
+            No summary could be made this time, so only tool results are left out.
+          </p>
+        )}
+        {made}
+      </>
+    );
   }
   return (
     <>
       {sent.length === 0 && <p className="text-muted text-sm">There are no lines.</p>}
-      {SECTIONS.map(([section, name]) => {
-        const mine = sent.filter((line) => line.section === section);
+      {[...SECTIONS, [null, "Other"] as const].map(([section, name]) => {
+        const mine = sent.filter((line) =>
+          section === null
+            ? SECTIONS.every(([known]) => known !== line.section)
+            : line.section === section,
+        );
         return (
           mine.length > 0 && (
-            <section key={section} aria-label={name} className="flex flex-col gap-2">
+            <section key={name} aria-label={name} className="flex flex-col gap-2">
               <parts.Heading level={3} look="label">
                 {name}
               </parts.Heading>
@@ -174,10 +189,13 @@ export function Summary({
           )
         );
       })}
-      {event.reason && (
+      {event.words_from != null && (
         <p className="text-muted text-sm">
-          What the model wrote for this one couldn't be used, so nothing of its own was added.
+          It also reads what people wrote in the newest of those messages, word for word.
         </p>
+      )}
+      {event.reason && (
+        <p className="text-muted text-sm">The model added no line of its own this time.</p>
       )}
       {left > 0 && (
         <p className="text-muted text-sm">

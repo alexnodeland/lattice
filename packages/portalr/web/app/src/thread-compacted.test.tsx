@@ -162,14 +162,14 @@ test("what the agent no longer reads is folded, and so is how it was made", asyn
   await expect
     .element(dialog.getByText("1 file isn't in it: it was hidden from someone it was written for."))
     .toBeVisible();
-  // That the model's words couldn't be used is said, and never its error.
-  await expect.element(dialog.getByText(/^What the model wrote for this one/)).toBeVisible();
+  // That the model added nothing is said, and never its error.
+  await expect.element(dialog.getByText(/^The model added no line of its own/)).toBeVisible();
   expect(dialog.element().textContent).not.toContain("10.0.0.1");
 
   await dialog.getByRole("button", { name: "How it was made" }).click();
   expect(terms(dialog)).toEqual({
     When: expect.stringMatching(/2026.*, by you$/),
-    Size: "About 26,000 tokens before, and about 9,000 after",
+    Messages: "About 26,000 tokens before, and about 9,000 after",
     How: "Newest part whole",
     "Written by": "claude-haiku-5-5",
     "Asked for": "Keep the prices",
@@ -193,7 +193,7 @@ test("one that summarized nothing says how it was made, and what it did by itsel
   await expect.element(dialog.getByText("Newest two turns whole")).toBeVisible();
   expect(terms(dialog)).toEqual({
     When: expect.stringMatching(/, by itself, at 26,000 of 32,000 tokens$/),
-    Size: "About 26,000 tokens before, and about 9,000 after",
+    Messages: "About 26,000 tokens before, and about 9,000 after",
     How: "Newest two turns whole",
   });
 });
@@ -204,6 +204,49 @@ test("a way this page doesn't know, and a summary with no line left to read, are
   await expect.element(dialog.getByText("There are no lines.")).toBeVisible();
   await dialog.getByRole("button", { name: "How it was made" }).click();
   await expect.element(dialog.getByText("In a way this page doesn't know")).toBeVisible();
+});
+
+test("people's own words that the agent still reads are said, and someone else who compacted it", async () => {
+  const { show } = await chat(
+    { lines: [GOAL], words_from: "run_1", left_out: ["art_8", "art_9"], carries: [] },
+    { actor: { kind: "user", id: "bob", name: "Bob" } },
+  );
+  const dialog = await show();
+  await expect
+    .element(
+      dialog.getByText(
+        "It also reads what people wrote in the newest of those messages, word for word.",
+      ),
+    )
+    .toBeVisible();
+  await expect
+    .element(
+      dialog.getByText("2 files aren't in it: they were hidden from someone it was written for."),
+    )
+    .toBeVisible();
+  await dialog.getByRole("button", { name: "How it was made" }).click();
+  expect(terms(dialog).When).toMatch(/, by Bob$/);
+});
+
+test("a summary that was asked for and not made is said, and never why", async () => {
+  const { show } = await chat({ summarizes_to: null, reason: "the model failed: 10.0.0.1" });
+  const dialog = await show("Older tool results are left out for the agent");
+  await expect
+    .element(
+      dialog.getByText("No summary could be made this time, so only tool results are left out."),
+    )
+    .toBeVisible();
+  expect(dialog.element().textContent).not.toContain("10.0.0.1");
+});
+
+test("a line of a part, or by someone, that this page doesn't know is shown all the same", async () => {
+  const newer = { section: "risks", text: "The hall may flood.", quote: "it flooded last May" };
+  const lines = [GOAL, { ...newer, origin: "app" }] as unknown as ArtifactrV1.SummaryLine[];
+  const { show } = await chat({ lines });
+  const dialog = await show();
+  await expect
+    .element(dialog.getByRole("region", { name: "Other" }))
+    .toHaveTextContent("OtherThe hall may flood.“it flooded last May”");
 });
 
 test("compacted again, an earlier one says that the agent reads by the later", async () => {

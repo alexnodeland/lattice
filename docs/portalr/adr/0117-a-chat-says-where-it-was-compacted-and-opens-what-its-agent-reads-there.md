@@ -19,8 +19,9 @@ The log has all of it: `thread_compacted` holds the summary's lines, each with t
 
 - The summary's lines, by what they are about: what people want, what was decided, what not to do, what isn't answered yet, exact values, and how the agent's other replies began.
 - Under each, the words it rests on and whose they are: a person, the agent or a tool.
+- Whether the agent also still reads what people wrote in the newest of those messages, word for word.
 - Folded, the lines the agent no longer reads, where age has dropped them.
-- Folded, how it was made: when and by whom, its size before and after, the way, the model, the note, and what was open.
+- Folded, how it was made: when and by whom, about how many tokens the messages took before and after, the way, the model, the note, and what was open.
 
 A compaction with no summary shows how it was made at once. One that a later compaction has replaced says so.
 
@@ -28,7 +29,7 @@ A compaction with no summary shows how it was made at once. One that a later com
 
 **4. All of it is drawn as plain text.** A model wrote the lines, and anyone may be quoted in them. Neither is Markdown here, and nothing in them is a link.
 
-**5. What the reader can't be shown isn't hinted at line by line.** If no line is left, the dialog says that there are no lines. If the model's own lines couldn't be used, it says that too, without the reason: the reason may hold a provider's error ([ADR-0032](0032-runs-in-admin.md)).
+**5. What the reader can't be shown isn't hinted at line by line.** If no line is left, the dialog says that there are no lines. If the model added no line, or no summary could be made, it says that too, without the reason: the reason may hold a provider's error ([ADR-0032](0032-runs-in-admin.md)).
 
 **6. It is only read here.** Correcting, redoing and undoing a summary come with a decision of their own, and there is no control for them until then.
 

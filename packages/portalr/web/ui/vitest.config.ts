@@ -52,6 +52,13 @@ const pointAt: BrowserCommand<[selector: string, hold?: boolean]> = async (
 // The screenshots' baselines are Linux's, made in CI (portalr ADR-0019): they run where CI is.
 const screenshots = "src/**/*.screenshot.test.tsx";
 
+/**
+ * How many of a screenshot's pixels may differ from its baseline's. Chromium now and then leaves a
+ * few stray ones where nothing is drawn, not the same on two runs of one commit; a change that
+ * someone could see is more than these.
+ */
+const STRAY_PIXELS = 4;
+
 // A phone: a finger as the pointer, a narrow window, and the device's scale (portalr ADR-0082).
 // Its tests are `*.touch.test.tsx`, run in this instance alone; the rest see a mouse.
 const touch = {
@@ -137,6 +144,12 @@ export default defineConfig({
             provider: playwright(),
             instances: [scheme("light"), scheme("dark")],
             commands: { forcedColors, pointAt, pointerAway, reduceMotion, reduceTransparency },
+            expect: {
+              toMatchScreenshot: {
+                comparatorName: "pixelmatch",
+                comparatorOptions: { allowedMismatchedPixels: STRAY_PIXELS },
+              },
+            },
           },
         },
       },

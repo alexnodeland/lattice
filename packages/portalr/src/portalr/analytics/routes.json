@@ -11,6 +11,8 @@
     "/t/$tenant/w/$workspace/$",
     "/t/$tenant/w/$workspace/artifacts",
     "/t/$tenant/w/$workspace/artifacts/$artifact",
+    "/t/$tenant/w/$workspace/chats",
+    "/t/$tenant/w/$workspace/inbox",
     "/t/$tenant/w/$workspace/proposals",
     "/t/$tenant/w/$workspace/rules",
     "/t/$tenant/w/$workspace/rules/$rule",

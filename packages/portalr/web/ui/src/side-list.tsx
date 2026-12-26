@@ -7,7 +7,8 @@ import { StatusBadge } from "./status-badge";
 
 /**
  * What a person keeps at hand in the panel, such as their chats (portalr ADR-0105): a quiet
- * heading with what makes a new one at its end, then each by its name alone, on one line.
+ * heading with what makes a new one at its end, then each by its name alone, on one line. They are
+ * names, so a session replay has an empty box in their place (portalr ADR-0077).
  */
 export function SideList({
   label,
@@ -21,7 +22,7 @@ export function SideList({
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="flex flex-col pt-4">
+    <section aria-labelledby={id} data-portalr-replay="block" className="flex flex-col pt-4">
       <div className="flex min-h-(--icon-button-size) items-center justify-between ps-(--nav-pad-x)">
         <Heading level={2} look="note" id={id}>
           {label}

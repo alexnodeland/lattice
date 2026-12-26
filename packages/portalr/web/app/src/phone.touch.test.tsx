@@ -265,13 +265,13 @@ for (const [width, height] of [
 
 test("the account menu, the thread's menu and the Add sheet open as sheets, and the page is never wider", async () => {
   await page.viewport(390, 844);
-  const { screen } = await open("/t/acme/w/notes/threads/thr_1", serve, () => null, WORLD);
-  await expect.element(screen.getByText("Which week should the note cover?")).toBeVisible();
-  for (const [name, role] of [
-    [/^Add$/, "dialog"],
-    ["Account: Signed in", "menu"],
-    ["Chat actions", "menu"],
+  const { screen, router } = await open("/t/acme/w/notes", serve, () => null, WORLD);
+  for (const [name, role, at] of [
+    ["Account: Signed in", "menu", "/t/acme/w/notes"],
+    [/^Add$/, "dialog", "/t/acme/w/notes/threads/thr_1"],
+    ["Chat actions", "menu", "/t/acme/w/notes/threads/thr_1"],
   ] as const) {
+    router.history.push(at);
     const trigger = screen.getByRole("button", { name });
     await expect.element(trigger).toBeVisible();
     await trigger.click();

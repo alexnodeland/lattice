@@ -119,7 +119,7 @@ const card = (screen: Awaited<ReturnType<typeof open>>["screen"], summary: strin
   screen.getByRole("region", { name: `Proposal: ${summary}` });
 
 test("an agent's edit at the head is accepted; one against a replaced version is outdated", async () => {
-  const { screen } = await open(`/t/acme/w/notes/proposals`, serving(), undefined, {
+  const { screen } = await open(`/t/acme/w/notes/inbox`, serving(), undefined, {
     artifactrLog: LOG,
   });
   const now = card(screen, "Add a sign-off");
@@ -134,7 +134,7 @@ test("an agent's edit at the head is accepted; one against a replaced version is
 });
 
 test("an agent's edit says what it does, then each change, its arguments and its commands", async () => {
-  const { screen } = await open(`/t/acme/w/notes/proposals`, serving(), undefined, {
+  const { screen } = await open(`/t/acme/w/notes/inbox`, serving(), undefined, {
     artifactrLog: LOG,
   });
   const now = card(screen, "Add a sign-off");
@@ -162,7 +162,7 @@ test("an agent's edit says what it does, then each change, its arguments and its
 });
 
 test("a check-in kept as a proposal opens on its first changed page, then compares more", async () => {
-  const { screen, fetched } = await open(`/t/acme/w/notes/proposals`, serving(), undefined, {
+  const { screen, fetched } = await open(`/t/acme/w/notes/inbox`, serving(), undefined, {
     artifactrLog: LOG,
   });
   const checkedIn = card(screen, "Checked in brief.docx");
@@ -200,7 +200,7 @@ test("an agent's edit opens on the page its commands name, and says why a page i
   };
   const base = serving();
   const { screen } = await open(
-    `/t/acme/w/notes/proposals`,
+    `/t/acme/w/notes/inbox`,
     async (request: Request, path: string) => {
       switch (path) {
         case `${AT}/proposals/p_now/commands`:
@@ -231,7 +231,7 @@ test("an agent's edit opens on the page its commands name, and says why a page i
 
 test("a workbook's proposal says its app draws no picture of it", async () => {
   const workbook = { ...CREATED, event: { ...CREATED.event, kind: "workbook" } };
-  const { screen } = await open(`/t/acme/w/notes/proposals`, serving(), undefined, {
+  const { screen } = await open(`/t/acme/w/notes/inbox`, serving(), undefined, {
     artifactrLog: [workbook, proposal(2, "p_now", "b", "commands", "Add a sign-off")],
   });
   await expect
@@ -245,7 +245,7 @@ test("a workbook's proposal says its app draws no picture of it", async () => {
 
 test("while someone has the file checked out, accepting is said to make theirs a proposal", async () => {
   const lease = { checked_out_by: "user:bob", expires_at: "2026-10-17T17:30:00Z" };
-  const { screen } = await open(`/t/acme/w/notes/proposals`, serving(lease), undefined, {
+  const { screen } = await open(`/t/acme/w/notes/inbox`, serving(lease), undefined, {
     artifactrLog: LOG,
   });
   await expect
@@ -275,7 +275,7 @@ test("an outdated check-in is to be made again from the head; one resolved reads
     resolved,
   ];
   const mine = { checked_out_by: "user:alice", expires_at: "2026-10-17T17:30:00Z" };
-  const { screen } = await open(`/t/acme/w/notes/proposals`, serving(mine), undefined, {
+  const { screen } = await open(`/t/acme/w/notes/inbox`, serving(mine), undefined, {
     artifactrLog: log,
   });
   const late = card(screen, "Checked in late");
@@ -283,6 +283,7 @@ test("an outdated check-in is to be made again from the head; one resolved reads
     .element(late.getByRole("button", { name: "Accept" }))
     .toHaveAccessibleDescription(/check the file out again from version 2, and make the change/);
   await expect.element(late.getByText(/^You have the file checked out/)).toBeVisible();
+  await screen.getByText("Answered, 1").click();
   const was = card(screen, "Add a footer");
   await expect.element(was.getByText("Rejected")).toBeVisible();
   await expect.element(was.getByText("The agent's edit, by WordCraft's commands.")).toBeVisible();

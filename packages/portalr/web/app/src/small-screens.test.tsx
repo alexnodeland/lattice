@@ -14,7 +14,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 const WIDTHS = [320, 360, 390, 430, 768];
 const ROUTES: [string, string, string[], boolean?][] = [
-  ["the chats list", "/t/acme/w/notes", ["Waiting for you"]],
+  ["Home", "/t/acme/w/notes", ["Carry on with"]],
+  ["the chats list", "/t/acme/w/notes/chats", ["Waiting for you"]],
+  ["the Inbox", "/t/acme/w/notes/inbox", ["Asks you a question"]],
   [
     "a chat with a question",
     "/t/acme/w/notes/threads/thr_1",
@@ -32,7 +34,6 @@ for (const [what, path, seen, signedOut] of ROUTES) {
         signedOut: signedOut ?? false,
       });
       for (const words of seen) {
-        // The first one shown: the threads are a table on a wide page and rows on a narrow one.
         await expect
           .poll(() =>
             screen
@@ -57,7 +58,7 @@ const RULES: [string, string, string][] = [
     "The automation, as JSON",
   ],
   ["an automation's page", "/t/acme/w/notes/artifacts/rule_1", "The automation, as JSON"],
-  ["the proposals, an automation's among them", "/t/acme/w/notes/proposals", ""],
+  ["the Inbox, an automation's proposal in it", "/t/acme/w/notes/inbox", ""],
 ];
 for (const [what, path, fold] of RULES) {
   for (const width of WIDTHS) {

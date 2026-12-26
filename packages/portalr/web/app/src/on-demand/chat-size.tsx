@@ -323,7 +323,8 @@ export async function limitTo(
     return { kept: true, said: "Write a number of tokens, such as 200k, or auto." };
   }
   if (!limits?.model) {
-    return { kept: true, said: "That wasn't saved: this chat's limits aren't known." };
+    const why = limits ? "this model can't have a maximum" : "this chat's limits aren't known";
+    return { kept: true, said: `That wasn't saved: ${why}.` };
   }
   const { model, context_max: most, compact_auto: auto } = limits;
   if (value === null && most.source !== "chat") {

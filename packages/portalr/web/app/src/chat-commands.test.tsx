@@ -186,6 +186,12 @@ test.for([
     "That wasn't saved: this chat's limits aren't known.",
   ],
   [
+    "a model the server has no name for",
+    "200k",
+    { limits: limitsOf({ model: null }) },
+    "That wasn't saved: this model can't have a maximum.",
+  ],
+  [
     "more than it may be",
     "200k",
     {

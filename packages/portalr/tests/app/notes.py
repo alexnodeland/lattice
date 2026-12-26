@@ -71,6 +71,7 @@ from grantr.core import ServicePrincipal, Subject, User
 from grantr.grants import Grants
 from lattice_core.context import ContextWindow
 from lattice_core.integrations import Integrations
+from lattice_core.settings import context_max
 from tests.app.documents import document_tools, native_files
 
 CREATED = re.compile(r"^Done: (?P<note>\S+) is now at version")
@@ -350,6 +351,10 @@ READS = 32_000
 """The most tokens the scripted model reads: past any scenario's chat but the one that fills one."""
 
 
+MODEL = "scripted"
+"""The scripted model's own name, which a chat's maximum is kept by, as an application gives one."""
+
+
 async def reads(_model: str | None) -> ContextWindow:
     """What each model here can read, as an operator would say it."""
     return ContextWindow(tokens=READS, source="operator")
@@ -404,7 +409,9 @@ def collaboration(grants: Grants, blobs: Blobs) -> tuple[Workspaces, Runner[None
         gate=integration_gate(
             grants, lambda kind, data: excalidraw_key_of(kind, data) or files.key_of(kind, data)
         ),
-        limits=Limits(window_of=reads),
+        limits=Limits(
+            window_of=reads, own_model=MODEL, context_max=context_max([MODEL, "fast"], high=READS)
+        ),
     )
     runner = Runner[None](build_agent(workspaces, files, grants), app=None, agent_name="assistant")
     return workspaces, runner, files

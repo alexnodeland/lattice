@@ -9,7 +9,7 @@
 
 Admin has the new look's light and glass, but its pages kept their old arrangement. Each opened on a row of its own for a button or a window, under the title and above what the page is about. Eleven areas stood in one list. Home's cards gave a figure and led nowhere. Access had underlined tabs, where the rest of the portal has a switch of pills. On a phone, a card's button had a line to itself.
 
-The tracker, which shows each day's spend against its share of the budget, told its levels apart by three inks and a hatch. A day over its share was teal, the ink that says the least about being over. ADR-0099 has since given the kit a blue for good and an orange for bad, and left open whether a budget's bar takes them.
+The tracker, which shows each day's spend against its share of the budget, told its levels apart by three inks and a hatch. A day over its share was teal, the ink that says the least about being over. [ADR-0099](0099-good-is-a-blue-and-bad-an-orange-in-the-brand-kit.md) has since given the kit a blue for good and an orange for bad, and left open whether a budget's bar takes them.
 
 The new look was drawn and approved without a drawing of admin, so its shape is decided here.
 
@@ -40,4 +40,5 @@ The new look was drawn and approved without a drawing of admin, so its shape is 
 - What a page is about starts 50 to 100 pixels higher on a wide window, so more of its first table or chart is seen without scrolling.
 - The place at a title's end is made once, by the frame or a section, and filled from wherever the button is written. A title that isn't `Top` or `SectionTop` has no such place, so a toolbar under one would show no buttons. Each page's tests press theirs.
 - The brand kit still names `--tabs-*`, though nothing draws them now: a kit that sets one would otherwise be refused.
+- This answers ADR-0099's question for a budget: over takes the orange, and nothing takes the blue. The feedback chart's two halves are still to be decided.
 - Settings keeps its arrangement for now. Each setting says its name three times and has a loud Save, which is a change of its own.

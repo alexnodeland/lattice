@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.38.0...portalr-v0.39.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** a file's own page opens on the file ([#1804](https://github.com/alexnodeland/lattice/issues/1804)) ([1834937](https://github.com/alexnodeland/lattice/commit/18349377e6edf878f53a90c66b0a1d3e2689e0a6))
+
 ## [0.38.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.37.0...portalr-v0.38.0) (2026-12-26)
 
 

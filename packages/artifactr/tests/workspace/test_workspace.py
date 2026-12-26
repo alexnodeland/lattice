@@ -871,13 +871,14 @@ async def test_a_new_threads_size_reads_back_to_its_beginning_not_to_the_workspa
     assert len(reads) == 1, "the notes made before the thread aren't read"
 
 
-async def test_a_thread_of_a_thousand_turns_nobody_counted_is_read_a_page_or_two_back(
+async def test_a_long_thread_whose_turns_nobody_counted_is_read_one_page_back(
     ws: Workspace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     thread = await ws.create_thread()
     agent = ws.as_actor(AgentActor(thread_id=thread.id, run_id="run_1"))
     nothing = (StepUsage(model="local", input_tokens=0, output_tokens=0, duration_ms=5),)
-    for turn in range(1_000):
+    monkeypatch.setattr("artifactr.workspace.workspace.PAGE", 3)
+    for turn in range(5):  # three envelopes each, so a page is one turn
         run_id = f"run_{turn}"
         await ws.post_message(thread.id, f"question {turn}")
         await agent.record(RunStarted(run_id=run_id, thread_id=thread.id, model="local"))
@@ -894,7 +895,7 @@ async def test_a_thread_of_a_thousand_turns_nobody_counted_is_read_a_page_or_two
 
     monkeypatch.setattr(ws, "read", counted)
     size = await ws.thread_usage(thread.id)
-    assert (size.uncounted, size.measured_tokens, size.run_id) == (True, None, "run_999")
+    assert (size.uncounted, size.measured_tokens, size.run_id) == (True, None, "run_4")
     assert size.estimated_tokens == estimate_tokens("follow-up")
     assert len(reads) == 1, "the last run's start is on the first page, so no older one is read"
     context = await ws.thread_context(thread.id, model="local")

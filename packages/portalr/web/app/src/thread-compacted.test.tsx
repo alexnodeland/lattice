@@ -46,7 +46,7 @@ const REPLY: ArtifactrV1.SummaryLine = {
   origin: "agent",
 };
 
-const LINE = "Older messages are summarized for the agent";
+const LINE = "Compacted here, about 17,000 tokens saved";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -188,7 +188,7 @@ test("one that summarized nothing says how it was made, and what it did by itsel
     },
     { actor: RUNNER },
   );
-  const dialog = await show("Older tool results are left out for the agent");
+  const dialog = await show();
   await expect.element(dialog).toHaveAccessibleName("Left out for the agent");
   await expect.element(dialog.getByText("Newest two turns whole")).toBeVisible();
   expect(terms(dialog)).toEqual({
@@ -228,9 +228,19 @@ test("people's own words that the agent still reads are said, and someone else w
   expect(terms(dialog).When).toMatch(/, by Bob$/);
 });
 
+test("the line says about how many tokens a compaction saved, to two figures", async () => {
+  const { show } = await chat({ tokens_before: 18_342, tokens_after: 1000 });
+  await show("Compacted here, about 17,000 tokens saved");
+});
+
+test("the line of a compaction that saved nothing says only where it was", async () => {
+  const { show } = await chat({ tokens_before: 900, tokens_after: 900 });
+  await show("Compacted here");
+});
+
 test("a summary that was asked for and not made is said, and never why", async () => {
   const { show } = await chat({ summarizes_to: null, reason: "the model failed: 10.0.0.1" });
-  const dialog = await show("Older tool results are left out for the agent");
+  const dialog = await show();
   await expect
     .element(
       dialog.getByText("No summary could be made this time, so only tool results are left out."),
@@ -291,7 +301,9 @@ test("changed by someone, it is the same line, and opens to what the agent reads
   const dialog = await show();
   await expect
     .element(dialog.getByRole("region", { name: "Added by people" }))
-    .toHaveTextContent("Added by peopleThe launch is on Wednesday.BobAsk Dana first.You");
+    .toHaveTextContent(
+      "Added by peopleThe launch is on Wednesday.BobAsk Dana first.YouAbout 71 tokens of each request",
+    );
   expect(dialog.getByText("The launch is moved to Tuesday.").elements()).toEqual([]);
   expect(asked[0]?.get("after_seq")).toBe("4");
   await dialog.getByRole("button", { name: "How it was made" }).click();

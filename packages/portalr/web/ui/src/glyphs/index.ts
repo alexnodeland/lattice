@@ -17,6 +17,7 @@ export { circle } from "./circle";
 export { circleAlert } from "./circleAlert";
 export { coins } from "./coins";
 export { compose } from "./compose";
+export { compress } from "./compress";
 export { copy } from "./copy";
 export { cube } from "./cube";
 export { database } from "./database";

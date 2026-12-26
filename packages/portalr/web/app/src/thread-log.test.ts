@@ -184,17 +184,24 @@ test("a run's later entries keep the proposal behind them: it moves on as the ru
   expect(order.at(-1)).toBe("p_1");
 });
 
-test("each compaction is a line where the log has it, and the last is the one the agent reads by", () => {
-  const compactions = [
-    { seq: 2, read: 2, summarized: false },
-    { seq: 4, read: 5, summarized: true },
-  ];
+test("each compaction is a line where the log has it, and the last that stands is what the agent reads by", () => {
+  const made = {
+    ...{ undone: false, undid: null, saved: 900 },
+    undo: { what: "compaction", to: null },
+  } as const;
+  const first = { ...made, id: "cmp_a", seq: 2, read: 2, summarized: false };
+  const second = { ...made, id: "cmp_b", seq: 4, read: 5, summarized: true };
   const messages = [message("m1", "alice"), message("m2", "alice")];
-  const [first, second] = messages.map((one, at) => ({ ...one, seq: 1 + at * 2 }));
-  const log = threadLog({ ...thread(first as never, second as never), compactions }, {});
-  expect(log.map((entry) => entry.kind)).toEqual(["message", "compacted", "message", "compacted"]);
-  expect(log.filter((entry) => entry.kind === "compacted")).toEqual([
-    { kind: "compacted", seq: 2, read: 2, summarized: false, latest: false },
-    { kind: "compacted", seq: 4, read: 5, summarized: true, latest: true },
+  const [one, two] = messages.map((each, at) => ({ ...each, seq: 1 + at * 2 }));
+  const of = (...compactions: Artifactr.Compacted[]) =>
+    threadLog({ ...thread(one as never, two as never), compactions }, {});
+  expect(of(first, second).map((entry) => entry.kind)).toEqual([
+    ...["message", "compacted", "message", "compacted"],
   ]);
+  const latest = (...compactions: Artifactr.Compacted[]) =>
+    of(...compactions).flatMap((entry) => (entry.kind === "compacted" ? [entry.latest] : []));
+  expect(latest(first, second)).toEqual([false, true]);
+  // The one that was undone is no later compaction: the one before it is in effect again.
+  expect(latest(first, { ...second, undone: true })).toEqual([true, true]);
+  expect(of(first)).toContainEqual({ ...first, kind: "compacted", latest: true });
 });

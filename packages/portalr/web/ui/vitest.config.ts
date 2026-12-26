@@ -4,14 +4,16 @@ import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import type { CDPSession, Page } from "playwright";
 import { configDefaults, defineConfig } from "vitest/config";
-import type { BrowserCommand } from "vitest/node";
+import type { BrowserCommand, BrowserCommandContext } from "vitest/node";
+import { PHONE_WINDOW } from "./src/test/window";
+import { playwrightWindow } from "./src/test/window-provider";
 
 // Every component is tested in Chromium twice: with the system's scheme light, and dark. Motion is
 // reduced, so a colour is read where it settles rather than mid-transition.
 const scheme = (colorScheme: "light" | "dark") => ({
   browser: "chromium" as const,
   name: colorScheme,
-  provider: playwright({ contextOptions: { colorScheme, reducedMotion: "reduce" } }),
+  provider: playwrightWindow({ contextOptions: { colorScheme, reducedMotion: "reduce" } }),
 });
 
 /** Stop asking the browser for reduced motion, or ask again, so a test can see what it stops. */
@@ -20,12 +22,22 @@ const reduceMotion: BrowserCommand<[reduce: boolean]> = async ({ page }, reduce)
 };
 
 /**
- * Move the pointer to the page's far corner, off whatever a test renders at the top left, so the
+ * The frame's far corner, in the page's own coordinates: the window is larger than the frame a
+ * test is drawn in (src/test/window.ts), so the window's size is not where the frame ends.
+ */
+const farCorner = async ({ frame }: Pick<BrowserCommandContext, "frame">) => {
+  const box = await (await (await frame()).frameElement()).boundingBox();
+  if (box === null) throw new Error("the test's frame has no box");
+  return { x: box.x + box.width - 1, y: box.y + box.height - 1 };
+};
+
+/**
+ * Move the pointer to the frame's far corner, off whatever a test renders at the top left, so the
  * last test's click doesn't leave the next one's first control hovered.
  */
-const pointerAway: BrowserCommand<[]> = async ({ page }) => {
-  const size = page.viewportSize() ?? { width: 414, height: 896 };
-  await page.mouse.move(size.width - 1, size.height - 1);
+const pointerAway: BrowserCommand<[]> = async (context) => {
+  const corner = await farCorner(context);
+  await context.page.mouse.move(corner.x, corner.y);
 };
 
 /**
@@ -33,13 +45,14 @@ const pointerAway: BrowserCommand<[]> = async ({ page }) => {
  * `:active` look can be read; or, given "", let go away from there, so letting go clicks nothing.
  */
 const pointAt: BrowserCommand<[selector: string, hold?: boolean]> = async (
-  { page, frame },
+  context,
   selector,
   hold = false,
 ) => {
+  const { page, frame } = context;
   if (selector === "") {
-    const size = page.viewportSize() ?? { width: 414, height: 896 };
-    await page.mouse.move(size.width - 1, size.height - 1);
+    const corner = await farCorner(context);
+    await page.mouse.move(corner.x, corner.y);
     await page.mouse.up();
     return;
   }
@@ -64,16 +77,18 @@ const STRAY_PIXELS = 4;
 const touch = {
   browser: "chromium" as const,
   name: "touch",
-  provider: playwright({
-    contextOptions: {
-      hasTouch: true,
-      isMobile: true,
-      deviceScaleFactor: 2,
-      viewport: { width: 390, height: 844 },
-      colorScheme: "light",
-      reducedMotion: "reduce",
+  provider: playwrightWindow(
+    {
+      contextOptions: {
+        hasTouch: true,
+        isMobile: true,
+        deviceScaleFactor: 2,
+        colorScheme: "light",
+        reducedMotion: "reduce",
+      },
     },
-  }),
+    PHONE_WINDOW,
+  ),
 };
 
 /** Ask for forced colours, as a high-contrast mode does, or stop asking. */
@@ -143,7 +158,13 @@ export default defineConfig({
             headless: true,
             provider: playwright(),
             instances: [scheme("light"), scheme("dark")],
-            commands: { forcedColors, pointAt, pointerAway, reduceMotion, reduceTransparency },
+            commands: {
+              forcedColors,
+              pointAt,
+              pointerAway,
+              reduceMotion,
+              reduceTransparency,
+            },
             expect: {
               toMatchScreenshot: {
                 comparatorName: "pixelmatch",

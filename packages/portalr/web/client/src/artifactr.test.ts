@@ -66,6 +66,7 @@ test("a thread holds its title, mode, focus and messages", () => {
     active: 5,
     activeAt: "2026-10-12T00:00:00Z",
     resized: 0,
+    compactions: [],
   });
 });
 
@@ -79,6 +80,18 @@ test("a thread keeps when it was last compacted, or its limits changed", () => {
   // It isn't activity: a list of threads stays as it was.
   expect(once.threads.thr_1?.active).toBe(state.threads.thr_1?.active);
   expect(apply(once, envelope(limited, 9)).threads.thr_1?.resized).toBe(9);
+});
+
+test("a thread keeps where each compaction was, and whether it summarized, and nothing it says", () => {
+  const compacted = { type: "thread_compacted", thread_id: "thr_1", compaction_id: "cmp_1" };
+  const line = { section: "goal", text: "Launch", quote: "Launch it", origin: "person" };
+  const state = replay({ type: "thread_created", thread_id: "thr_1", title: "Launch" });
+  const once = apply(state, envelope({ ...compacted, summarizes_to: null }, 7));
+  const twice = apply(once, envelope({ ...compacted, summarizes_to: "r2", lines: [line] }, 9));
+  expect(twice.threads.thr_1?.compactions).toEqual([
+    { seq: 7, summarized: false },
+    { seq: 9, summarized: true },
+  ]);
 });
 
 test("a run streams its text until its message is posted, and keeps its status", () => {

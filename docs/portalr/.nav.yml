@@ -127,6 +127,7 @@ nav:
   - adr/0113-automations-say-what-they-are-for-and-a-page-that-cant-be-read-keeps-its-frame.md
   - adr/0114-an-admin-page-opens-on-what-it-is-about.md
   - adr/0116-the-message-box-runs-a-line-that-is-a-command.md
+  - adr/0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md
 - RFCs:
   - rfcs/README.md
   - rfcs/0001-v0.1-implementation-plan.md

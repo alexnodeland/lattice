@@ -340,7 +340,7 @@ function Asking({
             </Button>
           )}
         </div>
-        <p className={TYPE.note}>Or reply in a message, in your own words.</p>
+        <p className={TYPE.note}>Or reply in the chat, in your own words.</p>
       </div>
       <Unsent reason={unsent} />
     </form>

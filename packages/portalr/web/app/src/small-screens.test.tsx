@@ -16,7 +16,7 @@ const WIDTHS = [320, 360, 390, 430, 768];
 const ROUTES: [string, string, string[], boolean?][] = [
   ["Home", "/t/acme/w/notes", ["Carry on with"]],
   ["the chats list", "/t/acme/w/notes/chats", ["Waiting for you"]],
-  ["the Inbox", "/t/acme/w/notes/inbox", ["Asks you a question"]],
+  ["the Inbox", "/t/acme/w/notes/inbox", ["Which week should the note cover?"]],
   [
     "a chat with a question",
     "/t/acme/w/notes/threads/thr_1",

@@ -98,7 +98,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0090](0090-a-native-files-editor-takes-a-phones-whole-window.md) | A native file's editor takes a phone's whole window | Accepted |
 | [0091](0091-a-native-files-proposal-opens-on-its-first-changed-page.md) | A native file's proposal opens on its first changed page | Accepted |
 | [0092](0092-a-thread-uses-its-height-one-tray-for-what-waits-one-strip-for-a-turn.md) | A thread uses its height: one tray for what waits, one strip for a turn | Accepted |
-| [0093](0093-approvals-on-their-own-page-and-a-confirmation-on-admins-confirm-page-alone.md) | Approvals on their own page, and a confirmation on admin's confirm page alone | Accepted |
+| [0093](0093-approvals-on-their-own-page-and-a-confirmation-on-admins-confirm-page-alone.md) | Approvals on their own page, and a confirmation on admin's confirm page alone | Accepted; 0112 (Proposed) would amend it |
 | [0094](0094-portalrs-commands-its-admins-reads-and-the-tenant-and-member-it-makes.md) | portalr's commands: its admin's reads, and the tenant and member it makes | Accepted, amended 2026-12-23 |
 | [0095](0095-a-threads-approval-card-links-its-approvals-page-which-says-who-may-answer-it.md) | A thread's approval card links its approval's page, which says who may answer it | Accepted, amended by 0100 |
 | [0096](0096-every-request-portalrs-client-sends-names-its-command.md) | Every request portalr's client sends names its command | Accepted |
@@ -110,12 +110,13 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0102](0102-the-icons-are-phosphors-one-module-each.md) | The icons are Phosphor's, one module each | Accepted |
 | [0103](0103-the-portal-is-glass-over-a-coloured-light-with-round-shapes.md) | The portal is glass over a coloured light, with round shapes | Accepted |
 | [0104](0104-on-screen-its-chats-files-and-automations-and-the-code-keeps-its-names.md) | On screen it's chats, files and automations, and the code keeps its names | Accepted |
-| [0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md) | The app's frame is a side panel, and a phone's places are along its foot | Accepted, amended by 0108 |
+| [0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md) | The app's frame is a side panel, and a phone's places are along its foot | Accepted, amended by 0108; 0112 (Proposed) would amend it |
 | [0106](0106-the-message-box-is-one-line-and-one-control-holds-what-a-message-is-sent-with.md) | The message box is one line, and one control holds what a message is sent with | Accepted, amended by 0107 |
 | [0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) | A chat says when it will be compacted, and its limits are changed where its size is | Accepted, amended by 0108 |
 | [0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) | A chat's title floats over it and opens what can be done with it | Accepted, amended by 0109 |
 | [0109](0109-a-file-is-read-in-a-pane-beside-its-chat-and-is-one-box-wherever-it-is.md) | A file is read in a pane beside its chat, and is one box wherever it is | Accepted |
 | [0110](0110-the-files-page-shows-what-each-file-holds.md) | The Files page shows what each file holds | Proposed |
 | [0111](0111-a-files-own-page-opens-on-the-file.md) | A file's own page opens on the file | Proposed |
+| [0112](0112-what-waits-in-the-inbox-is-answered-in-the-inbox.md) | What waits in the Inbox is answered in the Inbox | Proposed |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

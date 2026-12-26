@@ -1,7 +1,7 @@
-import { askedBy, confirmPage, peopleIn, usePeople } from "@portalr/client";
-import { Ago, EmptyState, PageHeader, Row, RowLink, Rows } from "@portalr/ui";
+import { EmptyState, PageHeader } from "@portalr/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { ApprovalRows } from "../../../../../approval-rows";
 
 /**
  * The approvals waiting in the tenant that the reader may answer, oldest first, from every
@@ -20,14 +20,8 @@ export const Route = createFileRoute("/_signed/t/$tenant/approvals/")({
 
 function Waiting() {
   const { tenant } = Route.useParams();
-  const { config, queries, user } = Route.useRouteContext();
+  const { queries } = Route.useRouteContext();
   const { data: approvals } = useSuspenseQuery(queries.grantr.approvals(tenant));
-  const names = usePeople(
-    queries,
-    config.people,
-    tenant,
-    approvals.flatMap((approval) => peopleIn(approval, user)),
-  );
   return (
     <section aria-labelledby="approvals" className="flex max-w-190 flex-col gap-6">
       <PageHeader id="approvals" title="Approvals" />
@@ -37,36 +31,7 @@ function Waiting() {
           answered or expires.
         </EmptyState>
       ) : (
-        <Rows label="Approvals waiting for you">
-          {approvals.map((approval) => (
-            <Row
-              key={approval.id}
-              name={
-                approval.answerers.confirmation ? (
-                  <RowLink href={confirmPage(approval.id)}>{approval.rendering.title}</RowLink>
-                ) : (
-                  <RowLink
-                    render={
-                      <Link
-                        to="/t/$tenant/approvals/$approval"
-                        params={{ tenant, approval: approval.id }}
-                      />
-                    }
-                  >
-                    {approval.rendering.title}
-                  </RowLink>
-                )
-              }
-              meta={
-                <>
-                  {`Asked by ${askedBy(approval, user, names)} in ${approval.scope.workspace_id}, `}
-                  <Ago at={approval.asked_at} />
-                  {approval.answerers.confirmation ? ". Yours to confirm, in admin." : ""}
-                </>
-              }
-            />
-          ))}
-        </Rows>
+        <ApprovalRows label="Approvals waiting for you" tenant={tenant} approvals={approvals} />
       )}
     </section>
   );

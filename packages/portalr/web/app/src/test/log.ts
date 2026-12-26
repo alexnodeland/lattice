@@ -37,7 +37,15 @@ export const paused = (
         tool_name: kind === "question" ? "ask_user" : "run_script",
         args:
           kind === "question"
-            ? { questions: [{ question: "When?", options: [{ label: "Now" }] }] }
+            ? {
+                questions: [
+                  {
+                    question: "When?",
+                    header: "When",
+                    options: [{ label: "Now" }, { label: "Later" }],
+                  },
+                ],
+              }
             : {},
       })),
     },

@@ -6,19 +6,24 @@ Feature: Inbox
     Given bob has signed in
     And they open the workspace "notes"
 
-  Scenario: A question waits in the Inbox, and is answered in its chat
+  Scenario: A question waits in the Inbox, and is answered there
     When they start a chat of their own
     And they post "ask me something"
     And the agent asks "Which week?"
     And they open the workspace's inbox
-    Then their chat waits there, as it "Asks you"
-    When they open their chat from there
-    And they choose "The next"
-    And they choose "Agenda"
-    And they answer
-    Then the assistant says "Done: The next; Agenda"
-    When they open the workspace's inbox
+    Then their chat waits there, and asks "Which week?"
+    When they answer their chat there with "The next" and "Agenda"
     Then their chat doesn't wait there
+    When they open the chat they started
+    Then the assistant says "Done: The next; Agenda"
+
+  Scenario: A chat that waits is a press away
+    When they start a chat of their own
+    And they post "ask me something"
+    And the agent asks "Which week?"
+    And they open the workspace's inbox
+    And they open their chat from there
+    Then the agent asks "Which week?"
 
   Scenario: Rejecting a proposal from the Inbox
     When they start the chat "Elsewhere"

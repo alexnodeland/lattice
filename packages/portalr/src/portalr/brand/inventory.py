@@ -346,10 +346,10 @@ COMPONENTS: tuple[Group, ...] = (
         ),
     ),
     Group(
-        "The frame's navigation: a nav link's corners and padding, the "
-        "header's triggers (the switcher, the account menu, the home link), the room a narrow "
-        "window's pinned header takes, which a scroll stops below, the rail's width, and the "
-        "drawer's width, shadow and slide.",
+        "The frame's navigation: a nav link's corners and padding, the frame's triggers (the "
+        "switcher, the account menu, the home link), the room that what floats at the window's "
+        "top takes, which a scroll stops below, the width of the app's panel and of admin's rail, "
+        "and the drawer's width, shadow and slide.",
         (
             Row("component.nav.radius", "--nav-radius", "dimension"),
             Row("component.nav.pad-x", "--nav-pad-x", "dimension"),

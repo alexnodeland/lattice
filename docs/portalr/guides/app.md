@@ -4,17 +4,29 @@ The app, at `/portalr/app/`, is the UI for the people who use your application: 
 
 ## Tenants and workspaces
 
-After [signing in](../getting-started.md#sign-in), the app lists the tenants the person belongs to, from grantr's `/me`. A person with one goes straight to it, and with none is told they have no access. In a tenant it lists the **workspaces** they can open: grantr filters artifactr's list by what each person may open, so a workspace they have no role in isn't there.
+After [signing in](../getting-started.md#sign-in), the app lists the tenants the person belongs to, from grantr's `/me`. A person with one goes straight to it, and with none is told they have no access. In a tenant it lists the **workspaces** they can open: grantr filters artifactr's list by what each person may open, so a workspace they have no role in isn't there. Beside them are the tenant's **approvals**, from every workspace.
 
 Everything below is inside a workspace, `/t/<tenant>/w/<workspace>`, whose artifactr and reflexr streams are open while any of its areas is, and close when the person leaves. The streams reconnect from where they were after a drop, and with each refreshed token.
+
+### Finding your way
+
+On a wide window a panel at the side holds the way between workspaces, the search, the workspace's places (**Home**, **Inbox**, **Files** and **Automations**), your most recent chats, and your account. **Hide the panel** folds it away, and this browser keeps it so; what stays in the corner brings it back, searches, starts a chat, and counts what waits for you. In a narrower window it is folded to begin with, and opens over the page. On a phone the places are tabs along the foot, with **Chats** among them, and a chat has the window to itself, with **All chats** at its top ([ADR-0105](../adr/0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md)).
+
+The search finds a chat or a file by its title, and any place by its name. "/" opens it, and so does ⌘K (Ctrl+K).
 
 ### Integrations that are off
 
 A tenant's owners and admins turn its integrations on or off, on the tenant or in one of its workspaces, in [admin](admin.md#integrations), such as diagrams, forms or Mermaid. The app reads which are on when a workspace opens, and again when the window is focused after a few minutes. Markdown draws its add-ons by them: math, which is on by default and shows as its source where it is off, and Mermaid, whose diagrams show as their source either way. Forms and dashboards follow them too: where forms are off, a form keeps its fields but can't be sent, and says **Not available in this workspace: forms are off.**, and where dashboards are off, a dashboard's charts aren't drawn and their figures show instead. Once forms are switched back on and the app reads them again, a form refused as off can be sent. An action that needs an integration that is off is refused with **Not available in this workspace.**, which also makes the app read them again. If they can't be read, each is what it is by default: mini apps, Mermaid and diagrams off, the rest on. The server checks every action, whatever the page shows ([ADR-0045](../adr/0045-integrations-in-admin-and-the-apps-read-of-them.md)).
 
+## Home
+
+Where a workspace opens: write to the agent, and a chat starts with your words as its first message and their first line as its name. Words not sent yet are kept in the tab while you look at something else. Beneath are the ways to carry on: the last chat, what waits for you, and the files.
+
 ## Chats
 
-A workspace's chats, and a new one. Each chat is a conversation with the agent, and its page shows:
+**All chats** lists every chat in the workspace, the most recently active first, with who spoke last and what they said. **Needs you** and **Working** show only those, and the address keeps the choice. A chat that has moved on since you read it in this browser is in bold, until you open it or press **Mark all as read**. **Name one first…** starts a chat by a name of your own, before anything is written in it.
+
+Each chat is a conversation with the agent, and its page shows:
 
 - the messages, oldest first, and what an agent's run is streaming as it writes;
 - the **tool calls** the run made, each run of them one quiet line that says what they did in plain words ("Made an app, read 2 files"), shimmering while a call runs and marked where one failed. It opens a level at a time: the calls, each a verb and a line of what it was about; a call's detail, what it was asked and what it returned, with Copy; and its raw form. On a desktop the calls unfold beneath the line; on a phone they open in a sheet, where a call opens its detail and Back returns to the list ([ADR-0053](../adr/0053-the-chats-questions-tool-calls-sides-failures-and-streaming.md));
@@ -46,13 +58,17 @@ An app that doesn't start says so, with **Try again**. One that starts but throw
 
 An app that throws an error says, under it, **The app reported an error**, or, where it was animating and no frame came in the 2 seconds after, **The app stopped after an error**, with the error in the app's own words (on an iPhone too, where the browser otherwise hides it), its stack under **Details**, **Reload app**, which starts it afresh, and **Copy the error for the assistant**, which copies a sentence to paste into a message asking the agent to fix it. Where the page can't copy, as over plain HTTP, the sentence is shown and selected to copy by hand. Nothing is sent: you choose where it goes.
 
-## Proposals
+## Inbox
 
-Every proposal in the workspace, the open ones first, each linking to the file it would change, to accept or reject. A proposed automation shows as its pipeline; a proposed edit of one names each stage it changes, with what it was and what it would be ("throttle: at most 1 per 15 minutes" to "… per 5 minutes", a filter added as a line added), marked for screen readers as well as by colour, as a revision's changes are, and says which version it compares against and whether that is the latest; one whose changes can't be worked out says so, and shows them as sent. The same comparison is an automation's revisions'. An agent only proposes changes to a file it may not edit; a person with the right accepts.
+What waits for you in the workspace, counted on **Inbox** wherever you are: first the chats whose agent asks you something or needs your go-ahead, each opening at what it asks, then the open proposals. Those already answered are folded beneath, and **Approvals everywhere** goes to the tenant's.
+
+### Proposals
+
+Every open proposal in the workspace, each linking to the file it would change, to accept or reject. A proposed automation shows as its pipeline; a proposed edit of one names each stage it changes, with what it was and what it would be ("throttle: at most 1 per 15 minutes" to "… per 5 minutes", a filter added as a line added), marked for screen readers as well as by colour, as a revision's changes are, and says which version it compares against and whether that is the latest; one whose changes can't be worked out says so, and shows them as sent. The same comparison is an automation's revisions'. An agent only proposes changes to a file it may not edit; a person with the right accepts.
 
 ## Runs
 
-The agent's **turns** and the automations' **runs**, newest first:
+Reached from **Automations**. The agent's **turns** and the automations' **runs**, newest first:
 
 | What | Shows | Offers |
 |---|---|---|

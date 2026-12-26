@@ -50,8 +50,7 @@ import { TYPE } from "./type";
 
 export { unhidden } from "./hidden";
 
-const card =
-  "flex flex-col gap-2 rounded-(--card-radius) border border-line bg-surface p-(--card-pad) text-sm phone:p-3";
+const card = "flex flex-col gap-2 rounded-(--card-radius) as-card p-(--card-pad) text-sm phone:p-3";
 
 /** A button that sends one command, waits while it is in flight, and says why one wasn't done. */
 export function CommandButton({
@@ -241,7 +240,7 @@ const REACHABLE = "a[href], button, input, select, textarea, [tabindex]";
  */
 const bubble = (mine: boolean) =>
   mine
-    ? "min-w-0 max-w-full break-words text-start rounded-(--bubble-radius) bg-subtle px-(--bubble-pad-x) py-(--bubble-pad-y)"
+    ? "min-w-0 max-w-full break-words text-start rounded-(--bubble-radius) rounded-ee-(--radius-2) bg-bubble px-(--bubble-pad-x) py-(--bubble-pad-y)"
     : "min-w-0 max-w-full break-words";
 
 /**
@@ -566,7 +565,7 @@ export function Messages({ children, className }: { children: ReactNode; classNa
           <Button
             variant="secondary"
             size="sm"
-            className="pointer-events-auto shadow-(--popover-shadow)"
+            className="as-afloat pointer-events-auto"
             onClick={toLatest}
           >
             <Icon icon={glyphs.arrowDown} className="size-3.5" />
@@ -748,7 +747,7 @@ export function Composer({
   }
   return (
     <form
-      className="flex flex-col gap-1 rounded-(--composer-radius) border border-edge bg-surface p-(--composer-pad) outline-offset-(--focus-offset) has-[textarea:focus-visible]:outline-(length:--focus-width) has-[textarea:focus-visible]:outline-focus data-over:border-accent"
+      className="flex flex-col gap-1 as-glass-thick rounded-(--composer-radius) border border-transparent p-(--composer-pad) outline-offset-(--focus-offset) has-[textarea:focus-visible]:outline-(length:--focus-width) has-[textarea:focus-visible]:outline-focus data-over:border-accent"
       onSubmit={submit}
       {...(onFiles && {
         onDragOver: (event: DragEvent<HTMLFormElement>) => {
@@ -1296,7 +1295,7 @@ export function RunStrip({
       // While it waits, the request under it is the surface; the strip is a quiet line above it.
       // It fades in, and so do the words that say what it does, as they change.
       className={cn(
-        "m-0 flex min-w-0 flex-col gap-0.5 rounded-(--card-radius) border border-line bg-surface px-3 py-1 transition-opacity duration-(--dialog-duration) starting:opacity-0 motion-reduce:transition-none",
+        "m-0 flex min-w-0 flex-col gap-0.5 rounded-(--card-radius) as-card px-3 py-1 transition-opacity duration-(--dialog-duration) starting:opacity-0 motion-reduce:transition-none",
         run.status === "paused" && "border-transparent bg-transparent",
       )}
     >

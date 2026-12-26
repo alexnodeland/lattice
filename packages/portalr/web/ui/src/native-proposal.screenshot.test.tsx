@@ -96,10 +96,7 @@ async function shown(width: number, mode?: "colour-blind" | "forced-colours") {
     onTestFinished(() => commands.forcedColors(false));
   }
   await render(<Proposals />);
-  await Promise.all([
-    document.fonts.load('1em "Schibsted Grotesk"'),
-    document.fonts.load('600 1em "Schibsted Grotesk"'),
-  ]);
+  await Promise.all([document.fonts.load('1em "Geist"'), document.fonts.load('600 1em "Geist"')]);
   await document.fonts.ready;
   await commands.pointerAway();
 }

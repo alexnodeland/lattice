@@ -24,16 +24,16 @@
 
   /* Corners, from square to round: each a component's radius defaults to one of these. */
   --radius-0: 0;
-  --radius-1: 0.125rem;
-  --radius-2: 0.25rem;
-  --radius-3: 0.375rem;
-  --radius-4: 0.625rem;
-  --radius-5: 0.75rem;
-  --radius-6: 1rem;
+  --radius-1: 0.25rem;
+  --radius-2: 0.375rem;
+  --radius-3: 0.625rem;
+  --radius-4: 0.875rem;
+  --radius-5: 1.25rem;
+  --radius-6: 1.625rem;
   --radius-full: 2147483647px;
 
   /* Type: the faces, the sizes, the weights (none past 600, ADR-0039) and the leading. */
-  --font-family-sans: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-family-sans: -apple-system, BlinkMacSystemFont, "Geist", system-ui, sans-serif;
   --font-family-mono: "Fragment Mono", ui-monospace, monospace;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
@@ -58,9 +58,24 @@
    * Elevation: a card's, a menu's or a tooltip's, and a dialog's or a drawer's (ADR-0039), each
    * cast in --shadow-color.
    */
-  --shadow-1: 0 1px 1px var(--shadow-color);
-  --shadow-2: 0 4px 12px -2px var(--shadow-color), 0 1px 3px var(--shadow-color);
-  --shadow-3: 0 16px 40px -8px var(--shadow-color), 0 2px 6px var(--shadow-color);
+  --shadow-1: 0 1px 2px var(--shadow-color);
+  --shadow-2: 0 6px 18px -6px var(--shadow-color), 0 1px 3px var(--shadow-color);
+  --shadow-3:
+    0 14px 40px -10px var(--shadow-color), 0 4px 14px -6px var(--shadow-color),
+    0 1px 3px var(--shadow-color);
+
+  /*
+   * Glass: how much of the surface is in what floats, thin for a panel and a control and thick
+   * where the page scrolls beneath, and in a card, which has no blur of its own; how far what is
+   * behind is blurred (half as far again behind the thick), and how much its colours are lifted
+   * there. base.css mixes the fills, and makes each the plain surface to a reader who asks for
+   * less transparency (portalr ADR-0103).
+   */
+  --glass-fill: 0.44;
+  --glass-thick-fill: 0.66;
+  --card-fill: 0.62;
+  --glass-blur: 26px;
+  --glass-saturate: 1.7;
 
   /*
    * Motion: how long a change takes, scaled by --motion-scale, which reduced motion makes 0
@@ -80,20 +95,38 @@
    * The roles the components use: the paper, a surface on it, the text, the quiet text, a line,
    * and the working colour and what is written on it.
    */
-  --paper: light-dark(#fafafb, #121317);
-  --surface: light-dark(#ffffff, #191a1f);
-  --fg: light-dark(#16181d, #ebecef);
-  --muted: light-dark(#5b6271, #a3a8b3);
-  --line: light-dark(#e5e7eb, #2a2c34);
-  --accent: light-dark(var(--portalr-violet), #b798ec);
-  --on-accent: light-dark(#ffffff, #16181d);
+  --paper: light-dark(#f2f2f5, #0c0c10);
+  --surface: light-dark(#ffffff, #1e1e26);
+  --fg: light-dark(#17171c, #f3f3f6);
+  --muted: light-dark(#44444f, #cbcbd5);
+  --line: light-dark(rgb(23 23 28 / 10%), rgb(255 255 255 / 11%));
+  --accent: light-dark(var(--portalr-violet), #cbb2f7);
+  --on-accent: #ffffff;
+
+  /*
+   * The working colour as a fill with words on it, a primary button's or a chosen check's: the
+   * accent itself in light, and in dark deeper than the accent, which is lifted there to be read
+   * as words. A kit that sets its accent and not this has its accent for both.
+   */
+  --accent-fill: light-dark(var(--accent), #7a45c6);
+
+  /*
+   * The light behind the page: three bars of colour, the mark's, far out of focus, and how strong
+   * they are, from 0, which is none. Words are held to their contrast over them, so a stronger
+   * light takes paler colours (portalr ADR-0103). The rim is the light along the edge of glass.
+   */
+  --light-1: light-dark(#7fd0f2, #1f86b8);
+  --light-2: light-dark(#ffdc70, #b08a24);
+  --light-3: light-dark(#f29ac8, #b8407f);
+  --light-strength: 0.56;
+  --rim-color: light-dark(rgb(255 255 255 / 90%), rgb(255 255 255 / 30%));
 
   /*
    * The focus ring: the brand's violet in both schemes, lighter in the dark, never another ink. A
    * control's boundary: 3:1 or more on every surface, as WCAG asks of one.
    */
-  --focus: light-dark(#6b2fa0, #b798ec);
-  --edge: light-dark(#80808a, #75757f);
+  --focus: light-dark(#6b2fa0, #cbb2f7);
+  --edge: light-dark(#6f6f7a, #8b8b97);
 
   /*
    * Status, as marks and never as text: a rose red for what failed, was dead-lettered or is an
@@ -170,8 +203,8 @@
    * Behind a drawer or a dialog; and what a raised thing casts, faint in light and, to be seen on
    * the dark paper, black and heavier in dark.
    */
-  --scrim: light-dark(rgb(16 16 24 / 40%), rgb(0 0 0 / 60%));
-  --shadow-color: light-dark(rgb(16 16 24 / 6%), rgb(0 0 0 / 55%));
+  --scrim: light-dark(rgb(23 23 28 / 20%), rgb(0 0 0 / 45%));
+  --shadow-color: light-dark(rgb(36 24 66 / 12%), rgb(0 0 0 / 50%));
 
   /*
    * The focus ring: how wide it is, and how far from what it rings (inside a row, the same
@@ -191,7 +224,7 @@
    * A button: its corners, its padding at each size, its words' weight, how far it moves down when
    * pressed, and how its colours change (portalr ADR-0037).
    */
-  --button-radius: var(--radius-3);
+  --button-radius: var(--radius-full);
   --button-pad-x: var(--space-3);
   --button-pad-y: var(--space-2);
   --button-sm-pad-x: var(--space-2);
@@ -205,7 +238,7 @@
    * A field, a select's trigger, a check, a switch and a segmented filter: their corners and
    * padding, a check's size, and a switch's track, thumb and travel (portalr ADR-0037).
    */
-  --input-radius: var(--radius-3);
+  --input-radius: var(--radius-5);
   --input-pad-x: var(--space-3);
   --input-pad-y: var(--space-2);
   --checkbox-radius: var(--radius-2);
@@ -216,14 +249,14 @@
   --switch-thumb: var(--space-4);
   --switch-travel: var(--space-4);
   --switch-duration: var(--duration-fast);
-  --segmented-radius: var(--radius-3);
+  --segmented-radius: var(--radius-full);
   --segmented-pad: var(--space-half);
-  --segmented-item-radius: var(--radius-2);
+  --segmented-item-radius: var(--radius-full);
   --segmented-item-pad-x: 0.625rem;
   --segmented-item-pad-y: var(--space-1);
 
   /* A card, and an empty state, which is one: corners, padding and what it casts. */
-  --card-radius: var(--radius-4);
+  --card-radius: var(--radius-5);
   --card-pad: var(--space-5);
   --card-shadow: var(--shadow-1);
   --empty-state-pad: var(--space-6);
@@ -233,7 +266,7 @@
    * window's edge, what it casts, how much the scrim blurs what is behind, and how it opens
    * (portalr ADR-0039).
    */
-  --dialog-radius: var(--radius-4);
+  --dialog-radius: var(--radius-6);
   --dialog-pad: var(--space-5);
   --dialog-width: 32rem;
   --dialog-margin: 2rem;
@@ -246,10 +279,10 @@
    * What floats over the page, a menu, a select's choices and a chart's tooltip: corners, what it
    * casts, its padding, an item's corners and padding, and how it opens.
    */
-  --popover-radius: var(--radius-4);
+  --popover-radius: var(--radius-5);
   --popover-shadow: var(--shadow-3);
   --popover-pad: var(--space-1-5);
-  --popover-item-radius: var(--radius-3);
+  --popover-item-radius: var(--radius-4);
   --popover-item-pad-x: 0.625rem;
   --popover-item-pad-y: var(--space-1-5);
   --popover-duration: var(--duration-fast);
@@ -263,7 +296,7 @@
   --notice-top: 4rem;
   --notice-inset: var(--space-4);
   --notice-width: 28rem;
-  --notice-radius: var(--radius-4);
+  --notice-radius: var(--radius-5);
   --notice-pad: var(--space-3);
   --notice-shadow: var(--shadow-3);
 
@@ -272,11 +305,11 @@
    * the account menu, the home link), the room a narrow window's pinned header takes, which a
    * scroll stops below, the rail's width, and the drawer's width, shadow and slide.
    */
-  --nav-radius: var(--radius-3);
+  --nav-radius: var(--radius-full);
   --nav-pad-x: var(--space-3);
   --nav-pad-y: var(--space-2);
-  --header-clearance: 3.5rem;
-  --header-trigger-radius: var(--radius-3);
+  --header-clearance: 4rem;
+  --header-trigger-radius: var(--radius-full);
   --header-trigger-pad-x: var(--space-3);
   --header-trigger-pad-y: var(--space-1-5);
   --rail-width: 15.5rem;
@@ -293,14 +326,14 @@
    * A table: its frame's corners, and a cell's padding across; its rows' height, padding and words
    * are the roles above, which admin's compact density sets.
    */
-  --table-radius: var(--radius-4);
+  --table-radius: var(--radius-5);
   --table-cell-pad-x: var(--space-4);
 
   /*
    * A status badge: its corners and padding. Its shapes are status marks, which tell each status
    * apart for every reader, and are not a kit's to change (portalr ADR-0039).
    */
-  --badge-radius: var(--radius-3);
+  --badge-radius: var(--radius-full);
   --badge-pad-y: var(--space-half);
   --badge-pad-end: var(--space-2);
 
@@ -318,7 +351,7 @@
    * and its code's padding.
    */
   --code-block-max-height: 32rem;
-  --code-block-radius: var(--radius-3);
+  --code-block-radius: var(--radius-4);
   --code-block-pad-x: var(--space-3);
   --code-block-pad-y: var(--space-2);
 
@@ -331,12 +364,12 @@
   --tool-call-pad-x: var(--space-3);
   --tool-call-pad-y: var(--space-2);
   --tool-call-result-radius: var(--radius-3);
-  --question-radius: var(--radius-4);
+  --question-radius: var(--radius-5);
   --question-pad: var(--space-5);
-  --question-option-radius: var(--radius-3);
+  --question-option-radius: var(--radius-4);
   --question-option-pad-x: var(--space-3);
   --question-option-pad-y: 0.75rem;
-  --question-chip-radius: var(--radius-2);
+  --question-chip-radius: var(--radius-full);
 
   /*
    * A disclosure, a part that opens and closes: its trigger's least height, so a pointer has a
@@ -353,24 +386,24 @@
    * The chat: a message's bubble, its corners and the smaller corner it points from, its padding
    * and its widest; and the composer's corners and padding (portalr ADR-0053).
    */
-  --bubble-radius: var(--radius-4);
+  --bubble-radius: var(--radius-5);
   --bubble-max-width: 42rem;
   --bubble-pad-x: var(--space-4);
   --bubble-pad-y: var(--space-3);
-  --composer-radius: var(--radius-4);
+  --composer-radius: var(--radius-6);
   --composer-pad: var(--space-2);
 
   /*
    * An alert's corners and padding; inline code's corners and padding; and the sign-in card's
    * corners and padding.
    */
-  --alert-radius: var(--radius-3);
+  --alert-radius: var(--radius-4);
   --alert-pad-x: var(--space-3);
   --alert-pad-y: var(--space-2);
   --code-inline-radius: var(--radius-2);
   --code-inline-pad-x: var(--space-1-5);
   --code-inline-pad-y: var(--space-half);
-  --sign-in-radius: var(--radius-4);
+  --sign-in-radius: var(--radius-6);
   --sign-in-pad: 2rem;
 
   /* A panel of preformatted text, a tool's result or a span's input: its padding on every side. */
@@ -402,11 +435,27 @@
    * full view's (portalr ADR-0061).
    */
   --icon-button-size: 2rem;
-  --icon-button-radius: var(--radius-3);
+  --icon-button-radius: var(--radius-full);
   --icon-button-icon: 1rem;
   --tooltip-pad-x: var(--space-2);
   --tooltip-pad-y: var(--space-1);
-  --tooltip-radius: var(--radius-3);
+  --tooltip-radius: var(--radius-4);
   --tooltip-shadow: var(--shadow-2);
   --tooltip-layer: 60;
+}
+
+:root[data-theme="dark"] {
+  --glass-fill: 0.5;
+  --glass-thick-fill: 0.72;
+  --card-fill: 0.6;
+  --light-strength: 0.3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --glass-fill: 0.5;
+    --glass-thick-fill: 0.72;
+    --card-fill: 0.6;
+    --light-strength: 0.3;
+  }
 }

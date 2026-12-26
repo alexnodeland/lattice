@@ -116,7 +116,7 @@ export function Questions({
     <section
       aria-label={given === null ? "The agent asks" : "The agent asked"}
       className={cn(
-        "flex flex-col gap-4 rounded-(--question-radius) border border-line bg-surface p-(--question-pad) text-sm",
+        "flex flex-col gap-4 rounded-(--question-radius) as-card p-(--question-pad) text-sm",
         given === null && ASKING,
       )}
     >
@@ -504,7 +504,7 @@ function Asked({
 
 /** An option's row, which is its control: checked, it is edged and washed in the working colour. */
 export const ROW = cn(
-  "group flex w-full cursor-pointer items-start gap-3 rounded-(--question-option-radius) border border-line bg-surface px-(--question-option-pad-x) py-(--question-option-pad-y) text-start hover:border-edge data-checked:border-accent data-checked:bg-wash data-disabled:cursor-not-allowed data-disabled:hover:border-line",
+  "group flex w-full cursor-pointer items-start gap-3 rounded-(--question-option-radius) border border-line bg-card px-(--question-option-pad-x) py-(--question-option-pad-y) text-start hover:border-edge data-checked:border-accent data-checked:bg-wash data-disabled:cursor-not-allowed data-disabled:hover:border-line",
   RING,
   FEEDBACK,
 );
@@ -552,7 +552,7 @@ function OptionRow({
   );
   return multiple ? (
     <Checkbox.Root {...named} value={option.value} className={ROW}>
-      <span className={cn(MARK, "rounded-(--checkbox-radius) group-data-checked:bg-accent")}>
+      <span className={cn(MARK, "rounded-(--checkbox-radius) group-data-checked:bg-fill")}>
         <Checkbox.Indicator className="text-on-accent">
           <Icon icon={glyphs.check} className="size-3" />
         </Checkbox.Indicator>

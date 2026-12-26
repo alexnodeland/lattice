@@ -10,7 +10,7 @@ A deployment can give portalr its product's look and name with a **brand kit**: 
 portalr brand init my-kit
 ```
 
-`init` starts a kit in a new, or empty, folder, and won't write over anything. By default it copies a plain kit to fill in: placeholder names and a square mark, and no tokens changed. `--from nightshade` or `--from calm` starts from one of portalr's two example kits instead: `nightshade` changes a few colours, and `calm` changes nearly everything (radii, shadows, motion, a different face), to show how far a kit reaches.
+`init` starts a kit in a new, or empty, folder, and won't write over anything. By default it copies a plain kit to fill in: placeholder names and a square mark, and no tokens changed. `--from nightshade` or `--from calm` starts from one of portalr's two example kits instead: `nightshade` changes the colours, the light behind the page and the corners, and `calm` changes nearly everything (no glass, no light, no shadows, no motion, a different face), to show how far a kit reaches.
 
 Beside the kit's own files, `init` writes:
 
@@ -21,7 +21,29 @@ Beside the kit's own files, `init` writes:
 
 - **`brand.json`**: `identity.product`, `identity.app` and `identity.admin` are the names the UIs show in the header, the page titles, and the new-version notice; `copy.tagline` and `copy.signIn` are the sign-in page's words. `assets` names the marks, one for each scheme, and the favicon: SVG or PNG files inside the kit.
 - **The token files**: copy a token's path from `tokens.reference.json` and give it a new `$value`. `tokens.dark.json` holds only what differs in the dark scheme from the light one.
-- **Faces**: a kit may add its own faces, as WOFF2 files, each with its licence file in the kit.
+- **Faces**: a kit may add its own faces, as WOFF2 files, each with its licence file in the kit. `-apple-system` and `BlinkMacSystemFont`, Apple's own face, may be named in a family without a file, but not as its last name, since no other system has them.
+
+### Glass and light
+
+portalr's own look is glass over a coloured light ([ADR-0103](../adr/0103-the-portal-is-glass-over-a-coloured-light-with-round-shapes.md)). These tokens shape it:
+
+| Token | What it is | To turn it off |
+|---|---|---|
+| `color.light.1`, `.2`, `.3` | The three bars of light behind the page: one from its top left, one down its right side, and one across both | |
+| `light.strength` | How strong they are, from 0 to 1 | `0` |
+| `glass.fill`, `glass.thick` | How much of the surface's colour glass has: over the light alone, and where the page's words pass beneath it (0.6 or more) | `1` |
+| `glass.card` | The same for a card, which has no blur | `1` |
+| `glass.blur`, `glass.saturate` | What the glass does to what is behind it: up to 40px, and up to 2 | `0px`, `1` |
+| `color.rim` | The lit line around a card or a piece of glass | A clear colour |
+| `color.accent-fill` | What a primary button is filled with, with `color.on-accent` written on it | `{color.accent}` |
+
+A kit that sets `color.accent` has no light until it names one, since the default's is the colours of portalr's own mark, and its accent is its fill until it says otherwise.
+
+`validate` reads every word over the light at its strongest, on the page, on a card and on glass. If it says a colour is under its floor there, lower `light.strength`, or choose lights nearer the paper.
+
+### A kit from an earlier version
+
+`version` in `brand.json` is the version of the token inventory the kit was written against. This portal reads versions 1 and 2. A version 1 kit still loads: it keeps every colour, corner and shadow it names, and takes portalr's new shapes and glass where it names nothing. To choose those too, set them and change `version` to 2.
 
 ## Check it
 
@@ -29,7 +51,7 @@ Beside the kit's own files, `init` writes:
 portalr brand validate my-kit
 ```
 
-`validate` runs the portal's own checks and says every fault, one to a line: a token path the inventory hasn't got, a value its type can't take, text and its background under their contrast floor, motion outside its bounds, a mark that isn't a plain picture, a name with control characters in it. It reads only plain files of the kit's own: a link, even to another file in the kit, is refused, as the portal refuses it. `--json` says it as one JSON object instead: `ok`, the kit's `name` and `hash`, and its `faults`. It exits with 0 when the kit is one the portal can serve, 1 when it has faults or can't be read, and 2 when the command line is wrong, so it can run in CI. Text a kit wrote is escaped before it is printed, so a hostile kit can't forge a line of the log.
+`validate` runs the portal's own checks and says every fault, one to a line: a token path the inventory hasn't got, a value its type can't take, text and its background under their contrast floor, a light or a glass that takes a word under it, motion outside its bounds, a mark that isn't a plain picture, a name with control characters in it. It reads only plain files of the kit's own: a link, even to another file in the kit, is refused, as the portal refuses it. `--json` says it as one JSON object instead: `ok`, the kit's `name` and `hash`, and its `faults`. It exits with 0 when the kit is one the portal can serve, 1 when it has faults or can't be read, and 2 when the command line is wrong, so it can run in CI. Text a kit wrote is escaped before it is printed, so a hostile kit can't forge a line of the log.
 
 ## Serve it
 

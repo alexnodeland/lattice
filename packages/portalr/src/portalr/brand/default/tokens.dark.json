@@ -21,39 +21,48 @@
       }
     },
     "paper": {
-      "$value": "#121317",
+      "$value": "#0c0c10",
       "$type": "color"
     },
     "surface": {
-      "$value": "#191a1f",
+      "$value": "#1e1e26",
       "$type": "color"
     },
     "fg": {
-      "$value": "#ebecef",
+      "$value": "#f3f3f6",
       "$type": "color"
     },
     "muted": {
-      "$value": "#a3a8b3",
+      "$value": "#cbcbd5",
       "$type": "color"
     },
     "line": {
-      "$value": "#2a2c34",
+      "$value": {
+        "colorSpace": "srgb",
+        "hex": "#ffffff",
+        "alpha": 0.11,
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
       "$type": "color"
     },
     "accent": {
-      "$value": "#b798ec",
+      "$value": "#cbb2f7",
       "$type": "color"
     },
     "on-accent": {
-      "$value": "#16181d",
+      "$value": "#ffffff",
       "$type": "color"
     },
     "focus": {
-      "$value": "#b798ec",
+      "$value": "#cbb2f7",
       "$type": "color"
     },
     "edge": {
-      "$value": "#75757f",
+      "$value": "#8b8b97",
       "$type": "color"
     },
     "status": {
@@ -130,7 +139,7 @@
       "$value": {
         "colorSpace": "srgb",
         "hex": "#000000",
-        "alpha": 0.6,
+        "alpha": 0.45,
         "components": [
           0.0,
           0.0,
@@ -143,7 +152,7 @@
       "$value": {
         "colorSpace": "srgb",
         "hex": "#000000",
-        "alpha": 0.55,
+        "alpha": 0.5,
         "components": [
           0.0,
           0.0,
@@ -151,6 +160,48 @@
         ]
       },
       "$type": "color"
+    },
+    "accent-fill": {
+      "$value": "#7a45c6"
+    },
+    "light": {
+      "1": {
+        "$value": "#1f86b8"
+      },
+      "2": {
+        "$value": "#b08a24"
+      },
+      "3": {
+        "$value": "#b8407f"
+      }
+    },
+    "rim": {
+      "$value": {
+        "colorSpace": "srgb",
+        "hex": "#ffffff",
+        "alpha": 0.3,
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  },
+  "light": {
+    "strength": {
+      "$value": 0.3
+    }
+  },
+  "glass": {
+    "fill": {
+      "$value": 0.5
+    },
+    "thick": {
+      "$value": 0.72
+    },
+    "card": {
+      "$value": 0.6
     }
   }
 }

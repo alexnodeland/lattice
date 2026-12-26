@@ -235,7 +235,7 @@ function Details({ record, reveal }: { record: LogRecord; reveal: LineReveal }) 
   return (
     <section
       aria-labelledby={`${base}-record`}
-      className="flex min-w-0 flex-col gap-3 rounded-(--card-radius) border border-line bg-surface p-4"
+      className="flex min-w-0 flex-col gap-3 rounded-(--card-radius) as-card p-4"
     >
       <Heading id={`${base}-record`} level={3} look="subsection">
         {moment(record.time_ns)}

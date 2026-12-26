@@ -4,7 +4,7 @@ import { Num } from "./num";
 
 /** The width, in px, of a figure as `Num` sets it, in the page's sans face. */
 async function widthOf(text: string, set?: string): Promise<number> {
-  await document.fonts.load('1em "Schibsted Grotesk"');
+  await document.fonts.load('1em "Geist"');
   const screen = await render(
     <span data-testid="figure" className="whitespace-pre text-4xl">
       {set === undefined ? <Num>{text}</Num> : <span className={set}>{text}</span>}
@@ -23,13 +23,10 @@ test("a figure's decimal point keeps its own width, so $60.40 is not set as $60 
   expect(withDecimals - withPoint).toBeLessThan(withPoint / 5);
 });
 
-test("the face's tabular set changes the decimal point, comma, colon and percent sign, and Num leaves them", async () => {
+test("whatever a face's tabular set does to a decimal point, comma, colon or percent sign, Num leaves them", async () => {
   for (const mark of [".", ",", ":", "%"]) {
-    const tabular = await widthOf(mark, "tabular-nums");
-    const plain = await widthOf(mark, "");
-    expect(tabular, `${mark} in the tabular set`).not.toBeCloseTo(plain, 0);
     // Alone, a mark has no digit run, so Num sets it as the face does by default.
-    expect(await widthOf(mark), mark).toBeCloseTo(plain, 1);
+    expect(await widthOf(mark), mark).toBeCloseTo(await widthOf(mark, ""), 1);
   }
 });
 

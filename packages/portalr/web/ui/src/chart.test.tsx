@@ -174,8 +174,9 @@ test("a tooltip is on the menus' surface, with each series' mark, name and align
     ".recharts-tooltip-wrapper [class*='--popover-shadow']",
   ) as HTMLElement;
   expect(card.textContent).toBe("2026-10-13Spend$30.00");
-  // The menus' surface: a border, a raised shadow and the surface's colour.
-  expect(getComputedStyle(card).borderTopWidth).toBe("1px");
+  // The menus' glass: its rim and its shadow, and no border.
+  expect(getComputedStyle(card).borderTopWidth).toBe("0px");
+  expect(getComputedStyle(card).boxShadow).toContain("inset");
   expect(card.querySelector("svg")).not.toBeNull();
   // Its digits are aligned and its point is not: the figures' digits are tabular, "." is not.
   const digits = [...card.querySelectorAll(".tabular-nums")].map((span) => span.textContent);

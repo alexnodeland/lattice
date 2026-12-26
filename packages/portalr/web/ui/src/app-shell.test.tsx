@@ -60,8 +60,11 @@ test("the bar stays at the top as the page scrolls, and what is scrolled to stop
   );
   window.scrollTo(0, 1000);
   const bar = document.querySelector("header") as HTMLElement;
-  expect(bar.getBoundingClientRect().top).toBe(0);
+  // It floats, a little below the window's edge (portalr ADR-0103).
+  const { top, bottom } = bar.getBoundingClientRect();
+  expect(top).toBeGreaterThan(0);
+  expect(top).toBeLessThan(16);
   const room = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
-  expect(room).toBeGreaterThanOrEqual(bar.getBoundingClientRect().height);
+  expect(room).toBeGreaterThanOrEqual(bottom);
   window.scrollTo(0, 0);
 });

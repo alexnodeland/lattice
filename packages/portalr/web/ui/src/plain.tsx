@@ -46,7 +46,7 @@ export function Plain({
   });
   return (
     <div className="min-h-dvh">
-      <header className="flex items-center justify-between gap-4 border-line border-b bg-surface px-4 py-2 sm:px-6">
+      <header className="flex items-center justify-between gap-4 as-glass m-2 rounded-full px-4 py-2">
         {link}
         {account}
       </header>

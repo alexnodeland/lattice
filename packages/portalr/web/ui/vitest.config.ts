@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
+import type { CDPSession, Page } from "playwright";
 import { configDefaults, defineConfig } from "vitest/config";
 import type { BrowserCommand } from "vitest/node";
 
@@ -73,6 +74,35 @@ const forcedColors: BrowserCommand<[active: boolean]> = async ({ page }, active)
   await page.emulateMedia({ forcedColors: active ? "active" : "none" });
 };
 
+/** Who asks for less transparency, by page: Chromium forgets what a session asked once it is gone. */
+const asking = new WeakMap<Page, CDPSession>();
+
+/**
+ * Ask for less transparency, as a system's setting does, or stop asking. Playwright has no option
+ * for it, so Chromium is told by a session of its own, with the scheme the page is in and the
+ * reduced motion every test has, which what it asks for would otherwise replace.
+ */
+const reduceTransparency: BrowserCommand<[reduce: boolean]> = async ({ page, context }, reduce) => {
+  const last = asking.get(page);
+  if (last) {
+    // What it asked replaced what the project asks of every test, so that is asked for again.
+    asking.delete(page);
+    await last.detach();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+  }
+  if (!reduce) return;
+  const dark = await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches);
+  const session = await context.newCDPSession(page);
+  asking.set(page, session);
+  await session.send("Emulation.setEmulatedMedia", {
+    features: [
+      { name: "prefers-color-scheme", value: dark ? "dark" : "light" },
+      { name: "prefers-reduced-motion", value: "reduce" },
+      { name: "prefers-reduced-transparency", value: "reduce" },
+    ],
+  });
+};
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   // Streamdown's `rehype-raw`, which portalr never passes it, is built as nothing (portalr ADR-0040),
@@ -106,7 +136,7 @@ export default defineConfig({
             headless: true,
             provider: playwright(),
             instances: [scheme("light"), scheme("dark")],
-            commands: { forcedColors, pointAt, pointerAway, reduceMotion },
+            commands: { forcedColors, pointAt, pointerAway, reduceMotion, reduceTransparency },
           },
         },
       },

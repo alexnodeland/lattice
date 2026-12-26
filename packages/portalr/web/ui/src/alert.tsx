@@ -39,7 +39,7 @@ export function Alert({
     <div
       role={live ? role : "note"}
       className={cn(
-        "flex items-start gap-2 rounded-(--alert-radius) border border-line bg-surface px-(--alert-pad-x) py-(--alert-pad-y) text-fg text-sm",
+        "flex items-start gap-2 rounded-(--alert-radius) as-card px-(--alert-pad-x) py-(--alert-pad-y) text-fg text-sm",
         className,
       )}
     >

@@ -298,7 +298,9 @@ export function useLabels(ref: RefObject<HTMLElement | null>, names: readonly st
         return kept === letters.length ? name : `${letters.slice(0, kept).join("")}…`;
       };
       const widest = Math.max(...key.split("\n").map((name) => width(fit(name))));
-      setLabels({ room: LABELS_OFFSET + Math.ceil(widest), fit });
+      // A pixel over: a label drawn may be a hair wider than the canvas measures it, and one flush
+      // with the drawing's edge would be cut there.
+      setLabels({ room: LABELS_OFFSET + Math.ceil(widest) + 1, fit });
     };
     measure();
     void document.fonts?.ready.then(measure);

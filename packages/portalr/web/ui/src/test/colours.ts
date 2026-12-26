@@ -13,6 +13,18 @@ export function token(name: string, within: Element = document.body): string {
 }
 
 /**
+ * A film of colour as it is seen on what is under it, itself opaque: the washes, the cards and the
+ * bars are translucent (portalr ADR-0103), and a contrast is only a fact once both colours are whole.
+ */
+export function over(film: string, under: string): string {
+  const [, share = "1"] = /[,/]\s*([\d.]+)\s*\)$/.exec(film.replace(/^rgb\(.*/, "")) ?? [];
+  const scale = film.startsWith("color(srgb") ? 1 : 255;
+  const top = (film.match(/[\d.]+/g) ?? []).slice(0, 3).map((part) => Number(part) / scale);
+  const seen = channels(under).map((c, at) => c + ((top[at] ?? 0) - c) * Number(share));
+  return `color(srgb ${seen.join(" ")})`;
+}
+
+/**
  * A computed colour's channels, 0 to 1: `rgb()` counts to 255, and a mix's `color(srgb …)` to 1.
  * Anything else, a colour with alpha, or in another space, such as `lab()` or `oklch()`, throws,
  * where reading its numbers as sRGB would only give a wrong answer.

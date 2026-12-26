@@ -41,7 +41,10 @@ test("the tab bar sits at the window's foot, named, its proposals counted, and a
   );
   const bar = document.querySelector("[data-tab-bar]") as HTMLElement;
   expect(bar.checkVisibility()).toBe(true);
-  expect(Math.round(bar.getBoundingClientRect().bottom)).toBe(window.innerHeight);
+  // It floats, a little above the window's foot (portalr ADR-0103).
+  const { bottom } = bar.getBoundingClientRect();
+  expect(bottom).toBeLessThan(window.innerHeight);
+  expect(bottom).toBeGreaterThan(window.innerHeight - 16);
   await expect
     .element(
       screen

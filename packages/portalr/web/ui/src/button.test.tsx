@@ -2,27 +2,27 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Button, ButtonLink } from "./button";
-import { contrast, token } from "./test/colours";
+import { contrast, over, token } from "./test/colours";
 
 test("a primary button is set in the working colour, readably", async () => {
   const screen = await render(<Button>Accept</Button>);
   const button = screen.getByRole("button", { name: "Accept" }).element();
   const style = getComputedStyle(button);
-  expect(style.backgroundColor).toBe(token("accent"));
+  expect(style.backgroundColor).toBe(token("accent-fill"));
   expect(contrast(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
 });
 
-test("a secondary button sits on the surface", async () => {
+test("a secondary button is a card", async () => {
   const screen = await render(<Button variant="secondary">Reject</Button>);
   const button = screen.getByRole("button", { name: "Reject" }).element();
-  expect(getComputedStyle(button).backgroundColor).toBe(token("surface"));
+  expect(getComputedStyle(button).backgroundColor).toBe(token("card"));
 });
 
 test("a caller's classes override the button's own", async () => {
   const screen = await render(<Button className="bg-surface">Later</Button>);
   const button = screen.getByRole("button", { name: "Later" }).element();
   expect(button.classList).toContain("bg-surface");
-  expect(button.classList).not.toContain("bg-accent");
+  expect(button.classList).not.toContain("bg-fill");
 });
 
 test("a button reached by the keyboard shows the focus ring", async () => {
@@ -48,12 +48,11 @@ test("a button is pressed, unless it is disabled", async () => {
   expect(press).toHaveBeenCalledOnce();
 });
 
-test("a secondary button's outline is lighter than a field's edge: its words are its cue", async () => {
+test("a secondary button has a card's shadow and no outline: its words are its cue", async () => {
   const screen = await render(<Button variant="secondary">Deny</Button>);
   const style = getComputedStyle(screen.getByRole("button", { name: "Deny" }).element());
-  // The outline is the edge at a little over half its strength (portalr ADR-0081), still seen.
-  expect(style.borderTopColor).toBe(token("outline"));
-  expect(contrast(style.borderTopColor, token("paper"))).toBeGreaterThanOrEqual(1.5);
+  expect(style.borderTopColor).toBe("rgba(0, 0, 0, 0)");
+  expect(style.boxShadow).not.toBe("none");
   expect(contrast(token("edge"), token("paper"))).toBeGreaterThanOrEqual(3); // a field keeps it
 });
 
@@ -86,7 +85,8 @@ test("a disabled button is visibly so: a muted fill, the cursor that says so, it
     expect(style.cursor, name).toBe("not-allowed");
     expect(style.backgroundColor, name).toBe(token("line"));
     expect(style.color, name).toBe(token("muted"));
-    expect(contrast(style.color, style.backgroundColor), name).toBeGreaterThanOrEqual(4.5);
+    const seen = over(style.backgroundColor, token("paper"));
+    expect(contrast(style.color, seen), name).toBeGreaterThanOrEqual(4.5);
   }
 });
 
@@ -137,7 +137,8 @@ test("a pressed toggle takes the wash, in the working colour", async () => {
   const style = getComputedStyle(screen.getByRole("button", { name: "Helpful" }).element());
   expect(style.backgroundColor).toBe(token("wash"));
   expect(style.color).toBe(token("accent"));
-  expect(contrast(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  const seen = over(style.backgroundColor, token("surface"));
+  expect(contrast(style.color, seen)).toBeGreaterThanOrEqual(4.5);
 });
 
 test("a button changes colour at once when motion is reduced", async () => {
@@ -206,7 +207,7 @@ test("a pending button can't be pressed again, looks disabled, and keeps the foc
   expect(document.activeElement).toBe(button.element());
 });
 
-test("a link in a button's look stays a link: an anchor with its href, no button role, the button's edge", async () => {
+test("a link in a button's look stays a link: an anchor with its href, no button role, the button's fill", async () => {
   const screen = await render(
     <ButtonLink href="#threads" variant="secondary">
       All threads
@@ -216,7 +217,7 @@ test("a link in a button's look stays a link: an anchor with its href, no button
   expect(link.tagName).toBe("A");
   expect(link.getAttribute("href")).toBe("#threads");
   expect(link.getAttribute("role")).toBeNull();
-  expect(getComputedStyle(link).borderTopColor).toBe(token("outline"));
+  expect(getComputedStyle(link).backgroundColor).toBe(token("card"));
   expect(getComputedStyle(link).textDecorationLine).toBe("none");
 });
 

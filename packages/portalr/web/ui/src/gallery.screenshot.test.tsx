@@ -22,8 +22,8 @@ async function shown(width: number, height: number, dialog = false) {
     </>,
   );
   await Promise.all([
-    document.fonts.load('1em "Schibsted Grotesk"'),
-    document.fonts.load('italic 1em "Schibsted Grotesk"'),
+    document.fonts.load('1em "Geist"'),
+    document.fonts.load('italic 1em "Geist"'),
     document.fonts.load('1em "Fragment Mono"'),
   ]);
   return screen;
@@ -79,7 +79,7 @@ test("admin's frame, with Home's cards in their states", async () => {
   onTestFinished(() => page.viewport(414, 896));
   await render(<AdminGallery />);
   await Promise.all([
-    document.fonts.load('1em "Schibsted Grotesk"'),
+    document.fonts.load('1em "Geist"'),
     document.fonts.load('1em "Fragment Mono"'),
   ]);
   await matches("gallery-admin");

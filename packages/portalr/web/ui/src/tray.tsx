@@ -138,7 +138,12 @@ export function Tray({
         {present && `${waiting.length} waiting for you`}
       </span>
       {present && (
-        <section aria-label="Waiting for you" className="min-w-0">
+        <section
+          aria-label="Waiting for you"
+          // The glass is the tray's own, not each card's: its body fades at its edges, and a mask keeps
+          // what is in it from blurring what is behind it.
+          className="as-glass-thick as-held mb-2 min-w-0 overflow-hidden rounded-(--question-radius)"
+        >
           {/* The same tree as one comes and another, so what the reader is at is neither remounted nor
               hidden: the line that counts them is no part of it while there is one. */}
           <Disclosure
@@ -147,7 +152,7 @@ export function Tray({
             onOpenChange={setOpened}
             triggerClassName={
               several
-                ? "mb-2 min-h-11 items-center rounded-(--card-radius) border border-line bg-surface px-3 text-sm"
+                ? "mb-2 min-h-11 items-center rounded-(--card-radius) as-card px-3 text-sm"
                 : "!hidden"
             }
             panelClassName="data-open:pt-0"

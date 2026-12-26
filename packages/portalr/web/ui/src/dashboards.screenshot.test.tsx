@@ -46,10 +46,7 @@ async function shown(width: number, colourBlind = false, off = false) {
   }
   await render(<Dashboard off={off} />);
   await commands.pointerAway();
-  await Promise.all([
-    document.fonts.load('1em "Schibsted Grotesk"'),
-    document.fonts.load('600 1em "Schibsted Grotesk"'),
-  ]);
+  await Promise.all([document.fonts.load('1em "Geist"'), document.fonts.load('600 1em "Geist"')]);
   await document.fonts.ready;
   // The bar chart names its series at their last bars once its labels are measured; with
   // dashboards off, there is no chart, and its figures are open.

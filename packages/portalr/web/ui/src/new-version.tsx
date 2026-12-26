@@ -143,7 +143,7 @@ export function NewVersion({
 }) {
   const name = useUiName(ui);
   return (
-    <div className="pointer-events-auto mx-auto flex max-w-(--notice-width) flex-wrap items-center gap-3 rounded-(--notice-radius) border border-line bg-surface p-(--notice-pad) text-fg text-sm shadow-(--notice-shadow)">
+    <div className="pointer-events-auto mx-auto flex max-w-(--notice-width) flex-wrap items-center gap-3 as-glass-thick rounded-(--notice-radius) p-(--notice-pad) text-fg text-sm [--lift:var(--notice-shadow)]">
       <Icon icon={glyphs.refreshCw} className="size-4 shrink-0" />
       <p className="min-w-0 flex-1">
         {stale

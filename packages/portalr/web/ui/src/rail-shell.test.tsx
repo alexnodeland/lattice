@@ -157,8 +157,9 @@ test("from 1024 pixels, the rail stays in the window while the page scrolls past
   window.scrollTo(0, document.documentElement.scrollHeight);
   const rail = (document.querySelector("header") as HTMLElement).getBoundingClientRect();
   expect(window.scrollY).toBeGreaterThan(0);
-  expect(rail.top).toBe(0);
-  expect(rail.bottom).toBeCloseTo(window.innerHeight, 0);
+  // It floats: as far from the window's foot as from its head (portalr ADR-0103).
+  expect(rail.top).toBeGreaterThan(0);
+  expect(rail.bottom).toBeCloseTo(window.innerHeight - rail.top, 0);
   window.scrollTo(0, 0);
 });
 
@@ -187,10 +188,12 @@ test("from 1024 pixels, a focused skip link moves the rail down by its bar, and 
   await userEvent.tab();
   const bar = (document.activeElement as HTMLElement).getBoundingClientRect().height;
   const header = document.querySelector("header") as HTMLElement;
-  expect(header.getBoundingClientRect().top).toBeCloseTo(bar, 0);
-  expect(header.getBoundingClientRect().bottom).toBeCloseTo(window.innerHeight + bar, 0);
+  const { top, bottom } = header.getBoundingClientRect();
   window.scrollTo(0, 200);
-  expect(header.getBoundingClientRect().top).toBe(0);
+  const pinned = header.getBoundingClientRect();
+  expect(top - pinned.top).toBeCloseTo(bar, 0);
+  expect(bottom - pinned.bottom).toBeCloseTo(bar, 0);
+  expect(pinned.bottom).toBeCloseTo(window.innerHeight - pinned.top, 0);
   window.scrollTo(0, 0);
 });
 

@@ -74,7 +74,7 @@ test("a box on its own is named by the label around it, toggled by Space, and ri
   expect(getComputedStyle(box.element()).outlineColor).toBe(token("focus"));
   await userEvent.keyboard(" ");
   await expect.element(box).toBeChecked();
-  expect(getComputedStyle(box.element()).backgroundColor).toBe(token("accent"));
+  expect(getComputedStyle(box.element()).backgroundColor).toBe(token("accent-fill"));
 });
 
 test("a choice that can't be changed says why, and the rest still change", async () => {

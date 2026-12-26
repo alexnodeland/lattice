@@ -463,7 +463,7 @@ function Chat() {
       // dock in the flow under it, so Deny and Approve are never off screen or covered (ADR-0087).
       className={
         request.kind === "approval" && !split
-          ? "sticky bottom-0 z-10 rounded-(--card-radius) shadow-(--dialog-shadow) outline-none"
+          ? "as-afloat sticky bottom-0 z-10 rounded-(--card-radius) outline-none"
           : "outline-none"
       }
     >
@@ -862,7 +862,7 @@ function Chat() {
           </ul>
         )}
         {approvals.length > 0 && (
-          <div className="sticky bottom-0 mt-auto ms-auto flex w-full max-w-md flex-col gap-2 shadow-(--dialog-shadow)">
+          <div className="sticky bottom-0 mt-auto ms-auto flex w-full max-w-md as-afloat flex-col gap-2">
             {approvals.map(({ run, request }) => asked(run, request, undefined))}
           </div>
         )}

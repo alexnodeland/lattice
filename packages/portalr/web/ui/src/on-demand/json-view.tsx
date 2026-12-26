@@ -231,7 +231,7 @@ function Block({
 }) {
   const label = language || "code";
   return (
-    <div className="mt-1 flex min-w-0 flex-col rounded-(--code-block-radius) border border-line bg-surface">
+    <div className="mt-1 flex min-w-0 flex-col rounded-(--code-block-radius) as-card">
       {language !== null && (
         <div className="flex items-center justify-between gap-2 border-line border-b py-1 pr-1 pl-3">
           <span className="font-mono text-muted text-xs">{label}</span>

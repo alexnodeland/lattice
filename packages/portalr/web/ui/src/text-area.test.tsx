@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { contrast, token } from "./test/colours";
+import { contrast, over, token } from "./test/colours";
 import { TextArea } from "./text-area";
 
 test("a text area is named by its label, takes lines, and is four lines tall unless said", async () => {
@@ -45,5 +45,6 @@ test("disabled, it can't be typed in, and keeps its words readable", async () =>
   const area = screen.getByRole("textbox", { name: "Notes" });
   await expect.element(area).toBeDisabled();
   const style = getComputedStyle(area.element());
-  expect(contrast(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  const seen = over(style.backgroundColor, token("surface"));
+  expect(contrast(style.color, seen)).toBeGreaterThanOrEqual(4.5);
 });

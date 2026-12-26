@@ -33,6 +33,7 @@ from artifactr.agent import (
     function_model,
 )
 from artifactr.agent.capability import _told
+from artifactr.agent.runner import _requests_used
 from artifactr.core import (
     Actor,
     AnswerDeferred,
@@ -397,6 +398,12 @@ async def test_the_requests_before_a_pause_are_found_however_far_back_the_log_go
     await runner.aclose()
     assert len(script.requests) == 4, "read in pages of two, the two before the pause still count"
     assert [e.limit for e in await _ends(ws, thread)] == [4]
+
+
+async def test_a_run_whose_start_the_log_doesnt_hold_has_no_requests_before_its_pause() -> None:
+    ws = await _workspace(4)
+    thread = await ws.create_thread("Launch")
+    assert await _requests_used(ws, thread.id, "run_unknown") == 0
 
 
 async def test_requests_that_cant_be_counted_are_none_and_never_fail_the_turn(

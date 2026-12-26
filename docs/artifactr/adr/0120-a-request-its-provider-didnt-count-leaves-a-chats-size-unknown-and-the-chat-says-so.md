@@ -1,6 +1,6 @@
 # ADR-0120: A request its provider didn't count leaves a chat's size unknown, and the chat says so
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 
@@ -8,7 +8,7 @@ What a chat does when its model answers and doesn't say how many tokens the requ
 
 ## Context
 
-Some providers leave `usage` out of a streamed answer, and a local server does unless the request asks for it. lattice's requests do ask, and stackr's gateway passes that on, so this is a server, or another gateway, that answers without one all the same. artifactr recorded such a request with 0 input tokens and took that for a count. The chat then said it was 0% full however long it was, never compacted by itself, and nothing said why. Treating 0 as "not measured" alone would not do: the portal would say "Nothing has been sent to a model yet" in a chat of many turns, and the read, which looks back through the log for the last count, would go through the whole log: 16 pages instead of 1 for a chat of 1,000 turns.
+Some servers leave `usage` out of a streamed answer, though lattice's requests ask for it. This is about an application that talks to such a server directly, or through a gateway that passes on what it gets. LiteLLM, which stackr runs, doesn't: where a server sends no count it puts in one of its own, which artifactr can't tell from a real one ([#1880](https://github.com/alexnodeland/lattice/issues/1880)). artifactr recorded such a request with 0 input tokens and took that for a count. The chat then said it was 0% full however long it was, never compacted by itself, and nothing said why. Treating 0 as "not measured" alone would not do: the portal would say "Nothing has been sent to a model yet" in a chat of many turns, and the read, which looks back through the log for the last count, would go through the whole log: 16 pages instead of 1 for a chat of 1,000 turns.
 
 ## Decision
 
@@ -38,7 +38,7 @@ The size isn't known, and the chat says that.
 
 ## Trade-off analysis
 
-A chat that never compacts by itself may fill up and fail a turn, as before ADR-0114. That is what the sentence says, and the guides say how to make the provider count. An unknown size is honest; an estimate that compacts at the wrong time costs the prompt cache and the person's trust.
+A chat that never compacts by itself may fill up and fail a turn, as before ADR-0114. That is what the sentence says, and the guides say which servers count. An unknown size is honest; an estimate that compacts at the wrong time costs the prompt cache and the person's trust.
 
 ## Consequences
 
@@ -46,8 +46,11 @@ A chat that never compacts by itself may fill up and fail a turn, as before ADR-
 - The context read's `basis` has a fourth value; the client's types are regenerated.
 - `compaction_due`, `full_for`, `takes_more` and `would_compact` give no decision for an uncounted chat, each held by a test.
 
+- **It holds until there is a right count for such a server, which is what the owner wants in the end** ([#1880](https://github.com/alexnodeland/lattice/issues/1880)). Through LiteLLM the size is the gateway's own count, made with a default tokenizer over the messages, without the tools. It was close for English, about twice the model's for Japanese, and 16 where the model counted 583 for a short message with a long tool description.
+
 ## Action items
 
 1. [x] lattice-core's basis, artifactr's `thread_usage`, and the read stopping at the run.
 2. [x] The portal's words.
 3. [x] The guides.
+4. [ ] A right count for a server that sends none (#1880).

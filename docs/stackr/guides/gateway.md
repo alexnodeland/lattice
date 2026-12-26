@@ -43,9 +43,7 @@ An application from the template treats a local model differently in two ways: i
 
 ### Getting a count from a local model
 
-A chat's size is what its model's requests say they used ([artifactr ADR-0108](../../artifactr/adr/0108-what-a-model-holds-and-how-full-a-chat-is.md)). A server that leaves the count out of a streamed answer leaves the chat's size unknown: the portal says so, and the chat isn't compacted by itself ([artifactr ADR-0120](../../artifactr/adr/0120-a-request-its-provider-didnt-count-leaves-a-chats-size-unknown-and-the-chat-says-so.md)).
-
-Nothing has to be set for it here. The libraries ask for the count with every streamed request (`stream_options.include_usage`), and this gateway asks the server and passes the answer on. These servers answer it:
+A chat's size is what its model's requests say they used ([artifactr ADR-0108](../../artifactr/adr/0108-what-a-model-holds-and-how-full-a-chat-is.md)). Nothing has to be set for it here: the libraries ask for the count with every streamed request (`stream_options.include_usage`), and this gateway asks the server and passes the answer on. These servers answer it:
 
 | Server | Known from |
 |---|---|
@@ -54,7 +52,9 @@ Nothing has to be set for it here. The libraries ask for the count with every st
 | vLLM | [Its page on usage](https://docs.vllm.ai/en/stable/features/per_request_metrics/). `--enable-force-include-usage` makes it count for clients that don't ask |
 | llama.cpp's server | [Its source](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-task.cpp), as its README doesn't mention it |
 
-If the portal says that a model didn't count, ask its server directly: send a streamed request of a few tokens with `"stream_options": {"include_usage": true}`, and look for `usage` in the last chunk before `data: [DONE]`.
+For a server that sends no count, the gateway puts in one of its own. It leaves out the tools, and may be twice the real one in some languages, so a chat may be compacted too early or fill up without a warning ([#1880](https://github.com/alexnodeland/lattice/issues/1880)). To see whether a server counts, ask it directly and not through the gateway: send a streamed request of a few tokens with `"stream_options": {"include_usage": true}`, and look for `usage` in the last chunk before `data: [DONE]`.
+
+An application that uses such a server without this gateway has no count at all. Its chats say that their size isn't known, and aren't compacted by themselves ([artifactr ADR-0120](../../artifactr/adr/0120-a-request-its-provider-didnt-count-leaves-a-chats-size-unknown-and-the-chat-says-so.md)).
 
 ### An upstream gateway
 

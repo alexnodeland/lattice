@@ -27,18 +27,23 @@ export function Rows({ label, children }: { label: string; children: ReactNode }
  * what it is doing or what can be done to it, against the row's end, in a column no wider than
  * half the row. Where the row is narrow, its end goes under its meta, so a long end never squeezes
  * its name. Its `RowLink`, if its name is one, is the whole row's target, which the kit's chevron
- * at the row's end says; what is at its end stays its own target, above it.
+ * at the row's end says; what is at its end stays its own target, above it. A small menu goes in
+ * the row's top `corner` instead, at every width and in the chevron's place, so it is in line from
+ * row to row and never takes a line of its own.
  */
 export function Row({
   name,
   meta,
   end,
+  corner,
   ...props
 }: Omit<ComponentProps<"li">, "className" | "children"> & {
   name: ReactNode;
   meta?: ReactNode;
   end?: ReactNode;
+  corner?: ReactNode;
 }) {
+  const said = <div className="min-w-0 break-words">{name}</div>;
   return (
     <li
       className={cn(
@@ -47,25 +52,34 @@ export function Row({
         // keeps its column at every width, so it never wraps under the name.
         end
           ? "grid-cols-1 sm:grid-cols-[minmax(0,1fr)_fit-content(50%)]"
-          : "grid-cols-[minmax(0,1fr)_auto]",
+          : !corner && "grid-cols-[minmax(0,1fr)_auto]",
         FEEDBACK,
       )}
       {...props}
     >
       <div className="flex min-w-0 flex-col gap-(--list-row-line-gap)">
-        <div className="min-w-0 break-words">{name}</div>
+        {corner ? (
+          <div className="flex items-start justify-between gap-3">
+            {said}
+            <div className="relative z-10 -my-2 -me-2 min-w-0">{corner}</div>
+          </div>
+        ) : (
+          said
+        )}
         {meta && <div className="min-w-0 break-words text-muted">{meta}</div>}
       </div>
-      <div className="relative z-10 flex flex-wrap items-center gap-x-3 gap-y-1 sm:justify-end">
-        {end}
-        {/* Where the row's name is a link and nothing else is at its end, the chevron says it opens. */}
-        {!end && (
-          <Icon
-            icon={glyphs.chevronRight}
-            className="hidden text-muted group-has-[a]:block group-has-[a:hover]:text-accent"
-          />
-        )}
-      </div>
+      {(end || !corner) && (
+        <div className="relative z-10 flex flex-wrap items-center gap-x-3 gap-y-1 sm:justify-end">
+          {end}
+          {/* Where the row's name is a link and nothing else is at its end, the chevron says it opens. */}
+          {!end && (
+            <Icon
+              icon={glyphs.chevronRight}
+              className="hidden text-muted group-has-[a]:block group-has-[a:hover]:text-accent"
+            />
+          )}
+        </div>
+      )}
     </li>
   );
 }

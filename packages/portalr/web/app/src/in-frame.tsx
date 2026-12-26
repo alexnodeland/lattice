@@ -53,7 +53,15 @@ function Unread({ error }: ErrorComponentProps) {
       <NotFound
         title="You can't see this page"
         action={
-          <ButtonLink render={<Link to="/t/$tenant/w/$workspace" params={{ tenant, workspace }} />}>
+          <ButtonLink
+            render={
+              <Link
+                to="/t/$tenant/w/$workspace"
+                params={{ tenant, workspace }}
+                activeOptions={{ exact: true }}
+              />
+            }
+          >
             The workspace's Home
           </ButtonLink>
         }

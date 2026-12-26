@@ -34,6 +34,9 @@ test("an artifact that isn't there: its heading takes the focus, and the way on 
   await expect
     .element(screen.getByRole("link", { name: "All files" }))
     .toHaveAttribute("href", "/t/acme/w/notes/artifacts");
+  await expect
+    .element(screen.getByRole("link", { name: "All files" }))
+    .not.toHaveAttribute("aria-current");
 });
 
 test("a rule that isn't there: its heading takes the focus, and the way on is all rules", async () => {
@@ -43,6 +46,9 @@ test("a rule that isn't there: its heading takes the focus, and the way on is al
   await expect
     .element(screen.getByRole("link", { name: "All automations" }))
     .toHaveAttribute("href", "/t/acme/w/notes/rules");
+  await expect
+    .element(screen.getByRole("link", { name: "All automations" }))
+    .not.toHaveAttribute("aria-current");
 });
 
 test("a read that fails outside the frame says what went wrong, and offers to start again", async () => {
@@ -93,6 +99,9 @@ test("a page that isn't there in a workspace is not found inside its frame", asy
   await expect
     .element(screen.getByRole("link", { name: "The workspace's Home" }))
     .toHaveAttribute("href", "/t/acme/w/notes");
+  await expect
+    .element(screen.getByRole("link", { name: "The workspace's Home" }))
+    .not.toHaveAttribute("aria-current");
 });
 
 test("an address under a tenant with no page is not found on a plain page", async () => {

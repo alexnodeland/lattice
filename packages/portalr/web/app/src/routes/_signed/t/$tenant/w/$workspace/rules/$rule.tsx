@@ -212,7 +212,13 @@ function NotFound() {
       title="Automation not found"
       action={
         <ButtonLink
-          render={<Link to="/t/$tenant/w/$workspace/rules" params={{ tenant, workspace }} />}
+          render={
+            <Link
+              to="/t/$tenant/w/$workspace/rules"
+              params={{ tenant, workspace }}
+              activeOptions={{ exact: true }}
+            />
+          }
         >
           All automations
         </ButtonLink>

@@ -142,7 +142,9 @@ test("a page the reader may not see says so in its frame, with a way on, and the
   expect(router.state.location.pathname).toBe("/t/acme/w/notes/artifacts");
   await places.getByRole("link", { name: "Automations" }).click();
   await expect.element(heading).toBeVisible();
-  await screen.getByRole("link", { name: "The workspace's Home" }).click();
+  const home = screen.getByRole("link", { name: "The workspace's Home" });
+  await expect.element(home).not.toHaveAttribute("aria-current");
+  await home.click();
   await expect.poll(() => router.state.location.pathname).toBe("/t/acme/w/notes");
 });
 

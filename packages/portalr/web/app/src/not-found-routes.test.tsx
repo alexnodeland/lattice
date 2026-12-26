@@ -47,9 +47,9 @@ test("a rule that isn't there: its heading takes the focus, and the way on is al
 
 test("a read that fails outside the frame says what went wrong, and offers to start again", async () => {
   const { screen } = await open(
-    "/t/acme/w/notes/rules/rul_broken",
+    "/t/acme/approvals/apr_broken",
     serving((path) =>
-      path.includes("rul_broken") ? new Response("down", { status: 500 }) : undefined,
+      path.includes("apr_broken") ? new Response("down", { status: 500 }) : undefined,
     ),
   );
   await expect.element(screen.getByRole("heading", { name: "Something went wrong" })).toBeVisible();

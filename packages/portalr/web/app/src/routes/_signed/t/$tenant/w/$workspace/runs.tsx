@@ -1,7 +1,6 @@
 import { allowedIn, filedBy, thumbs, useMe, workspaceOf } from "@portalr/client";
 import {
   Ago,
-  ButtonLink,
   CommandButton,
   PageHeader,
   RuleRunStatus,
@@ -15,6 +14,7 @@ import {
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo } from "react";
+import { AutomationsSwitch } from "../../../../../../automations-switch";
 import {
   Connection,
   useAutomation,
@@ -34,8 +34,8 @@ const ACTIONS = [
 ] as const;
 
 /**
- * The workspace's runs: artifactr's turns, each with its thread, and reflexr's rule runs, the
- * dead-lettered marked, newest first. Each offers what its library does with a run, where grantr
+ * The workspace's runs: reflexr's rule runs, the dead-lettered marked, then artifactr's turns, each
+ * with its thread, newest first. Each offers what its library does with a run, where grantr
  * allows: a running turn stops (artifactr can stop no other); a rule run retries, is skipped or is
  * cancelled, by its status, a queued one only cancelled. A rule run links to the tracker items its
  * chain filed, and to those whose changes fired it (lattice RFC-0004).
@@ -186,36 +186,8 @@ function Runs() {
       <i hidden data-portalr-replay="allow" />
       <PageHeader
         title="Runs"
-        actions={
-          <ButtonLink
-            variant="ghost"
-            render={<Link to="/t/$tenant/w/$workspace/rules" params={{ tenant, workspace }} />}
-          >
-            Automations
-          </ButtonLink>
-        }
+        actions={<AutomationsSwitch tenant={tenant} workspace={workspace} />}
       />
-      <div className="flex flex-col gap-3">
-        <SectionTitle>The agent's turns</SectionTitle>
-        <Connection
-          snapshot={turns}
-          onReconnect={artifactr.reconnect}
-          waiting="the workspace's turns"
-        />
-        <RunList
-          caption="Turns"
-          title="Chat"
-          runs={turnParts}
-          started
-          attempts={false}
-          feedback={turnFeedback}
-          empty={
-            turns.status === "live"
-              ? { title: "No turns yet", body: "The agent's turns in a chat are listed here." }
-              : undefined
-          }
-        />
-      </div>
       <div className="flex flex-col gap-3">
         <SectionTitle>Automations' runs</SectionTitle>
         <Connection
@@ -235,6 +207,27 @@ function Runs() {
                   title: "No automation runs yet",
                   body: "An automation's runs are listed here as it fires.",
                 }
+              : undefined
+          }
+        />
+      </div>
+      <div className="flex flex-col gap-3">
+        <SectionTitle>The agent's turns</SectionTitle>
+        <Connection
+          snapshot={turns}
+          onReconnect={artifactr.reconnect}
+          waiting="the workspace's turns"
+        />
+        <RunList
+          caption="Turns"
+          title="Chat"
+          runs={turnParts}
+          started
+          attempts={false}
+          feedback={turnFeedback}
+          empty={
+            turns.status === "live"
+              ? { title: "No turns yet", body: "The agent's turns in a chat are listed here." }
               : undefined
           }
         />

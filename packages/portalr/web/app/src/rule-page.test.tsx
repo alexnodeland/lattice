@@ -1,7 +1,7 @@
 /**
  * A rule's page reads as a person reads a rule, the pipeline it runs, stage by stage, with its JSON
- * folded beneath, or, for a stored rule one may change, in the field that edits it (portalr
- * ADR-0017, ADR-0085).
+ * folded beneath, or, for a stored rule one may change, in the field that edits it, folded too; and
+ * how many events it couldn't handle (portalr ADR-0017, ADR-0085, ADR-0113).
  */
 
 import { afterEach, expect, test, vi } from "vitest";
@@ -66,7 +66,7 @@ test("a rule of another shape shows that part as JSON, in its place, and the def
   await expect.element(screen.getByText("Enabled", { exact: true })).toBeVisible();
 });
 
-test("a stored rule shows its pipeline above the field that edits its JSON", async () => {
+test("a stored rule shows its pipeline above the field that edits its JSON, folded", async () => {
   const stored = async (request: Request, path: string) => {
     if (path === "/grantr/v1/checks") {
       const asked: unknown[] = await request.json();
@@ -82,9 +82,43 @@ test("a stored rule shows its pipeline above the field that edits its JSON", asy
   const { screen } = await open("/t/acme/w/notes/rules/triage", stored);
   await expect.element(screen.getByText("per ticket")).toBeVisible();
   const field = screen.getByRole("textbox", { name: "Automation, as reflexr's JSON" });
+  // Folded until asked, under what it does.
+  await expect.element(screen.getByRole("button", { name: "Archive" })).toBeVisible();
+  expect(field.elements()).toHaveLength(0);
+  await screen.getByRole("button", { name: "Edit its JSON…" }).click();
   await expect.element(field).toBeVisible();
   const pipeline = screen.getByRole("list", { name: "The automation, stage by stage" }).element();
   expect(
     pipeline.compareDocumentPosition(field.element()) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
+});
+
+test("how many events it couldn't handle is said, and never why, which may hold what someone wrote", async () => {
+  const serve = serving({ triage: TRIAGE });
+  const asked: string[] = [];
+  let unread = 2;
+  const { screen, queryClient } = await open(
+    "/t/acme/w/notes/rules/triage",
+    async (request, path) => {
+      asked.push(path);
+      return path === "/reflexr/v1/workspaces/notes/rules"
+        ? Response.json([
+            { rule: "other", dead_letters: 9 },
+            { rule: "triage", dead_letters: unread },
+          ])
+        : serve(request, path);
+    },
+  );
+  await expect
+    .element(screen.getByText("It couldn't handle 2 events, so it did nothing about them."))
+    .toBeVisible();
+  unread = 1;
+  await queryClient.invalidateQueries();
+  await expect
+    .element(screen.getByText("It couldn't handle 1 event, so it did nothing about it."))
+    .toBeVisible();
+  unread = 0;
+  await queryClient.invalidateQueries();
+  await expect.poll(() => screen.getByText(/couldn't handle/).elements().length).toBe(0);
+  expect(asked.filter((path) => path.includes("dead-letters"))).toEqual([]);
 });

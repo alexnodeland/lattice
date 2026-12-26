@@ -4,6 +4,7 @@ import {
   Button,
   ButtonLink,
   ConfirmDialog,
+  Disclosure,
   NotFound as NotFoundPage,
   PageHeader,
   RulePipeline,
@@ -11,10 +12,10 @@ import {
   StatusBadge,
   TextField,
 } from "@portalr/ui";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { useActionState, useMemo, useState } from "react";
-import { read } from "../../../../../../../rules";
+import { events, read } from "../../../../../../../rules";
 
 const ACTIONS = ["reflexr:update_rule", "reflexr:archive_rule"] as const;
 
@@ -74,6 +75,9 @@ function RulePage() {
   // Read again as the log says the rule changed (`WorkspaceStreams`).
   const { data: held } = useSuspenseQuery(queries.reflexr.rule(tenant, workspace, name));
   const current = held.version ?? 0;
+  // How many events it couldn't handle is in the list's word on it, said once that is read.
+  const { data: rules } = useQuery(queries.reflexr.rules(tenant, workspace));
+  const unread = rules?.find((status) => status.rule === name)?.dead_letters ?? 0;
 
   // The field is held here, not by the form, which a sent action resets; and the version its
   // text was opened at, or last saved or loaded as, which a change says it replaces.
@@ -148,41 +152,51 @@ function RulePage() {
       <StatusBadge tone={held.rule.enabled === false ? "stopped" : "done"} className="self-start">
         {held.rule.enabled === false ? "Disabled" : "Enabled"}
       </StatusBadge>
+      {/* Never why: an error may hold what someone wrote (portalr ADR-0032, ADR-0113). */}
+      {unread > 0 && (
+        <p className="text-muted text-sm">
+          It couldn't handle {events(unread)}, so it did nothing about{" "}
+          {unread === 1 ? "it" : "them"}.
+        </p>
+      )}
       {/* What it is for and does, as the pipeline it runs: above its JSON, folded, or the field
           that edits it (portalr ADR-0017). */}
       {stored && allowed.has("reflexr:update_rule") ? (
         <>
           <RulePipeline rule={held.rule as Record<string, unknown>} />
-          <form aria-label="Edit the automation" className="flex flex-col gap-2" action={save}>
-            {current > base && (
-              <Alert tone="info">
-                <span className="flex flex-wrap items-center gap-2">
-                  Version {current} was saved since you opened this.
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      setText(shown(held.rule));
-                      setBase(current);
-                    }}
-                  >
-                    Load version {current}
-                  </Button>
-                </span>
-              </Alert>
-            )}
-            <TextField
-              label="Automation, as reflexr's JSON"
-              value={text}
-              onValueChange={setText}
-              error={refused}
-              render={<textarea rows={20} wrap="off" className="font-mono" spellCheck={false} />}
-              required
-            />
-            <Button type="submit" disabled={saving} className="self-start">
-              Save
-            </Button>
-          </form>
+          {current > base && (
+            <Alert tone="info">
+              <span className="flex flex-wrap items-center gap-2">
+                Version {current} was saved since you opened this.
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setText(shown(held.rule));
+                    setBase(current);
+                  }}
+                >
+                  Load version {current}
+                </Button>
+              </span>
+            </Alert>
+          )}
+          {/* Folded until asked: what it does is above, and its JSON is long (portalr ADR-0113). */}
+          <Disclosure summary="Edit its JSON…" className="flex flex-col">
+            <form aria-label="Edit the automation" className="flex flex-col gap-2" action={save}>
+              <TextField
+                label="Automation, as reflexr's JSON"
+                value={text}
+                onValueChange={setText}
+                error={refused}
+                render={<textarea rows={20} wrap="off" className="font-mono" spellCheck={false} />}
+                required
+              />
+              <Button type="submit" disabled={saving} className="self-start">
+                Save
+              </Button>
+            </form>
+          </Disclosure>
         </>
       ) : (
         rule.render({ rule: held.rule })

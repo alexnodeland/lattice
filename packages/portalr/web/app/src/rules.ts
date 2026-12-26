@@ -34,3 +34,6 @@ export function read(text: string): { rule: Rule } | { refused: string } {
     return { refused: `That isn't JSON: ${error instanceof Error ? error.message : error}.` };
   }
 }
+
+/** A number of events, in words. */
+export const events = (count: number) => `${count} ${count === 1 ? "event" : "events"}`;

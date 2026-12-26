@@ -13,6 +13,16 @@ Feature: Automations
     Then they see "In the application's code, the same in every workspace."
     And they can't edit or archive it
 
+  Scenario: The automations and their runs are a press apart
+    Given bob has signed in
+    And they open the workspace "notes"
+    When they open the workspace's automations
+    Then the automation "portalr:triage" is listed "A ticket was opened: triage it."
+    When they switch to "Runs"
+    Then the page is "Runs"
+    When they switch to "Automations"
+    Then the page is "Automations"
+
   Scenario: An admin installs a stored automation, edits it, and archives it
     Given alice has signed in
     And they open the workspace "notes"

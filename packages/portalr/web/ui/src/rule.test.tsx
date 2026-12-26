@@ -209,6 +209,21 @@ test("a part it doesn't know is JSON in its place, and the rest still reads", as
   await expect.element(screen.getByText("at most 1 per 15 minutes, per scope")).toBeVisible();
 });
 
+test("what a rule leaves out is named in one line, after its stages", async () => {
+  const screen = await render(<RulePipeline rule={withWhen({})} />);
+  const rows = screen.getByRole("listitem").elements();
+  expect(rows.at(-1)?.textContent).toMatch(/^No filter, dedupe or throttle$/);
+  expect(screen.getByText("none", { exact: true }).elements()).toHaveLength(0);
+  // Compared, each is there still, so one that is added reads as one change.
+  expect(rule.parts?.({ rule: withWhen({}) }).map((part) => part.name)).toContain("throttle");
+  await screen.rerender(
+    <RulePipeline
+      rule={{ ...RULE, when: { ...RULE.when, dedupe: { key: ["ticket"], within: "PT1H" } } }}
+    />,
+  );
+  expect(screen.getByText(/^No /).elements()).toHaveLength(0);
+});
+
 test("a rule artifact shows what its preview found, its pipeline and its JSON to copy", async () => {
   const screen = await render(
     <FiredContext value="It would have fired 4 times since 2026-10-21.">

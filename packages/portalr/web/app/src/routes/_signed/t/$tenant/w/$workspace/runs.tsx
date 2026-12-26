@@ -1,6 +1,7 @@
 import { allowedIn, filedBy, thumbs, useMe, workspaceOf } from "@portalr/client";
 import {
   Ago,
+  ButtonLink,
   CommandButton,
   PageHeader,
   RuleRunStatus,
@@ -183,7 +184,17 @@ function Runs() {
           things (a thread's title, a rule, a tracker item) and a comment on a run are blocked in
           their cells, and every other text on it is masked (portalr ADR-0077). */}
       <i hidden data-portalr-replay="allow" />
-      <PageHeader title="Runs" />
+      <PageHeader
+        title="Runs"
+        actions={
+          <ButtonLink
+            variant="ghost"
+            render={<Link to="/t/$tenant/w/$workspace/rules" params={{ tenant, workspace }} />}
+          >
+            Automations
+          </ButtonLink>
+        }
+      />
       <div className="flex flex-col gap-3">
         <SectionTitle>The agent's turns</SectionTitle>
         <Connection

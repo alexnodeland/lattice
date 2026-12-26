@@ -92,7 +92,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0084](0084-several-portal-origins-an-allow-list-aliases-and-a-union-policy.md) | Several portal origins: an allow-list, aliases, and a union policy | Accepted |
 | [0085](0085-polish-one-shape-per-part-and-what-is-folded.md) | Polish: one shape per part, and what is folded | Accepted |
 | [0086](0086-the-composer-chooses-the-model-of-the-next-turn.md) | The composer chooses the model of the next turn | Accepted |
-| [0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) | A command-first layout: a top bar, a palette, a table and a split view | Accepted |
+| [0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) | A command-first layout: a top bar, a palette, a table and a split view | Accepted, amended by 0092 and 0105 |
 | [0088](0088-connected-apps-opened-from-the-admin-and-the-palette.md) | Connected apps, opened from the admin and the palette | Accepted |
 | [0089](0089-a-native-files-proposal-says-what-it-does-in-its-thread.md) | A native file's proposal says what it does, in its thread too | Accepted; amended by [0091](0091-a-native-files-proposal-opens-on-its-first-changed-page.md) |
 | [0090](0090-a-native-files-editor-takes-a-phones-whole-window.md) | A native file's editor takes a phone's whole window | Accepted |
@@ -110,5 +110,6 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0102](0102-the-icons-are-phosphors-one-module-each.md) | The icons are Phosphor's, one module each | Accepted |
 | [0103](0103-the-portal-is-glass-over-a-coloured-light-with-round-shapes.md) | The portal is glass over a coloured light, with round shapes | Accepted |
 | [0104](0104-on-screen-its-chats-files-and-automations-and-the-code-keeps-its-names.md) | On screen it's chats, files and automations, and the code keeps its names | Accepted |
+| [0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md) | The app's frame is a side panel, and a phone's places are along its foot | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

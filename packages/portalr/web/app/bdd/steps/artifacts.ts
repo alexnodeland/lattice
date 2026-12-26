@@ -22,15 +22,6 @@ When("they keep the note the assistant proposed an edit to", async ({ page, scen
   scenario.note = await proposedTo(page);
 });
 
-When("they open the workspace's {word}", async ({ page }, area: string) => {
-  const name = area.charAt(0).toUpperCase() + area.slice(1);
-  await page
-    .getByRole("navigation", { name: "Workspace", exact: true })
-    .getByRole("link", { name })
-    .click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
-});
-
 /** The artifact's page: the region its heading names, which holds its content and its actions. */
 const artifactPage = (page: Page) =>
   page.getByRole("region").filter({ has: page.getByRole("heading", { level: 1 }) });
@@ -80,7 +71,9 @@ When("they reject the note's proposal there", async ({ page, scenario }) => {
   await proposalOn(page, kept(scenario.note)).getByRole("button", { name: "Reject" }).click();
 });
 
+// Once answered, it is among those answered, folded under how many there are (portalr ADR-0105).
 Then("the note's proposal is {string} there", async ({ page, scenario }, status: string) => {
+  await page.getByRole("button", { name: /^Answered, \d+$/ }).click();
   await expect(proposalOn(page, kept(scenario.note))).toContainText(status);
 });
 

@@ -15,6 +15,21 @@ export function SideNav({ label, children }: { label: string; children: ReactNod
   );
 }
 
+/** How many wait, on the fill: said in the link's own name, so hidden here. */
+export function Count({ className, children }: { className?: string; children: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "ms-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-fill px-1.5 font-semibold text-on-accent text-xs tabular-nums forced-colors:border",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
 type NavLinkProps = Omit<ComponentProps<"a">, "className" | "children"> & {
   /** What to render as the link, such as the router's own, which marks the current page. */
   render?: ReactElement;
@@ -27,10 +42,11 @@ type NavLinkProps = Omit<ComponentProps<"a">, "className" | "children"> & {
 
 /**
  * One area: its icon, its word, and how many wait there. `aria-current="page"` marks the area
- * shown, and `aria-current="true"` the area a page inside it belongs to: on the wash in the
- * working colour and the heavier weight, where the others are plain (portalr ADR-0081); its count
- * in mono. Under forced colours, where the working colour is the system's, the current one keeps an inset outline
- * in the system's highlight, as a selected tab keeps its border; focused, the ring goes back outside.
+ * shown, and `aria-current="true"` the area a page inside it belongs to: raised off the glass and
+ * in the heavier weight, where the others are plain (portalr ADR-0105); its count on the fill, as
+ * what waits is the one thing in the panel to act on. Under forced colours, where fills go, the
+ * current one keeps an inset outline in the system's highlight, as a selected tab keeps its
+ * border; focused, the ring goes back outside.
  */
 export function NavLink({ render, icon, count, children, ...props }: NavLinkProps) {
   const link = useRender({
@@ -38,20 +54,22 @@ export function NavLink({ render, icon, count, children, ...props }: NavLinkProp
     render,
     props: mergeProps<"a">(
       {
-        "aria-label": count ? `${children}, ${count} waiting for you` : undefined,
+        "aria-label": count ? `${children} ${count} waiting for you` : undefined,
         className: cn(
           RING,
           FEEDBACK,
-          "flex items-center gap-2.5 rounded-(--nav-radius) px-(--nav-pad-x) py-(--nav-pad-y) font-medium text-fg text-sm hover:bg-subtle aria-[current=page]:bg-wash aria-[current=page]:font-semibold aria-[current=page]:text-accent aria-[current=true]:bg-wash aria-[current=true]:font-semibold aria-[current=true]:text-accent forced-colors:aria-[current=page]:outline-solid forced-colors:aria-[current=page]:outline-(length:--focus-width) forced-colors:aria-[current=page]:-outline-offset-(--focus-width) forced-colors:aria-[current=page]:outline-system-highlight forced-colors:aria-[current=page]:focus-visible:outline-offset-(--focus-offset) forced-colors:aria-[current=page]:focus-visible:outline-focus forced-colors:aria-[current=true]:outline-solid forced-colors:aria-[current=true]:outline-(length:--focus-width) forced-colors:aria-[current=true]:-outline-offset-(--focus-width) forced-colors:aria-[current=true]:outline-system-highlight forced-colors:aria-[current=true]:focus-visible:outline-offset-(--focus-offset) forced-colors:aria-[current=true]:focus-visible:outline-focus",
+          "flex items-center gap-2.5 rounded-(--nav-radius) px-(--nav-pad-x) py-(--nav-pad-y) font-medium text-fg text-sm hover:bg-wash aria-[current]:bg-raised aria-[current]:font-semibold aria-[current]:shadow-(--card-shadow) forced-colors:aria-[current]:outline-solid forced-colors:aria-[current]:outline-(length:--focus-width) forced-colors:aria-[current]:-outline-offset-(--focus-width) forced-colors:aria-[current]:outline-system-highlight forced-colors:aria-[current]:focus-visible:outline-offset-(--focus-offset) forced-colors:aria-[current]:focus-visible:outline-focus",
         ),
         children: (
           <>
             {icon && <Icon icon={icon} />}
+            {/* A space, so the name said contains the words shown (Voice Control). */}
             {children}
             {count ? (
-              <span aria-hidden="true" className="ml-auto text-accent text-xs tabular-nums">
-                {count}
-              </span>
+              <>
+                {" "}
+                <Count>{count}</Count>
+              </>
             ) : null}
           </>
         ),

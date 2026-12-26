@@ -15,6 +15,8 @@ import { Route as SignedTTenantApprovalsApprovalRouteImport } from './routes/_si
 import { Route as SignedTTenantWWorkspaceRouteImport } from './routes/_signed/t/$tenant/w/$workspace'
 import { Route as SignedTTenantWWorkspaceIndexRouteImport } from './routes/_signed/t/$tenant/w/$workspace/index'
 import { Route as SignedTTenantWWorkspaceSplatRouteImport } from './routes/_signed/t/$tenant/w/$workspace/$'
+import { Route as SignedTTenantWWorkspaceChatsRouteImport } from './routes/_signed/t/$tenant/w/$workspace/chats'
+import { Route as SignedTTenantWWorkspaceInboxRouteImport } from './routes/_signed/t/$tenant/w/$workspace/inbox'
 import { Route as SignedTTenantWWorkspaceProposalsRouteImport } from './routes/_signed/t/$tenant/w/$workspace/proposals'
 import { Route as SignedTTenantWWorkspaceRunsRouteImport } from './routes/_signed/t/$tenant/w/$workspace/runs'
 import { Route as SignedTTenantWWorkspaceArtifactsIndexRouteImport } from './routes/_signed/t/$tenant/w/$workspace/artifacts/index'
@@ -86,6 +88,18 @@ const SignedTTenantWWorkspaceSplatRoute =
     path: '/$',
     getParentRoute: () => SignedTTenantWWorkspaceRoute,
   } as any)
+const SignedTTenantWWorkspaceChatsRoute =
+  SignedTTenantWWorkspaceChatsRouteImport.update({
+    id: '/chats',
+    path: '/chats',
+    getParentRoute: () => SignedTTenantWWorkspaceRoute,
+  } as any)
+const SignedTTenantWWorkspaceInboxRoute =
+  SignedTTenantWWorkspaceInboxRouteImport.update({
+    id: '/inbox',
+    path: '/inbox',
+    getParentRoute: () => SignedTTenantWWorkspaceRoute,
+  } as any)
 const SignedTTenantWWorkspaceProposalsRoute =
   SignedTTenantWWorkspaceProposalsRouteImport.update({
     id: '/proposals',
@@ -140,6 +154,8 @@ export interface FileRoutesByFullPath {
   '/t/$tenant/w/$workspace': typeof SignedTTenantWWorkspaceRouteWithChildren
   '/t/$tenant/approvals/': typeof SignedTTenantApprovalsIndexRoute
   '/t/$tenant/w/$workspace/$': typeof SignedTTenantWWorkspaceSplatRoute
+  '/t/$tenant/w/$workspace/chats': typeof SignedTTenantWWorkspaceChatsRoute
+  '/t/$tenant/w/$workspace/inbox': typeof SignedTTenantWWorkspaceInboxRoute
   '/t/$tenant/w/$workspace/proposals': typeof SignedTTenantWWorkspaceProposalsRoute
   '/t/$tenant/w/$workspace/runs': typeof SignedTTenantWWorkspaceRunsRoute
   '/t/$tenant/w/$workspace/': typeof SignedTTenantWWorkspaceIndexRoute
@@ -157,6 +173,8 @@ export interface FileRoutesByTo {
   '/t/$tenant/approvals/$approval': typeof SignedTTenantApprovalsApprovalRoute
   '/t/$tenant/approvals': typeof SignedTTenantApprovalsIndexRoute
   '/t/$tenant/w/$workspace/$': typeof SignedTTenantWWorkspaceSplatRoute
+  '/t/$tenant/w/$workspace/chats': typeof SignedTTenantWWorkspaceChatsRoute
+  '/t/$tenant/w/$workspace/inbox': typeof SignedTTenantWWorkspaceInboxRoute
   '/t/$tenant/w/$workspace/proposals': typeof SignedTTenantWWorkspaceProposalsRoute
   '/t/$tenant/w/$workspace/runs': typeof SignedTTenantWWorkspaceRunsRoute
   '/t/$tenant/w/$workspace': typeof SignedTTenantWWorkspaceIndexRoute
@@ -179,6 +197,8 @@ export interface FileRoutesById {
   '/_signed/t/$tenant/w/$workspace': typeof SignedTTenantWWorkspaceRouteWithChildren
   '/_signed/t/$tenant/approvals/': typeof SignedTTenantApprovalsIndexRoute
   '/_signed/t/$tenant/w/$workspace/$': typeof SignedTTenantWWorkspaceSplatRoute
+  '/_signed/t/$tenant/w/$workspace/chats': typeof SignedTTenantWWorkspaceChatsRoute
+  '/_signed/t/$tenant/w/$workspace/inbox': typeof SignedTTenantWWorkspaceInboxRoute
   '/_signed/t/$tenant/w/$workspace/proposals': typeof SignedTTenantWWorkspaceProposalsRoute
   '/_signed/t/$tenant/w/$workspace/runs': typeof SignedTTenantWWorkspaceRunsRoute
   '/_signed/t/$tenant/w/$workspace/': typeof SignedTTenantWWorkspaceIndexRoute
@@ -201,6 +221,8 @@ export interface FileRouteTypes {
     | '/t/$tenant/w/$workspace'
     | '/t/$tenant/approvals/'
     | '/t/$tenant/w/$workspace/$'
+    | '/t/$tenant/w/$workspace/chats'
+    | '/t/$tenant/w/$workspace/inbox'
     | '/t/$tenant/w/$workspace/proposals'
     | '/t/$tenant/w/$workspace/runs'
     | '/t/$tenant/w/$workspace/'
@@ -218,6 +240,8 @@ export interface FileRouteTypes {
     | '/t/$tenant/approvals/$approval'
     | '/t/$tenant/approvals'
     | '/t/$tenant/w/$workspace/$'
+    | '/t/$tenant/w/$workspace/chats'
+    | '/t/$tenant/w/$workspace/inbox'
     | '/t/$tenant/w/$workspace/proposals'
     | '/t/$tenant/w/$workspace/runs'
     | '/t/$tenant/w/$workspace'
@@ -239,6 +263,8 @@ export interface FileRouteTypes {
     | '/_signed/t/$tenant/w/$workspace'
     | '/_signed/t/$tenant/approvals/'
     | '/_signed/t/$tenant/w/$workspace/$'
+    | '/_signed/t/$tenant/w/$workspace/chats'
+    | '/_signed/t/$tenant/w/$workspace/inbox'
     | '/_signed/t/$tenant/w/$workspace/proposals'
     | '/_signed/t/$tenant/w/$workspace/runs'
     | '/_signed/t/$tenant/w/$workspace/'
@@ -340,6 +366,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedTTenantWWorkspaceSplatRouteImport
       parentRoute: typeof SignedTTenantWWorkspaceRoute
     }
+    '/_signed/t/$tenant/w/$workspace/chats': {
+      id: '/_signed/t/$tenant/w/$workspace/chats'
+      path: '/chats'
+      fullPath: '/t/$tenant/w/$workspace/chats'
+      preLoaderRoute: typeof SignedTTenantWWorkspaceChatsRouteImport
+      parentRoute: typeof SignedTTenantWWorkspaceRoute
+    }
+    '/_signed/t/$tenant/w/$workspace/inbox': {
+      id: '/_signed/t/$tenant/w/$workspace/inbox'
+      path: '/inbox'
+      fullPath: '/t/$tenant/w/$workspace/inbox'
+      preLoaderRoute: typeof SignedTTenantWWorkspaceInboxRouteImport
+      parentRoute: typeof SignedTTenantWWorkspaceRoute
+    }
     '/_signed/t/$tenant/w/$workspace/proposals': {
       id: '/_signed/t/$tenant/w/$workspace/proposals'
       path: '/proposals'
@@ -410,6 +450,8 @@ const SignedTTenantApprovalsRouteWithChildren =
 
 interface SignedTTenantWWorkspaceRouteChildren {
   SignedTTenantWWorkspaceSplatRoute: typeof SignedTTenantWWorkspaceSplatRoute
+  SignedTTenantWWorkspaceChatsRoute: typeof SignedTTenantWWorkspaceChatsRoute
+  SignedTTenantWWorkspaceInboxRoute: typeof SignedTTenantWWorkspaceInboxRoute
   SignedTTenantWWorkspaceProposalsRoute: typeof SignedTTenantWWorkspaceProposalsRoute
   SignedTTenantWWorkspaceRunsRoute: typeof SignedTTenantWWorkspaceRunsRoute
   SignedTTenantWWorkspaceIndexRoute: typeof SignedTTenantWWorkspaceIndexRoute
@@ -423,6 +465,8 @@ interface SignedTTenantWWorkspaceRouteChildren {
 const SignedTTenantWWorkspaceRouteChildren: SignedTTenantWWorkspaceRouteChildren =
   {
     SignedTTenantWWorkspaceSplatRoute: SignedTTenantWWorkspaceSplatRoute,
+    SignedTTenantWWorkspaceChatsRoute: SignedTTenantWWorkspaceChatsRoute,
+    SignedTTenantWWorkspaceInboxRoute: SignedTTenantWWorkspaceInboxRoute,
     SignedTTenantWWorkspaceProposalsRoute:
       SignedTTenantWWorkspaceProposalsRoute,
     SignedTTenantWWorkspaceRunsRoute: SignedTTenantWWorkspaceRunsRoute,

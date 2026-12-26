@@ -748,7 +748,7 @@ export function Composer({
   }
   return (
     <form
-      className="flex flex-col gap-1 as-glass-thick rounded-(--composer-radius) border border-transparent p-(--composer-pad) outline-offset-(--focus-offset) has-[textarea:focus-visible]:outline-(length:--focus-width) has-[textarea:focus-visible]:outline-focus data-over:border-accent"
+      className="flex flex-col gap-1 as-glass-thick rounded-(--composer-radius) p-(--composer-pad) outline-offset-(--focus-offset) has-[textarea:focus-visible]:outline-(length:--focus-width) has-[textarea:focus-visible]:outline-focus data-over:outline-(length:--focus-width) data-over:outline-accent"
       onSubmit={submit}
       {...(onFiles && {
         onDragOver: (event: DragEvent<HTMLFormElement>) => {

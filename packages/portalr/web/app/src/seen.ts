@@ -27,10 +27,17 @@ export function readSeen(tenant: string, workspace: string): Readonly<Record<str
   }
 }
 
-/** Hears another tab's marks, through the browser's storage event. */
+/** Who hears this tab's own marks, which the browser's storage event leaves out. */
+const hearers = new Set<() => void>();
+
+/** Hears each mark: this tab's own, and another's through the browser's storage event. */
 export function subscribeToSeen(onChange: () => void): () => void {
+  hearers.add(onChange);
   window.addEventListener("storage", onChange);
-  return () => window.removeEventListener("storage", onChange);
+  return () => {
+    hearers.delete(onChange);
+    window.removeEventListener("storage", onChange);
+  };
 }
 
 export function markSeen(tenant: string, workspace: string, thread: string, seq: number): void {
@@ -38,6 +45,9 @@ export function markSeen(tenant: string, workspace: string, thread: string, seq:
     const seen = readSeen(tenant, workspace);
     if (seen[thread] !== seq) {
       localStorage.setItem(key(tenant, workspace), JSON.stringify({ ...seen, [thread]: seq }));
+      for (const hear of hearers) {
+        hear();
+      }
     }
   } catch {
     // Without storage, nothing is marked.

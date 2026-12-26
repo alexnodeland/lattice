@@ -14,6 +14,7 @@ export function PageHeader({
   id,
   mono = false,
   focus = false,
+  centred = false,
 }: {
   title: string;
   /** Whether the title is an id, set in the mono face as lists set ids. */
@@ -22,7 +23,7 @@ export function PageHeader({
   id?: string;
   /**
    * The places above this page, a `Breadcrumbs`: the way back up, where the frame doesn't mark it
-   * (the app's bar marks the current area, portalr ADR-0087).
+   * (the app's panel marks the current place, portalr ADR-0105).
    */
   breadcrumbs?: ReactNode;
   meta?: ReactNode;
@@ -32,6 +33,8 @@ export function PageHeader({
    * the app starts at its top rather than nowhere.
    */
   focus?: boolean;
+  /** In the middle and larger, for a page that opens with a question (portalr ADR-0105). */
+  centred?: boolean;
 }) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -44,12 +47,19 @@ export function PageHeader({
     // line, at every width, never wrapped under it; then the line about it.
     <header className="flex flex-col gap-1">
       {breadcrumbs}
-      <div className="flex items-center justify-between gap-3">
+      <div
+        className={cn("flex items-center gap-3", centred ? "justify-center" : "justify-between")}
+      >
         <h1
           id={id}
           ref={ref}
           tabIndex={focus ? -1 : undefined}
-          className={cn(TYPE.page, "min-w-0 break-words", mono && "font-mono")}
+          className={cn(
+            TYPE.page,
+            "min-w-0 break-words",
+            mono && "font-mono",
+            centred && "text-balance text-center text-3xl",
+          )}
         >
           {title}
         </h1>

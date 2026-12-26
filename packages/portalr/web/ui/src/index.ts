@@ -17,7 +17,6 @@ export { focusPageHeading, useHeadingAfterNavigation } from "./after-navigation"
 export { Alert, type AlertTone } from "./alert";
 export { AnsiText, type Run, runs } from "./ansi";
 export { type AppHost, AppHostContext } from "./app-frame";
-export { AppShell } from "./app-shell";
 export { useAppearance } from "./appearance";
 export { ApprovalDetails, ApprovalStanding } from "./approval";
 export {
@@ -120,6 +119,7 @@ export { Num } from "./num";
 export { retry, useLoaded } from "./on-demand";
 export { PageHeader } from "./page-header";
 export { PaletteFrame } from "./palette-frame";
+export { PlaceTab, PlaceTabs } from "./place-tabs";
 export { Plain } from "./plain";
 export { Popover } from "./popover";
 export { Progress } from "./progress";
@@ -132,7 +132,7 @@ export {
   type RevisionShown,
   Revisions,
 } from "./revisions";
-export { Row, RowLink, Rows, TrackLink, Tracks } from "./rows";
+export { Row, RowLink, Rows } from "./rows";
 export { FiredContext, firedOf, RulePipeline, rule } from "./rule";
 export { RunFailed } from "./run-failed";
 export { RuleRunStatus, RunList, type RunParts } from "./run-list";
@@ -143,7 +143,9 @@ export { SectionTitle } from "./section-title";
 export { type Segment, SegmentedFilter } from "./segmented-filter";
 export { type Option, SelectField } from "./select-field";
 export type { Sent } from "./sending";
+export { SideItem, SideList } from "./side-list";
 export { NavLink, SideNav } from "./side-nav";
+export { SideShell } from "./side-shell";
 export { SignIn } from "./sign-in";
 export { Reading, Skeleton } from "./skeleton";
 export { StatCard } from "./stat-card";

@@ -178,16 +178,19 @@ export function AccountMenu({
       >
         <span
           aria-hidden="true"
-          className="grid size-7 shrink-0 place-items-center rounded-full bg-line font-semibold text-fg text-xs"
+          // Drawn, not text: the name said is the one shown beside it (Voice Control).
+          data-initials={initials(name)}
+          className="grid size-7 shrink-0 place-items-center rounded-full bg-line font-semibold text-fg text-xs before:content-[attr(data-initials)]"
+        />
+        <span
+          aria-hidden="true"
+          className="truncate max-lg:not-in-data-[drawer]:not-in-data-[side-panel]:hidden"
         >
-          {initials(name)}
-        </span>
-        <span aria-hidden="true" className="truncate max-lg:not-in-data-[drawer]:hidden">
           {name}
         </span>
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner sideOffset={12} align="end" className={`z-30 ${sheetPositioner}`}>
+        <Menu.Positioner sideOffset={12} align="end" className={`z-50 ${sheetPositioner}`}>
           <Menu.Popup ref={asSheet} className={`${popup} ${sheetPopup}`}>
             <SheetHandle />
             <Menu.Group>

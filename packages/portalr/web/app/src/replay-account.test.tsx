@@ -4,8 +4,8 @@
  * are on, with no word or address of it, to the relay, in their tenant.
  */
 
-import { afterEach, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { BLOCKED } from "./on-demand/replay";
 import { open } from "./test/app";
 import { FLAGS } from "./test/files";
@@ -119,6 +119,8 @@ async function openMenu(screen: Awaited<ReturnType<typeof open>>["screen"]) {
   await expect.element(screen.getByRole("menu")).toBeVisible();
 }
 
+// The account is at the foot of the panel, which a window this wide shows.
+beforeEach(() => page.viewport(1280, 800));
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -203,7 +205,7 @@ test("off until turned on: the switch says what it records, and then the page is
   const events = relay.replayed.flatMap((each) => each.body.events);
   expect(unmasked(events)).toBeNull();
   const json = JSON.stringify(events);
-  for (const word of ["Chats", "Files", "Proposals", "alice", "acme", "notes"]) {
+  for (const word of ["Chats", "Files", "Inbox", "alice", "acme", "notes"]) {
     expect(json, word).not.toContain(word);
   }
   expect(json, "the layout is there").toContain('"tagName":"nav"');

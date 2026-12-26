@@ -16,7 +16,7 @@ function PageNotFound() {
       title="Page not found"
       action={
         <ButtonLink render={<Link to="/t/$tenant/w/$workspace" params={{ tenant, workspace }} />}>
-          The workspace's chats
+          The workspace's Home
         </ButtonLink>
       }
     >

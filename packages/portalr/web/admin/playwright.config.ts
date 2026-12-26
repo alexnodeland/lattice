@@ -12,6 +12,8 @@ const testDir = defineBddConfig({
 export default defineConfig({
   testDir,
   forbidOnly: true,
+  // As CI has, whatever the machine: they all share one application.
+  workers: 2,
   reporter: [["list"]],
   use: {
     baseURL: new URL("/portalr/admin/", process.env.PORTALR_APP_URL ?? "http://localhost:8000")

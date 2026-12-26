@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.30.1...portalr-v0.31.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** glass over a coloured light, with round shapes ([#1756](https://github.com/alexnodeland/lattice/issues/1756)) ([270174f](https://github.com/alexnodeland/lattice/commit/270174f318cfaf0c96a47b6ca04fc0eca95879f9))
+
 ## [0.30.1](https://github.com/alexnodeland/lattice/compare/portalr-v0.30.0...portalr-v0.30.1) (2026-12-25)
 
 

@@ -290,6 +290,9 @@ test("an artifactr event makes stale the reads it changes", () => {
     stale.artifactr("acme", "ws_1", artifactrFrame({ type: "focus_changed", thread_id: "t" })),
   ).toEqual([keys.artifactr.threads("acme", "ws_1"), keys.artifactr.thread("acme", "ws_1", "t")]);
   expect(
+    stale.artifactr("acme", "ws_1", artifactrFrame({ type: "thread_renamed", thread_id: "t" })),
+  ).toEqual([keys.artifactr.threads("acme", "ws_1"), keys.artifactr.thread("acme", "ws_1", "t")]);
+  expect(
     stale.artifactr(
       "acme",
       "ws_1",

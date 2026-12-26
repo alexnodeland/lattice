@@ -277,11 +277,11 @@ Then("they see the proposal {string}", async ({ page }, what: string) => {
 });
 
 When("they accept it", async ({ page }) => {
-  await page.getByRole("button", { name: "Accept" }).click();
+  await page.getByRole("button", { name: "Accept", exact: true }).click();
 });
 
 When("they reject it", async ({ page }) => {
-  await page.getByRole("button", { name: "Reject" }).click();
+  await page.getByRole("button", { name: "Reject", exact: true }).click();
 });
 
 // Once decided, a proposal is a line of the thread, not a card (portalr ADR-0092).

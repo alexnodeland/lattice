@@ -71,6 +71,20 @@ test("a thread holds its title, mode, focus and messages", () => {
   });
 });
 
+test("a renamed thread shows its new title, and is no more recent for it", () => {
+  const state = replay(
+    { type: "thread_created", thread_id: "thr_1", title: "Quick question" },
+    { type: "message_posted", thread_id: "thr_1", message_id: "msg_1", content: "Hi" },
+    {
+      type: "thread_renamed",
+      thread_id: "thr_1",
+      title: "Launch plan",
+      previous: "Quick question",
+    },
+  );
+  expect(state.threads.thr_1).toMatchObject({ title: "Launch plan", active: 2 });
+});
+
 test("a thread keeps when it was last compacted, or its limits changed", () => {
   const compacted = { type: "thread_compacted", thread_id: "thr_1", compaction_id: "cmp_1" };
   const limited = { type: "thread_setting_changed", thread_id: "thr_1", key: "compact:auto" };

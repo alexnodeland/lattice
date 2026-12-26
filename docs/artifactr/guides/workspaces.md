@@ -52,6 +52,7 @@ Commands are the only way anything changes ([ADR-0002](../adr/0002-single-write-
 | `PostMessage(thread_id, content, kind="message")` | Posts a message, or a notice (`kind="notice"`), as the handle's actor | `Recorded` |
 | `SetFocus(thread_id, artifact_ids)` | Sets the artifacts a thread follows | `Recorded` |
 | `SetThreadMode(thread_id, mode)` | Switches a thread between `"edit"` and `"suggest"` | `Recorded` |
+| `RenameThread(thread_id, title)` | Gives a thread another name: one line of up to 80 characters, its whitespace folded. The same name records nothing, and the log keeps the old one (`ThreadRenamed.previous`). Whoever may post in the thread may rename it | `Recorded` |
 | `SetThreadSetting(thread_id, key, value, model?)` | Sets one of a thread's own limits, or lets it follow the settings again with `None` ([How long a chat may get](agent.md#how-long-a-chat-may-get)) | `Recorded` |
 | `AnswerDeferred(run_id, tool_call_id, answer?, approved?)` | Answers a paused run's question or approval | `Recorded` |
 | `GiveFeedback(feedback_type, target, value)` | Gives typed feedback on an artifact version, a thread, a turn or a message ([Evaluation](evaluation.md)) | `Recorded` |

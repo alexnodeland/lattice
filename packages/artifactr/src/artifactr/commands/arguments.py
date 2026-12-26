@@ -38,6 +38,7 @@ __all__ = [
     "ProposalArguments",
     "ProposeTextArguments",
     "ReadThreadArguments",
+    "RenameArguments",
     "RunArguments",
     "SettingArguments",
     "ThreadArguments",
@@ -251,6 +252,13 @@ class ModeArguments(ThreadArguments):
 
     mode: Literal["edit", "suggest"]
     """``edit`` changes artifacts directly; ``suggest`` proposes changes for people to accept."""
+
+
+class RenameArguments(ThreadArguments):
+    """A thread's new name."""
+
+    title: str = Field(min_length=1, max_length=80)
+    """The new name: one line of up to 80 characters. Whitespace is folded to single spaces."""
 
 
 class SettingArguments(ThreadArguments):

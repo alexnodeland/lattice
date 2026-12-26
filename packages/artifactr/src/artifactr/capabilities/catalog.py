@@ -44,6 +44,7 @@ from artifactr.commands.arguments import (
     ProposalArguments,
     ProposeTextArguments,
     ReadThreadArguments,
+    RenameArguments,
     RunArguments,
     SettingArguments,
 )
@@ -62,6 +63,7 @@ from artifactr.core import (
     ProposeChange,
     Recorded,
     Rejection,
+    RenameThread,
     RespondToProposal,
     SetThreadMode,
     SetThreadSetting,
@@ -188,6 +190,10 @@ class ArtifactrCatalogProvider(ArtifactrCommands):
                 command = SetThreadMode(thread_id=given.thread_id, mode=given.mode)
                 await self._execute(workspace, command)
                 return f"Thread {given.thread_id} is in {given.mode} mode."
+            case RenameArguments():
+                command = RenameThread(thread_id=given.thread_id, title=given.title)
+                await self._execute(workspace, command)
+                return f"Thread {given.thread_id} is named {command.title!r}."
             case SettingArguments():
                 command = SetThreadSetting(
                     thread_id=given.thread_id, key=given.key, model=given.model, value=given.value

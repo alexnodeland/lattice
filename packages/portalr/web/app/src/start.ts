@@ -5,6 +5,7 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
+import { TITLE_MAX } from "./chat-title";
 import { alreadyMade, messageId } from "./posting";
 import { useStream } from "./workspace";
 
@@ -13,7 +14,7 @@ export const newThreadId = () => `thr_${crypto.randomUUID().replaceAll("-", "")}
 /** A chat's title from what starts it: the first line, cut where a title would be too long. */
 const firstLine = (content: string) => {
   const line = content.trim().split("\n", 1)[0]?.trim() ?? "";
-  return line.length > 80 ? `${line.slice(0, 79).trimEnd()}…` : line;
+  return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 1).trimEnd()}…` : line;
 };
 
 /** Go to a chat's page. */

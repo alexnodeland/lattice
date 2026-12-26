@@ -448,6 +448,7 @@ const handlers: Handlers = {
       activeAt: envelope.ts,
     }),
   thread_mode_changed: (state, event) => withThread(state, event.thread_id, { mode: event.mode }),
+  thread_renamed: (state, event) => withThread(state, event.thread_id, { title: event.title }),
   focus_changed: (state, event) =>
     withThread(state, event.thread_id, { focus: event.artifact_ids }),
   message_posted: (state, event, envelope) => {

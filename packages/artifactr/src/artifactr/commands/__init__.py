@@ -46,6 +46,7 @@ from artifactr.commands.arguments import (
     ProposalArguments,
     ProposeTextArguments,
     ReadThreadArguments,
+    RenameArguments,
     RunArguments,
     SettingArguments,
     UndoCompactionArguments,
@@ -282,6 +283,14 @@ _SPECS: Final[tuple[_Spec, ...]] = (
         "Set a thread's mode, which says how its agent acts on artifacts.",
         "artifactr:set_thread_mode",
         ModeArguments,
+        route=f"{HERE}/threads/{{thread_id}}",
+    ),
+    _Spec(
+        "artifactr.rename_thread",
+        "Give a thread another name, one line of up to 80 characters. The old name stays in the "
+        "log, with who changed it.",
+        "artifactr:post_message",  # whoever may write in a thread may rename it
+        RenameArguments,
         route=f"{HERE}/threads/{{thread_id}}",
     ),
     _Spec(

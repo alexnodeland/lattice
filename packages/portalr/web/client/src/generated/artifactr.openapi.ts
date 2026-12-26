@@ -471,7 +471,7 @@ export interface components {
          */
         CommandFrame: {
             /** Command */
-            command: components["schemas"]["CreateArtifact"] | components["schemas"]["EditArtifact"] | components["schemas"]["ArchiveArtifact"] | components["schemas"]["ProposeChange"] | components["schemas"]["RespondToProposal"] | components["schemas"]["CreateThread"] | components["schemas"]["PostMessage"] | components["schemas"]["SetFocus"] | components["schemas"]["SetThreadMode"] | components["schemas"]["SetThreadSetting"] | components["schemas"]["CompactThread"] | components["schemas"]["EditSummary"] | components["schemas"]["UndoCompaction"] | components["schemas"]["AnswerDeferred"] | components["schemas"]["GiveFeedback"] | components["schemas"]["StopRun"] | components["schemas"]["WatchRun"] | components["schemas"]["WatchArtifact"] | components["schemas"]["UnwatchArtifact"];
+            command: components["schemas"]["CreateArtifact"] | components["schemas"]["EditArtifact"] | components["schemas"]["ArchiveArtifact"] | components["schemas"]["ProposeChange"] | components["schemas"]["RespondToProposal"] | components["schemas"]["CreateThread"] | components["schemas"]["PostMessage"] | components["schemas"]["SetFocus"] | components["schemas"]["SetThreadMode"] | components["schemas"]["RenameThread"] | components["schemas"]["SetThreadSetting"] | components["schemas"]["CompactThread"] | components["schemas"]["EditSummary"] | components["schemas"]["UndoCompaction"] | components["schemas"]["AnswerDeferred"] | components["schemas"]["GiveFeedback"] | components["schemas"]["StopRun"] | components["schemas"]["WatchRun"] | components["schemas"]["WatchArtifact"] | components["schemas"]["UnwatchArtifact"];
             /** Command Id */
             command_id: string;
             /**
@@ -825,7 +825,7 @@ export interface components {
             /** Actor */
             actor: components["schemas"]["UserActor"] | components["schemas"]["AgentActor"] | components["schemas"]["ExternalAgentActor"] | components["schemas"]["SystemActor"] | components["schemas"]["EvaluatorActor"];
             /** Event */
-            event: components["schemas"]["ThreadCreated"] | components["schemas"]["ThreadModeChanged"] | components["schemas"]["ThreadSettingChanged"] | components["schemas"]["ThreadCompacted"] | components["schemas"]["FocusChanged"] | components["schemas"]["MessagePosted"] | components["schemas"]["ArtifactCreated"] | components["schemas"]["ArtifactChanged"] | components["schemas"]["ArtifactArchived"] | components["schemas"]["ProposalCreated"] | components["schemas"]["ProposalResolved"] | components["schemas"]["RunStarted"] | components["schemas"]["ToolCalled"] | components["schemas"]["ToolReturned"] | components["schemas"]["RunPaused"] | components["schemas"]["DeferredAnswered"] | components["schemas"]["RunEnded"] | components["schemas"]["FeedbackGiven"] | components["schemas"]["AppEvent"] | components["schemas"]["UnknownEvent"];
+            event: components["schemas"]["ThreadCreated"] | components["schemas"]["ThreadModeChanged"] | components["schemas"]["ThreadRenamed"] | components["schemas"]["ThreadSettingChanged"] | components["schemas"]["ThreadCompacted"] | components["schemas"]["FocusChanged"] | components["schemas"]["MessagePosted"] | components["schemas"]["ArtifactCreated"] | components["schemas"]["ArtifactChanged"] | components["schemas"]["ArtifactArchived"] | components["schemas"]["ProposalCreated"] | components["schemas"]["ProposalResolved"] | components["schemas"]["RunStarted"] | components["schemas"]["ToolCalled"] | components["schemas"]["ToolReturned"] | components["schemas"]["RunPaused"] | components["schemas"]["DeferredAnswered"] | components["schemas"]["RunEnded"] | components["schemas"]["FeedbackGiven"] | components["schemas"]["AppEvent"] | components["schemas"]["UnknownEvent"];
             /** Id */
             id: string;
             run_id?: components["schemas"]["RunId"] | null;
@@ -1225,6 +1225,20 @@ export interface components {
             type: string;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * RenameThread
+         * @description Change a thread's name. Whoever may post in it may.
+         */
+        RenameThread: {
+            thread_id: components["schemas"]["ThreadId"];
+            /** Title */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "rename_thread";
         };
         /**
          * Resolved
@@ -1889,6 +1903,23 @@ export interface components {
              * @constant
              */
             type: "thread_mode_changed";
+        };
+        /**
+         * ThreadRenamed
+         * @description A thread was given another name. The envelope says who, and when.
+         */
+        ThreadRenamed: {
+            /** Previous */
+            previous: string;
+            thread_id: components["schemas"]["ThreadId"];
+            /** Title */
+            title: string;
+            /**
+             * Type
+             * @default thread_renamed
+             * @constant
+             */
+            type: "thread_renamed";
         };
         /**
          * ThreadSettingChanged

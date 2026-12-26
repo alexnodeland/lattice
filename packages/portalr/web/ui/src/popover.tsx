@@ -20,6 +20,7 @@ export function Popover({
   onOpenChange,
   align = "start",
   anchor,
+  done = "Done",
   className,
   children,
 }: {
@@ -31,6 +32,8 @@ export function Popover({
   align?: "start" | "end";
   /** What the panel sits over, where it isn't the button: such as the box the button is in. */
   anchor?: () => Element | null;
+  /** What a phone's sheet is left by: "Cancel" where what it shows is saved by a button of its own. */
+  done?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -66,7 +69,7 @@ export function Popover({
             {children}
             {phone && (
               <BasePopover.Close render={<Button variant="secondary" className="self-end" />}>
-                Done
+                {done}
               </BasePopover.Close>
             )}
           </BasePopover.Popup>

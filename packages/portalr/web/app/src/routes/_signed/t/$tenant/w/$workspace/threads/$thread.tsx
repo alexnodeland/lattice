@@ -41,6 +41,7 @@ import {
   Streaming,
   ThumbBar,
   Tray,
+  useLoaded,
   type Waiting,
 } from "@portalr/ui";
 import {
@@ -60,7 +61,8 @@ import {
 } from "react";
 import { author, unnamedPeople } from "../../../../../../../author";
 import { useChatModel } from "../../../../../../../chat-model";
-import { AnsweredBy, ChatOptions } from "../../../../../../../chat-options";
+import { AnsweredBy, ChatOptions, loadSize } from "../../../../../../../chat-options";
+import { standing, useChatSize, useCompacting } from "../../../../../../../chat-standing";
 import { NativeProposal } from "../../../../../../../files";
 import { NATIVE } from "../../../../../../../native";
 import type { Refusal } from "../../../../../../../on-demand/full-chat";
@@ -71,7 +73,7 @@ import { markSeen } from "../../../../../../../seen";
 import { ShareDialog } from "../../../../../../../share-dialog";
 import { ThreadArtifact } from "../../../../../../../thread-artifact";
 import { type Asking, RETRY_TAKEN, retryOf, threadLog } from "../../../../../../../thread-log";
-import { ThreadMenu } from "../../../../../../../thread-menu";
+import { type Fill, ThreadMenu } from "../../../../../../../thread-menu";
 import { Uploader } from "../../../../../../../upload";
 import { Connection, useStream, useWorkspace } from "../../../../../../../workspace";
 
@@ -84,6 +86,8 @@ const ACTIONS = [
   "artifactr:post_message",
   "artifactr:stop_run",
   "artifactr:set_thread_mode",
+  "artifactr:compact_thread",
+  "artifactr:set_thread_setting",
   "grantr:grant",
   "grantr:revoke",
   "grantr:restrict",
@@ -207,6 +211,25 @@ function Chat() {
   const place = { api: context.api, tenant, workspace };
   const chosen = useChatModel(place, id, focused);
   const { model } = chosen;
+  // The chat's size, read then too, and as a turn ends: what is near is said before it happens.
+  const size = useChatSize(place, id, model, {
+    wanted: focused,
+    rested: Object.values(runs).filter((run) => run.threadId === id && run.status !== "running")
+      .length,
+    resized: thread?.resized ?? 0,
+  });
+  const stands = size.read && standing(size.read);
+  /** Something that shows the size or the models was opened, by a press that may focus nothing. */
+  const look = () => {
+    setFocused(true);
+    size.again();
+  };
+  const { compacting, compact, forget } = useCompacting(id, () =>
+    stream.send({ type: "compact_thread", thread_id: id }),
+  );
+  const near = compacting !== null || (stands !== undefined && stands.near !== null);
+  const sizing = useLoaded(loadSize, near).module;
+  const toWords = () => composer.current?.querySelector("textarea")?.focus();
   // The last message this chat was too full for, until one is taken (portalr ADR-0101): said of
   // the thread, and the model, that it was sent to.
   const [full, setFull] = useState<{
@@ -396,6 +419,7 @@ function Chat() {
       }
     } else if (sent.outcome === "done") {
       setFull(null);
+      forget();
     }
     return sent;
   };
@@ -420,6 +444,7 @@ function Chat() {
         stream.send({ type: "set_thread_mode", thread_id: id, mode })
     : undefined;
 
+  const compacts = allowed.has("artifactr:compact_thread") ? compact : undefined;
   const canPost = snapshot.status !== "closed" && allowed.has("artifactr:post_message");
   // A turn's strip, while it works or waits on a question: while it works, above the composer,
   // where the reader writes and stops it (portalr ADR-0087); while it waits, above what it asks,
@@ -580,8 +605,7 @@ function Chat() {
                   workspace={workspace}
                   thread={id}
                   allowed={allowed}
-                  model={model}
-                  running={active.length > 0}
+                  fill={{ size, offered: chosen.offered, onOpen: look }}
                 />
               </Suspense>
             </CatchBoundary>
@@ -733,7 +757,7 @@ function Chat() {
               changed={thread.resized > full.resized}
               place={place}
               onRoom={(command) => stream.send({ ...command, thread_id: id })}
-              onDone={() => composer.current?.querySelector("textarea")?.focus()}
+              onDone={toWords}
               // With the words, which the Threads page's composer then has.
               newChat={
                 <ButtonLink
@@ -761,6 +785,15 @@ function Chat() {
               parts={{ Alert, Button }}
             />
           )}
+          {near && sizing && full?.thread !== id && (
+            <sizing.Nearing
+              stands={stands}
+              compacting={compacting}
+              onCompact={compacts}
+              onRest={toWords}
+              parts={{ Button }}
+            />
+          )}
           {/* The composer's first focus reads the models (portalr ADR-0086). */}
           <div className="contents" ref={composer}>
             <Composer
@@ -782,14 +815,20 @@ function Chat() {
               options={
                 <>
                   <ChatOptions
-                    place={place}
-                    thread={id}
                     models={chosen}
                     running={active.length > 0}
                     mode={thread.mode}
                     live={snapshot.status === "live"}
+                    size={size}
                     onMode={setMode}
-                    onOpen={() => setFocused(true)}
+                    compacting={compacting}
+                    onCompact={compacts}
+                    onLimit={
+                      allowed.has("artifactr:set_thread_setting")
+                        ? (command) => stream.send({ ...command, thread_id: id })
+                        : undefined
+                    }
+                    onOpen={look}
                   />
                   {/* A phone's thumb bar: the request's next step, at the row's end (portalr ADR-0082). */}
                   {latestRequest !== undefined && (
@@ -879,17 +918,14 @@ function Access({
   workspace,
   thread,
   allowed,
-  model,
-  running,
+  fill,
 }: {
   tenant: string;
   workspace: string;
   thread: string;
   allowed: ReadonlySet<string>;
-  /** The model the next message asks for, or null for the agent's own. */
-  model: string | null;
-  /** A turn is running. */
-  running: boolean;
+  /** How full the chat is, said in the menu. */
+  fill: Fill;
 }) {
   const { queries } = Route.useRouteContext();
   const [inWorkspace, inTenant] = useSuspenseQueries({
@@ -920,8 +956,7 @@ function Access({
                   granted={granted}
                   restricted={restricted}
                   members={listed}
-                  model={model}
-                  running={running}
+                  fill={fill}
                 />
               )}
             </Read>
@@ -945,8 +980,7 @@ function Sharing({
   granted,
   restricted,
   members,
-  model,
-  running,
+  fill,
 }: {
   tenant: string;
   workspace: string;
@@ -955,10 +989,9 @@ function Sharing({
   granted: readonly Grant[] | null;
   restricted: readonly Resource[] | null;
   members: readonly Member[] | null;
-  model: string | null;
-  running: boolean;
+  fill: Fill;
 }) {
-  const { commands, queryClient, queries, config, api } = Route.useRouteContext();
+  const { commands, queryClient, queries, config } = Route.useRouteContext();
   const [sharing, setSharing] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const on = threadOf(workspace, thread);
@@ -1000,7 +1033,7 @@ function Sharing({
       <ThreadMenu
         restricted={isRestricted}
         triggerRef={trigger}
-        fill={{ api, tenant, workspace, thread, model, running }}
+        fill={fill}
         onRestrict={() =>
           changed(commands.grantr.restrict(tenant, { on, restricted: !isRestricted }))
         }

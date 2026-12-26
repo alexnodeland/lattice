@@ -60,6 +60,18 @@ Then("the message box says it asks first", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Chat options: .*Asks first$/ })).toBeVisible();
 });
 
+When("they have it compacted at {int} percent", async ({ page }, percent: number) => {
+  await page.getByRole("button", { name: /^Chat options/ }).click();
+  const options = page.getByRole("dialog", { name: "Chat options" });
+  await options.getByRole("button", { name: "Change limits" }).click();
+  await options.getByRole("textbox", { name: "Compact at, in percent" }).fill(String(percent));
+  await options.getByRole("button", { name: "Save" }).click();
+});
+
+Then("the chat's size says {string}", async ({ page }, words: string) => {
+  await expect(page.getByRole("region", { name: "Chat size" })).toContainText(words);
+});
+
 Then("the assistant says {string}", async ({ page }, text: string) => {
   await expect(posted(page, "Assistant")).toContainText(text);
 });

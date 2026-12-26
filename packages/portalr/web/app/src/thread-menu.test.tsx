@@ -1,7 +1,5 @@
-import type { Api, ThreadContext } from "@portalr/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ThreadContext } from "@portalr/client";
 import axe from "axe-core";
-import { useState } from "react";
 import { expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -19,44 +17,19 @@ const FORTY: ThreadContext = {
   },
 };
 
-/** An api whose context read answers `read`, and counts the asking; `null` refuses it. */
-function api(read: ThreadContext | null = FORTY) {
-  const GET = vi.fn(async (..._: unknown[]) => (read ? { data: read } : { data: undefined }));
-  return { api: { artifactr: { GET } } as unknown as Api, GET };
-}
-
-const fillOf = (read: Api, rest: Partial<Fill> = {}): Fill => ({
-  api: read,
-  tenant: "acme",
-  workspace: "main",
-  thread: "thr_1",
-  model: null,
-  running: false,
+const fillOf = (rest: Partial<Fill> = {}): Fill => ({
+  size: { read: FORTY, failed: false },
+  offered: [],
+  onOpen: () => undefined,
   ...rest,
 });
-
-/** The menu, over a query client the test keeps, and a way to change what it measures. */
-function Menu({
-  fill,
-  share = vi.fn(),
-  restrict = vi.fn(),
-}: {
-  fill: Fill;
-  share?: () => void;
-  restrict?: () => Promise<never>;
-}) {
-  const [client] = useState(() => new QueryClient());
-  return (
-    <QueryClientProvider client={client}>
-      <ThreadMenu restricted={false} onRestrict={restrict} onShare={share} fill={fill} />
-    </QueryClientProvider>
-  );
-}
 
 test("the menu offers what may be done: sharing, and restricting by whether it is", async () => {
   const share = vi.fn();
   const restrict = vi.fn(async () => done);
-  const screen = await render(<Menu fill={fillOf(api().api)} share={share} restrict={restrict} />);
+  const screen = await render(
+    <ThreadMenu restricted={false} onRestrict={restrict} onShare={share} fill={fillOf()} />,
+  );
   await screen.getByRole("button", { name: "Chat actions" }).click();
   await screen.getByRole("menuitem", { name: "Restrict" }).click();
   expect(restrict).toHaveBeenCalledOnce();
@@ -67,14 +40,12 @@ test("the menu offers what may be done: sharing, and restricting by whether it i
 
 test("a restricted thread's item lifts it, and a refusal is said", async () => {
   const screen = await render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ThreadMenu
-        restricted
-        onRestrict={async () => ({ outcome: "refused", status: 403, reasons: ["not yours"] })}
-        onShare={null}
-        fill={fillOf(api().api)}
-      />
-    </QueryClientProvider>,
+    <ThreadMenu
+      restricted
+      onRestrict={async () => ({ outcome: "refused", status: 403, reasons: ["not yours"] })}
+      onShare={null}
+      fill={fillOf()}
+    />,
   );
   await screen.getByRole("button", { name: "Chat actions" }).click();
   await expect.element(screen.getByRole("menuitem", { name: "Share…" })).not.toBeInTheDocument();
@@ -84,39 +55,33 @@ test("a restricted thread's item lifts it, and a refusal is said", async () => {
 
 test("someone who may do nothing sees no menu", async () => {
   const screen = await render(
-    <ThreadMenu restricted={null} onRestrict={vi.fn()} onShare={null} fill={fillOf(api().api)} />,
+    <ThreadMenu restricted={null} onRestrict={vi.fn()} onShare={null} fill={fillOf()} />,
   );
   await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
 });
 
-test("a viewer who may do nothing has no menu to open, so no read of how full the chat is", async () => {
-  const { api: read, GET } = api();
-  await render(
-    <ThreadMenu restricted={null} onRestrict={vi.fn()} onShare={null} fill={fillOf(read)} />,
+test("the menu asks for how full the chat is as it opens and not before, says it, and is described by it", async () => {
+  const onOpen = vi.fn();
+  const menuOf = (fill: Partial<Fill>) => (
+    <ThreadMenu
+      restricted={false}
+      onRestrict={vi.fn()}
+      onShare={vi.fn()}
+      fill={fillOf({ onOpen, ...fill })}
+    />
   );
-  expect(GET).not.toHaveBeenCalled();
-});
-
-test("how full the chat is is read as the menu opens, for the model the next message asks for, and not before", async () => {
-  const { api: read, GET } = api();
-  const screen = await render(<Menu fill={fillOf(read, { model: "deep" })} />);
+  const screen = await render(menuOf({ size: { read: undefined, failed: false } }));
   await expect.element(screen.getByRole("button", { name: "Chat actions" })).toBeVisible();
-  expect(GET).not.toHaveBeenCalled();
+  expect(onOpen).not.toHaveBeenCalled();
   await screen.getByRole("button", { name: "Chat actions" }).click();
+  await expect.element(screen.getByText("Checking how full this chat is…")).toBeVisible();
+  expect(onOpen).toHaveBeenCalledOnce();
+  await screen.rerender(menuOf({}));
   await expect.element(screen.getByText("4,000 of 10,000 tokens used (40%).")).toBeVisible();
-  expect(GET).toHaveBeenCalledOnce();
-  expect(GET.mock.calls[0]).toEqual([
-    null,
-    "/workspaces/{workspace_id}/threads/{thread_id}/context",
-    {
-      headers: { "X-Tenant": "acme" },
-      params: { path: { workspace_id: "main", thread_id: "thr_1" }, query: { model: "deep" } },
-    },
-  ]);
   // The menu stays what it was: its items, and the figure above them.
   const menu = screen.getByRole("menu");
   await expect.element(menu.getByRole("menuitem")).toHaveLength(2);
-  expect(menu.element().querySelector("[aria-hidden] > [style]")).not.toBeNull();
+  expect(menu.element().querySelector("[aria-hidden] > div > [style]")).not.toBeNull();
   // Announced as the menu opens: the menu is described by the sentence.
   const said = menu.element().getAttribute("aria-describedby") ?? "";
   expect(document.getElementById(said)?.textContent).toBe("4,000 of 10,000 tokens used (40%).");
@@ -125,33 +90,22 @@ test("how full the chat is is read as the menu opens, for the model the next mes
   // Nothing in it takes the arrow keys: the first arrow goes to an item.
   await userEvent.keyboard("{ArrowDown}");
   await expect.element(menu.getByRole("menuitem", { name: "Share…" })).toHaveFocus();
-});
-
-test("each time the menu opens it asks again, and a run that ends while it is open asks once more", async () => {
-  const { api: read, GET } = api();
-  const screen = await render(<Menu fill={fillOf(read)} />);
-  await screen.getByRole("button", { name: "Chat actions" }).click();
-  await expect.element(screen.getByText(/^4,000 of 10,000/)).toBeVisible();
+  // Closing it asks nothing.
   await userEvent.keyboard("{Escape}");
   await expect.element(screen.getByRole("menu")).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: "Chat actions" }).click();
-  await expect.element(screen.getByText(/^4,000 of 10,000/)).toBeVisible();
-  expect(GET).toHaveBeenCalledTimes(2);
-  await screen.rerender(<Menu fill={fillOf(read, { running: true })} />);
-  expect(GET).toHaveBeenCalledTimes(2);
-  await screen.rerender(<Menu fill={fillOf(read, { running: false })} />);
-  await expect.poll(() => GET.mock.calls.length).toBe(3);
-  // Closed, a run's end asks nothing.
-  await userEvent.keyboard("{Escape}");
-  await expect.element(screen.getByRole("menu")).not.toBeInTheDocument();
-  await screen.rerender(<Menu fill={fillOf(read, { running: true })} />);
-  await screen.rerender(<Menu fill={fillOf(read, { running: false })} />);
-  expect(GET).toHaveBeenCalledTimes(3);
+  expect(onOpen).toHaveBeenCalledOnce();
 });
 
 test("a read that is refused says so in the menu, and the menu still works", async () => {
   const share = vi.fn();
-  const screen = await render(<Menu fill={fillOf(api(null).api)} share={share} />);
+  const screen = await render(
+    <ThreadMenu
+      restricted={false}
+      onRestrict={vi.fn()}
+      onShare={share}
+      fill={fillOf({ size: { read: undefined, failed: true } })}
+    />,
+  );
   await screen.getByRole("button", { name: "Chat actions" }).click();
   await expect.element(screen.getByText("How full this chat is couldn't be read.")).toBeVisible();
   await screen.getByRole("menuitem", { name: "Share…" }).click();

@@ -1,6 +1,6 @@
 # ADR-0040: Scenarios against a generated application, and size budgets
 
-**Status:** Accepted, amended by [ADR-0044](0044-highlighting-and-math-on-demand.md) (an add-on's chunks have a budget of their own) and [ADR-0051](0051-mini-apps-the-sandboxed-frame-and-its-bridge.md) (the app's total raised to 520 kB, for mini apps)
+**Status:** Accepted, amended by [ADR-0044](0044-highlighting-and-math-on-demand.md) (an add-on's chunks have a budget of their own), [ADR-0051](0051-mini-apps-the-sandboxed-frame-and-its-bridge.md) (the app's total raised to 520 kB, for mini apps) and [ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) (the app's total raised from 515 to 526 kB)
 **Date:** 2026-10-16
 **Deciders:** Alex Nodeland
 

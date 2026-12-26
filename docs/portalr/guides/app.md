@@ -35,13 +35,28 @@ Each chat is a conversation with the agent, and its page shows:
 - the **message box**, only where grantr allows the person to post: one line, which grows with what is written, to a height. **+** adds files, which you can also drop on it. The control before Send holds what a message is sent with, and says the model and whether the agent asks first ([ADR-0106](../adr/0106-the-message-box-is-one-line-and-one-control-holds-what-a-message-is-sent-with.md)):
   - **Model**, where the workspace offers more than one. The chat keeps your choice in this browser, and a turn that is running keeps the model it started with.
   - **Before it changes something**: **Ask me**, and the agent proposes its changes for someone to accept, or **Go ahead**, and it makes them itself, unless review is required.
-  - **Chat size**: how full the chat is.
+  - **Chat size**: how full the chat is, when it is compacted by itself, and where you change that ([How full a chat is](#how-full-a-chat-is)).
 
 Markdown renders through Streamdown, with no raw HTML; links go to the web, mail, the page and the application only, and images only from the app's own origin. GitHub's callouts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) show as notes with their word, and a block of code names its language, is highlighted in the common languages, and has **Wrap** and **Copy**. Math between `$$` shows as math, within a line or on lines of its own; a single `$` is a price. **Copy** under a message copies it as the Markdown it was written in. A Mermaid diagram shows as its source: diagrams aren't drawn yet, and where Mermaid is off in the workspace, the line under it says so.
 
 ### How full a chat is
 
-The message box's options say how full the chat is, and so does the chat's menu, above its actions, for the model the next message will ask for: the tokens it uses, the most that model can read, and which model that is, as each has its own maximum: "51,200 of 128,000 tokens used (40%) with Fast", and "Nearly full: …" from 80% on, with a bar beneath it, blue while there is room and orange from 80% on, and a mark there. It is read as either opens, and again when a run ends while it is open, never as the page loads or as you send a message. A chat nothing has been sent in says so and shows no figure; a chat last counted by another model says which, and that it counts differently; a model whose size the operator hasn't set is said not to be known, with how much the chat used; a chat over the maximum says so, and that the next message may fail. "About" means that part of the figure is an estimate, of what was said since the last answer. A model is named only where there is a choice of models. A person who may neither post nor do anything in the menu has no figure. The operator sets a model's size as `context` in `LITELLM_MODELS`.
+Everything said in a chat is sent to the model with each message, up to a maximum number of tokens. The message box's options say how much of it the chat uses, for the model the next message will ask for: "14,200 of 32,000 tokens", with a bar. The chat's menu says the same.
+
+- **It is compacted by itself** before it is full: older messages are summarized for the model, and stay in the chat for you to read. The mark on the bar is where that happens: "Compacts by itself at 25,600, the mark."
+- **As it comes near,** a line over the message box says how many tokens are left. When it is due, it is compacted before the next answer.
+- **Compact now** does it at once. It may take a minute, and the line says how it went.
+- **Blue** means there is room, or that room is about to be made. **Orange** means that little is left and nothing makes any, and the words say so too.
+
+**Change limits** is for everyone in the chat ([ADR-0107](../adr/0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md)):
+
+- **Most tokens**, for the model in use, up to what it can read or what the workspace allows. A lower one sends the model less with each message, and compacts the chat sooner.
+- **Compact by itself**, on or off. With it off, the line over the box says when the chat fills up, and has Compact now. A chat that is full takes no more messages until you make room or start another.
+- **Compact at**, in percent of the most tokens: 20 at the least, and at the most what the workspace has.
+
+Each says whose value it is. **Follow the settings** drops this chat's own.
+
+"About" means that part of the figure is an estimate, of what was said since the last answer. A chat that another model last counted says which, and that it counts differently. A model is named only where there is a choice of models. If the operator hasn't set a model's size (`context` in `LITELLM_MODELS`), the chat says that the most it can read isn't known. The size is read when you first click in the message box or open one of these, never as the page loads.
 
 ### Restricting and sharing a chat
 

@@ -3,25 +3,23 @@
  * that, each where grantr allows (portalr ADR-0022).
  */
 
-import { type Answer, type Api, type GrantrApi, refusal } from "@portalr/client";
+import { type Answer, type GrantrApi, type OfferedModel, refusal } from "@portalr/client";
 import { Alert, glyphs, Menu, type MenuItem, useLoaded } from "@portalr/ui";
 import { type Ref, startTransition, useActionState, useId, useState } from "react";
+import type { SizeRead } from "./chat-standing";
 
 type AuditEntry = GrantrApi.components["schemas"]["AuditEntry"];
 
 /** How full the chat is, loaded the first time the menu opens (portalr ADR-0098). */
-const loadMeter = () => import("./on-demand/chat-meter");
+const loadMeter = () => import("./on-demand/chat-size");
 
-/** What the menu needs to say how full the chat is: where it is read, and for which model. */
+/** What the menu needs to say how full the chat is, which the page holds (portalr ADR-0107). */
 export interface Fill {
-  readonly api: Api;
-  readonly tenant: string;
-  readonly workspace: string;
-  readonly thread: string;
-  /** The model the next message will ask for; null is the agent's own. */
-  readonly model: string | null;
-  /** A turn is running: when it ends, the figure is read again. */
-  readonly running: boolean;
+  readonly size: SizeRead;
+  /** The models there are, to name the one it is for. */
+  readonly offered: readonly OfferedModel[];
+  /** The menu opened: the size is read, if nothing read it yet. */
+  readonly onOpen: () => void;
 }
 
 export function ThreadMenu({
@@ -70,18 +68,17 @@ export function ThreadMenu({
         label="Chat actions"
         icon={glyphs.more}
         items={items}
-        onOpenChange={setOpened}
+        onOpenChange={(open) => {
+          setOpened(open);
+          if (open) {
+            fill.onOpen();
+          }
+        }}
         {...(triggerRef && { triggerRef })}
         describedBy={said}
         note={
           meter.module ? (
-            <meter.module.ChatMeter
-              place={fill}
-              thread={fill.thread}
-              model={fill.model}
-              running={fill.running}
-              id={said}
-            />
+            <meter.module.ChatMeter size={fill.size} offered={fill.offered} id={said} />
           ) : (
             <p id={said} className="text-fg text-xs">
               {meter.failed

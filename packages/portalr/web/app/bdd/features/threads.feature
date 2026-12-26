@@ -117,7 +117,7 @@ Feature: Chats
     When they undo the last change
     Then the summary has "Plan the launch for Tuesday" under "What people want"
     When they undo the compaction
-    Then the chat says "A compaction was undone here"
+    Then the chat says "Compaction undone here"
 
   Scenario: Sending a line that only looks like a command
     When they start the chat "Paths"

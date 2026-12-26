@@ -24,11 +24,21 @@ export const ADDED_LINES = { most: 20, longest: 400 } as const;
 /** The bytes of text the server counts as a token where no model has counted them. */
 const BYTES_PER_TOKEN = 3.6;
 
-/** About how many tokens those lines take, as the agent is sent them: one a line, after a dash. */
+/**
+ * The bytes sent around people's lines whenever there are any, which tell the agent whose they are
+ * and what they do.
+ */
+const AROUND_LINES = 205;
+
+/**
+ * About how many tokens those lines take of each request, as the server estimates it: one a line,
+ * after a dash, and what is sent around them.
+ */
 export const addedTokens = (texts: readonly string[]): number => {
+  if (texts.length === 0) return 0;
   const bytes = texts.reduce(
     (sum, text) => sum + new TextEncoder().encode(`- ${text}\n`).length,
-    0,
+    AROUND_LINES,
   );
   return Math.ceil(bytes / BYTES_PER_TOKEN);
 };

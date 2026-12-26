@@ -311,7 +311,7 @@ Two answers from the owner, now that the first parts are built, and what the lin
 - **Redo with a note, undo, and every version kept** stay as proposed.
 - **Only people who may edit the chat do any of it,** never an agent or a connected app, though both may have a chat compacted. What an agent has read somewhere mustn't become what people are said to have decided.
 - **[artifactr ADR-0117](../artifactr/adr/0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md) says how.** An undo that the next message would reverse offers both steps in one press: stop compacting this chat by itself, and undo.
-- **The line in the chat** says "Older messages are summarized for the agent". "Earlier" would be untrue of the newest turns, which stay whole just above it. A line of the summary shows its quote and doesn't link to its message, which the log doesn't name ([portalr ADR-0117](../portalr/adr/0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md)).
+- **The line in the chat** says "Compacted here", with about how many tokens that saved ([portalr ADR-0118](../portalr/adr/0118-a-person-changes-what-the-agent-reads-where-they-read-it-and-an-undo-says-what-goes-with-it.md)). It first said "Older messages are summarized for the agent". A line of the summary shows its quote and doesn't link to its message, which the log doesn't name ([portalr ADR-0117](../portalr/adr/0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md)).
 
 | Question | Decision, by the owner on 2026-12-26 |
 |---|---|

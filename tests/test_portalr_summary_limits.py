@@ -29,10 +29,13 @@ def test_the_bytes_of_a_token_are_the_servers() -> None:
     assert f"const BYTES_PER_TOKEN = {BYTES_PER_TOKEN};" in COMPACTING_TS
 
 
-def test_a_line_is_sent_as_the_page_counts_it() -> None:
+def test_lines_and_what_is_sent_around_them_are_counted_as_the_server_sends_them() -> None:
     assert "encode(`- ${text}\\n`)" in COMPACTING_TS
     line = AddedLine.model_validate(
         {"id": "ln_1", "text": "Ask Dana.", "by": UserActor(id="bob"), "at": "2026-12-26T09:00:00Z"}
     )
     sent = added_to(Compaction.model_construct(added=(line,)))
     assert "\n- Ask Dana.\n" in sent
+    # With the line break that joins it to the summary.
+    around = len(f"\n{sent}".encode()) - len(b"- Ask Dana.\n")
+    assert f"const AROUND_LINES = {around};" in COMPACTING_TS

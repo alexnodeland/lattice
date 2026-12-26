@@ -38,7 +38,7 @@ const added = (id: string, text: string): ArtifactrV1.AddedLine => ({
   by: { kind: "user", id: "bob", name: "Bob" },
 });
 
-const LINE = "Older messages are summarized for the agent";
+const LINE = /^Compacted here/;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -55,7 +55,7 @@ async function chat(
   }: {
     answer?: (command: Command, send: (event: ReturnType<typeof at>) => void) => ReturnType<Answer>;
     may?: (action: string) => boolean;
-    line?: string;
+    line?: string | RegExp;
   } = {},
 ) {
   const log = [...events];
@@ -122,7 +122,7 @@ test("lines are taken out and added as one change, which is saved and then shown
   // The one still in the box is saved too.
   await box.fill("Ask Dana first.");
   await expect
-    .element(dialog.getByText("2 of at most 20 lines, about 14 tokens of each request"))
+    .element(dialog.getByText("2 of at most 20 lines, about 71 tokens of each request"))
     .toBeVisible();
   await press("Save");
   expect(sent).toEqual([
@@ -137,7 +137,7 @@ test("lines are taken out and added as one change, which is saved and then shown
   await expect
     .element(dialog.getByRole("region", { name: "Added by people" }))
     .toHaveTextContent(
-      "Added by peopleThe launch is on Wednesday.BobAsk Dana first.BobAbout 14 tokens of each request",
+      "Added by peopleThe launch is on Wednesday.BobAsk Dana first.BobAbout 71 tokens of each request",
     );
   expect(dialog.getByText("The launch is moved to Tuesday.").elements()).toEqual([]);
 });
@@ -280,7 +280,6 @@ test("undoing the last change counts the lines people added since, and can be un
 test("where the chat would compact again at once, one press stops that and undoes, by name", async () => {
   let automatic = true;
   const { dialog, press, sent } = await chat([compaction(3, { summarizes_to: null })], {
-    line: "Older tool results are left out for the agent",
     answer: ({ type }, tell) => {
       if (type === "set_thread_setting") {
         automatic = false;

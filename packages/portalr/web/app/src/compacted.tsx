@@ -1,8 +1,7 @@
 /**
  * Where a chat was compacted, as a line of its log (portalr ADR-0117): what its agent has read
  * since in place of what came before, which a press opens, and whoever may changes or undoes
- * (ADR-0118). Nothing is taken from the chat. The words say no more than the log does there: the
- * newest turns stay whole, so what is summarized is older than the messages just above.
+ * (ADR-0118). It says about how much it saved, where it saved any. Nothing is taken from the chat.
  */
 
 import {
@@ -31,28 +30,38 @@ type Compacted = Extract<Entry, { kind: "compacted" }>;
 /** The kit's parts the summary draws with: imported there, they would be a chunk every page names. */
 const PARTS = { Alert, Button, Disclosure, FailureAlert, Heading, Minute, Reading, TextArea };
 
+/** An estimate, said to two figures: 17,342 is "about 17,000". */
+const ABOUT = new Intl.NumberFormat("en", { maximumSignificantDigits: 2 });
+
 /** What the line says, what its dialog is called, and what that says it is. */
-function words({ summarized, undone, latest }: Compacted): readonly [string, string, string] {
+function words({
+  summarized,
+  undone,
+  latest,
+  saved,
+}: Compacted): readonly [string, string, string] {
   if (undone) {
     return [
-      "A compaction was undone here",
+      "Compaction undone here",
       "Compaction undone",
       summarized
         ? "The agent reads as it did before this again. This is the summary it had."
         : "The agent reads as it did before this again, with the tool results it had left out.",
     ];
   }
+  const here =
+    saved > 0 ? `Compacted here, about ${ABOUT.format(saved)} tokens saved` : "Compacted here";
   const since = "The chat was compacted again after this, and the agent reads by that one now.";
   return summarized
     ? [
-        "Older messages are summarized for the agent",
+        here,
         "Summary for the agent",
         latest
           ? "The agent reads this in place of the older messages. They are all still in the chat."
           : since,
       ]
     : [
-        "Older tool results are left out for the agent",
+        here,
         "Left out for the agent",
         latest
           ? "The agent reads the messages as they are, without the older tool results. They are all still in the chat."
@@ -70,12 +79,13 @@ export function CompactedLine({
   return (
     <li className="flex items-center gap-2 before:flex-1 before:border-line before:border-t after:flex-1 after:border-line after:border-t">
       <Button
-        variant="ghost"
+        variant="secondary"
         size="sm"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="shrink whitespace-normal font-normal text-muted text-xs"
+        className="shrink whitespace-normal text-xs"
       >
+        <Icon icon={glyphs.compress} className="size-3.5 shrink-0 text-muted" />
         {line}
         <Icon icon={glyphs.chevronRight} className="size-3 shrink-0 rtl:-scale-x-100" />
       </Button>

@@ -23,17 +23,19 @@ The owner decided three things for the page on 2026-12-26: the two steps of such
 - A line of which the person sees only the quote has no button, and neither has one from before lines had an id. The window says so.
 - If someone else changes the summary meanwhile, the window shows it as it is now, says so, and keeps what was begun. A line that is gone by then is left out of what is sent.
 
-**3. What people's lines take is shown wherever they are,** as they are read and as they are written: "3 of at most 20 lines, about 120 tokens of each request". It is the server's own estimate, worked out in the page. A test holds its numbers to the server's.
+**3. What people's lines take is shown wherever they are,** as they are read and as they are written: "3 of at most 20 lines, about 120 tokens of each request". It is estimated as the server does it, with the words sent around the lines. A test holds the page's numbers to the server's.
 
-**4. An undo is asked about first, and says what it does:** what the agent will read, that each request is then longer, and how many of the lines people added go with it. The count compares the two versions, so that a line which was there before isn't counted.
+**4. An undo is asked about first, and says what it does:** what the agent will read, that each request is then longer, and how many of the lines people added go with it. The count compares the two versions, so that a line which was there before isn't counted. Where the page can't tell which version came before, it offers no undo.
 
 **5. It undoes one step at a time,** and names the step: "Undo the last change" for a change of the summary, and "Undo the compaction" for the compaction itself. After an undo, "Put the change back" or "Put it back" undoes that.
 
 **6. Where the chat would be compacted again at once,** the window says why, and offers "Stop compacting by itself, and undo". That is two commands. If the second isn't done, the window says that the first was. Someone who may not change the chat's limits is told that it takes someone who may.
 
-**7. An undone compaction keeps its line in the chat,** which then says "A compaction was undone here". Everyone sees that the agent reads the messages again, and the window still has what the summary said and the button that puts it back. The line goes when the chat is next compacted, or when what the agent reads is changed.
+**7. An undone compaction keeps its line in the chat,** which then says "Compaction undone here". Everyone sees that the agent reads the messages again, and the window still has what the summary said and the button that puts it back. The line goes when the chat is next compacted, or when what the agent reads is changed.
 
-**8. Why something wasn't done is said in the page's own words,** by the reason the server names, never in the server's.
+**8. The line says that the chat was compacted, and about how much that saved:** "Compacted here, about 17,000 tokens saved", with an icon, on a pill. The owner asked for this on 2026-12-26. It takes the place of the words of [ADR-0117](0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md)'s point 1, which said what the agent reads and never that the chat was compacted; the window it opens still says that. The figure is what each request is shorter by, as the server estimated it, to two figures. A line that people add makes it smaller. Where nothing was saved, the line says only "Compacted here".
+
+**9. Why something wasn't done is said in the page's own words,** by the reason the server names, never in the server's.
 
 ## Options considered
 

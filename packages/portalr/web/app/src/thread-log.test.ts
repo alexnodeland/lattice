@@ -185,7 +185,10 @@ test("a run's later entries keep the proposal behind them: it moves on as the ru
 });
 
 test("each compaction is a line where the log has it, and the last that stands is what the agent reads by", () => {
-  const made = { undone: false, undo: { what: "compaction", to: null }, undid: null } as const;
+  const made = {
+    ...{ undone: false, undid: null, saved: 900 },
+    undo: { what: "compaction", to: null },
+  } as const;
   const first = { ...made, id: "cmp_a", seq: 2, read: 2, summarized: false };
   const second = { ...made, id: "cmp_b", seq: 4, read: 5, summarized: true };
   const messages = [message("m1", "alice"), message("m2", "alice")];

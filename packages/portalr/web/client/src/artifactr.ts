@@ -51,6 +51,8 @@ export interface Compacted {
   readonly read: number;
   /** Whether a summary stands in for its older messages, or only old tool results are left out. */
   readonly summarized: boolean;
+  /** About how many tokens fewer the agent is sent for it; 0 or less where it saved none. */
+  readonly saved: number;
   /**
    * Whether it was undone: the agent reads by the one before it, or the messages whole. What it
    * said is still read at `read`, until the thread is compacted or changed again.
@@ -296,25 +298,30 @@ const inEffect = (compactions: readonly Compacted[]) => compactions.filter((each
  * be put back from where it was.
  */
 function compactedBy(
-  { compactions, versions }: Thread,
-  { compaction_id: id, change, made_from: made, summarizes_to }: v1.ThreadCompacted,
+  { compactions, versions, activeAt }: Thread,
+  event: v1.ThreadCompacted,
   seq: number,
 ): readonly Compacted[] {
+  const { compaction_id: id, change, made_from: made, summarizes_to } = event;
+  const less = event.tokens_before - event.tokens_after;
   const standing = inEffect(compactions);
   const last = standing.at(-1);
   const was = last ? { id: last.id, read: last.read } : null;
   const version = { id, read: seq, summarized: summarizes_to != null, undone: false, undid: null };
   if (change == null) {
-    return [...standing, { ...version, seq, undo: { what: "compaction", to: was } }];
+    // With no compaction seen before it, the messages were whole, if the store saw them begin.
+    const undo = was || activeAt !== null ? ({ what: "compaction", to: was } as const) : null;
+    return [...standing, { ...version, seq, saved: less, undo }];
   }
   const from = made == null ? [] : inEffect(versions[made] ?? compactions);
   const base = from.at(-1);
   // Of a version the store never saw, what came before isn't known, and no undo is offered.
   const known = made != null && versions[made] ? base : undefined;
-  const at = { ...version, seq: base?.seq ?? seq };
+  const at = { ...version, seq: base?.seq ?? seq, saved: base?.saved ?? 0 };
   if (change !== "undone") {
     const to = known && made != null ? { id: made, read: known.read } : null;
-    return [...from.slice(0, -1), { ...at, undo: to && { what: "change", to } }];
+    const undo = to && ({ what: "change", to } as const);
+    return [...from.slice(0, -1), { ...at, saved: at.saved + less, undo }];
   }
   const back = { ...at, undo: known?.undo ?? null };
   if (last && last.seq === base?.seq) {

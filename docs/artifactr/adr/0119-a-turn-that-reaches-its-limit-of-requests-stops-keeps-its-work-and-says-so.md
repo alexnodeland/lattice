@@ -4,7 +4,7 @@
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 
-How a turn that makes more requests to the model than the setting `turn-requests` allows ends ([#1752](https://github.com/alexnodeland/lattice/issues/1752)). It builds on [lattice ADR-0052](../../adr/0052-a-preference-a-setting-the-nearest-layer-decides-since-none-of-its-values-permits-more.md) for the setting, and on [ADR-0109](0109-each-request-starts-with-the-whole-of-the-last-one.md)'s rule that each request starts with the last one's bytes.
+How a turn that makes more requests to the model than the setting `turn-requests` allows ends ([#1752](https://github.com/alexnodeland/lattice/issues/1752)). It builds on [lattice ADR-0051](../../adr/0051-a-persons-own-layer-a-switch-a-number-for-each-name-and-what-a-failed-read-answers.md) for the setting, a number that a person's own layer may lower, and on [ADR-0109](0109-each-request-starts-with-the-whole-of-the-last-one.md)'s rule that each request starts with the last one's bytes.
 
 ## Context
 
@@ -18,7 +18,7 @@ pydantic-ai ends a run that makes more than 50 requests to the model with `Usage
 
 **3. Only this limit ends a turn this way.** The runner gives pydantic-ai a `UsageLimits` that raises its own `TurnRequestsReached` before the request that would exceed it. What was counted decides, not the words of a message: any other `UsageLimitExceeded`, such as a sub-agent's own limit, fails the turn as before. A sub-agent or sampling request counts only where it shares the turn's usage, which the agent's own code decides.
 
-**4. The turn stops, and keeps its work.** It records `run_ended` with `status: "stopped"`, `reason: "turn_requests"` and `limit`, the limit it had, which the setting may no longer be. The messages up to the last tool results are saved as the turn's history, so the next request begins with them byte for byte. Approvals it asked for and did not pause on are withdrawn. A message posted while it stopped starts the next turn, as any message does. It is `stopped` in metrics, and its span says the reason.
+**4. The turn stops, and keeps its work.** It records `run_ended` with `status: "stopped"`, `reason: "turn_requests"` and `limit`, the limit it had, which the setting may no longer be. The messages up to the last tool results are saved, those of the turn alone where it first asked for a summary to make room ([ADR-0114](0114-a-chat-that-is-nearly-full-compacts-by-itself-before-a-turn-once-for-each-tenth-it-gains.md)), as the turn's history, so the next request begins with them byte for byte. Approvals it asked for and did not pause on are withdrawn. A message posted while it stopped starts the next turn, as any message does. It is `stopped` in metrics, and its span says the reason.
 
 **5. A chat's size counts it.** A run stopped with this reason has its messages in what the chat's context holds, as a completed run's do; other stops and failures don't.
 
@@ -53,4 +53,3 @@ A fixed 50 would be simpler but is too many for some tenants and too few for oth
 1. [x] The setting, the runner, the capability and the chat's context.
 2. [x] The event, relayr's turn, the dashboard and the docplan CLI.
 3. [x] The page: the notice, Go on, and the Runs page's words.
-4. [ ] Accept it when the owner has run the acceptance scenarios.

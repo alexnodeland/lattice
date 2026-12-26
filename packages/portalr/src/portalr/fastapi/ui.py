@@ -8,9 +8,12 @@ from typing import Final
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
+from portalr.brand.icons import SIZES
 from portalr.brand.kit import Kit
+from portalr.fastapi import install
+from portalr.fastapi.install import DEFAULT_ICONS, Look, head, look, manifest
 from portalr.fastapi.site import Site
 
 UIS: Final = ("app", "admin")
@@ -53,6 +56,7 @@ def policy(site: Site) -> str:
             "style-src 'self'",
             "img-src 'self' data:",
             "font-src 'self'",
+            "manifest-src 'self'",
             f"connect-src {connect}",
             *([f"frame-src {' '.join(frames)}"] if frames else []),
             "object-src 'none'",
@@ -77,13 +81,16 @@ def ui_router(site: Site, root: Path) -> APIRouter:
         "Referrer-Policy": "no-referrer",
     }
     for name in UIS:
+        _installable(router, name, look(site.kit, name), headers)
         _serve(router, name, (root / name).resolve(), headers, site.kit)
     if site.kit is not None:
         _brand(router, site.kit)
+    else:
+        _own_icons(router)
     return router
 
 
-MOUNT: Final = "/portalr"
+MOUNT: Final = install.MOUNT
 """Where an application mounts portalr's router, which the UIs' builds are made for."""
 
 TYPES: Final = {
@@ -116,6 +123,39 @@ def _brand(router: APIRouter, kit: Kit) -> None:
         return Response(data, media_type=TYPES[suffix], headers=headers)
 
 
+MANIFEST: Final = "application/manifest+json"
+
+
+def _installable(router: APIRouter, ui: str, installed: Look, headers: dict[str, str]) -> None:
+    """Serve `ui`'s manifest, to anyone.
+
+    A browser fetches it with no credentials, and it holds only what the page's head already
+    shows a visitor who hasn't signed in.
+    """
+    body = manifest(installed, ui)
+
+    @router.api_route(f"/{ui}.webmanifest", methods=["GET", "HEAD"])
+    async def serve_manifest() -> Response:
+        return JSONResponse(
+            body, media_type=MANIFEST, headers={**headers, "Cache-Control": NO_CACHE}
+        )
+
+
+def _own_icons(router: APIRouter) -> None:
+    """Serve portalr's own icons, by name, where the deployment has no kit of its own."""
+    names = {f"{ui}-{each}.png" for ui in UIS for each in SIZES}
+
+    @router.api_route("/icons/{name}", methods=["GET", "HEAD"])
+    async def icon(name: str) -> Response:
+        if name not in names:
+            raise HTTPException(status_code=404, detail="no such icon")
+        return FileResponse(
+            DEFAULT_ICONS / name,
+            media_type=TYPES[".png"],
+            headers={"Cache-Control": NO_CACHE, "X-Content-Type-Options": "nosniff"},
+        )
+
+
 def _matches(asked: str | None, tag: str) -> bool:
     """Whether an ``If-None-Match`` names this tag: ``*``, or a list, weak tags compared weakly."""
     if asked is None:
@@ -127,37 +167,31 @@ class UnbrandableIndex(ValueError):
     """A built UI's index the kit can't be put in: it has no ``<title>`` or no ``</head>``."""
 
 
-def branded(index: str, kit: Kit, ui: str) -> str:
-    """A UI's index with the kit in place before the first paint.
+def branded(index: str, kit: Kit | None, ui: str) -> str:
+    """A UI's index with the deployment in place before the first paint.
 
-    Its name in the tab, its icon, its theme colour in each scheme, and its stylesheet after the
-    UI's own, so that the kit's tokens are the page's: what base.css declares again under a
-    selector, colour-blind mode's palettes and admin's density, still wins there. Every word is
-    escaped, and placed as text, never read as a pattern.
+    Its name in the tab, its icons, its manifest, its theme colour in each scheme and, with a
+    kit, its stylesheet after the UI's own, so that the kit's tokens are the page's: what base.css
+    declares again under a selector, colour-blind mode's palettes and admin's density, still wins
+    there. Every word is escaped, and placed as text, never read as a pattern.
+
+    An index that hasn't one ``<title>`` and one ``</head>`` can't be filled in, as a comment or a
+    script holding either could put the deployment where the page never reads it. Without a kit it
+    is left as it was built: it is portalr's own page still, which can't be installed.
 
     Raises:
-        UnbrandableIndex: If the index hasn't one ``<title>`` and one ``</head>``, as a comment or a
-            script holding either could put the kit where the page never reads it.
+        UnbrandableIndex: If such an index is to have a kit, whose name it wouldn't show.
     """
     title = re.search(r"<title>[^<]*</title>", index)
     if title is None or index.count("<title>") != 1 or index.count("</head>") != 1:
+        if kit is None:
+            return index
         raise UnbrandableIndex(f"the {ui} UI's index has no single <title> and </head>")
-    base = f"{MOUNT}/{kit.base}"
-    name = html.escape(kit.brand.identity.admin if ui == "admin" else kit.brand.identity.app)
-    light, dark = kit.theme
-    head = "\n".join(
-        (
-            f'    <link rel="icon" href="{base}{html.escape(kit.brand.assets.favicon)}" />',
-            *(
-                f'    <meta name="theme-color" media="(prefers-color-scheme: {scheme})"'
-                f' content="{paper}" />'
-                for scheme, paper in (("light", light), ("dark", dark))
-            ),
-            f'    <link rel="stylesheet" href="{base}brand.css" />',
-        )
-    )
-    index = f"{index[: title.start()]}<title>{name}</title>{index[title.end() :]}"
-    return index.replace("</head>", f"{head}\n  </head>", 1)
+    installed = look(kit, ui)
+    named = f"<title>{html.escape(installed.name)}</title>"
+    index = f"{index[: title.start()]}{named}{index[title.end() :]}"
+    # In place of the end tag and the indent before it, so the first line is indented as the rest.
+    return re.sub(r"[ \t]*</head>", lambda _: f"{head(installed, ui)}\n  </head>", index, count=1)
 
 
 def _serve(
@@ -167,10 +201,10 @@ def _serve(
         return FileResponse(path, headers={**headers, "Cache-Control": cache})
 
     index = built / "index.html"
-    # With a kit, the index is read and branded once, as the application starts: a build the kit
-    # can't be put in fails the start, as a kit with a fault does.
+    # The index is read and branded once, as the application starts: a build a kit can't be put in
+    # fails the start, as a kit with a fault does.
     page: tuple[str, str] | None = None
-    if kit is not None and index.is_file():
+    if index.is_file():
         text = branded(index.read_text(encoding="utf-8"), kit, name)
         page = (text, '"' + hashlib.sha256(text.encode()).hexdigest()[:32] + '"')
 
@@ -192,8 +226,8 @@ def _serve(
             raise HTTPException(status_code=404, detail="no such asset")
         if not index.is_file():
             raise HTTPException(status_code=404, detail="this UI isn't built")
-        # A client-side route, or the index by its name: the index renders it, branded if a kit.
-        if page is None:
+        # A client-side route, or the index by its name: the index renders it, branded.
+        if page is None:  # built since the application started: served as built
             return file(index, NO_CACHE)
         text, tag = page
         cached = {**headers, "Cache-Control": NO_CACHE, "ETag": tag}

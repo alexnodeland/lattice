@@ -11,6 +11,8 @@ from portalr.brand import cli
 from portalr.brand.cli import STARTS, main
 from portalr.brand.tokens import DEFAULT
 
+TEMPLATE = Path(cli.__file__).parent / "template"
+
 KIT_FILES = {"brand.json", "tokens.light.json", "tokens.dark.json", "tokens.reference.json"}
 
 
@@ -226,3 +228,70 @@ def test_a_refusal_with_no_file_named_is_said_plainly(
         assert json.loads(out) == {"ok": False, "faults": ["the disk has gone"]}
     else:
         assert err == "the disk has gone\n"
+
+
+def test_icons_are_drawn_from_the_mark_and_named_in_brand_json(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    kit = started(tmp_path)
+    data = json.loads((kit / "brand.json").read_text())
+    del data["assets"]["icons"]  # a kit started without them
+    (kit / "brand.json").write_text(json.dumps(data))
+    for name in cli.ICON_FILES.values():
+        (kit / name).unlink()
+    said(capsys)
+    assert main(["brand", "validate", str(kit)]) == 0
+    assert "note: assets.icons: the kit has no installable icons" in said(capsys)[0]
+    assert main(["brand", "icons", str(kit)]) == 0
+    assert "four icons drawn from mark-light.svg" in said(capsys)[0]
+    assert {p.name for p in (kit / "assets").glob("*icon*.png")} == {
+        "icon-192.png",
+        "icon-512.png",
+        "icon-maskable.png",
+        "apple-touch-icon.png",
+    }
+    assert json.loads((kit / "brand.json").read_text())["assets"]["icons"] == cli.ICON_FILES
+    assert main(["brand", "validate", str(kit)]) == 0
+    assert "note:" not in said(capsys)[0]
+
+
+def test_the_notes_of_a_kit_are_said_as_json_too(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    said(capsys)
+    assert main(["brand", "validate", str(started(tmp_path / "a")), "--json"]) == 0
+    assert json.loads(said(capsys)[0].splitlines()[-1])["notes"] == []
+    started_calm = started(tmp_path / "b", "calm")
+    assert main(["brand", "validate", str(started_calm), "--json"]) == 0
+    assert "no installable icons" in json.loads(said(capsys)[0].splitlines()[-1])["notes"][0]
+
+
+def test_a_mark_with_curves_is_refused_and_the_kit_is_told_to_bring_its_icons(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    kit = started(tmp_path, "calm")
+    said(capsys)
+    assert main(["brand", "icons", str(kit)]) == 1
+    err = said(capsys)[1]
+    assert "mark-light.svg: a <path> can't be drawn into an icon" in err
+    assert "bring the icons yourself, as PNGs" in err
+    assert "icons" not in json.loads((kit / "brand.json").read_text())["assets"]
+
+
+def test_icons_need_a_kit_with_a_mark_to_draw_from(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["brand", "icons", str(tmp_path)]) == 1
+    assert "a kit has a brand.json" in said(capsys)[1]
+    kit = tmp_path / "kit"
+    kit.mkdir()
+    for text in ('{"assets": 1}', "not json"):
+        (kit / "brand.json").write_text(text)
+        assert main(["brand", "icons", str(kit)]) == 1
+        assert "no assets.mark.light to draw the icons from" in said(capsys)[1]
+    data = json.loads((TEMPLATE / "brand.json").read_text())
+    (kit / "brand.json").write_text(json.dumps(data))
+    assert main(["brand", "icons", str(kit)]) == 1
+    assert "assets/mark-light.svg: the mark is an SVG file to draw from" in said(capsys)[1]

@@ -13,6 +13,9 @@
 import { newArtifactId, type UploadAnswer, uploadFile } from "@portalr/client";
 import {
   Alert,
+  Disclosure,
+  DropAnywhere,
+  FileButton,
   FileChooser,
   fileSize,
   glyphs,
@@ -24,7 +27,7 @@ import {
 } from "@portalr/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { Context } from "./context";
 import { NATIVE } from "./native";
 
@@ -157,6 +160,16 @@ const ABOVE = "order-first basis-full";
 const NO_APP =
   "No app for files is on in this workspace: an admin can switch one on in its integrations.";
 
+/** What a page of files places for itself: nothing of it where the reader may not upload. */
+export interface Uploads {
+  /** The button that chooses files; while it is there, they may be dropped on the page too. */
+  readonly button: ReactNode;
+  /** What is going, and what came of it; or why nothing can be sent. */
+  readonly going: ReactNode;
+  /** Which files are taken, and how large, folded. */
+  readonly taken: ReactNode;
+}
+
 export function Uploader({
   context,
   tenant,
@@ -164,6 +177,7 @@ export function Uploader({
   thread,
   attach = false,
   files = null,
+  children,
 }: {
   context: Context;
   tenant: string;
@@ -177,6 +191,8 @@ export function Uploader({
   attach?: boolean;
   /** Files dropped on the composer, taken as chosen ones. */
   files?: FileList | null;
+  /** On a page of files, the page, given the uploader's parts to place (portalr ADR-0110). */
+  children?: (uploads: Uploads) => ReactNode;
 }) {
   const { data: offered } = useQuery(context.queries.files.uploads(tenant, workspace));
   const [items, setItems] = useState<readonly Queued[]>([]);
@@ -265,6 +281,8 @@ export function Uploader({
     }
   }, [items, offered, send]);
 
+  const hinted = useId();
+  const listed = useId();
   const chooser = useRef<HTMLInputElement>(null);
   // Asked to add files where no app for any is on: said, rather than a chooser that takes none.
   const [none, setNone] = useState(false);
@@ -280,6 +298,9 @@ export function Uploader({
   }, [files]);
 
   if (offered === undefined || !offered.allowed) {
+    if (children) {
+      return children({ button: null, going: null, taken: null });
+    }
     // Dropped on the composer all the same: said, rather than lost without a word.
     return attach && files && files.length > 0 ? (
       <div className={ABOVE}>
@@ -357,6 +378,11 @@ export function Uploader({
       }
     />
   );
+  const status = (
+    <p role="status" className="sr-only">
+      {announced}
+    </p>
+  );
   choosing.current = choose;
   if (attach) {
     return (
@@ -386,16 +412,55 @@ export function Uploader({
             {list}
           </div>
         )}
-        <p role="status" className="sr-only">
-          {announced}
-        </p>
+        {status}
       </>
     );
+  }
+  if (children) {
+    const off = on.length === 0;
+    return children({
+      button: (
+        <>
+          <FileButton
+            label="Upload files"
+            accept={extensions.join(",")}
+            multiple
+            disabled={off}
+            aria-describedby={off ? hinted : `${hinted} ${listed}`}
+            onFiles={(chosen) => Array.from(chosen ?? []).forEach(choose)}
+          />
+          {!off && (
+            <>
+              <span id={hinted} hidden>
+                Or drop them on the page · up to {fileSize(most)}
+              </span>
+              <DropAnywhere label="Drop to upload" onFile={choose} />
+            </>
+          )}
+        </>
+      ),
+      going: (
+        <>
+          {off && (
+            <p id={hinted} className="text-muted text-sm">
+              {NO_APP}
+            </p>
+          )}
+          {list}
+          {status}
+        </>
+      ),
+      taken: !off && (
+        <Disclosure summary="Supported files" className="text-muted text-xs">
+          <span id={listed}>{sizes}.</span>
+        </Disclosure>
+      ),
+    });
   }
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <FileChooser
-        label={thread === undefined ? "Upload files" : "Add files to this chat"}
+        label="Add files to this chat"
         hint={on.length === 0 ? NO_APP : `up to ${fileSize(most)}`}
         types={on.length > 0 && `${sizes}.`}
         accept={extensions.join(",")}
@@ -404,9 +469,7 @@ export function Uploader({
         onFile={choose}
       />
       {list}
-      <p role="status" className="sr-only">
-        {announced}
-      </p>
+      {status}
     </div>
   );
 }

@@ -49,7 +49,7 @@ test("files chosen together are sent one after another, each of its kind, and sa
   await expect
     .element(input)
     .toHaveAccessibleDescription(
-      "Or drop them here · up to 1 kB .docx, .dwg, .dxf, .DXF, up to 1 kB each; .fcproj, up to 500 bytes each.",
+      "Or drop them on the page · up to 1 kB .docx, .dwg, .dxf, .DXF, up to 1 kB each; .fcproj, up to 500 bytes each.",
     );
   await input.upload([new File(["one"], "brief.docx"), new File(["two"], "plan.dwg")]);
   const first = await sent(1);
@@ -216,8 +216,35 @@ test("with every app off the chooser says why and takes nothing", async () => {
   await expect
     .element(input)
     .toHaveAccessibleDescription(
-      "Or drop them here · No app for files is on in this workspace: an admin can switch one on in its integrations.",
+      "No app for files is on in this workspace: an admin can switch one on in its integrations.",
     );
+  // Said on the page as well, where there is nothing to list as taken, and a drop is not offered.
+  await expect.element(screen.getByText(/^No app for files is on/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Supported files" }).elements()).toEqual([]);
+  drag("dragenter");
+  expect(screen.getByText("Drop to upload").elements()).toEqual([]);
+});
+
+/** Files dragged from the desktop over the page, or dropped on it. */
+function drag(type: string, ...files: File[]) {
+  const dataTransfer = new DataTransfer();
+  for (const file of files.length > 0 ? files : [new File(["x"], "brief.docx")]) {
+    dataTransfer.items.add(file);
+  }
+  document.body.dispatchEvent(
+    new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }),
+  );
+}
+
+test("files dropped anywhere on the page are sent as chosen ones are", async () => {
+  vi.stubGlobal("XMLHttpRequest", Upload);
+  const { screen } = await open(PAGE, serving(offered()));
+  await expect.element(screen.getByLabelText("Upload files")).toBeEnabled();
+  drag("dragenter");
+  await expect.element(screen.getByText("Drop to upload")).toBeVisible();
+  drag("drop", new File(["one"], "brief.docx"), new File(["x"], "notes.txt"));
+  expect(query(await sent(1)).get("name")).toBe("brief.docx");
+  await expect.element(screen.getByText(/^notes.txt isn't a kind of file/).first()).toBeVisible();
 });
 
 test("whoever may not upload sees no chooser", async () => {

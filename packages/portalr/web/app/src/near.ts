@@ -6,10 +6,10 @@
 
 import { type RefObject, useEffect, useState } from "react";
 
-/** How far outside the window an element counts as near. */
+/** How far outside the window an element counts as near, unless its reader says otherwise. */
 const MARGIN = "600px";
 
-export function useNear(element: RefObject<Element | null>) {
+export function useNear(element: RefObject<Element | null>, margin = MARGIN) {
   const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
   const [seen, setSeen] = useState(near);
   useEffect(() => {
@@ -25,10 +25,10 @@ export function useNear(element: RefObject<Element | null>) {
           setSeen(true);
         }
       },
-      { rootMargin: MARGIN },
+      { rootMargin: margin },
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [element]);
+  }, [element, margin]);
   return { near, seen } as const;
 }

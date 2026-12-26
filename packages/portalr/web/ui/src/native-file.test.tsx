@@ -154,3 +154,11 @@ test("two versions' pages side by side, each row saying whether it changed", asy
   await expect.element(screen.getByText("No page 4 here")).toBeVisible();
   expect(await axeViolations(screen.container)).toEqual([]);
 });
+
+test("a native file at a glance is its outline's first lines, and one without has none", () => {
+  expect(renderer.glance?.({ outline: "October\n\nNovember" })).toEqual({
+    lines: ["October", "November"],
+  });
+  expect(renderer.glance?.({ outline: "" })).toBeNull();
+  expect(renderer.glance?.({})).toBeNull();
+});

@@ -1,6 +1,6 @@
 import { markdown } from "@portalr/ui";
 import { expect, test } from "vitest";
-import { titleOf, titlesOf } from "./titles";
+import { listedOf, titleOf, titlesOf } from "./titles";
 
 const renderers = new Map([["note", markdown()]]);
 
@@ -26,6 +26,10 @@ test("the list's titles are by id, and what isn't an artifact is skipped", () =>
     "oddity",
   ];
   expect([...titlesOf(listed, renderers)]).toEqual([["art_1", "First note"]]);
+  expect(listedOf(listed).map(({ id, version }) => [id, version])).toEqual([
+    ["art_1", 1],
+    ["art_2", 1],
+  ]);
   expect(titlesOf({ not: "a list" }, renderers).size).toBe(0);
   expect(titlesOf(undefined, renderers).size).toBe(0);
 });

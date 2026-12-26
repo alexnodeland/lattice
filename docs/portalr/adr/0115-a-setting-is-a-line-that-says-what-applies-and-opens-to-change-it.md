@@ -1,6 +1,6 @@
 # ADR-0115: A setting is a line that says what applies, and opens to change it
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0067](0067-settings-in-admin.md) (a setting's field always drawn) and [ADR-0069](0069-a-connected-apps-tools-chosen-in-admin-and-a-way-in-for-workspace-admins.md) (where the first 99 workspaces are said), and [ADR-0114](0114-an-admin-page-opens-on-what-it-is-about.md) (Settings as it was)

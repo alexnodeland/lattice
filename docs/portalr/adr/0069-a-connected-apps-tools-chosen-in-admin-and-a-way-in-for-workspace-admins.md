@@ -1,6 +1,6 @@
 # ADR-0069: A connected app's tools chosen in admin, and a way in for a workspace's admins
 
-**Status:** Accepted; [ADR-0115](0115-a-setting-is-a-line-that-says-what-applies-and-opens-to-change-it.md) (Proposed) would amend it (where the first 99 workspaces are said)
+**Status:** Accepted, amended by [ADR-0115](0115-a-setting-is-a-line-that-says-what-applies-and-opens-to-change-it.md) (where the first 99 workspaces are said)
 **Date:** 2026-10-23
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0067](0067-settings-in-admin.md), whose page was the tenant's admins' alone and had a field for numbers only; implements the screen of artifactr [ADR-0089](../../artifactr/adr/0089-a-connected-apps-tools-narrowed-per-workspace.md) and closes [#627](https://github.com/alexnodeland/lattice/issues/627)

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.24.1...lattice-core-v0.25.0) (2026-12-26)
+
+
+### Features
+
+* **artifactr:** a turn that reaches its limit of requests stops, keeps its work, and says so ([#1883](https://github.com/alexnodeland/lattice/issues/1883)) ([daa017f](https://github.com/alexnodeland/lattice/commit/daa017ff06d080489667bd9c39171e85f2422586))
+
 ## [0.24.1](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.24.0...lattice-core-v0.24.1) (2026-12-26)
 
 

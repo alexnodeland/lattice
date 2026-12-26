@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.47.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.46.0...portalr-v0.47.0) (2026-12-26)
+
+
+### Features
+
+* **artifactr:** a compaction, and each change of a summary, can be undone ([#1857](https://github.com/alexnodeland/lattice/issues/1857)) ([7cb1ca8](https://github.com/alexnodeland/lattice/commit/7cb1ca8edf53c877f20ca97479ac59aa46048b06))
+
 ## [0.46.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.45.0...portalr-v0.46.0) (2026-12-26)
 
 

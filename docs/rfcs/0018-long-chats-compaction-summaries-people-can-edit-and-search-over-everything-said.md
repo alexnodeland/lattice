@@ -167,7 +167,7 @@ Decided by the owner on 2026-12-24:
 - [x] artifactr ADR: what a compaction keeps, by three strategies, and people's words kept as they wrote them ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423): [#1743](https://github.com/alexnodeland/lattice/pull/1743).
 - [x] Summary lines in the forms small models write, and a turn that has no line ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423): [#1743](https://github.com/alexnodeland/lattice/pull/1743).
 - [x] The evaluation of the three strategies, and the default it gives ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423): [#1743](https://github.com/alexnodeland/lattice/pull/1743).
-- [ ] `compact:how` and `compact:keep`, in the settings and in portalr ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423). In the settings: [#1743](https://github.com/alexnodeland/lattice/pull/1743).
+- [ ] `compact:how` and `compact:keep`, in the settings and in portalr ([Amendment](#amendment-2026-12-25-how-a-chat-is-compacted), #1423). In the settings: [#1743](https://github.com/alexnodeland/lattice/pull/1743). How, in a chat's limits: [#1826](https://github.com/alexnodeland/lattice/pull/1826).
 
 ## Amendment (2026-12-24): a chat's own maximum, and when it compacts
 

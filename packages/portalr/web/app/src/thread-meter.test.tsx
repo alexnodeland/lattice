@@ -3,7 +3,6 @@
  * model the next message asks for, and never as a message is posted (portalr ADR-0098).
  */
 
-import { choose } from "@portalr/ui/testing";
 import { afterEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { open, type Serve } from "./test/app";
@@ -93,18 +92,19 @@ test("it measures against the model this browser remembers for the thread before
   await expect.element(screen.getByText(/^Nearly full: .* with Deep\.$/)).toBeVisible();
   expect(reads.at(-1)?.searchParams.get("model")).toBe("deep");
   await userEvent.keyboard("{Escape}");
-  // The composer takes the focus: the picker loads, and chooses what is remembered.
+  // The composer takes the focus: the models are read, and what is remembered is among them.
   await screen.getByRole("textbox", { name: "Message" }).click();
-  await expect
-    .element(screen.getByRole("combobox", { name: "Model" }))
-    .toHaveTextContent("Deep · thinks first");
+  const options = screen.getByRole("button", { name: "Chat options: Deep" });
+  await expect.element(options).toBeVisible();
   await screen.getByRole("button", { name: "Chat actions" }).click();
   await expect.poll(() => reads.length).toBe(2);
   expect(reads.at(-1)?.searchParams.get("model")).toBe("deep");
   await userEvent.keyboard("{Escape}");
   // The default, chosen, names no model.
-  await choose(screen, "Model", "Default");
-  await screen.getByRole("button", { name: "Chat actions" }).click();
-  await expect.poll(() => reads.length).toBe(3);
+  await options.click();
+  const said = screen.getByRole("region", { name: "Chat size" });
+  await expect.element(said.getByText(/^Nearly full: .* with Deep\.$/)).toBeVisible();
+  await screen.getByRole("radio", { name: "Default" }).click();
+  await expect.element(said.getByText(/^Nearly full: .* with Default\.$/)).toBeVisible();
   expect(reads.at(-1)?.searchParams.has("model")).toBe(false);
 });

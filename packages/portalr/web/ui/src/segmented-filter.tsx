@@ -26,6 +26,7 @@ export function SegmentedFilter<V extends string>({
   onValueChange,
   disabled = false,
   size = "md",
+  fill = false,
   ...written
 }: {
   name?: string;
@@ -36,6 +37,8 @@ export function SegmentedFilter<V extends string>({
   disabled?: boolean;
   /** `sm` for a setting in a row of controls, such as the composer's (portalr ADR-0085). */
   size?: "md" | "sm";
+  /** Take the width there is, each segment an equal part of it, as in a panel. */
+  fill?: boolean;
 } & (
   | {
       /** Write the group's name above it, as a field's, with a hint beneath. */
@@ -59,6 +62,7 @@ export function SegmentedFilter<V extends string>({
         "inline-flex gap-0.5 self-start rounded-(--segmented-radius) border border-transparent bg-subtle p-(--segmented-pad) aria-invalid:border-status-failed",
         // In a row of controls, one line at its content's width, never squeezed into two.
         size === "sm" ? "shrink-0" : "flex-wrap",
+        fill && "w-full",
       )}
     >
       {segments.map((segment) => (
@@ -71,6 +75,7 @@ export function SegmentedFilter<V extends string>({
           className={cn(
             "inline-flex cursor-default items-center gap-1.5 rounded-(--segmented-item-radius) px-(--segmented-item-pad-x) py-(--segmented-item-pad-y) font-medium text-muted hover:not-data-disabled:text-fg data-checked:bg-raised data-checked:font-semibold data-checked:text-fg data-checked:shadow-(--card-shadow) data-disabled:cursor-not-allowed data-disabled:text-muted",
             size === "sm" ? "text-xs" : "text-sm",
+            fill && "flex-1 justify-center",
             RING,
             FEEDBACK,
           )}

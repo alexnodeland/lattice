@@ -17,7 +17,7 @@ export interface Ran {
 export interface ComposerCommand {
   /** What is written after the slash. */
   readonly name: string;
-  /** What may follow the name, said beside it, such as "[note]". */
+  /** What may follow the name, such as "a note": said beside it, and once the name is finished. */
   readonly takes?: string;
   /** What it does, in a few words. */
   readonly line: string;
@@ -48,19 +48,20 @@ export function begunBy(
 
 /**
  * The commands over the box, as a list its words choose from: the focus stays in the words, which
- * name the one chosen (`aria-activedescendant`), and a press on one is as Enter with it chosen.
+ * name the one chosen (`aria-activedescendant`).
  */
 export function CommandList({
   id,
   commands,
   chosen,
-  onRun,
+  onPress,
 }: {
   id: string;
   commands: readonly ComposerCommand[];
   /** Which is chosen, or none. */
   chosen: number;
-  onRun: (command: ComposerCommand) => void;
+  /** One was pressed, by a finger, a pointer or a screen reader. */
+  onPress: (command: ComposerCommand) => void;
 }) {
   return (
     <div
@@ -78,13 +79,13 @@ export function CommandList({
           aria-selected={at === chosen}
           // The words keep the focus as a pointer presses, and with it a phone its keyboard.
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onRun(command)}
-          onKeyDown={(event) => event.key === "Enter" && onRun(command)}
-          className="flex cursor-default flex-wrap items-baseline gap-x-3 rounded-(--popover-item-radius) px-(--popover-item-pad-x) py-(--popover-item-pad-y) hover:bg-wash aria-selected:bg-wash"
+          onClick={() => onPress(command)}
+          onKeyDown={(event) => event.key === "Enter" && onPress(command)}
+          className="flex cursor-default flex-wrap items-baseline gap-x-3 rounded-(--popover-item-radius) px-(--popover-item-pad-x) py-(--popover-item-pad-y) hover:bg-wash aria-selected:bg-wash forced-colors:aria-selected:outline"
         >
           <span className="font-medium">
             /{command.name}
-            {command.takes && <span className="font-normal text-muted"> {command.takes}</span>}
+            {command.takes && <span className="font-normal text-muted"> [{command.takes}]</span>}
           </span>
           <span className="text-muted">{command.line}</span>
         </div>

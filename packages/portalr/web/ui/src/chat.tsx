@@ -663,12 +663,14 @@ export function Composer({
       setTall(true);
     }
   }, [text, tall]);
-  // A message on its way is kept until it is answered: a reload meanwhile brings its words back.
+  // A message on its way, or a command, is kept until it is answered: a reload meanwhile, or a
+  // connection that closes, brings its words back.
+  const [doing, setDoing] = useState(false);
   useEffect(() => {
-    if (kept && (text || !pending)) {
+    if (kept && (text || !(pending || doing))) {
       store(kept, text);
     }
-  }, [kept, text, pending]);
+  }, [kept, text, pending, doing]);
   // A draft not yet sent: leaving the page, or reloading it, asks first.
   const drafted = text.trim() !== "";
   useEffect(() => {
@@ -701,8 +703,16 @@ export function Composer({
     setShut(false);
     setSaid(null);
   };
+  /** Finish a command's name, for what may follow it to be written, which is said until it is. */
+  function finish({ name, takes }: ComposerCommand) {
+    write(`/${name} `);
+    setSaid(takes ? `Add ${takes}, or send it as it is.` : null);
+  }
   async function run({ name, run: does }: ComposerCommand, rest: string) {
     write("");
+    setDoing(true);
+    // Run with the button, which is then disabled, the focus comes back to the words.
+    box.current?.focus();
     const ran = (await does?.(rest)) ?? {
       kept: true,
       said: `You can't use /${name} in this chat.`,
@@ -711,7 +721,11 @@ export function Composer({
       setText((written) => written || `/${name} ${rest}`.trim());
       setShut(true);
     }
-    setSaid(ran.said ?? null);
+    setDoing(false);
+    // It may have taken minutes: what was said since stays, where this has nothing to say.
+    if (ran.said) {
+      setSaid(ran.said);
+    }
   }
   async function send() {
     const message = text.trim();
@@ -756,9 +770,8 @@ export function Composer({
       const step = event.key === "ArrowDown" ? 1 : -1;
       setAt(Math.max(0, Math.min(begun.length - 1, chosen + step)));
     } else if (one && event.key === "Tab" && !event.shiftKey) {
-      // Its name is finished, for what follows it to be written.
       event.preventDefault();
-      write(`/${one.name} `);
+      finish(one);
     } else if (begun.length > 0 && event.key === "Escape") {
       event.preventDefault();
       setShut(true);
@@ -854,7 +867,12 @@ export function Composer({
   ) : (
     <div className="relative">
       {begun.length > 0 && (
-        <CommandList id={list} commands={begun} chosen={chosen} onRun={(one) => run(one, "")} />
+        <CommandList
+          id={list}
+          commands={begun}
+          chosen={chosen}
+          onPress={(one) => (one.takes ? finish(one) : run(one, ""))}
+        />
       )}
       {form}
     </div>

@@ -79,6 +79,26 @@ test("/compact compacts the chat with what to keep in mind, and the line over th
   ]);
 });
 
+test.for([
+  ["invalid_state", "This chat can't be made any shorter just now."],
+  ["forbidden", "The chat wasn't compacted: the server refused it."],
+] as const)(
+  "/compact that comes to nothing keeps its note, to try again: %s",
+  async ([answer, why]) => {
+    const { screen, words, run } = await chat({ answer: () => answer });
+    await run("/compact keep every date");
+    await expect.element(screen.getByText(why)).toBeVisible();
+    await expect.element(words).toHaveValue("/compact keep every date");
+  },
+);
+
+test("/compact on a connection that closes is a draft, there once it is connected again", async () => {
+  const { screen, run } = await chat({ answer: () => "close" });
+  await run("/compact keep every date");
+  await expect.element(screen.getByRole("button", { name: "Connect now" })).toBeVisible();
+  expect(Object.values({ ...sessionStorage })).toContain("/compact keep every date");
+});
+
 test("/context shows the chat's size alone, and closed, the words have the focus again", async () => {
   const { screen, words, run } = await chat();
   await run("/context");

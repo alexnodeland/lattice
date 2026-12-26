@@ -126,10 +126,9 @@ export function useCompacting(thread: string, send: (note: string) => Sent) {
     setAsked({ thread, how: "doing" });
     const { outcome, result } = await send(note);
     const { type } = (result?.rejection ?? {}) as { readonly type?: unknown };
-    setAsked({
-      thread,
-      how: outcome === "refused" && type === "invalid_state" ? "nothing" : outcome,
-    });
+    const how = outcome === "refused" && type === "invalid_state" ? "nothing" : outcome;
+    setAsked({ thread, how });
+    return how;
   };
   return {
     compacting: asked?.thread === thread ? asked.how : null,

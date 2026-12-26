@@ -788,6 +788,7 @@ function Chat() {
                 onSend={send}
                 onFiles={setDropped}
                 commands={chatCommands({
+                  compacting,
                   compact: compacts,
                   read: size.settled,
                   onLimit,

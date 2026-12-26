@@ -7,16 +7,20 @@
 import type { ThreadContext } from "@portalr/client";
 import type { ComposerCommand, Sent } from "@portalr/ui";
 import { loadSize, type Showing } from "./chat-options";
+import type { Compacting } from "./chat-standing";
 import type { SetsLimit } from "./on-demand/chat-size";
 
 export function chatCommands({
+  compacting,
   compact,
   read,
   onLimit,
   onShow,
 }: {
-  /** Compact the chat now, with what to keep in mind, where the reader may. */
-  compact: ((note: string) => void) | undefined;
+  /** Whether the chat is being compacted as someone here asked. */
+  compacting: Compacting | null;
+  /** Compact the chat now, with what to keep in mind, where the reader may, and say how it went. */
+  compact: ((note: string) => Promise<Compacting>) | undefined;
   /** The chat's size and limits, read first if they haven't been. */
   read: () => Promise<ThreadContext | undefined>;
   /** Change one of the chat's limits, where the reader may. */
@@ -26,14 +30,15 @@ export function chatCommands({
   return [
     {
       name: "compact",
-      takes: "[what to keep in mind]",
+      takes: "what to keep in mind",
       line: "Make this chat shorter now",
       run:
         compact &&
-        (async (note) => {
-          compact(note);
-          return {};
-        }),
+        (async (note) =>
+          compacting === "doing"
+            ? { kept: true, said: "This chat is being compacted already." }
+            : // The line over the box says how it went; its note is kept to try again.
+              { kept: (await compact(note)) !== "done" }),
     },
     {
       name: "context",
@@ -45,7 +50,7 @@ export function chatCommands({
     },
     {
       name: "autocompact",
-      takes: "[tokens or auto]",
+      takes: "200k or auto",
       line: "Set the most this chat may use",
       run:
         onLimit &&

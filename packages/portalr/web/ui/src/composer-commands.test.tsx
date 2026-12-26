@@ -1,6 +1,6 @@
 /** The commands a message box takes (portalr ADR-0116): what is one, what lists them, what runs. */
 
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Composer } from "./chat";
@@ -12,24 +12,26 @@ const command = (
 ): ComposerCommand => ({ name, line: `Does ${name}`, run });
 
 /** A box with three commands, the last one not the reader's to run. */
-async function box(ran: Ran = {}) {
+async function box(ran: Ran = {}, draft?: string) {
   const run = vi.fn(async (_rest: string) => ran);
   const onSend = vi.fn(async () => ({ outcome: "done" as const }));
   const commands = [
-    { ...command("compact", run), takes: "[note]" },
+    { ...command("compact", run), takes: "a note" },
     command("context", run),
     { ...command("autocompact"), run: undefined },
   ];
   const screen = await render(
     // Room above it, where the list is.
     <div className="pt-60">
-      <Composer onSend={onSend} commands={commands} />
+      <Composer onSend={onSend} commands={commands} {...(draft && { draft })} />
     </div>,
   );
   const words = screen.getByRole("textbox", { name: "Message" });
   await words.click();
   return { screen, words, run, onSend, list: screen.getByRole("listbox", { name: "Commands" }) };
 }
+
+afterEach(() => sessionStorage.clear());
 
 test("only a known name, first and alone or with what follows it, is a command", () => {
   const commands = [command("compact"), command("context")];
@@ -85,14 +87,17 @@ test("a slash lists them with none chosen, the arrows choose, and Enter runs the
 });
 
 test("Tab finishes the name for what follows it, and the line is run, not sent", async () => {
-  const { words, run, onSend, list } = await box();
+  const { screen, words, run, onSend, list } = await box();
   await words.fill("/comp");
   await expect.element(list.getByRole("option")).toHaveLength(1);
   await userEvent.keyboard("{Tab}");
   await expect.element(words).toHaveValue("/compact ");
   await expect.element(words).toHaveFocus();
   await expect.element(list).not.toBeInTheDocument();
-  await userEvent.keyboard("keep the dates{Enter}");
+  await expect.element(screen.getByText("Add a note, or send it as it is.")).toBeVisible();
+  await userEvent.keyboard("keep the dates");
+  await expect.element(screen.getByText(/^Add a note/)).not.toBeInTheDocument();
+  await userEvent.keyboard("{Enter}");
   await expect.poll(() => run.mock.calls).toEqual([["keep the dates"]]);
   expect(onSend).not.toHaveBeenCalled();
 });
@@ -108,12 +113,40 @@ test("Escape closes the list and keeps the words, which open it again as they ch
   await expect.element(list.getByRole("option", { name: /context/ })).toBeVisible();
 });
 
-test("a press runs one, and the words keep the focus", async () => {
-  const { words, run, list } = await box();
+test("a press runs one that takes nothing, and finishes the name of one that may, the words focused", async () => {
+  const { screen, words, run, list } = await box();
   await words.fill("/");
   await list.getByRole("option", { name: /context/ }).click();
   await expect.poll(() => run.mock.calls).toEqual([[""]]);
   await expect.element(words).toHaveFocus();
+  await words.fill("/");
+  await list.getByRole("option", { name: /compact/ }).click();
+  await expect.element(words).toHaveValue("/compact ");
+  await expect.element(words).toHaveFocus();
+  expect(run).toHaveBeenCalledOnce();
+  // As it is, from the button: the focus is on the words after, not on a button that is disabled.
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => run.mock.calls).toEqual([[""], [""]]);
+  await expect.element(words).toHaveFocus();
+});
+
+test("a line is a draft until it has run, so that a reload meanwhile loses nothing, and stays one if it couldn't", async () => {
+  const kept = () => Object.values({ ...sessionStorage });
+  const { words, run } = await box({}, "th_1");
+  let answer = (_ran: Ran) => {};
+  run.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  await words.fill("/compact it");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(words).toHaveValue("");
+  expect(kept()).toEqual(["/compact it"]);
+  answer({});
+  await expect.poll(kept).toEqual([]);
+  await words.fill("/compact it");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(words).toHaveValue("");
+  answer({ kept: true });
+  await expect.element(words).toHaveValue("/compact it");
+  expect(kept()).toEqual(["/compact it"]);
 });
 
 test("what isn't a command is a message, a path as much as a name no command has", async () => {

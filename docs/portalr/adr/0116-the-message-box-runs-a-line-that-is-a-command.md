@@ -17,7 +17,8 @@ A message may start with a slash too, such as a path. The box has to tell the tw
 
 **2. A slash first in the box lists the commands over it,** and a letter leaves those it begins. The focus stays in the words.
 
-- The arrows choose one, Enter runs it, and Tab finishes its name so that a note can follow. A press on one runs it.
+- The arrows choose one, Enter runs it, and Tab finishes its name so that a note can follow.
+- A press finishes the name too where something may follow it, as a phone has no Tab, and the box says what: "Add what to keep in mind, or send it as it is." A press on any other runs it.
 - With only a slash written none is chosen, so Enter chooses the first and runs nothing yet.
 - Escape closes the list and keeps the words.
 
@@ -25,7 +26,7 @@ A message may start with a slash too, such as a path. The box has to tell the tw
 
 | Command | What it does |
 |---|---|
-| `/compact [note]` | Compact now, with a note for the summary |
+| `/compact [note]` | Compact now, with a note for the summary, which is recorded with the compaction |
 | `/context` | Opens the options at the chat's size alone |
 | `/autocompact 200k` | Sets the most tokens this chat may use with the model in use. `200000`, `200,000` and `1M` work too |
 | `/autocompact auto` | Drops this chat's own maximum and follows the settings |
@@ -33,7 +34,7 @@ A message may start with a slash too, such as a path. The box has to tell the tw
 
 `/autocompact` changes the maximum for everyone in the chat, as Change limits does. It doesn't turn automatic compaction on: where that is off, the answer says so.
 
-**4. What came of a command is said under the words, until they change.** One that couldn't be done keeps its line in the box, to be put right, with the reason beneath it.
+**4. What came of a command is said under the words, until they change.** One that couldn't be done puts its line back in the box, to be put right or tried again, unless something else was written since. A compaction may take minutes, and its line is kept as the box's draft until it is done, as a message on its way is.
 
 **5. A command the reader may not use isn't listed.** Written out in full it isn't sent either, as they meant a command: the box says that they can't use it here.
 
@@ -43,6 +44,7 @@ A message may start with a slash too, such as a path. The box has to tell the tw
 |---|---|
 | **Say that an unknown command is unknown** | A path or a slip would be refused, and the person would have to find a way around it. |
 | **Send a command the reader may not use as a message** | Everyone in the chat would read it, and the agent would answer it. |
+| **Run a command as soon as it is pressed** | On a phone nothing could then be added to it, and the note is what `/compact` has over the button. |
 | **Load the list when a slash is typed** | It is small, and the first one would come late. What `/autocompact` does with its number is loaded when it is used. |
 | **Turn automatic compaction on with `/autocompact 200k`** | It may have been turned off on purpose, for everyone. One command would change two settings. |
 

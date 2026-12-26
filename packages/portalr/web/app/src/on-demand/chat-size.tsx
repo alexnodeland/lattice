@@ -89,8 +89,15 @@ export function figure(read: ThreadContext): string {
   );
 }
 
+/** What is said where the provider counted no request: not when it is compacted, which it isn't. */
+export const UNCOUNTED =
+  "This model doesn't say how many tokens it uses, so how full this chat is isn't known, and it isn't compacted by itself.";
+
 /** What the panel says under its bar: what is wrong first, then when the chat is compacted. */
 export function notes(read: ThreadContext, offered: readonly Named[] = []): string {
+  if (read.fill.basis === "uncounted") {
+    return UNCOUNTED;
+  }
   const stands = standing(read);
   const { used, maximum, fraction, tight } = stands;
   return [

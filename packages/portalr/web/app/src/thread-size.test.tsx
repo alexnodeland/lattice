@@ -30,7 +30,7 @@ type Command = Parameters<Answer>[0] & Readonly<Record<string, unknown>>;
 
 /** The chat's page, over a server that says it uses `uses.tokens` with `uses.limits`. */
 async function chat(
-  uses: { tokens: number; limits?: Limits; fails?: boolean },
+  uses: { tokens: number; limits?: Limits; fails?: boolean; uncounted?: boolean },
   {
     answer = () => null,
     may = () => true,
@@ -48,7 +48,10 @@ async function chat(
       reads.push(model);
       return uses.fails
         ? Response.json({ detail: "no" }, { status: 500 })
-        : Response.json({ ...sized(uses.tokens, uses.limits), model });
+        : Response.json({
+            ...(uses.uncounted ? unknown(uses.limits) : sized(uses.tokens, uses.limits)),
+            model,
+          });
     }
     if (path === "/portalr/v1/models") {
       return Response.json({ models: MODELS });
@@ -76,6 +79,13 @@ async function chat(
 }
 
 const off = limitsOf({ auto: { value: false, source: "chat" } });
+
+/** What the server says of a chat whose provider counted none of its requests (ADR-0120). */
+const unknown = (limits?: Limits) => {
+  const { fill, ...rest } = sized(0, limits);
+  const used = { used_tokens: null, fraction: null, estimated_tokens: 900 };
+  return { ...rest, fraction_of_maximum: null, fill: { ...fill, ...used, basis: "uncounted" } };
+};
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -210,4 +220,22 @@ test("whoever may neither compact the chat nor change its limits is told of them
   const panel = await options();
   await expect.element(panel.getByText("27,400 of 32,000 tokens")).toBeVisible();
   expect(screen.getByRole("button", { name: /Compact now|Change limits/ }).elements()).toEqual([]);
+});
+
+test("a chat whose model doesn't count says so, offers Compact now, and has no ring or line", async () => {
+  const { screen, box, options } = await chat({ tokens: 0, uncounted: true });
+  await box.click();
+  const panel = await options();
+  await expect
+    .element(
+      panel.getByText(
+        "This model doesn't say how many tokens it uses, so how full this chat is isn't known, and it isn't compacted by itself.",
+      ),
+    )
+    .toBeVisible();
+  await expect.element(panel.getByRole("button", { name: "Compact now" })).toBeVisible();
+  expect(panel.element().textContent).not.toMatch(/\d+%|until this chat/);
+  await userEvent.keyboard("{Escape}");
+  const trigger = screen.getByRole("button", { name: /^Chat options/ });
+  expect(trigger.element().textContent).not.toMatch(/full|compacted/);
 });

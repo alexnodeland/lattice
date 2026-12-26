@@ -311,6 +311,11 @@ class ThreadCompacted(_Event):
     """The version that was edited or written again, or the one an undo puts back: ``None`` where
     that is the messages whole."""
 
+    undone_at: CompactionId | None = None
+    """The last time a compaction of the thread was undone, by the id of the version that made,
+    or ``None`` where none was: when a summary was last asked for is kept apart from then on,
+    since what it covered is back (ADR-0117)."""
+
     told_under: CompactionId | None = None
     """The compaction by whose id what the agent was told of an artifact is still its latest
     (ADR-0110), where that isn't this one: an edit clears nothing, so nothing is told again."""

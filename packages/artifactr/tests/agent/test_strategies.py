@@ -52,6 +52,7 @@ from artifactr.core import (
 )
 from artifactr.core.context import faded, line_tokens, thread_context
 from artifactr.core.limits import SettingValues, limits_in_effect
+from artifactr.core.state import EPOCH
 from artifactr.workspace.storage import HistoryChunk
 from lattice_core.context import ContextWindow, estimate_tokens
 from lattice_core.settings import COMPACT_HOW, COMPACT_KEEP, SettingsDefaults
@@ -264,6 +265,32 @@ def test_what_people_changed_of_a_summary_counts_in_what_is_beside_the_messages(
     assert of(took, 5_000) == of(took + 5_000)
     assert of(took)[0] != of(took + 5_000)[0], "it leaves less room for the messages"
     assert [of(took)[1], of(took, 5_000)[1]] == [True, False]
+
+
+def test_a_thread_whose_messages_are_whole_is_asked_as_one_that_was_never_compacted() -> None:
+    """An undone compaction left no earlier summary to say anything about in the request."""
+    saved = [
+        HistoryChunk(seq=n, messages=ModelMessagesTypeAdapter.dump_json(a_turn(n, reads=1_000)))
+        for n in range(6)
+    ]
+    window = ContextWindow(tokens=12_000, source="operator")
+    whole = Compaction(compaction_id="cmp_2", clears_to=EPOCH, change="undone")
+    cleared = Compaction(compaction_id="cmp_1", clears_to=datetime(2020, 1, 1, tzinfo=UTC))
+    summary = cleared.model_copy(update={"summarizes_to": "run-0"})
+
+    def most(compaction: Compaction | None) -> int:
+        """The most a thread may use for its model to be asked for a summary still."""
+        for used in range(12_000, 11_000, -1):
+            context = thread_context(
+                ThreadUsage(measured_tokens=used), model=None, window=window, limits=None
+            )
+            thread = Thread(id="thr_1", compaction=compaction)
+            if Compactable(thread, saved, context).readable(context):
+                return used
+        raise AssertionError("it can't be asked at all")
+
+    assert most(whole) == most(cleared) == most(None)
+    assert most(summary) < most(None), "one with a summary is told what stands before the rest"
 
 
 # ─── whose words stay beside a summary ────────────────────────────────────────

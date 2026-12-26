@@ -137,6 +137,7 @@ from artifactr.core import (
     Command,
     CommandResult,
     Compacting,
+    Compaction,
     CompactionDue,
     CompactThread,
     Cut,
@@ -167,6 +168,7 @@ from artifactr.core import (
     ThreadContext,
     ThreadFull,
     ThreadId,
+    UndoCompaction,
     UserActor,
     ValidationFailed,
     WayOut,
@@ -181,8 +183,9 @@ from artifactr.core import (
     new_run_id,
     same_principal,
     takes_more,
+    would_compact,
 )
-from artifactr.core.rules import edited
+from artifactr.core.rules import edited, restored
 from artifactr.core.visibility import seen_request
 from artifactr.telemetry import Telemetry, attribution, parse_traceparent
 from artifactr.telemetry.attributes import (
@@ -856,7 +859,8 @@ class Runner[AppDepsT]:
         context = await workspace.thread_context(thread.id, model=asked)
         saved = await workspace.history(thread.id)
         what = Compactable(thread, saved, context, command.compaction_id)
-        nothing = NOTHING_TO_CLEAR if thread.compaction is None else NOTHING_NEW
+        never = thread.compaction is None or thread.compaction.whole
+        nothing = NOTHING_TO_CLEAR if never else NOTHING_NEW
         if what.covers is None and what.clearing is None:
             raise InvalidState(nothing)
         ids = await known(workspace)
@@ -869,7 +873,7 @@ class Runner[AppDepsT]:
             )
         )
         if written is not None and not written.lines:
-            await _runner(workspace).save_cursor(_unkept(thread.id), what.newest_old)
+            await _runner(workspace).save_cursor(_unkept(thread), what.newest_old)
         cut = what.cut(written, await carried(workspace, thread, ids))
         if cut is None:
             assert written is not None, "with no summary asked for, clearing was found above"
@@ -889,28 +893,71 @@ class Runner[AppDepsT]:
             SummaryUnchanged: If the version isn't the one in effect, nothing is summarized, a
                 line isn't the caller's to take out, or there is no room for those added.
         """
-        thread_id, actor, now = command.thread_id, workspace.actor, datetime.now(UTC)
+        now = datetime.now(UTC)
+        actor, was = await self._changes(workspace, command.thread_id)
+        cut = Cut(tokens_before=0, tokens_after=0, at=now)
+        if was is not None and was.compaction_id == command.of:
+            version = edited(was, command, by=actor, at=now)
+            cut = await self._measured(workspace, command.thread_id, was, version)
+        return await workspace.commit(command, cut=cut)
+
+    async def undo_compaction(self, workspace: Workspace, command: UndoCompaction) -> Recorded:
+        """Put back what a thread's agent read before a compaction, or a change of one (ADR-0117).
+
+        No model is asked. The next request begins as one did under that version, so a provider's
+        cache that still has that start serves it.
+
+        Raises:
+            NotFound: If the thread or the version is missing, or the thread hidden from the caller.
+            Forbidden: If the caller may not compact the thread, or is no person.
+            SummaryUnchanged: If the version it is of isn't the one in effect, or the one to put
+                back is; or if it makes the thread longer while a turn is under way, past what it
+                could answer in, or so long that it would be compacted by itself again.
+        """
+        thread_id = command.thread_id
+        _, was = await self._changes(workspace, thread_id)
+        cut, back = Cut(tokens_before=0, tokens_after=0), None
+        if was is not None and was.compaction_id == command.of:
+            if command.to is not None:
+                back = await _runner(workspace).version(thread_id, command.to)
+                if back is None:
+                    raise NotFound("compaction", command.to)
+            cut = await self._measured(workspace, thread_id, was, restored(back, command))
+        return await workspace.commit(command, cut=cut)
+
+    @staticmethod
+    async def _changes(
+        workspace: Workspace, thread_id: ThreadId
+    ) -> tuple[UserActor, Compaction | None]:
+        """Who may change what a thread's agent reads, and the version in effect.
+
+        The version is as far as the Runner may read it, whatever of it is hidden from them: it is
+        measured whole.
+        """
         await workspace.thread(thread_id)
         await workspace.check(Access(action=_COMPACT, thread_id=thread_id))
-        if not isinstance(actor, UserActor):
-            raise Forbidden("a summary is changed by a person")
-        cut = Cut(tokens_before=0, tokens_after=0, at=now)
-        # Measured whole, as far as the Runner may read it, whatever of it is hidden from them.
-        was = (await _runner(workspace).thread(thread_id)).compaction
-        if was is not None and was.compaction_id == command.of:
-            history = repair_messages(await load_history(workspace, thread_id))
-            version = edited(was, command, by=actor, at=now)
-            before, after = (message_tokens(view(history, each)) for each in (was, version))
-            runs = await workspace.runs(thread_id=thread_id)
-            asked = runs[-1].model if runs else None
-            _, context = await workspace.kept_context(thread_id, model=asked)
-            cut = Cut(
-                tokens_before=before,
-                tokens_after=after,
-                at=now,
-                room=takes_more(context, after - before),
-            )
-        return await workspace.commit(command, cut=cut)
+        if not isinstance(workspace.actor, UserActor):
+            raise Forbidden("what a thread's agent reads of it is changed by a person")
+        return workspace.actor, (await _runner(workspace).thread(thread_id)).compaction
+
+    async def _measured(
+        self, workspace: Workspace, thread_id: ThreadId, was: Compaction, version: Compaction
+    ) -> Cut:
+        """What it does to a thread's size to read it by another version than the one in effect."""
+        history = repair_messages(await load_history(workspace, thread_id))
+        before, after = (message_tokens(view(history, each)) for each in (was, version))
+        runs = await workspace.runs(thread_id=thread_id)
+        asked = runs[-1].model if runs else None
+        _, kept = await workspace.kept_context(thread_id, model=asked)
+        latest = await workspace.thread_context(thread_id, model=asked)
+        return Cut(
+            tokens_before=before,
+            tokens_after=after,
+            at=datetime.now(UTC),
+            room=takes_more(kept, after - before),
+            compacts=would_compact(latest, after - before),
+            busy=any(run.status == "running" for run in runs),
+        )
 
     async def _make_room(self, turn: "_Turn", session: Session[AppDepsT]) -> None:
         """Compact the thread before its turn's first request, if it is due (ADR-0114).
@@ -995,7 +1042,7 @@ class Runner[AppDepsT]:
         workspace, runner = session.workspace, _runner(session.workspace)
         asks = what.covers is not None and due.leaves_room(what.at_best)
         if full is None:
-            asks = asks and what.grown_since(await runner.cursor(_tried(thread.id))) >= due.tenth
+            asks = asks and what.grown_since(await runner.cursor(_tried(thread))) >= due.tenth
         elif asks or not full.clears:
             asks = full.sums and not full.unkept
         if not asks or what.covers is None:
@@ -1006,7 +1053,7 @@ class Runner[AppDepsT]:
             return freed >= due.tenth or (full is not None and full.full.fits(freed))
 
         ids = await known(workspace)
-        await runner.save_cursor(_tried(thread.id), what.newest_old)
+        await runner.save_cursor(_tried(thread), what.newest_old)
         await self.live.send(LiveFrame(run_id=session.run_id, event=Compacting()))
         try:
             written = await self._written(
@@ -1020,7 +1067,7 @@ class Runner[AppDepsT]:
             written = replace(written, lines=(), left_out=(), reason=reason)
             cut = what.cut(written)
         if full is not None and not written.lines:
-            await runner.save_cursor(_unkept(thread.id), what.newest_old)
+            await runner.save_cursor(_unkept(thread), what.newest_old)
         if enough(cut):
             return cut
         # The log of the thread says nothing of it, since nothing took effect: say why here, in
@@ -1084,7 +1131,7 @@ class Runner[AppDepsT]:
             return None
         thread, saved = await acting.thread(thread_id), await acting.history(thread_id)
         what = Compactable(thread, saved, context, message=message)
-        unkept = await _runner(acting).cursor(_unkept(thread_id))
+        unkept = await _runner(acting).cursor(_unkept(thread))
         return what.fullness(usage, context, message, unkept=unkept)
 
     async def _busy(self, workspace: Workspace, thread_id: ThreadId) -> bool:
@@ -1144,7 +1191,7 @@ class Runner[AppDepsT]:
                 return None
             thread, saved = await acting.thread(thread_id), await acting.history(thread_id)
             what = Compactable(thread, saved, context, least=True)
-            unkept = await _runner(workspace).cursor(_unkept(thread_id))
+            unkept = await _runner(workspace).cursor(_unkept(thread))
         except NotFound:
             return None  # the commit says so
         except Exception:
@@ -1291,6 +1338,8 @@ class Runner[AppDepsT]:
                 return await self.compact(workspace, command)
             case EditSummary():
                 return await self.edit_summary(workspace, command)
+            case UndoCompaction():
+                return await self.undo_compaction(workspace, command)
             case SetThreadSetting():
                 return await workspace.commit(
                     command, refusal=await self._least(workspace, command)
@@ -2124,21 +2173,30 @@ def _taken(thread_id: ThreadId) -> str:
     return f"artifactr.runner/{thread_id}/taken"
 
 
-def _tried(thread_id: ThreadId) -> str:
+def _tried(thread: Thread) -> str:
     """The cursor at the newest chunk that had grown old when a summary was last asked for.
 
     Only one that nobody asked for moves it (ADR-0114).
     """
-    return f"artifactr.runner/{thread_id}/tried"
+    return f"artifactr.runner/{thread.id}/tried{_since_undone(thread)}"
 
 
-def _unkept(thread_id: ThreadId) -> str:
+def _unkept(thread: Thread) -> str:
     """The cursor at the newest chunk a summary was last needed for, asked for and not kept.
 
     One is needed where someone asks for it, or where the thread is too full for a message
     (ADR-0115).
     """
-    return f"artifactr.runner/{thread_id}/unkept"
+    return f"artifactr.runner/{thread.id}/unkept{_since_undone(thread)}"
+
+
+def _since_undone(thread: Thread) -> str:
+    """What sets a cursor over a thread's chunks apart from the one before a compaction was undone.
+
+    A cursor only moves forward, and the chunks an undo puts back are behind it (ADR-0117).
+    """
+    undone = None if thread.compaction is None else thread.compaction.undone_at
+    return "" if undone is None else f"/{undone}"
 
 
 def _asked(thread_id: ThreadId) -> str:

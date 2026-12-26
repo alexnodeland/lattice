@@ -11,7 +11,7 @@ Every function here is pure. A host uses them in three steps:
 """
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import assert_never
 
 from artifactr.core.actors import (
@@ -43,6 +43,7 @@ from artifactr.core.commands import (
     SetFocus,
     SetThreadMode,
     SetThreadSetting,
+    UndoCompaction,
 )
 from artifactr.core.context import faded
 from artifactr.core.errors import (
@@ -98,6 +99,7 @@ from artifactr.core.limits import Ceiling
 from artifactr.core.patches import Patch, apply_patch, describe_patch, diff
 from artifactr.core.questions import ASK_USER, check_answer
 from artifactr.core.state import (
+    EPOCH,
     Applied,
     CommitResult,
     Compaction,
@@ -170,7 +172,12 @@ def _wanted(item: Command | Fact, actor: Actor, state: State) -> Needs:
         case PostMessage():
             return Needs(threads=frozenset({item.thread_id}), messages=frozenset({item.message_id}))
         case (
-            CreateThread() | SetThreadMode() | SetThreadSetting() | CompactThread() | EditSummary()
+            CreateThread()
+            | SetThreadMode()
+            | SetThreadSetting()
+            | CompactThread()
+            | EditSummary()
+            | UndoCompaction()
         ):
             return Needs(threads=frozenset({item.thread_id}))
         case SetFocus():
@@ -266,6 +273,8 @@ def commit(
             return _compact_thread(command, state, cut)
         case EditSummary():
             return _edit_summary(command, state, actor, cut)
+        case UndoCompaction():
+            return _undo_compaction(command, state, actor, cut)
         case AnswerDeferred():
             return _answer(command, state)
         case GiveFeedback():
@@ -688,9 +697,6 @@ NOTHING_TO_CLEAR = "this thread has no tool results older than what stays whole 
 NOTHING_NEW = "nothing is left to clear since the last compaction"
 RACED = "another compaction took effect while this one was being written: ask again"
 
-EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
-"""``clears_to`` of a compaction that cleared nothing: no result is as old."""
-
 
 def _compact_thread(command: CompactThread, state: State, cut: Cut | None) -> CommitResult:
     thread = _thread(state, command.thread_id)
@@ -703,7 +709,8 @@ def _compact_thread(command: CompactThread, state: State, cut: Cut | None) -> Co
     if cut.in_effect != (None if in_effect is None else in_effect.compaction_id):
         raise InvalidState(RACED)
     if cut.clears_to is None and not cut.lines:
-        raise InvalidState(NOTHING_TO_CLEAR if in_effect is None else NOTHING_NEW)
+        never = in_effect is None or in_effect.whole
+        raise InvalidState(NOTHING_TO_CLEAR if never else NOTHING_NEW)
     if in_effect is not None and cut.clears_to is not None and cut.clears_to <= in_effect.clears_to:
         raise InvalidState(NOTHING_NEW)
     # Each line has an id from here on, also one from before lines had any (ADR-0117).
@@ -730,6 +737,7 @@ def _compact_thread(command: CompactThread, state: State, cut: Cut | None) -> Co
         usage=cut.usage,
         automatic=cut.automatic,
         added=() if in_effect is None else in_effect.added,
+        undone_at=None if in_effect is None else in_effect.undone_at,
     )
     return _compacted(thread, compaction)
 
@@ -795,6 +803,66 @@ def edited(was: Compaction, command: EditSummary, *, by: UserActor, at: datetime
             "change": "edited",
             "made_from": was.compaction_id,
             "told_under": was.mark,
+            "note": "",
+            "dropped": (),
+            "reason": "",
+            "usage": None,
+            "automatic": None,
+        }
+    )
+
+
+def _undo_compaction(
+    command: UndoCompaction, state: State, actor: Actor, cut: Cut | None
+) -> CommitResult:
+    """Put back an earlier version of what a thread's agent reads, or its messages (ADR-0117).
+
+    One that makes the thread no longer is always taken.
+    """
+    thread = _thread(state, command.thread_id)
+    if not isinstance(actor, UserActor):
+        raise Forbidden("a compaction is undone by a person")
+    if cut is None:
+        raise InvalidState(
+            "a compaction is undone by whoever reads the thread's history to measure it: carry "
+            "the command out through a Runner"
+        )
+    was = thread.compaction
+    if was is None or command.of != was.compaction_id:
+        raise SummaryUnchanged("not_in_effect")
+    if command.to is not None and cut.puts_back is None:
+        raise NotFound("compaction", command.to)
+    back = restored(cut.puts_back, command)
+    if command.to == was.compaction_id or (
+        was.change == "undone" and back.made_from == was.made_from
+    ):
+        raise SummaryUnchanged("already")
+    if cut.tokens_after > cut.tokens_before:
+        if cut.busy:
+            raise SummaryUnchanged("busy")
+        if not cut.room:
+            raise SummaryUnchanged("no_room")
+        if cut.compacts:
+            raise SummaryUnchanged("would_compact")
+    tokens = {"tokens_before": cut.tokens_before, "tokens_after": cut.tokens_after}
+    return _compacted(thread, back.model_copy(update=tokens))
+
+
+def restored(version: Compaction | None, command: UndoCompaction) -> Compaction:
+    """The version an undo makes of an earlier one, or of none: the messages whole.
+
+    It is told of artifacts under that version's own mark, so what was told under it holds again,
+    and a request begins as it did then: a prompt cache that still has that start serves it.
+    """
+    back = version or Compaction(compaction_id=command.compaction_id, clears_to=EPOCH)
+    return back.model_copy(
+        update={
+            "compaction_id": command.compaction_id,
+            "lines": tuple(_named(line) for line in back.lines),
+            "change": "undone",
+            "made_from": None if back.whole else command.to,
+            "undone_at": command.compaction_id,
+            "told_under": back.mark,
             "note": "",
             "dropped": (),
             "reason": "",

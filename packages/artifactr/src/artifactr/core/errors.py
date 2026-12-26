@@ -281,8 +281,17 @@ class BelowLeast(InvalidState):
         }
 
 
-SummaryRefusal = Literal["not_in_effect", "not_summarized", "withheld", "too_many_lines", "no_room"]
-"""Why a summary isn't changed (ADR-0117)."""
+SummaryRefusal = Literal[
+    "not_in_effect",
+    "not_summarized",
+    "withheld",
+    "too_many_lines",
+    "already",
+    "busy",
+    "no_room",
+    "would_compact",
+]
+"""Why a summary isn't changed, or a compaction undone (ADR-0117)."""
 
 _SUMMARY_REFUSALS: Final[dict[SummaryRefusal, str]] = {
     "not_in_effect": "that version is no longer the one in effect: read the summary again",
@@ -290,7 +299,10 @@ _SUMMARY_REFUSALS: Final[dict[SummaryRefusal, str]] = {
     "withheld": "you can read only part of that line, so taking it out is for someone who can read "
     "all of it",
     "too_many_lines": "the summary has as many lines of people's own as it may",
+    "already": "that is what the agent reads already",
+    "busy": "the agent is answering, and may read no more than it does until it is done",
     "no_room": "the thread would be too full to answer another message",
+    "would_compact": "the thread is compacted by itself, and would be again before its next turn",
 }
 
 

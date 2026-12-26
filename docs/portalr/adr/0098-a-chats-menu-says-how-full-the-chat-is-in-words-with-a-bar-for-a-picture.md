@@ -1,6 +1,6 @@
 # ADR-0098: A chat's menu says how full the chat is, in words, with a bar for a picture
 
-**Status:** Accepted, amended 2026-12-24 (see Amendment), and by [ADR-0099](0099-good-is-a-blue-and-bad-an-orange-in-the-brand-kit.md) (the bar's colours)
+**Status:** Accepted, amended 2026-12-24 (see Amendment), and by [ADR-0099](0099-good-is-a-blue-and-bad-an-orange-in-the-brand-kit.md) (the bar's colours) and [ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) (when it is read, by what maximum it is counted, and the bar's mark)
 **Date:** 2026-12-24
 **Deciders:** Alex Nodeland
 **Implements:** the portal's half of [artifactr ADR-0108](../../artifactr/adr/0108-what-a-model-holds-and-how-full-a-chat-is.md) and [RFC-0018](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md)'s first Tracking item, "how full the chat is, in the chat's menu"

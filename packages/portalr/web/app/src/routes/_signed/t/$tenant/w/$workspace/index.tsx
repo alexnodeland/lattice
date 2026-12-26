@@ -60,6 +60,7 @@ function Home() {
         <Composer
           disabled={snapshot.status !== "live"}
           onSend={start}
+          placeholder="Ask for anything"
           keep
           key={`${tenant}/${workspace}`}
           draft={`${tenant}/${user}/${workspace}`}

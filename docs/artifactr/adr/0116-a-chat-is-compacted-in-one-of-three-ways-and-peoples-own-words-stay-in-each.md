@@ -89,7 +89,7 @@ Made-up answers are of about 1,165 for each way and model, and of about 585 with
 - **It isn't as good as not compacting:** 5 points behind with the larger model and 19 with the small one.
 - **It isn't ahead in every chat.** In one of the eight, about a play, the larger model answered 85 of 100 right with `newest`, 76 with `fade` and 90 as released.
 - **It holds for what was said only once.** Half of the answers are of something a later turn repeats, which helps every way. On the rest `newest` is ahead by 12 with the larger model (8 to 16) and by 39 with the small one (32 to 46).
-- **What the test doesn't show.** Its chats and its answers are written by models, and both models are of one family. The larger model's lead at the third compaction and later rests on four chats (7 points, -2 to 17). The test let every way write at most 3,000 tokens, where the code sets no limit, and the released way reached that in 5 compactions of 50 with the larger model and in 25 of 50 with the small one. Without those, the lead with the larger model is still 12 (7 to 18); with the small one only four chats are left, which say 50.
+- **What the test doesn't show.** Its chats and its answers are written by models, and both models are of one family. The larger model's lead at the third compaction and later rests on four chats (7 points, -2 to 17). The test let every way write at most 3,000 tokens, where the code sets no limit, and the released way reached that in 5 compactions of 50 with the larger model and in 25 of 50 with the small one. Without those, `newest` is ahead by 12 with the larger model (7 to 17) and by 43 with the small one (34 to 52).
 
 ## Consequences
 

@@ -4,8 +4,8 @@ A message may name the model of the turn it starts (artifactr ADR-0097). Which m
 allows is the application's: the closed list its gateway offers, narrowed by the workspace's
 ``models:allowed`` setting, which the runner's check reads too. portalr's router asks this hook,
 once it has checked the caller may choose a model there, and lists what it answers. Nothing here
-is a secret: a model's name, as the gateway groups it, and how the picker shows it, never where
-the gateway is or a key.
+is a secret: a model's name, as the gateway groups it, how the picker shows it and how much it
+reads at once, never where the gateway is or a key.
 """
 
 from collections.abc import Awaitable, Callable, Sequence
@@ -32,6 +32,9 @@ class OfferedModel(BaseModel):
 
     reasoning: bool = False
     """Whether it thinks before it answers."""
+
+    window: int | None = Field(default=None, ge=1)
+    """How many tokens it can read at once; ``None`` where nobody says, and never guessed."""
 
 
 class OfferedModels(BaseModel):

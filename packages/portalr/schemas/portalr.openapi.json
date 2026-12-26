@@ -1047,6 +1047,18 @@
             "default": false,
             "title": "Reasoning",
             "type": "boolean"
+          },
+          "window": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window"
           }
         },
         "required": [

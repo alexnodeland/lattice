@@ -937,6 +937,8 @@ export interface components {
              * @default false
              */
             reasoning: boolean;
+            /** Window */
+            window?: number | null;
         };
         /**
          * OfferedModels

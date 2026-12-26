@@ -22,7 +22,7 @@ W1 = Resource(kind="workspace", workspace="w1")
 OFFERED = [
     OfferedModel(id="default", label="Default"),
     OfferedModel(id="fast", label="Fast", family="openai"),
-    OfferedModel(id="deep", label="Deep", family="anthropic", reasoning=True),
+    OfferedModel(id="deep", label="Deep", family="anthropic", reasoning=True, window=200_000),
     OfferedModel(id="here", label="On this machine", family="local", local=True),
 ]
 
@@ -79,14 +79,29 @@ async def test_a_person_who_may_choose_sees_the_workspaces_models(
     assert answer.headers["cache-control"] == "no-store"
     assert answer.json() == {
         "models": [
-            {"id": "default", "label": "Default", "family": "", "local": False, "reasoning": False},
-            {"id": "fast", "label": "Fast", "family": "openai", "local": False, "reasoning": False},
+            {
+                "id": "default",
+                "label": "Default",
+                "family": "",
+                "local": False,
+                "reasoning": False,
+                "window": None,
+            },
+            {
+                "id": "fast",
+                "label": "Fast",
+                "family": "openai",
+                "local": False,
+                "reasoning": False,
+                "window": None,
+            },
             {
                 "id": "deep",
                 "label": "Deep",
                 "family": "anthropic",
                 "local": False,
                 "reasoning": True,
+                "window": 200_000,
             },
         ]
     }
@@ -98,7 +113,7 @@ async def test_a_person_who_may_choose_sees_the_workspaces_models(
 async def test_the_answer_names_no_gateway_and_no_key(models_client: httpx.AsyncClient) -> None:
     answer = (await listed(models_client, "w1", {**AS["alice"], **ACME})).json()
     assert set(answer) == {"models"}
-    fields = {"id", "label", "family", "local", "reasoning"}
+    fields = {"id", "label", "family", "local", "reasoning", "window"}
     assert all(set(model) == fields for model in answer["models"])
     assert "http" not in json.dumps(answer)
 

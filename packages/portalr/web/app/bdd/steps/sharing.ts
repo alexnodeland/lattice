@@ -1,16 +1,17 @@
 import { expect, type Page } from "@playwright/test";
 import { choose, optionsOf } from "@portalr/ui/testing/bdd";
-import { account } from "./app";
+import { account, goTo } from "./app";
 import { started, Then, When } from "./fixtures";
 import { email, password, signIn } from "./people";
 
 /**
- * The workspace's threads, once its log has been read: naming one is enabled only then. A table
- * from 1024 pixels, rows below it (portalr ADR-0087): whichever is shown.
+ * The page of every chat, once the workspace's log has been read: naming one is enabled only then.
+ * Its list is the page's own: the panel beside it has one of the same name.
  */
-async function threads(page: Page) {
-  await expect(page.getByRole("button", { name: "Name it first…" })).toBeEnabled();
-  return page.getByRole("table", { name: "Chats" }).or(page.getByRole("list", { name: "Chats" }));
+async function everyChat(page: Page) {
+  await goTo(page, "Chats");
+  await expect(page.getByRole("button", { name: "Name one first…" })).toBeEnabled();
+  return page.getByRole("main").getByRole("list", { name: "Chats" });
 }
 
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Share the chat" });
@@ -35,7 +36,7 @@ async function restrict(page: Page) {
 
 When("they open the chat they started", async ({ page, scenario }) => {
   const thread = started(scenario.thread);
-  await (await threads(page)).getByRole("link", { name: thread, exact: true }).click();
+  await (await everyChat(page)).getByRole("link", { name: thread, exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(thread);
 });
 
@@ -45,8 +46,9 @@ When("they open the chat they started by its address", async ({ page, scenario }
 
 Then("the chat they started isn't listed", async ({ page, scenario }) => {
   const thread = started(scenario.thread);
-  await expect(page.getByRole("button", { name: "Name it first…" })).toBeEnabled();
-  await expect(page.getByRole("link", { name: thread, exact: true })).toHaveCount(0);
+  await everyChat(page);
+  // Neither there nor in the panel, whose link may say more than the title.
+  await expect(page.getByRole("link", { name: thread })).toHaveCount(0);
 });
 
 When("they restrict it", async ({ page }) => {

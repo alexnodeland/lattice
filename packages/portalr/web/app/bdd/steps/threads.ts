@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
-import { Then, When } from "./fixtures";
+import { goTo } from "./app";
+import { started, Then, When } from "./fixtures";
 
 /** Each message is named for who posted it: the reader's are "You", the agent's "Assistant". */
 export const posted = (page: Page, by: "You" | "Assistant") =>
@@ -8,11 +9,37 @@ export const posted = (page: Page, by: "You" | "Assistant") =>
     .getByRole("listitem", { name: by, exact: true })
     .last();
 
-When("they start the chat {string}", async ({ page }, title: string) => {
-  await page.getByRole("button", { name: "Name it first…" }).click();
-  await page.getByRole("textbox", { name: "New chat" }).fill(title);
+/** Start a chat by its name, on the page of every chat: its own page opens. */
+async function startNamed(page: Page, title: string) {
+  await goTo(page, "Chats");
+  await page.getByRole("button", { name: "Name one first…" }).click();
+  await page.getByRole("textbox", { name: "New chat's name" }).fill(title);
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+}
+
+When("they start the chat {string}", async ({ page }, title: string) => {
+  await startNamed(page, title);
+});
+
+When("they start a chat of their own", async ({ page, scenario }) => {
+  scenario.thread = `Thread ${crypto.randomUUID().slice(0, 8)}`;
+  await startNamed(page, scenario.thread);
+  scenario.threadUrl = page.url();
+});
+
+When("they start a chat of their own by writing to the agent", async ({ page, scenario }) => {
+  scenario.thread = `Thread ${crypto.randomUUID().slice(0, 8)}`;
+  await box(page).fill(scenario.thread);
+  await page.getByRole("button", { name: "Send" }).click();
+});
+
+/** Its page, by its heading; what they wrote on Home is its name and its first message. */
+Then("their chat opens, and the assistant answers it", async ({ page, scenario }) => {
+  const thread = started(scenario.thread);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(thread);
+  await expect(posted(page, "You")).toContainText(thread);
+  await expect(posted(page, "Assistant")).toContainText(`You said: ${thread}`);
 });
 
 When("they post {string}", async ({ page }, message: string) => {
@@ -157,8 +184,9 @@ Then("the chat says it wasn't sent, and they still have their words", async ({ p
 });
 
 When("they take their words to a new chat", async ({ page }) => {
-  await page.getByRole("link", { name: "New chat" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Chats");
+  // The page's own: the panel has one beside its chats.
+  await page.getByRole("main").getByRole("link", { name: "New chat" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What should we work on?");
 });
 
 Then("the new chat has their words", async ({ page }) => {

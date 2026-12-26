@@ -84,7 +84,13 @@ An app that throws an error says, under it, **The app reported an error**, or, w
 
 ## Inbox
 
-What waits for you in the workspace, counted on **Inbox** wherever you are: first the chats whose agent asks you something or needs your go-ahead, each opening at what it asks, then the open proposals. Those already answered are folded beneath, and **Approvals everywhere** goes to the tenant's.
+What waits for you in the workspace, to answer where it stands. **Inbox** counts it wherever you are.
+
+- **What an agent asks you or needs your go-ahead for**, under the name of its chat. Choose an answer, or approve or deny the call, and the chat goes on. Its name opens the chat at the same question, to read what led to it or to reply in your own words.
+- **The changes agents propose**, to accept or reject.
+- **Other approvals**, when there are any: calls you may approve in your other workspaces, or from outside a chat. Each opens its own page. The number on **Inbox** doesn't count these.
+
+The proposals already answered are folded beneath.
 
 ### Proposals
 

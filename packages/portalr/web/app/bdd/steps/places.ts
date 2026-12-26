@@ -5,7 +5,7 @@ const panel = (page: Page) => page.locator("[data-side-panel]");
 /** What a folded panel leaves in the window's corner. */
 const pill = (page: Page) => page.getByRole("banner");
 
-/** The page of every chat, or the Inbox's: the row of the chat the scenario started. */
+/** In the page of every chat, or the Inbox's: the chat the scenario started, as it is listed. */
 const row = (page: Page, list: string, thread: string | null) =>
   page
     .getByRole("main")
@@ -49,9 +49,22 @@ Then("their chat is open", async ({ page, scenario }) => {
   await expect(page).toHaveURL(started(scenario.threadUrl));
 });
 
-Then("their chat waits there, as it {string}", async ({ page, scenario }, asks: string) => {
+Then("their chat waits there, and asks {string}", async ({ page, scenario }, asks: string) => {
   await expect(waiting(page, scenario.thread)).toContainText(asks);
 });
+
+/** Its questions, a step each: another scenario's chat may wait beside it, so only in its own. */
+When(
+  "they answer their chat there with {string} and {string}",
+  async ({ page, scenario }, one: string, other: string) => {
+    const asked = waiting(page, scenario.thread).getByRole("form", { name: "The agent asks" });
+    await asked.getByRole("radio", { name: new RegExp(`^${one}( Recommended)?$`) }).click();
+    await asked.getByRole("button", { name: "Next" }).click();
+    await asked.getByRole("checkbox", { name: other, exact: true }).click();
+    await asked.getByRole("button", { name: "Next" }).click();
+    await asked.getByRole("button", { name: "Answer" }).click();
+  },
+);
 
 When("they open their chat from there", async ({ page, scenario }) => {
   const thread = started(scenario.thread);

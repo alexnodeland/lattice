@@ -827,7 +827,13 @@ function FormRequest({
       </Alert>
     ) : undefined;
   return (
-    <div className={cn(card, "gap-3", ended === undefined && off === null && ASKING)}>
+    <div
+      className={cn(
+        card,
+        "gap-3 phone:p-(--question-pad)",
+        ended === undefined && off === null && ASKING,
+      )}
+    >
       <p className={cn(TYPE.note, "inline-flex items-center gap-1.5")}>
         <Icon icon={glyphs.bot} className="size-3.5" />
         The agent asks
@@ -945,7 +951,10 @@ function Question({
     // refuses their approval, so only Deny is offered (artifactr ADR-0062).
     const withheld = request.withheld === true;
     return (
-      <section className={cn(card, "gap-3", ASKING)} aria-label={`Approve ${request.tool_name}?`}>
+      <section
+        className={cn(card, "gap-3 phone:p-(--question-pad)", ASKING)}
+        aria-label={`Approve ${request.tool_name}?`}
+      >
         {/* A head line, as a question's (portalr ADR-0085): what is asked, then what it does. */}
         <p className={TYPE.subsection}>
           Approve <code className="font-mono">{request.tool_name}</code>?

@@ -1,6 +1,6 @@
 # ADR-0093: Approvals on their own page, and a confirmation on admin's confirm page alone
 
-**Status:** Accepted
+**Status:** Accepted; [ADR-0112](0112-what-waits-in-the-inbox-is-answered-in-the-inbox.md) (Proposed) would amend it (where the approvals waiting for the reader are listed)
 **Date:** 2026-11-01
 **Deciders:** Alex Nodeland
 **Implements:** lattice [RFC-0011](../../rfcs/0011-the-v0-3-platform-capabilities-approvals-secrets-egress-and-adapters.md)'s portalr approvals list and page, and [ADR-0038](../../adr/0038-approval-asked-by-tiers-a-union-resolved-setting-names-and-admin-high-confirmed-by-its-caller.md)'s confirm page (O15), at the address lattice [RFC-0014](../../rfcs/0014-portr-the-command-catalog-and-the-mcp-acp-gateway.md) gives it; on grantr [ADR-0040](../../grantr/adr/0040-approvals-over-the-admin-api-read-by-who-may-answer-them-answered-on-portalrs-pages.md)

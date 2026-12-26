@@ -45,7 +45,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0037](0037-form-controls-and-row-actions.md) | Form controls and row actions: a Base UI select, form fields, segmented windows, button variants and sizes | Accepted, amended by 0079 |
 | [0038](0038-people-by-email.md) | People by email, not by id | Accepted |
 | [0039](0039-elevation-status-colour-states-and-density.md) | Elevation, status colours, alerts and placeholders, and admin's compact density | Accepted, amended by 0080, 0081, 0099 and 0103 |
-| [0040](0040-scenarios-against-a-generated-application-and-size-budgets.md) | Scenarios against a generated application, and size budgets | Accepted, amended by 0044 |
+| [0040](0040-scenarios-against-a-generated-application-and-size-budgets.md) | Scenarios against a generated application, and size budgets | Accepted, amended by 0044, 0051 and 0107 |
 | [0041](0041-first-party-webassembly-in-the-apps-policy.md) | First-party WebAssembly in the UIs' policy | Accepted, amended 2026-10-17 and 2026-10-22 |
 | [0042](0042-mermaid-cant-draw-under-the-policy.md) | Mermaid can't draw in the page under the policy, so it is parked | Accepted |
 | [0043](0043-markdowns-basics.md) | Markdown's basics: code blocks, callouts, footnotes per message, copying, an add-ons seam, and tests under the policy | Accepted, amended by 0044, 0045, 0047 and 0041 (2026-10-17) |
@@ -103,7 +103,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0095](0095-a-threads-approval-card-links-its-approvals-page-which-says-who-may-answer-it.md) | A thread's approval card links its approval's page, which says who may answer it | Accepted, amended by 0100 |
 | [0096](0096-every-request-portalrs-client-sends-names-its-command.md) | Every request portalr's client sends names its command | Accepted |
 | [0097](0097-portalrs-provider-a-tenants-commands-checked-as-its-routes-check-them.md) | portalr's provider: a tenant's commands, checked as its routes check them | Accepted |
-| [0098](0098-a-chats-menu-says-how-full-the-chat-is-in-words-with-a-bar-for-a-picture.md) | A chat's menu says how full the chat is, in words, with a bar for a picture | Accepted, amended by 0099 |
+| [0098](0098-a-chats-menu-says-how-full-the-chat-is-in-words-with-a-bar-for-a-picture.md) | A chat's menu says how full the chat is, in words, with a bar for a picture | Accepted, amended by 0099 and 0107 |
 | [0099](0099-good-is-a-blue-and-bad-an-orange-in-the-brand-kit.md) | Good is a blue and bad an orange, in the brand kit | Accepted |
 | [0100](0100-the-approval-card-says-what-the-agent-had-read-before-it-asked.md) | The approval card says what the agent had read before it asked | Accepted |
 | [0101](0101-a-full-chat-says-so-above-the-words-it-didnt-take-with-the-ways-out-that-work.md) | A full chat says so above the words it didn't take, with the ways out that work | Proposed |
@@ -111,6 +111,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0103](0103-the-portal-is-glass-over-a-coloured-light-with-round-shapes.md) | The portal is glass over a coloured light, with round shapes | Accepted |
 | [0104](0104-on-screen-its-chats-files-and-automations-and-the-code-keeps-its-names.md) | On screen it's chats, files and automations, and the code keeps its names | Accepted |
 | [0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md) | The app's frame is a side panel, and a phone's places are along its foot | Accepted |
-| [0106](0106-the-message-box-is-one-line-and-one-control-holds-what-a-message-is-sent-with.md) | The message box is one line, and one control holds what a message is sent with | Accepted |
+| [0106](0106-the-message-box-is-one-line-and-one-control-holds-what-a-message-is-sent-with.md) | The message box is one line, and one control holds what a message is sent with | Accepted, amended by 0107 |
+| [0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) | A chat says when it will be compacted, and its limits are changed where its size is | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

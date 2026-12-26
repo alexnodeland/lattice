@@ -9,6 +9,7 @@ import { page, userEvent } from "vitest/browser";
 import { axeViolations } from "../../ui/src/test/axe";
 import { open } from "./test/app";
 import { serve as notes, WORLD } from "./test/notes";
+import { sized } from "./test/size";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -33,7 +34,9 @@ const serve: typeof notes = async (request, path) =>
     ? Response.json(MODELS)
     : path.endsWith("/uploads")
       ? Response.json(UPLOADS)
-      : notes(request, path);
+      : path.endsWith("/context")
+        ? Response.json(sized(14_200))
+        : notes(request, path);
 
 const at = (seq: number, event: unknown) => ({
   type: "event",
@@ -118,6 +121,31 @@ test("while a turn runs the model is fixed for it: the sheet says so, and its ch
     .element(models)
     .toHaveAccessibleDescription("The turn that is running keeps its model.");
   await expect.element(models.getByRole("radio", { name: "Fast" })).toBeDisabled();
+});
+
+test("the limits are the same sheet's, with nothing axe finds wrong: Escape goes back to the options, and then closes it", async () => {
+  const { screen, sheet, options } = await opened("/t/acme/w/notes/threads/thr_q", {
+    artifactrLog: QUIET,
+  });
+  const change = sheet.getByRole("button", { name: "Change limits" });
+  await change.click();
+  const most = sheet.getByRole("textbox", { name: "Most tokens with Default" });
+  await expect.element(most).toHaveValue("32,000");
+  // The keyboard a phone shows for it has digits alone.
+  expect(most.element().getAttribute("inputmode")).toBe("numeric");
+  const { height } = sheet.getByRole("button", { name: "Save" }).element().getBoundingClientRect();
+  expect(height).toBeGreaterThanOrEqual(44);
+  expect(await axeViolations(sheet.element())).toEqual([]);
+  // What closes the sheet says it saves nothing.
+  await expect.element(sheet.getByRole("button", { name: "Cancel" })).toBeVisible();
+  expect(sheet.getByRole("button", { name: "Done" }).elements()).toHaveLength(0);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(change).toHaveFocus();
+  await expect.element(sheet.getByRole("button", { name: "Done" })).toBeVisible();
+  expect(await axeViolations(sheet.element())).toEqual([]);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(options).toHaveFocus();
 });
 
 test("+ opens the system's chooser, with no sheet before it", async () => {

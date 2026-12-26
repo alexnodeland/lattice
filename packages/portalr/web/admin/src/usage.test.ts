@@ -8,7 +8,7 @@ import {
   LEVELS,
   levelOf,
   MOST_WORKSPACES,
-  partsOf,
+  sharesOf,
   shownOf,
   trackerLabel,
 } from "./usage";
@@ -83,20 +83,29 @@ test("a day's spend is nothing, under, near or over its share", () => {
   expect(blocksOf(partial, 3).map((block) => block.key)).toEqual(["2026-10-12", "2026-10-13"]);
 });
 
-test("what no workspace's tag holds is a part of its own, if a cent or more", () => {
-  expect(partsOf(usage)).toEqual([
-    { key: "plans", name: "plans", value: 3 },
-    { key: "notes", name: "notes", value: 1 },
-    { key: "~untagged", name: "No workspace", value: 2 },
+test("each workspace's share, the most first, and last what no workspace's tag holds", () => {
+  expect(sharesOf(usage)).toEqual([
+    { key: "plans", name: "plans", spend: 3, tokens: 300, share: 0.5 },
+    { key: "notes", name: "notes", spend: 1, tokens: 100, share: 1 / 6 },
+    { key: "~untagged", name: "No workspace", spend: 2, tokens: 200, share: 1 / 3 },
   ]);
-  const tagged = {
-    ...usage,
-    workspaces: [{ workspace: "notes", spend: 6.001, tokens: 1 }],
-  };
-  expect(partsOf(tagged)).toEqual([{ key: "notes", name: "notes", value: 6.001 }]);
+  // Less than a cent over is a rounding, not a part.
+  const tagged = { ...usage, workspaces: [{ workspace: "notes", spend: 6.001, tokens: 1 }] };
+  expect(sharesOf(tagged)).toEqual([
+    { key: "notes", name: "notes", spend: 6.001, tokens: 1, share: 1 },
+  ]);
   // Where a read stopped short, the two totals cover different days: no part is made of the rest.
-  expect(partsOf({ ...usage, complete: false }).map((part) => part.key)).toEqual([
-    "plans",
-    "notes",
+  expect(sharesOf({ ...usage, complete: false }).map(({ name, share }) => [name, share])).toEqual([
+    ["plans", 0.75],
+    ["notes", 0.25],
   ]);
+});
+
+test("nothing spent is no share, not a division by nothing", () => {
+  const idle = {
+    ...usage,
+    days: [],
+    workspaces: [{ workspace: "notes", spend: 0, tokens: 0 }],
+  };
+  expect(sharesOf(idle).map((part) => part.share)).toEqual([0]);
 });

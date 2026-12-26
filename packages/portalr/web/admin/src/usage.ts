@@ -5,7 +5,7 @@
  */
 
 import type { PortalrApi } from "@portalr/client";
-import type { Block, Level, Part } from "@portalr/ui";
+import type { Block, Level } from "@portalr/ui";
 import { dollars } from "./format";
 import { type Days, daysOf } from "./window";
 
@@ -93,21 +93,35 @@ export const blocksOf = (usage: Usage, share: number): Block[] =>
 /** Less than a cent: what is left of the spend once the workspaces' is taken from it. */
 const CENT = 0.005;
 
+/** A workspace's part of the window's spend, and its share of the whole, from 0 to 1. */
+export interface WorkspaceShare {
+  readonly key: string;
+  readonly name: string;
+  readonly spend: number;
+  readonly tokens: number;
+  readonly share: number;
+}
+
 /**
- * Each workspace's part of the window's spend, and, where both reads ran to their end, the part
- * no workspace's tag holds: spend before the libraries tagged it, or on a workspace the read
- * didn't ask after. A partial read's two totals cover different days, so their difference is no
- * part of anything.
+ * Each workspace's part of the window's spend, the most first, and, where both reads ran to their
+ * end, the part no workspace's tag holds, last: spend before the libraries tagged it, or on a
+ * workspace the read didn't ask after. A partial read's two totals cover different days, so their
+ * difference is no part of anything, and the shares are of what the workspaces spent.
  */
-export function partsOf(usage: Usage): Part[] {
-  const spent = usage.days.reduce((sum, day) => sum + day.spend, 0);
-  const parts = usage.workspaces.map((place) => ({
-    key: place.workspace,
-    name: place.workspace,
-    value: place.spend,
-  }));
-  const rest = spent - parts.reduce((sum, part) => sum + part.value, 0);
-  return usage.complete && rest >= CENT
-    ? [...parts, { key: "~untagged", name: "No workspace", value: rest }]
-    : parts;
+export function sharesOf(usage: Usage): WorkspaceShare[] {
+  const sum = (of: readonly { spend: number; tokens: number }[]) => ({
+    spend: of.reduce((all, one) => all + one.spend, 0),
+    tokens: of.reduce((all, one) => all + one.tokens, 0),
+  });
+  const [days, tagged] = [sum(usage.days), sum(usage.workspaces)];
+  const rest = days.spend - tagged.spend;
+  const parts = [...usage.workspaces]
+    .sort((a, b) => b.spend - a.spend)
+    .map(({ workspace, spend, tokens }) => ({ key: workspace, name: workspace, spend, tokens }));
+  if (usage.complete && rest >= CENT) {
+    const tokens = Math.max(0, days.tokens - tagged.tokens);
+    parts.push({ key: "~untagged", name: "No workspace", spend: rest, tokens });
+  }
+  const whole = parts.reduce((all, part) => all + part.spend, 0);
+  return parts.map((part) => ({ ...part, share: whole > 0 ? part.spend / whole : 0 }));
 }

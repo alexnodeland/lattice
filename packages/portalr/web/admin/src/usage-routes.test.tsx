@@ -118,14 +118,23 @@ test("Usage is on the rail where reading spend is allowed, and not found elsewhe
   expect(reads).toEqual([]);
 });
 
+/** Each workspace's name, share and spend, as the table's rows give them, in order. */
+const shares = () =>
+  page
+    .getByRole("table", { name: "Each workspace's spend" })
+    .getByRole("row")
+    .elements()
+    .slice(1)
+    .map((row) => [...row.querySelectorAll("th, td")].slice(0, 3).map((cell) => cell.textContent));
+
 test("the week's spend, each day against its share, and each workspace's part", async () => {
   const { screen } = await open("/t/acme");
   await screen
     .getByRole("navigation", { name: "Tenant" })
     .getByRole("link", { name: "Usage" })
     .click();
-  // The window's spend is the headline, and the donut's total, at the centre of its ring.
-  await expect.element(screen.getByText("$7.00").first()).toBeVisible();
+  // The window's spend is the headline.
+  await expect.element(screen.getByText("$7.00")).toBeVisible();
   const tracker = screen.getByRole("figure", {
     name: "Each day's spend against its share of the budget: $3.00 a day, of $90.00 over 30 days",
   });
@@ -136,13 +145,11 @@ test("the week's spend, each day against its share, and each workspace's part", 
     .element(tracker.getByRole("row", { name: today }))
     .toHaveTextContent(`${today}$5.00Over its share`);
   await expect.element(screen.getByRole("figure", { name: "Spend per day" })).toBeVisible();
-  const donut = screen.getByRole("figure", { name: "Spend by workspace" });
-  expect(
-    donut
-      .getByRole("listitem")
-      .elements()
-      .map((item) => item.textContent),
-  ).toEqual(["notes, $4.00, 57%", "No workspace, $2.00, 29%", "plans, $1.00, 14%"]);
+  expect(shares()).toEqual([
+    ["notes", "57%", "$4.00"],
+    ["plans", "14%", "$1.00"],
+    ["No workspace", "29%", "$2.00"],
+  ]);
   await expect.element(screen.getByText(/has no workspace split/)).toBeVisible();
   // The tenant's workspaces, as artifactr lists them, in order.
   expect(reads.at(-1)?.getAll("workspaces")).toEqual(["notes", "plans"]);
@@ -202,13 +209,10 @@ test("a partial read says so, with a badge", async () => {
   const rows = 3 + 1;
   await expect.poll(() => tracker.getByRole("row").elements()).toHaveLength(rows);
   // And the part no workspace's tag holds isn't made up from totals of different days.
-  const donut = screen.getByRole("figure", { name: "Spend by workspace" });
-  expect(
-    donut
-      .getByRole("listitem")
-      .elements()
-      .map((item) => item.textContent),
-  ).toEqual(["notes, $4.00, 80%", "plans, $1.00, 20%"]);
+  expect(shares()).toEqual([
+    ["notes", "80%", "$4.00"],
+    ["plans", "20%", "$1.00"],
+  ]);
 });
 
 test("LiteLLM not configured says so", async () => {

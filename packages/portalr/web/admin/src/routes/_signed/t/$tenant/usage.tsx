@@ -2,7 +2,6 @@ import type { PortalrApi } from "@portalr/client";
 import {
   Alert,
   BarChart,
-  DonutChart,
   EmptyState,
   formatDay,
   Heading,
@@ -28,8 +27,8 @@ import {
   blocksOf,
   LEVELS,
   MOST_WORKSPACES,
-  partsOf,
   type Shown,
+  sharesOf,
   shownOf,
   trackerLabel,
 } from "../../../../usage";
@@ -177,22 +176,44 @@ function Spent({ usage }: { usage: Usage }) {
   );
 }
 
+/** A share of the whole, from 0 to 1, as a percentage. */
+const percent = new Intl.NumberFormat(undefined, { style: "percent" });
+
+/** A share as a bar, which its figure beside it says (portalr ADR-0114). */
+function Share({ of }: { of: number }) {
+  return (
+    <span className="flex items-center justify-end gap-3">
+      <span
+        aria-hidden="true"
+        className="h-(--progress-height) min-w-16 flex-1 overflow-hidden rounded-(--progress-radius) bg-line"
+      >
+        <span
+          className="block h-full origin-left bg-(--chart-1) forced-color-adjust-none forced-colors:bg-system-text"
+          style={{ transform: `scaleX(${of})` }}
+        />
+      </span>
+      <Num>{percent.format(of)}</Num>
+    </span>
+  );
+}
+
 /** Each workspace's part of the spend, from its tag, and what no workspace's tag holds. */
 function Workspaces({ usage, listed, more }: { usage: Usage; listed: boolean; more: boolean }) {
-  const parts = partsOf(usage);
   return (
     <section aria-labelledby="by-workspace" className="flex flex-col gap-3">
       <Heading id="by-workspace" level={2} look="subsection">
         By workspace
       </Heading>
-      {/* A part of a whole needs two parts with something in them; one, or none, is the table's. */}
-      {parts.filter((part) => part.value > 0).length > 1 && (
-        <DonutChart label="Spend by workspace" parts={parts} format={dollars} />
-      )}
       <ItemTable
         caption="Each workspace's spend"
         columns={[
-          { key: "workspace", label: "Workspace", cell: (place) => place.workspace },
+          { key: "workspace", label: "Workspace", cell: (place) => place.name },
+          {
+            key: "share",
+            label: "Share of spend",
+            numeric: true,
+            cell: (place) => <Share of={place.share} />,
+          },
           { key: "spend", label: "Spend", numeric: true, cell: (place) => dollars(place.spend) },
           {
             key: "tokens",
@@ -201,8 +222,8 @@ function Workspaces({ usage, listed, more }: { usage: Usage; listed: boolean; mo
             cell: (place) => numbers.format(place.tokens),
           },
         ]}
-        items={usage.workspaces}
-        keyOf={(place) => place.workspace}
+        items={sharesOf(usage)}
+        keyOf={(place) => place.key}
         empty={{
           title: "No workspace's spend in this window",
           body: "Spend is split by the workspace each request's tag names.",

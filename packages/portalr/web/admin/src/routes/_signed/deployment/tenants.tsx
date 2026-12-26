@@ -1,12 +1,28 @@
 import { keys, orThrow } from "@portalr/client";
-import { Alert, Button, ConfirmDialog, ItemTable, PageHeader, TextField } from "@portalr/ui";
+import {
+  Alert,
+  Button,
+  ConfirmDialog,
+  ItemTable,
+  PageHeader,
+  StatusBadge,
+  TextField,
+} from "@portalr/ui";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, type ErrorComponentProps } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { Folded, Toolbar } from "../../../folded";
-import { unread } from "../../../home";
+import { budgetBadge, unread } from "../../../home";
 import { ReadFailed } from "../../../read-failed";
-import { budgetSaid, isEmail, isTenantId, PAGE, rowsFor, spendSaid } from "../../../tenants";
+import {
+  budgetSaid,
+  isEmail,
+  isTenantId,
+  PAGE,
+  type Row,
+  rowsFor,
+  spendSaid,
+} from "../../../tenants";
 
 const HEADER = <PageHeader title="Tenants" meta="Every tenant in grantr, and what it spends" />;
 
@@ -49,7 +65,11 @@ function Tenants() {
         columns={[
           { key: "tenant", label: "Tenant", cell: (row) => row.tenant },
           { key: "spend", label: "Spend", numeric: true, cell: (row) => spendSaid(row) },
-          { key: "budget", label: "Budget", cell: (row) => budgetSaid(row, answered) },
+          {
+            key: "budget",
+            label: "Budget",
+            cell: (row) => <Budget row={row} answered={answered} />,
+          },
         ]}
         items={rows.slice(0, shown)}
         keyOf={(row) => row.tenant}
@@ -64,6 +84,17 @@ function Tenants() {
         </Button>
       )}
     </div>
+  );
+}
+
+/** A tenant's budget in words, and a badge once it is nearly or wholly spent. */
+function Budget({ row, answered }: { row: Row; answered: boolean }) {
+  const badge = answered && row.team ? budgetBadge(row.team) : undefined;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+      {budgetSaid(row, answered)}
+      {badge && <StatusBadge tone={badge.tone}>{badge.word}</StatusBadge>}
+    </span>
   );
 }
 

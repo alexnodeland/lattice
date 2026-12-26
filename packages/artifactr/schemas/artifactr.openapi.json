@@ -977,7 +977,8 @@
             "enum": [
               "measured",
               "not_measured",
-              "other_model"
+              "other_model",
+              "uncounted"
             ],
             "title": "Basis",
             "type": "string"

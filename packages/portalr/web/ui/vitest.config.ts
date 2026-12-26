@@ -53,9 +53,9 @@ const pointAt: BrowserCommand<[selector: string, hold?: boolean]> = async (
 const screenshots = "src/**/*.screenshot.test.tsx";
 
 /**
- * How many of a screenshot's pixels may differ from its baseline's. Chromium now and then leaves a
- * few stray ones where nothing is drawn, not the same on two runs of one commit; a change that
- * someone could see is more than these.
+ * How many of a screenshot's pixels may differ from its baseline's. Two runs of one commit once
+ * differed by three faint, bluish pixels in one column of `chat-wide-dark`; what draws them isn't
+ * known. If they come again, or more of them do, look for that rather than raise this.
  */
 const STRAY_PIXELS = 4;
 

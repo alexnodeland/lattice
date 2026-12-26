@@ -1,12 +1,12 @@
 /**
  * What renaming a chat asks (portalr ADR-0108; artifactr's `rename_thread`), loaded the first time
- * the menu's Rename is chosen: a field with the chat's name in it, Save, and why the name wasn't
- * saved. Whoever may write in the chat may rename it, and the name shows at once everywhere the
- * chat is, from the log. It imports nothing of the kit, whose parts the dialog hands it: they
- * would be a chunk every page names.
+ * the menu's Rename is chosen: a field with the chat's name in it, and why the name wasn't saved.
+ * The dialog's own row has Save, which sends this form by its id. Whoever may write in the chat may
+ * rename it, and the name shows at once everywhere the chat is, from the log. It imports nothing of
+ * the kit, whose parts the dialog hands it: they would be a chunk every page names.
  */
 
-import type { Button, Sent, TextField } from "@portalr/ui";
+import type { Sent, TextField } from "@portalr/ui";
 import { type FormEvent, useState } from "react";
 import { oneLine, TITLE_MAX } from "../chat-title";
 
@@ -17,25 +17,39 @@ export const unsaved = ({ outcome }: Awaited<Sent>) =>
     : "That wasn't saved: the server refused it.";
 
 export function RenameForm({
+  id,
   name,
   onRename,
   onDone,
+  pending,
+  setPending,
   parts,
 }: {
+  /** What Save names it by. */
+  id: string;
   /** The chat's name now: what the field holds first. */
   name: string;
   /** Give the chat the name, as one line. */
   onRename: (title: string) => Sent;
   /** The name is saved, or is the one it has: the dialog closes. */
   onDone: () => void;
-  parts: { readonly Button: typeof Button; readonly TextField: typeof TextField };
+  /** Whether the name is being saved, which Save shows. */
+  pending: boolean;
+  setPending: (pending: boolean) => void;
+  parts: { readonly TextField: typeof TextField };
 }) {
   const [written, setWritten] = useState(name);
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const title = oneLine(written);
   const save = async (event: FormEvent) => {
     event.preventDefault();
+    if (pending) {
+      return;
+    }
+    if (title === "") {
+      setError("Give the chat a name.");
+      return;
+    }
     // A name it has already is nothing to save.
     if (title === name) {
       onDone();
@@ -51,7 +65,7 @@ export function RenameForm({
     }
   };
   return (
-    <form className="flex flex-col gap-3" onSubmit={(event) => void save(event)}>
+    <form id={id} onSubmit={(event) => void save(event)}>
       <parts.TextField
         label="Name"
         name="title"
@@ -65,11 +79,6 @@ export function RenameForm({
           setError(null);
         }}
       />
-      <div className="flex justify-end">
-        <parts.Button type="submit" pending={pending} disabled={title === ""}>
-          Save
-        </parts.Button>
-      </div>
     </form>
   );
 }

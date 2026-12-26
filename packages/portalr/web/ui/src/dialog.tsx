@@ -37,6 +37,7 @@ export function Dialog({
   title: named,
   description: about,
   close = "Close",
+  action,
   initialFocus,
   finalFocus,
   children,
@@ -47,6 +48,11 @@ export function Dialog({
   description?: ReactNode;
   /** The words on the button that closes it. */
   close?: string;
+  /**
+   * The button that does what the dialog is for, at the end of its row. One that sends a form the
+   * dialog holds names that form (`form`), as it is outside it.
+   */
+  action?: ReactNode;
   initialFocus?: RefObject<HTMLElement | null>;
   finalFocus?: RefObject<HTMLElement | null>;
   children: ReactNode;
@@ -76,6 +82,7 @@ export function Dialog({
           {children}
           <div className={actions}>
             <BaseDialog.Close render={<Button variant="secondary" />}>{close}</BaseDialog.Close>
+            {action}
           </div>
         </BaseDialog.Popup>
       </BaseDialog.Portal>

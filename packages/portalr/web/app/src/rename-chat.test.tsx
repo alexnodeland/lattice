@@ -151,6 +151,20 @@ test("another person's rename of the chat that is open shows in it as it arrives
   await expect.element(panel.getByRole("link", { name: "Moving the library" })).toBeVisible();
 });
 
+test("a name that is being saved isn't sent twice", async () => {
+  const { sent, dialog, field, rename } = await chat("Quick question", (command) =>
+    command.type === "rename_thread" ? "wait" : null,
+  );
+  await rename();
+  await field.fill("Launch plan");
+  await userEvent.keyboard("{Enter}");
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .element(dialog.getByRole("button", { name: /Save/ }))
+    .toHaveAttribute("aria-busy", "true");
+  expect(renames(sent)).toHaveLength(1);
+});
+
 test("a name it has already is nothing to send, and the dialog closes", async () => {
   const { sent, dialog, field, rename } = await chat();
   await rename();
@@ -161,10 +175,12 @@ test("a name it has already is nothing to send, and the dialog closes", async ()
 });
 
 test("no name at all can't be saved", async () => {
-  const { dialog, field, rename } = await chat();
+  const { sent, dialog, field, rename } = await chat();
   await rename();
   await field.fill("   ");
-  await expect.element(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect.element(dialog.getByText("Give the chat a name.")).toBeVisible();
+  expect(renames(sent)).toEqual([]);
 });
 
 test("a name is at most 80 characters, which the field keeps to", async () => {

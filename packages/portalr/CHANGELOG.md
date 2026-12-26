@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.41.0...portalr-v0.42.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** /compact, /context and /autocompact in a chat's message box ([#1821](https://github.com/alexnodeland/lattice/issues/1821)) ([e2101bb](https://github.com/alexnodeland/lattice/commit/e2101bbca94b76a57f7ab32ded2eff6c263ef47b))
+
 ## [0.41.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.40.0...portalr-v0.41.0) (2026-12-26)
 
 

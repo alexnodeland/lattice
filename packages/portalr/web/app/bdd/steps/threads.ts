@@ -61,11 +61,32 @@ Then("the message box says it asks first", async ({ page }) => {
 });
 
 When("they have it compacted at {int} percent", async ({ page }, percent: number) => {
+  const options = await limits(page);
+  await options.getByRole("textbox", { name: "Compact at, in percent" }).fill(String(percent));
+  await options.getByRole("button", { name: "Save" }).click();
+});
+
+/** The chat's limits, opened from the message box's options, or as they are open. */
+async function limits(page: Page) {
   await page.getByRole("button", { name: /^Chat options/ }).click();
   const options = page.getByRole("dialog", { name: "Chat options" });
   await options.getByRole("button", { name: "Change limits" }).click();
-  await options.getByRole("textbox", { name: "Compact at, in percent" }).fill(String(percent));
+  return options;
+}
+
+When("they have it compacted with {string}", async ({ page }, way: string) => {
+  const options = await limits(page);
+  await options.getByRole("button", { name: /^How it is compacted/ }).click();
+  await options.getByRole("radio", { name: way }).click();
   await options.getByRole("button", { name: "Save" }).click();
+  await expect(options.getByRole("region", { name: "Chat size" })).toBeVisible();
+  await page.keyboard.press("Escape");
+});
+
+Then("its limits say it is compacted with {string}", async ({ page }, way: string) => {
+  const options = await limits(page);
+  await expect(options.getByRole("button", { name: `How it is compacted ${way}` })).toBeVisible();
+  await expect(options.getByText(/Set for this chat\.$/)).toBeVisible();
 });
 
 When("they enter {string}", async ({ page }, line: string) => {

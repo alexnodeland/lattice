@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.32.0...portalr-v0.33.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** a side panel, an Inbox, and a phone's places along its foot ([#1770](https://github.com/alexnodeland/lattice/issues/1770)) ([1f877ca](https://github.com/alexnodeland/lattice/commit/1f877ca143f0c8bc89cbaead1e9fc1d92f2e6876))
+
 ## [0.32.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.31.0...portalr-v0.32.0) (2026-12-26)
 
 

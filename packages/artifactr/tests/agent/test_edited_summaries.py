@@ -20,6 +20,7 @@ from artifactr.core import (
     NotFound,
     SetFocus,
     SummaryLine,
+    SummaryUnchanged,
     Thread,
     ThreadCompacted,
     UserActor,
@@ -274,9 +275,8 @@ class Shared:
     async def edit(self, ws: Workspace, **what: Any) -> None:
         compaction = (await self.alice.thread(self.thread.id)).compaction
         assert compaction is not None
-        await self.runner.edit_summary(
-            ws, EditSummary(thread_id=self.thread.id, of=compaction.compaction_id, **what)
-        )
+        of = what.pop("of", compaction.compaction_id)
+        await self.runner.edit_summary(ws, EditSummary(thread_id=self.thread.id, of=of, **what))
 
 
 async def test_what_is_hidden_from_whoever_edits_stays_for_the_others() -> None:
@@ -290,6 +290,10 @@ async def test_what_is_hidden_from_whoever_edits_stays_for_the_others() -> None:
     with pytest.raises(NotFound) as missing:
         await shared.edit(shared.bob, takes_out=("ln_x",))
     assert str(hidden.value).replace(pay.id, "ln_x") == str(missing.value), "it isn't told apart"
+    for gone in (pay.id, goal.id, "ln_x"):
+        with pytest.raises(SummaryUnchanged) as stale:
+            await shared.edit(shared.bob, of="cmp_before", takes_out=(gone,))
+        assert stale.value.reason == "not_in_effect", "of another version, all are alike"
     with pytest.raises(Exception, match="only part of that line") as partly:
         await shared.edit(shared.bob, takes_out=(goal.id,))
     assert getattr(partly.value, "reason", None) == "withheld"

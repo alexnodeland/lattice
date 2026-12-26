@@ -1153,7 +1153,8 @@ class Runner[AppDepsT]:
             )
             return None
         summed = what.readable(context) and not what.unkept(unkept, value)
-        left = max(what.carried(usage) - (what.at_best if summed else what.cleared), 0)
+        used = what.carried(usage) + usage.changed_tokens
+        left = max(used - (what.at_best if summed else what.cleared), 0)
         least = least_maximum(left, replies=3)  # a summary, a message, and its reply
         if value >= least or (most.ceiling is not None and most.ceiling < least):
             return None

@@ -457,7 +457,8 @@ class Keeps:
             size: What those messages take, as a request sends them now.
             room: The most the messages may take after it, or ``None`` for no such limit.
             newest: What the newest turn takes.
-            noted: What the lines of the summary in effect take, of that size.
+            noted: What the lines of the summary in effect take, of that size, with those people
+                added (ADR-0117).
         """
         total = size * percent // 73
         least = max(total, TRIED)

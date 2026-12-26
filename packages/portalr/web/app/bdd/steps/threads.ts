@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { goTo } from "./app";
 import { started, Then, When } from "./fixtures";
+import { origin, session } from "./runs";
 
 /** Each message is named for who posted it: the reader's are "You", the agent's "Assistant". */
 export const posted = (page: Page, by: "You" | "Assistant") =>
@@ -128,6 +129,31 @@ When("they open what the agent reads of the older messages", async ({ page }) =>
     .getByRole("log", { name: "Messages" })
     .getByRole("button", { name: "Older messages are summarized for the agent" })
     .click();
+});
+
+/** By its command: the page doesn't offer it yet. The chat's page hears of it as of anyone's. */
+When("they add {string} to its summary from elsewhere", async ({ page, request }, line: string) => {
+  const older = page.getByRole("button", { name: "Older messages are summarized for the agent" });
+  await expect(older).toBeVisible();
+  const notes = `${origin()}/artifactr/v1/workspaces/notes`;
+  const headers = { Authorization: `Bearer ${await session(page)}`, "X-Tenant": "acme" };
+  const id = new URL(page.url()).pathname.split("/").at(-1);
+  const read = await request.get(`${notes}/threads/${id}`, { headers });
+  const thread = (await read.json()) as { compaction: { compaction_id: string } };
+  const edited = await request.post(`${notes}/commands`, {
+    headers,
+    data: {
+      type: "command",
+      command_id: `elsewhere-${crypto.randomUUID()}`,
+      command: {
+        type: "edit_summary",
+        thread_id: id,
+        of: thread.compaction.compaction_id,
+        adds: [line],
+      },
+    },
+  });
+  expect(await edited.json()).toMatchObject({ ok: true });
 });
 
 Then("the summary has {string} under {string}", async ({ page }, words: string, part: string) => {

@@ -927,13 +927,16 @@ class Workspace:
 
         A line that is hidden from them is missing to them. One of which they read the quote alone,
         since its model had read something hidden from them, isn't theirs to take out: someone else
-        would lose what they don't know of.
+        would lose what they don't know of. Of another version than the one in effect, core says
+        only that: or what is hidden would be told apart from what isn't there.
         """
         if not isinstance(command, EditSummary):
             return
         thread = await self._storage.thread(self._scope, command.thread_id)
         if thread is None or thread.compaction is None:
-            return  # core says so
+            return
+        if thread.compaction.compaction_id != command.of:
+            return
         hidden = await self.hidden()
         for line in thread.compaction.lines:
             if line.id not in command.takes_out:

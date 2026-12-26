@@ -8,7 +8,8 @@ a message that is accepted. The rooms are those of ``test_compacts_itself``.
 import asyncio
 import json
 from collections.abc import AsyncIterator, Mapping
-from typing import Any
+from functools import partial
+from typing import Any, cast
 
 import pytest
 from mcp import Client
@@ -1043,24 +1044,71 @@ async def test_a_history_that_cant_be_read_stops_no_message_and_no_setting(
 # ─── what people add to a summary ─────────────────────────────────────────────
 
 
-async def test_people_add_to_a_full_threads_summary_only_what_leaves_room(make: MakeRoom) -> None:
-    """Each edit makes the thread one that was compacted since its last count, which lets the next
-    message through (:meth:`Runner._fullness`), and must not let the next edit through."""
+LONG = ("A long line. " * 30).strip()
+
+
+async def edits(room: Room, *adds: str, takes_out: tuple[str, ...] = ()) -> str:
+    """Edit the thread's summary, and say why it wasn't."""
+    of = (await room.compactions())[-1].compaction_id
+    command = EditSummary(thread_id=room.thread.id, of=of, adds=adds, takes_out=takes_out)
+    result = await do(room, command)
+    return "" if result.ok else str((result.rejection or {})["reason"])
+
+
+async def summarized(make: MakeRoom, used: int) -> Room:
+    """A thread left to its people, with a summary, that has used so many tokens since."""
     room = await make()
     assert (await limit(room, "compact:auto", value=False)).ok
     for _ in range(4):
         await room.turn(1_400)
     assert (await do(room, CompactThread(thread_id=room.thread.id))).ok
-    while await room.used() < MAXIMUM - 3_000:
-        await room.turn(500)
-    long = ("A long line. " * 30).strip()
+    while (left := used - await room.used()) > 50:
+        await room.turn(min(left - 20, 1_400))
+    return room
 
-    async def edit(*adds: str, takes_out: tuple[str, ...] = ()) -> str:
-        of = (await room.compactions())[-1].compaction_id
-        command = EditSummary(thread_id=room.thread.id, of=of, adds=adds, takes_out=takes_out)
-        result = await do(room, command)
-        return "" if result.ok else str((result.rejection or {})["reason"])
 
+async def test_a_full_thread_stays_full_when_a_line_is_taken_out_of_its_summary(
+    make: MakeRoom,
+) -> None:
+    """Compacting lets the next message through, whatever it freed. An edit isn't that: what it
+    freed is known, and is next to nothing."""
+    room = await summarized(make, MAXIMUM - 700)
+    message = words(9, 400)
+    refused(await say(room, message))
+    [first, *_] = (await room.compactions())[-1].lines
+    assert await edits(room, takes_out=(first.id,)) == ""
+    refused(await say(room, message))
+    await accepted(room, await say(room))
+
+
+async def test_what_was_added_to_a_summary_counts_when_a_message_is_posted(make: MakeRoom) -> None:
+    room = await summarized(make, MAXIMUM - 3_000)
+    message = words(9, 1_500)
+    assert await edits(room, *[LONG] * 12) == ""
+    refused(await say(room, message))
+    own = tuple(line.id for line in (await room.compactions())[-1].added)
+    assert await edits(room, takes_out=own) == ""
+    await accepted(room, await say(room, message))
+
+
+async def test_the_least_maximum_is_known_after_an_edit(make: MakeRoom) -> None:
+    room = await summarized(make, MAXIMUM - 3_000)
+
+    async def least() -> int:
+        result = await limit(room, "context-max", 1_000)
+        assert result.rejection is not None, "it was set"
+        assert result.rejection["reason"] == "below_least"
+        return cast(int, result.rejection["least"])
+
+    before = await least()
+    assert await edits(room, *[LONG] * 12) == ""
+    added = (await room.compactions())[-1]
+    assert await least() - before >= added.tokens_after - added.tokens_before
+
+
+async def test_people_add_to_a_full_threads_summary_only_what_leaves_room(make: MakeRoom) -> None:
+    room = await summarized(make, MAXIMUM - 2_500)
+    edit, long = partial(edits, room), LONG
     log = await room.log()
     assert await edit(*[long] * 19) == "no_room"
     assert await room.log() == log
@@ -1071,10 +1119,21 @@ async def test_people_add_to_a_full_threads_summary_only_what_leaves_room(make: 
     few = [await edit(*[long] * 3) for _ in range(5)]
     assert few[0] == "", "three of them fit"
     assert few[-1] == "no_room", "but not as often as anyone likes: what was added counts"
-    assert (await limit(room, "context-max", MAXIMUM - 1_000)).ok
-    assert await edit("Ask Sam.") == "no_room"
     await accepted(room, await say(room))
     assert "Ask Dana." in json.dumps(room.sent[-1]["messages"])
+
+
+async def test_people_add_to_a_summary_right_after_it_made_room(make: MakeRoom) -> None:
+    """The last count is still of the full thread: what the compaction freed is taken off it."""
+    room = await make()
+    assert (await limit(room, "compact:auto", value=False)).ok
+    await room.turn(1_400)
+    while await room.used() < MAXIMUM - 1_800:
+        await room.turn(1_400)
+    assert (await do(room, CompactThread(thread_id=room.thread.id))).ok
+    [compaction] = await room.compactions()
+    assert compaction.lines, "it was summarized"
+    assert await edits(room, *[LONG] * 10) == ""
 
 
 async def test_what_isnt_known_of_a_thread_refuses_no_edit(make: MakeRoom) -> None:

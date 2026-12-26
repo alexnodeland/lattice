@@ -73,7 +73,12 @@ class ThreadUsage(BaseModel):
     compaction's own estimate (ADR-0110), so it is below 0 where more was taken out than said."""
     compacted: bool = False
     """Whether someone compacted the thread since that request, or while its run was under way: its
-    count may then be of the thread as it was before (ADR-0115)."""
+    count may then be of the thread as it was before (ADR-0115). A person's change of the summary
+    is no such thing."""
+    changed_tokens: int = 0
+    """What people's changes of the thread's summary added to it since that request, less what they
+    took out (ADR-0117). Each is measured before and after, so a thread is as well known after one
+    as before it."""
     answer_tokens: int = 0
     """Of ``measured_tokens``, that request's answer, where the provider didn't say that any of it
     was reasoning; 0 where it did. A model that thinks may have thought for some of it, which the
@@ -101,6 +106,11 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
     compaction and ended after it counts as a request after it; one whose last request was sent
     before is counted high, the safe side.
 
+    A person's change of the summary (ADR-0117) is counted apart too, since it doesn't make the
+    thread's size unknown, as a compaction does. One made while a run was under way counts as in
+    its last request, which may be a little low: too low lets a message through, and too high
+    could refuse every message there is.
+
     With ``kept``, a run that failed or was stopped counts nothing: the thread's history keeps
     none of its messages, so the next request may be far shorter than its last one was.
     """
@@ -112,6 +122,7 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
     compacted = False
     since = 0  # how many of `said` were there at the last compaction
     freed = left = 0  # what compactions took out since the count, and what the last one left
+    changed = 0  # what people's changes of the summary added since the count
     for envelope in envelopes:
         event = envelope.event
         if isinstance(event, RunStarted):
@@ -125,11 +136,14 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
             requests = [step for step in steps if step.duration_ms is not None]
             if requests:
                 measured = (requests[-1], asked.get(event.run_id), event.run_id)
-                said, since, freed, left = [], 0, 0, 0
+                said, since, freed, left, changed = [], 0, 0, 0, 0
                 compacted = event.run_id in crossed
         elif isinstance(event, ThreadCompacted):
             freed += event.tokens_before - event.tokens_after
             since, left = len(said), event.tokens_after
+            if event.change is not None:
+                changed += event.tokens_after - event.tokens_before
+                continue
             if event.automatic is None:  # by itself, it comes before its run's first request
                 crossed |= active
             compacted = True
@@ -147,6 +161,7 @@ def thread_usage(envelopes: Iterable[Envelope], *, kept: bool = False) -> Thread
         run_id=run_id,
         estimated_tokens=max(estimate_tokens(*said) - freed, least - tokens),
         compacted=compacted,
+        changed_tokens=changed,
         answer_tokens=0 if last.reasoning_tokens else carried,
     )
 
@@ -174,6 +189,19 @@ class ThreadContext(BaseModel):
     fraction_of_maximum: float | None = None
     """How full it is of the maximum in use, which may be less than the model can read: 1.0 is
     full. ``None`` where nothing measured it, or there is no maximum."""
+
+    changed_tokens: int = 0
+    """What people's changes of its summary added since the last measured request, less what they
+    took out (ADR-0117). ``fill``'s estimated part has it too."""
+
+    @property
+    def counted_tokens(self) -> int | None:
+        """What the last measured request would use with its summary as it is now.
+
+        It has nothing that was said since, and is ``None`` where nothing was measured.
+        """
+        used = self.fill.measured_tokens
+        return None if used is None else used + self.changed_tokens
 
 
 TENTH: Final = 10
@@ -220,7 +248,7 @@ def compaction_due(context: ThreadContext, *, message: int = 0) -> CompactionDue
     limits, used = context.limits, context.fill.used_tokens
     if limits is None or not limits.compact_auto.value or used is None:
         return None
-    used = max(used, (context.fill.measured_tokens or 0) + message)
+    used = max(used, (context.counted_tokens or 0) + message)
     start, most = limits.compact_at.tokens, limits.context_max.value
     if start is None or most is None or used < start:
         return None
@@ -231,7 +259,7 @@ def full_for(context: ThreadContext, message: int) -> TooFull | None:
     """Whether a thread is too full for a message of this many tokens, where that is known.
 
     ``context`` is by the last run the thread kept (:func:`thread_usage`). What it goes by is the
-    last request's count and the message, and not
+    last request's count, what people changed of its summary since, and the message, and not
     :attr:`~lattice_core.context.ContextFill.used_tokens`: that has every message since, and the
     notices among them, which the agent isn't told of unless its application asks, and those whose
     turn was refused reach no request. Only a request counts the thread again, so a thread they
@@ -249,10 +277,9 @@ def takes_more(context: ThreadContext, more: int) -> bool:
     """Whether a thread could still take a message and answer it with this many tokens more.
 
     It is the check a message has (:func:`full_for`), of a message as long as what is kept for a
-    reply, and as there, what isn't known refuses nothing. But it goes by the last count and what
-    was said and freed since. A message is let through after any compaction, since its request
-    counts the thread again; an edit of a summary makes none, so a few of them, each let through by
-    the one before, could fill a thread.
+    reply, and as there, what isn't known refuses nothing. But it goes by what a compaction freed
+    since the last count too. A message is let through after any compaction, since its request
+    counts the thread again; a change of a summary makes none.
     """
     known, used = _known(context, 0), context.fill.used_tokens
     return known is None or used is None or replace(known, used=used).takes_one(-more)
@@ -263,8 +290,11 @@ def _known(context: ThreadContext, message: int) -> TooFull | None:
     limits, fill = context.limits, context.fill
     if limits is None or limits.unread or fill.basis != "measured":
         return None
-    used, most = fill.measured_tokens, limits.context_max.value
-    if used is None or most is None or (limits.context_max.source == "model" and used > most):
+    counted, most = fill.measured_tokens, limits.context_max.value
+    used = context.counted_tokens
+    if counted is None or used is None or most is None:
+        return None
+    if limits.context_max.source == "model" and counted > most:
         return None
     return TooFull(used=used, message=message, maximum=most)
 
@@ -303,6 +333,7 @@ def thread_context(
         fill=fill,
         limits=limits,
         fraction_of_maximum=None if used is None or most is None else used / most,
+        changed_tokens=usage.changed_tokens,
     )
 
 

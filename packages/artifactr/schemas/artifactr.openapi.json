@@ -3854,6 +3854,11 @@
       "ThreadContext": {
         "description": "How full a thread is for the model that will answer its next message.",
         "properties": {
+          "changed_tokens": {
+            "default": 0,
+            "title": "Changed Tokens",
+            "type": "integer"
+          },
           "fill": {
             "$ref": "#/components/schemas/ContextFill"
           },

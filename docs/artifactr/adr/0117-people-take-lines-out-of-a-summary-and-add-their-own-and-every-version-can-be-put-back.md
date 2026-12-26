@@ -1,6 +1,6 @@
 # ADR-0117: People take lines out of a summary and add their own, and every version can be put back
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-26 (see Amendment)
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 
@@ -124,3 +124,13 @@ Each names the version it is about (`of`). If that is no longer the one in effec
 3. [ ] Agent: how each is carried out and what the model reads. Tests of the bodies as sent, of two people who read different lines, of the marks after an undo, and of taint
 4. [ ] REST, the catalog, and the client's types
 5. [ ] The portal: take out, add, write again and undo, in the summary's dialog
+
+## Amendment (2026-12-26): what an edit does to how full a chat is
+
+Building `edit_summary` showed that the table under point 2 is wrong about `thread_usage`, and what people's lines cost a small model.
+
+- **An edit is counted apart from a compaction.** After a compaction, a chat's size isn't known until its next request is counted, so the next message goes through whatever its size (ADR-0115). An edit that counted as one would do the same: someone in a full chat could take out one line and then send anything. But an edit is measured before and after. So `thread_usage` says what the edits since the last count added or took out (`changed_tokens`), the chat stays as well known as it was, and a message to a full chat is refused as before. What this means for an undo, which puts back what a compaction took out, is worked out with `undo_compaction`.
+- **For an edit itself, what a compaction freed counts too.** Point 9 holds the three to the check that a message is, which is skipped after a compaction. No request follows an edit to count the chat again, so skipping it there would let one edit after another through.
+- **Of another version than the one in effect, every line is alike.** Point 4 has a hidden line refused as a missing one is. For that, whether a line is hidden is asked only of the version in effect: of any other, the refusal says that it is no longer that.
+- **The turns that stay whole give way to people's lines too.** Point 5 has the model's lines fade to make room for them. That isn't enough where the most of a chat stays that may (`compact:keep` at 60%): with a maximum of 10,000 and as many lines as there may be, a chat that compacts by itself filled within 24 turns, and refused the next message. So people's lines count among the summary's lines when it is worked out how much of the chat stays (ADR-0116), and with that it didn't fill.
+- **People's lines make a small model's chat compact more often.** Twenty lines of 400 characters are sent whole after every compaction. In a test chat whose maximum is 10,000, with the usual share staying, that made 15 compactions in 24 turns, where there were 7 without them. At 32,000 it was 8 in 70 turns either way. The most there may be stays as decided.

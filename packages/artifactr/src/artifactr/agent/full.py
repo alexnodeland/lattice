@@ -15,6 +15,7 @@ from artifactr.agent.compaction import (
     AS_LITTLE_AS_CAN_BE,
     Keeps,
     Written,
+    added_to,
     cleared,
     cover_of,
     cut_of,
@@ -117,14 +118,16 @@ class Compactable:
         size = message_tokens(view(flat, self._in_effect))
         start, most = limits.compact_at.tokens, limits.context_max.value
         if start is not None and most is not None:
-            beside = max((context.fill.measured_tokens or 0) - size, 0) + self._again + AROUND
+            beside = max((context.counted_tokens or 0) - size, 0) + self._again + AROUND
             room = max(start - -(-most // TENTH) - beside - message, 0)
             size = min(size, start)
         if least:
             room = 0
         newest = newest_turn(self.chunks)
-        lines = () if self._in_effect is None else self._in_effect.lines
-        noted = sum(line_tokens(line) for line in lines if not line.faded)
+        noted = 0
+        if (was := self._in_effect) is not None:
+            noted = sum(line_tokens(line) for line in was.lines if not line.faded)
+            noted += estimate_tokens(added_to(was)) if was.added else 0
         how, percent = limits.compact_how.value, limits.compact_keep.value
         return Keeps.of(how, percent, size, room, newest, noted)
 
@@ -158,7 +161,7 @@ class Compactable:
         """
         if self.covers is None:
             return False
-        window, used = context.fill.window.tokens, context.fill.measured_tokens or 0
+        window, used = context.fill.window.tokens, context.counted_tokens or 0
         older = listed([message for i in self._old for message in self.chunks[i]])
         asked = instruction("", older, earlier=self._in_effect is not None)
         return window is None or used + estimate_tokens(asked) < window

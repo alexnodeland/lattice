@@ -2,9 +2,10 @@
  * What a compaction of a chat says (portalr ADR-0117; artifactr ADR-0112, ADR-0116), loaded the
  * first time one is opened: the summary's lines, each with the words it rests on and whose they
  * are, what the agent no longer reads of it, and how it was made. It is read as it is opened, as
- * the reader may see it then, with what people have changed since (ADR-0117). A model wrote the lines and anyone may be quoted in them, so all of
- * it is drawn as plain text. Why a model's lines were refused may hold its error, and isn't shown.
- * It imports nothing of the kit, whose parts the chat hands it.
+ * the reader may see it then, with what people have changed since (artifactr ADR-0117). A model
+ * wrote the lines and anyone may be quoted in them, so all of it is drawn as plain text. Why a
+ * model's lines were refused may hold its error, and isn't shown. It imports nothing of the kit,
+ * whose parts the chat hands it.
  */
 
 import { type ArtifactrV1, usePeople, WAYS } from "@portalr/client";

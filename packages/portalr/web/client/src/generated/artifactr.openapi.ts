@@ -1808,6 +1808,11 @@ export interface components {
          * @description How full a thread is for the model that will answer its next message.
          */
         ThreadContext: {
+            /**
+             * Changed Tokens
+             * @default 0
+             */
+            changed_tokens: number;
             fill: components["schemas"]["ContextFill"];
             /** Fraction Of Maximum */
             fraction_of_maximum?: number | null;

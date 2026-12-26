@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from pydantic_ai import (
     ModelMessage,
+    ModelMessagesTypeAdapter,
     ModelRequest,
     ModelResponse,
     TextContent,
@@ -46,10 +47,14 @@ from artifactr.core import (
     Thread,
     ThreadCompacted,
     ThreadContext,
+    ThreadSettings,
+    ThreadUsage,
 )
-from artifactr.core.context import faded, line_tokens
-from lattice_core.context import estimate_tokens
-from lattice_core.settings import COMPACT_HOW, SettingsDefaults
+from artifactr.core.context import faded, line_tokens, thread_context
+from artifactr.core.limits import SettingValues, limits_in_effect
+from artifactr.workspace.storage import HistoryChunk
+from lattice_core.context import ContextWindow, estimate_tokens
+from lattice_core.settings import COMPACT_HOW, COMPACT_KEEP, SettingsDefaults
 from tests.agent.conftest import ALICE
 from tests.agent.test_compacts_itself import MAXIMUM, MakeRoom, Room, making
 from tests.agent.test_shown import LEFT_OUT
@@ -230,6 +235,37 @@ def test_a_thread_whose_limits_nobody_says_keeps_its_newest_two_turns() -> None:
     assert Compactable(Thread(id="thr_1"), [], unknown).keeps is None
 
 
+def test_what_people_changed_of_a_summary_counts_in_what_is_beside_the_messages() -> None:
+    """What stays of a thread, and whether its model can be asked for a summary, are the same as
+    where a request had counted the change."""
+    chunks = [a_turn(n, reads=1_000) for n in range(6)]
+    saved = [
+        HistoryChunk(seq=n, messages=ModelMessagesTypeAdapter.dump_json(chunk))
+        for n, chunk in enumerate(chunks)
+    ]
+    took, window = (
+        message_tokens([m for chunk in chunks for m in chunk]),
+        ContextWindow(tokens=12_000, source="operator"),
+    )
+    limits = limits_in_effect(
+        ThreadSettings(compact_keep=60),
+        model=None,
+        starter=SettingValues(),
+        workspace=SettingValues(),
+        window=window,
+    )
+
+    def of(measured: int, changed: int = 0) -> tuple[Keeps | None, bool]:
+        usage = ThreadUsage(measured_tokens=measured, changed_tokens=changed)
+        context = thread_context(usage, model=None, window=window, limits=limits)
+        what = Compactable(Thread(id="thr_1"), saved, context)
+        return what.keeps, what.readable(context)
+
+    assert of(took, 5_000) == of(took + 5_000)
+    assert of(took)[0] != of(took + 5_000)[0], "it leaves less room for the messages"
+    assert [of(took)[1], of(took, 5_000)[1]] == [True, False]
+
+
 # ─── whose words stay beside a summary ────────────────────────────────────────
 
 
@@ -337,12 +373,14 @@ async def reads(room: Room, turns: int, tokens: int = 300, found: int = 700) -> 
     return sent
 
 
+@pytest.mark.parametrize("keep", [40, 60])
 async def test_a_long_chat_never_fills_however_much_people_add_to_its_summary(
-    make: MakeRoom,
+    make: MakeRoom, keep: int
 ) -> None:
     """What they add stays through each compaction, and the rest gives way to it: here it is all
-    that may be added, a fifth of what the model reads."""
-    room = await make()
+    that may be added, a fifth of what the model reads. Where the most stays that may, the turns
+    have to give way too: with the model's lines alone, the chat fills in about twenty turns."""
+    room = await make(settings=SettingsDefaults(operator={COMPACT_KEEP: keep}))
     summed: list[ThreadCompacted] = []
     while not summed:
         await reads(room, 1)
@@ -354,7 +392,7 @@ async def test_a_long_chat_never_fills_however_much_people_add_to_its_summary(
     )
     assert (await room.runner.execute(await room.as_(ALICE), edit, command_id="e")).ok
     before = len(await room.compactions())
-    for _ in range(12):
+    for _ in range(24):
         await reads(room, 1)
         assert await room.used() < MAXIMUM
     later = (await room.compactions())[before:]

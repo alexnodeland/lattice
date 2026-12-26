@@ -17,7 +17,9 @@ from pydantic_ai import (
 )
 
 from artifactr.agent.compaction import (
+    AROUND,
     FEWEST,
+    NOTED,
     TRIED,
     Cover,
     Keeps,
@@ -40,7 +42,7 @@ from artifactr.core import (
     Thread,
     ThreadContext,
 )
-from artifactr.core.context import faded
+from artifactr.core.context import faded, line_tokens
 from lattice_core.context import estimate_tokens
 from lattice_core.settings import COMPACT_HOW, SettingsDefaults
 from tests.agent.conftest import ALICE
@@ -85,9 +87,15 @@ def sizes(chunks: Sequence[Sequence[ModelMessage]]) -> list[int]:
 
 
 def keeps(
-    how: Strategy = "newest", *, whole: int = 0, pair: int = 0, words: int = 0, people: int = 0
+    how: Strategy = "newest",
+    *,
+    everything: int = 20_000,
+    whole: int = 0,
+    pair: int = 0,
+    words: int = 0,
+    people: int = 0,
 ) -> Keeps:
-    return Keeps(how=how, whole=whole, pair=pair, words=words, people=people, lines=1_000)
+    return Keeps(how=how, everything=everything, whole=whole, pair=pair, words=words, people=people)
 
 
 # ─── the parts ────────────────────────────────────────────────────────────────
@@ -133,34 +141,62 @@ def test_a_thread_of_no_messages_has_no_parts() -> None:
 
 
 @pytest.mark.parametrize("how", ["newest", "fade", "words"])
-def test_a_long_threads_messages_words_and_lines_are_73_12_and_15_of_what_it_takes(
-    how: Strategy,
-) -> None:
+def test_what_is_asked_to_stay_of_a_long_thread_with_no_lines_yet_does(how: Strategy) -> None:
+    """The lines a first summary is expected to have leave the messages their 73 in 100."""
     got = Keeps.of(how, 40, 73_000)
-    assert got.whole + got.words == pytest.approx(40 * 73_000 // 100, abs=2)
-    assert got.words == (9_200 if how == "fade" else 0)
-    assert (got.people, got.lines) == (4_800, 6_000)
+    assert got.whole + got.words == pytest.approx(40 * 73_000 // 100, rel=0.03)
+    assert got.words == (got.whole + got.words) * 23 // 73 if how == "fade" else got.words == 0
+    assert (got.everything, got.people) == (40_000, 4_800)
+
+
+def test_the_messages_that_stay_give_way_to_the_lines_as_these_grow() -> None:
+    stays = [Keeps.of("newest", 40, 73_000, noted=noted).whole for noted in (0, 8_000, 16_000)]
+    assert stays == sorted(stays, reverse=True)
+    grown = Keeps.of("newest", 40, 73_000, noted=8_000)
+    new = (73_000 - 8_000 - grown.whole) * NOTED // 100
+    assert grown.whole + grown.people + 8_000 + new == pytest.approx(40_000, rel=0.01)
+    assert Keeps.of("newest", 40, 73_000, noted=30_000).whole == 15_200, "38 in 100 at least"
+    assert Keeps.of("words", 40, 73_000, noted=30_000).whole == 29_200, "it writes no line"
 
 
 def test_a_short_threads_words_and_lines_have_what_was_tried() -> None:
     got = Keeps.of("newest", 40, 1_000)
-    assert got.whole == 547 * 73 // 100
+    assert got.whole <= 547 * 73 // 100
+    assert (got.everything, got.people) == (TRIED, TRIED * 12 // 100)
     assert got.pair == TRIED * 73 // 100
-    said = TRIED * 27 // 100
-    assert (got.people, got.lines) == (said * 12 // 27, said * 15 // 27)
 
 
 def test_what_stays_is_no_more_than_there_is_room_for() -> None:
     got = Keeps.of("fade", 60, 10_000, room=4_000)
-    assert got.whole + got.words + got.people + got.lines <= 4_000
-    assert got.pair == 2_920
+    assert got.everything == 4_000
+    assert got.whole + got.words + got.people < 4_000
+    assert got.pair < 4_000
 
 
-def test_words_and_lines_have_what_a_newest_turn_too_large_for_its_share_leaves() -> None:
-    got = Keeps.of("newest", 40, 10_000, room=5_000, newest=4_500)
-    assert got.people + got.lines <= 500
-    none = Keeps.of("newest", 40, 10_000, room=5_000, newest=6_000)
-    assert (none.people, none.lines) == (0, FEWEST), "with no line it would be no summary"
+def test_words_have_their_part_of_what_a_newest_turn_too_large_for_its_share_leaves() -> None:
+    assert Keeps.of("newest", 40, 10_000, room=5_000, newest=4_500).people == 500 * 12 // 62
+    assert Keeps.of("newest", 40, 10_000, room=5_000, newest=6_000).people == 0
+
+
+def test_the_lines_may_take_all_that_the_messages_and_the_words_leave() -> None:
+    chunks = [a_turn(n, reads=100) for n in range(6)]
+    each = max(sizes(chunks))
+    many = Written(tuple(GOAL.model_copy(update={"text": f"Goal {n:03}"}) for n in range(200)))
+    for left in (2_000, 4_000):
+        how = keeps(everything=each + left, whole=each)
+        cut = cut_of(chunks, None, "cmp_1", keeps=how, covers=Cover("r5"), written=many)
+        assert cut is not None
+        assert cut.lines_most is not None
+        assert left - 1 <= cut.lines_most <= left + AROUND
+        assert cut.tokens_after <= each + left + AROUND
+
+
+def test_where_the_messages_leave_nothing_the_lines_have_a_little_all_the_same() -> None:
+    chunks = [a_turn(n) for n in range(4)]
+    how = keeps(everything=0)
+    cut = cut_of(chunks, None, "cmp_1", keeps=how, covers=Cover("r3"), written=Written((GOAL,)))
+    assert cut is not None
+    assert cut.lines_most == FEWEST, "with no line it would be no summary"
 
 
 def test_a_thread_whose_limits_nobody_says_keeps_its_newest_two_turns() -> None:
@@ -240,7 +276,7 @@ def a_line(section: Section, number: int) -> SummaryLine:
 
 def test_the_oldest_lines_of_what_matters_least_fade_first() -> None:
     lines = [a_line(section, n) for n in range(2) for section in ("goal", "limits", "replies")]
-    one = estimate_tokens(lines[0].text, lines[0].quote)
+    one = line_tokens(lines[0])
     gone = [
         [f"{line.section} {line.text[-1]}" for line in faded(lines, most * one) if line.faded]
         for most in (6, 5, 4, 3)

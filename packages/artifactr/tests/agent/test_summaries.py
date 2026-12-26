@@ -458,9 +458,11 @@ async def test_a_second_compaction_keeps_the_first_ones_lines_and_asks_about_the
     assert chat.extends(10)
     asked = json.dumps(chat.sent[9]["messages"][-1])
     assert "What stands before message 1, the summary among it, is kept as it is" in asked
-    assert re.findall(r'\\n\d+\. \\"(.*?)\\"', asked) == ["Look again.", "Is it done yet?"], (
-        "only what the first summary doesn't cover, and none of what stays"
-    )
+    assert re.findall(r'\\n\d+\. \\"(.*?)\\"', asked) == [
+        "Look again.",
+        "Is it done yet?",
+        "And now?",
+    ], "only what the first summary doesn't cover, and none of what stays"
     held = (await chat.ws.thread(chat.thread.id)).compaction
     assert held is not None
     assert held.lines[: len(first.lines)] == first.lines, (

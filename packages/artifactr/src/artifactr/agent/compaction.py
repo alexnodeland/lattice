@@ -390,6 +390,9 @@ class Keeps:
     """How a thread is compacted, and how many tokens each part of it may take (ADR-0116)."""
 
     how: Strategy
+    everything: int
+    """All of it: the messages that stay, people's own words, and the summary's lines."""
+
     whole: int
     """The newest turns, which stay whole. The newest one does whatever its size."""
 
@@ -402,46 +405,67 @@ class Keeps:
     people: int
     """People's own words from what is summarized, the newest of them."""
 
-    lines: int
-    """The summary's lines, all of them."""
-
     @classmethod
     def of(
-        cls, how: Strategy, percent: int, size: int, room: int | None = None, newest: int = 0
+        cls,
+        how: Strategy,
+        percent: int,
+        size: int,
+        room: int | None = None,
+        newest: int = 0,
+        noted: int = 0,
     ) -> "Keeps":
         """How a thread of this many tokens is shared out, with this much of it to stay.
 
-        Of what a compacted thread takes, 73 in 100 is messages that stay, 12 are people's own
-        words and 15 the summary's lines: the shares the strategies were compared with. ``fade``
-        takes the results out of 23 of the 73. A short thread's words and lines, and its newest
-        two turns, have what one of :data:`TRIED` tokens would: a share of next to nothing would
-        hold no line at all.
+        Of what a compacted thread takes, 12 in 100 are people's own words, and the summary's
+        lines have what they need: those there are, and :data:`NOTED` in 100 of what is newly
+        covered. The messages that stay have the rest, 73 in 100 at most and 38 at least. A line
+        holds in some 40 tokens what a turn says in hundreds, so what was once written down is the
+        last thing to go. ``fade`` takes the results out of 23 of each 73 that stay. A short
+        thread's words and lines, and its newest two turns, have what one of :data:`TRIED` tokens
+        would: a share of next to nothing would hold no line at all.
 
         The newest turn stays whatever it takes, so where that is more than its share, the words
         and the lines have what it leaves of the room: a summary that is asked for has to fit.
 
         Args:
             how: The strategy.
-            percent: How much of the thread's messages stays, in percent.
+            percent: How much of the thread's messages stays, in percent, where few lines are.
             size: What those messages take, as a request sends them now.
             room: The most the messages may take after it, or ``None`` for no such limit.
             newest: What the newest turn takes.
+            noted: What the lines of the summary in effect take, of that size.
         """
         total = size * percent // 73
         least = max(total, TRIED)
+        beside = least * 62 // 100
         if room is not None:
             total, least = min(total, room), min(least, room)
-        words = total * 23 // 100 if how == "fade" else 0
-        said = least * 27 // 100 if room is None else min(least * 27 // 100, max(room - newest, 0))
+            beside = min(least * 62 // 100, max(room - newest, 0))
+
+        def stays(of: int) -> int:
+            most = of * 73 // 100
+            if how == "words":
+                return most
+            lines = noted + max(size - noted, 0) * NOTED // 100
+            left = (of * 88 // 100 - lines) * 100 // (100 - NOTED)
+            return min(max(left, of * 38 // 100), most)
+
+        whole = stays(total)
+        words = whole * 23 // 73 if how == "fade" else 0
         return cls(
             how=how,
-            whole=total * 73 // 100 - words,
-            pair=least * 73 // 100,
+            everything=least,
+            whole=whole - words,
+            pair=stays(least),
             words=words,
-            people=said * 12 // 27,
-            lines=max(said * 15 // 27, FEWEST),
+            people=beside * 12 // 62,
         )
 
+
+NOTED: Final = 15
+"""What a summary's lines take of the messages they are of, in 100: with a larger model, about this
+much; with a small one less (ADR-0116)."""
 
 TRIED: Final = 6_900
 """What a compacted thread took, in tokens, where the strategies were compared (ADR-0116)."""
@@ -656,7 +680,8 @@ def cut_of(
     timestamp of the newest result before them that a request would leave out, if it is later than
     the one in effect; each result's own timestamp is saved with it, which a chunk's ``seq``, a
     message's index and a call's id, which a local server may reuse, are not. A summary that kept
-    lines ends where ``covers`` says, and its tokens are counted as a request would send them.
+    lines ends where ``covers`` says, and its tokens are counted as a request would send them. All
+    the lines together may take what the messages that stay and people's words leave of the room.
 
     Args:
         chunks: The thread's history, as ``load_history`` reads each chunk.
@@ -694,17 +719,21 @@ def cut_of(
     if ends is not None:
         most = 0 if keeps is None else keeps.people
         words_from = _words_from(chunks[: parts.words], everything, most, form)
-    lines_most = None if keeps is None else keeps.lines
     prospective = Compaction(
         compaction_id=compaction_id,
         clears_to=clears_to or (in_effect.clears_to if in_effect else EPOCH),
         form=form,
         summarizes_to=ends or (in_effect.summarizes_to if in_effect else None),
-        lines=faded((*(in_effect.lines if in_effect else ()), *lines), lines_most),
         words_from=words_from,
         carries=tuple(carries),
         left_out=(*(in_effect.left_out if in_effect else ()), *unseen),
     )
+    lines_most = None
+    if keeps is not None:
+        beside = message_tokens(view(everything, prospective)) - AROUND
+        lines_most = max(keeps.everything - beside, FEWEST)
+    every = (*(in_effect.lines if in_effect else ()), *lines)
+    prospective = prospective.model_copy(update={"lines": faded(every, lines_most)})
     return Cut(
         in_effect=None if in_effect is None else in_effect.compaction_id,
         clears_to=clears_to,

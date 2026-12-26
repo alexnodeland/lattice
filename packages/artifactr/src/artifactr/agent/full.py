@@ -37,7 +37,7 @@ from artifactr.core import (
     full_for,
     new_compaction_id,
 )
-from artifactr.core.context import TENTH
+from artifactr.core.context import TENTH, line_tokens
 from artifactr.workspace import HistoryChunk
 from lattice_core.context import estimate_tokens
 
@@ -123,7 +123,10 @@ class Compactable:
         if least:
             room = 0
         newest = newest_turn(self.chunks)
-        return Keeps.of(limits.compact_how.value, limits.compact_keep.value, size, room, newest)
+        lines = () if self._in_effect is None else self._in_effect.lines
+        noted = sum(line_tokens(line) for line in lines if not line.faded)
+        how, percent = limits.compact_how.value, limits.compact_keep.value
+        return Keeps.of(how, percent, size, room, newest, noted)
 
     def frees(self, cut: Cut | None) -> int:
         """What a cut frees, less the artifacts the thread shows again after it."""

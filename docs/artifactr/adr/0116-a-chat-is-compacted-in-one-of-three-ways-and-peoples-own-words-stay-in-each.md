@@ -32,11 +32,13 @@ What somebody was doing just before a compaction matters most, and what is older
 
 ### How the room is shared
 
-**4. Of what a compacted chat takes, 73 in 100 is messages that stay, 12 are people's own words and 15 the lines.** `fade` takes the tool results out of 23 of the 73. These are the shares the strategies were tested with. Around them:
+**4. The lines have what they need, and the messages that stay have what is left.** Of what a compacted chat takes, 12 in 100 are people's own words. The lines are those there are already, and about 15 in 100 of the messages newly covered, which is what a larger model writes. The rest is messages: 73 in 100 at a first compaction, less as the lines grow, and never less than 38. `fade` takes the tool results out of 23 of each 73 of them.
+
+A first version gave the lines 15 in 100 of the room and no more. A test with eight chats showed what that does. A fact whose line was still sent was answered right 98 times in 100 by the larger model. A fact whose line had been dropped to stay within the share was answered right 14 times in 100, and by the third compaction three lines in four had been dropped. A line holds in some 40 tokens what a turn says in hundreds, so it is the last thing to save on. Around the shares:
 
 - **The newest turn stays, whatever its size,** and the newest two where they fit the share of a chat of 6,900 tokens.
-- **Everything fits together.** A compaction by itself has to leave a tenth of the maximum below the start (ADR-0114). So the shares are worked out of what is left after the instructions, the tools, the artifacts that are told again, the summary's own wording and the message that is about to be sent. Where the newest turn takes more than its share, words and lines have what it leaves. Before this, a summary could be asked for, paid for and thrown away as too long.
-- **A short chat's words and lines have what a chat of 6,900 tokens would,** the size that was tested. A share of next to nothing would hold no line at all.
+- **Everything fits together.** A compaction by itself has to leave a tenth of the maximum below the start (ADR-0114). So the shares are worked out of what is left after the instructions, the tools, the artifacts that are told again, the summary's own wording and the message that is about to be sent. What the messages and the words turn out to take is counted before the lines are given the rest. Where the newest turn takes more than its share, words and lines have what it leaves. Before this, a summary could be asked for, paid for and thrown away as too long.
+- **A short chat's words and lines have the room that a chat of 6,900 tokens would,** the size that was tested. A share of next to nothing would hold no line at all.
 
 ### People's own words
 
@@ -54,7 +56,7 @@ What somebody was doing just before a compaction matters most, and what is older
 
 **8. An answer that no line quotes keeps its first sentence.** Code copies it, up to 200 characters, so it needs no model and can't be wrong. An answer of fewer than 8 characters is left out. These lines have a section of their own, `replies`, which a model may not write. Where no line of the model's is kept at all, these and people's own words still make a summary, and the event says why the model's lines are missing.
 
-**9. Lines fade.** Once all of them, those of earlier compactions too, take more than their share, the oldest are no longer sent: how replies began first, then facts, what is open, what was decided and what people want, and what must not be done last. ADR-0112 said a line is never changed. That still holds for what it says: only the mark `faded` is added, in the thread's state, at a later compaction. Every line stays on the log.
+**9. Lines fade, once nothing else can give way.** When all of them, those of earlier compactions too, take more than the messages and the words leave, the oldest are no longer sent: how replies began first, then facts, what is open, what was decided and what people want, and what must not be done last. ADR-0112 said a line is never changed. That still holds for what it says: only the mark `faded` is added, in the thread's state, at a later compaction. Every line stays on the log. With a maximum of 16,000 tokens that begins around the fifth compaction; with 128,000, after several dozen.
 
 ### Between compactions, nothing moves
 

@@ -6,6 +6,7 @@ are lattice-core's :func:`~lattice_core.context.context_fill`, which the compact
 too.
 """
 
+import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Final
@@ -25,7 +26,13 @@ from artifactr.core.events import (
 )
 from artifactr.core.ids import RunId
 from artifactr.core.limits import ThreadLimits, TooFull
-from lattice_core.context import ContextFill, ContextWindow, context_fill, estimate_tokens
+from lattice_core.context import (
+    BYTES_PER_TOKEN,
+    ContextFill,
+    ContextWindow,
+    context_fill,
+    estimate_tokens,
+)
 
 __all__ = [
     "PAGE",
@@ -35,6 +42,7 @@ __all__ = [
     "compaction_due",
     "faded",
     "full_for",
+    "line_tokens",
     "thread_context",
     "thread_usage",
 ]
@@ -284,6 +292,12 @@ _FADES: Final[tuple[Section, ...]] = ("replies", "facts", "open", "decided", "go
 looked up again, and what must not be done is what a chat can least afford to lose (ADR-0116)."""
 
 
+def line_tokens(line: SummaryLine) -> int:
+    """What a line adds, by estimate, to the message it is sent in with the others."""
+    sent = f'- {line.text} (said: "{line.quote}")\n'
+    return math.ceil(len(sent.encode()) / BYTES_PER_TOKEN)
+
+
 def faded(lines: Sequence[SummaryLine], most: int | None) -> tuple[SummaryLine, ...]:
     """A summary's lines, with those that no longer fit marked as ``faded``.
 
@@ -297,7 +311,7 @@ def faded(lines: Sequence[SummaryLine], most: int | None) -> tuple[SummaryLine, 
     """
     if most is None:
         return tuple(lines)
-    sizes = [estimate_tokens(line.text, line.quote) for line in lines]
+    sizes = [line_tokens(line) for line in lines]
     left = sum(size for size, line in zip(sizes, lines, strict=True) if not line.faded)
     gone: set[int] = set()
     for section in _FADES:

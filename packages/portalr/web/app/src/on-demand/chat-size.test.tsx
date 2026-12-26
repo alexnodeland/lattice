@@ -566,6 +566,69 @@ test("how it is compacted is chosen by what each way does, and is the chat's own
   await expect.poll(() => own.sent).toEqual([{ key: "compact:how", value: null }]);
 });
 
+test("how much stays as it is is with the ways, within its limits, and is the chat's own until it follows the settings", async () => {
+  const { screen, sent, onBack, save } = await form(limitsOf());
+  const line = screen.getByRole("button", { name: /^How it is compacted/ });
+  const newest = screen.getByRole("textbox", { name: "Newest part, in percent" });
+  expect(newest.elements()).toHaveLength(0);
+  await line.click();
+  await expect.element(newest).toHaveValue("40");
+  await expect
+    .element(newest)
+    .toHaveAccessibleDescription(
+      "How much of the chat stays as it is. From this workspace's settings.",
+    );
+  for (const wrong of ["9", "61", "half", ""]) {
+    await newest.fill(wrong);
+    await save.click();
+    await expect
+      .element(newest)
+      .toHaveAccessibleDescription(/Write a whole number from 10 to 60\./);
+  }
+  expect(sent).toEqual([]);
+  // Folded again, it is opened by what is wrong in it.
+  await line.click();
+  await expect.poll(() => newest.elements()).toEqual([]);
+  await save.click();
+  await expect.element(newest).toBeVisible();
+  await newest.fill("25");
+  await save.click();
+  await expect.poll(() => onBack.mock.calls.length).toBe(1);
+  expect(sent).toEqual([{ key: "compact:keep", value: 25 }]);
+  await screen.unmount();
+
+  const own = await form({
+    ...limitsOf(),
+    compact_keep: { value: 25, source: "chat", workspace: 40 },
+  });
+  // Folded, it is said where it is the chat's own, and whose the way is stays the way's.
+  await expect
+    .element(
+      own.screen.getByText(
+        "What is older is summarized. From this workspace's settings. The newest 25% stays as it is, as set for this chat.",
+      ),
+    )
+    .toBeVisible();
+  await own.screen.getByRole("button", { name: /^How it is compacted/ }).click();
+  await own.screen.getByRole("button", { name: "Follow the settings for the newest part" }).click();
+  await expect.poll(() => own.sent).toEqual([{ key: "compact:keep", value: null }]);
+});
+
+test("a share the server doesn't take opens the part it is in, and says why", async () => {
+  const { screen, onBack, save } = await form(limitsOf(), () => ({ outcome: "closed" }));
+  const line = screen.getByRole("button", { name: /^How it is compacted/ });
+  const newest = screen.getByRole("textbox", { name: "Newest part, in percent" });
+  await line.click();
+  await newest.fill("30");
+  await line.click();
+  await save.click();
+  await expect
+    .element(newest)
+    .toHaveAccessibleDescription(/That wasn't saved: the connection closed\./);
+  await expect.element(newest).toHaveValue("30");
+  expect(onBack).not.toHaveBeenCalled();
+});
+
 test("a way the server doesn't take says why under the choice", async () => {
   const { screen, onBack, save } = await form(limitsOf(), () => ({ outcome: "closed" }));
   await screen.getByRole("button", { name: /^How it is compacted/ }).click();

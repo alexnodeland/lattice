@@ -17,7 +17,7 @@
       "streaming": { "total": 1300, "largest": 1300 },
       "json-view": { "total": 2800, "largest": 2800 },
       "touch": { "total": 2500, "largest": 2500 },
-      "chat-size": { "total": 4300, "largest": 4300 },
+      "chat-size": { "total": 4650, "largest": 4650 },
       "full-chat": { "total": 1900, "largest": 1900 },
       "palette": { "total": 2430, "largest": 2430 },
       "summary": { "total": 2070, "largest": 2070 }

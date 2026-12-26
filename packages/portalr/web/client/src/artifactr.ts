@@ -35,12 +35,21 @@ export interface Message {
   readonly model?: string;
 }
 
+/** Where a thread was compacted: what it says is read when someone asks, as they may see it then. */
+export interface Compacted {
+  readonly seq: number;
+  /** Whether a summary stands in for its older messages, or only old tool results are left out. */
+  readonly summarized: boolean;
+}
+
 export interface Thread {
   readonly id: v1.ThreadId;
   readonly title: string;
   readonly mode: "edit" | "suggest";
   readonly focus: readonly v1.ArtifactId[];
   readonly messages: readonly Message[];
+  /** Each time it was compacted, oldest first: the last is what its agent reads by. */
+  readonly compactions: readonly Compacted[];
   /** The `seq` of its latest message, or of its start: how recently it was active. */
   readonly active: number;
   /** When that was, as its event says, or null for a thread the store hasn't seen begin. */
@@ -244,6 +253,7 @@ function thread(state: Workspace, id: v1.ThreadId): Thread {
       mode: "edit",
       focus: [],
       messages: [],
+      compactions: [],
       active: 0,
       activeAt: null,
       resized: 0,
@@ -600,10 +610,17 @@ const handlers: Handlers = {
   // The application's own events change nothing the store shows.
   app_event: ignore,
   // Neither changes a message the chat shows: what a compaction leaves out is left out of what the
-  // agent is sent, and which limits are in effect its context read says. But a chat that was too
-  // full for a message may have room for it now (portalr ADR-0101).
+  // agent is sent, which the chat says where it happened (portalr ADR-0117), and which limits are
+  // in effect its context read says. But a chat that was too full for a message may have room for
+  // it now (portalr ADR-0101).
   thread_compacted: (state, event, envelope) =>
-    withThread(state, event.thread_id, { resized: envelope.seq }),
+    withThread(state, event.thread_id, {
+      resized: envelope.seq,
+      compactions: [
+        ...thread(state, event.thread_id).compactions,
+        { seq: envelope.seq, summarized: event.summarizes_to != null },
+      ],
+    }),
   thread_setting_changed: (state, event, envelope) =>
     withThread(state, event.thread_id, { resized: envelope.seq }),
 };

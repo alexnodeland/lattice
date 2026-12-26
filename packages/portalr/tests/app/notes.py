@@ -83,6 +83,9 @@ VERSION = re.compile(r"^\S+ \(\w+, v(?P<version>\d+)\)")
 MADE = re.compile(r"^Created (?P<file>\S+):")
 """What ``create_native_file`` tells the agent when it has made a file: which one."""
 
+COVERED = re.compile(r'^1\. "(?P<said>.+)"$', re.MULTILINE)
+"""The first message a summary is to cover, in what asks for one."""
+
 PLAN = {
     "word_document": (
         "Write the travel plan",
@@ -211,6 +214,10 @@ async def answer(messages: list[ModelMessage], _info: AgentInfo) -> ModelRespons
             return ModelResponse(parts=[TextPart("Done waiting.")])
         case ["fail"]:
             raise RuntimeError("the turn was asked to fail")
+        case ["<summary-request>"] if asked_for := COVERED.search(prompt):
+            # One line, which quotes the first message the summary is to cover, as it was written.
+            said = asked_for["said"]
+            return ModelResponse(parts=[TextPart(f'1 | goal | They asked: {said} | "{said}"')])
         case _:
             return ModelResponse(parts=[TextPart(f"You said: **{prompt}**")])
 

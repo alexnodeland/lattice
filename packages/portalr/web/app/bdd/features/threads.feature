@@ -72,6 +72,19 @@ Feature: Chats
     And they have it compacted with "Nothing summarized"
     Then its limits say it is compacted with "Nothing summarized"
 
+  Scenario: Reading what the agent reads of a compacted chat
+    When they start the chat "Compacted"
+    And they post "Plan the launch for Tuesday"
+    Then the assistant says "You said: Plan the launch for Tuesday"
+    When they post "hello"
+    Then the assistant says "You said: hello"
+    When they post "hello again"
+    Then the assistant says "You said: hello again"
+    When they enter "/compact Keep the day"
+    And they open what the agent reads of the older messages
+    Then the summary has "Plan the launch for Tuesday" under "What people want"
+    And it was made with the note "Keep the day"
+
   Scenario: Sending a line that only looks like a command
     When they start the chat "Paths"
     And they enter "/etc/hosts is wrong"

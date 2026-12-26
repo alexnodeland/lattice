@@ -61,6 +61,15 @@ beforeAll(() => {
           (tenant !== null && tenant !== "confused") || forOne ? ME : { memberships: MEMBERSHIPS },
         );
       }
+      if (url.pathname === "/artifactr/v1/workspaces/ws_1/events") {
+        // A compaction at 7, a message at 8, and nothing after.
+        const seq = Number(url.searchParams.get("after_seq")) + 1;
+        const type = { 7: "thread_compacted", 8: "message_posted" }[seq];
+        const actor = { kind: "user", id: "alice" };
+        return Response.json(
+          type ? [{ seq, ts: "2026-10-20T09:30:00Z", actor, event: { type } }] : [],
+        );
+      }
       if (url.pathname.endsWith("/audit")) {
         // Sixty entries, the last of them before before_seq: a full page, and then ten.
         const before = Number(url.searchParams.get("before_seq") ?? 61);
@@ -173,6 +182,24 @@ test("every read has its own path", async () => {
   expect(grantsRead?.headers.get("x-tenant")).toBe("acme");
   expect(seen.at(-1)?.url.searchParams.get("workspace")).toBe("ws_1");
   expect(seen.at(-1)?.headers.get("x-tenant")).toBe("acme");
+});
+
+test("a compaction is one event of its thread's log, read afresh each time, or is not found", async () => {
+  const client = new QueryClient();
+  const at = (seq: number) => queries.artifactr.compaction("acme", "ws_1", "thr_1", seq);
+  seen.length = 0;
+  expect(await client.fetchQuery(at(7))).toEqual({
+    actor: { kind: "user", id: "alice" },
+    at: "2026-10-20T09:30:00Z",
+    event: { type: "thread_compacted" },
+  });
+  expect(Object.fromEntries(seen[0]?.url.searchParams ?? [])).toEqual({
+    ...{ thread_id: "thr_1", after_seq: "6", before_seq: "8" },
+  });
+  expect(at(7)).toMatchObject({ staleTime: 0, gcTime: 0 });
+  // Another event there, or none that the reader may read.
+  await expect(client.fetchQuery(at(8))).rejects.toMatchObject({ status: 404 });
+  await expect(client.fetchQuery(at(9))).rejects.toMatchObject({ status: 404 });
 });
 
 test("grantr says who the caller is in the tenant a read names, or lists them all", async () => {

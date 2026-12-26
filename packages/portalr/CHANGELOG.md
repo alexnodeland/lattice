@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.33.0...portalr-v0.34.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** a message box of one line, with everything it is sent with behind one control ([#1774](https://github.com/alexnodeland/lattice/issues/1774)) ([199c41d](https://github.com/alexnodeland/lattice/commit/199c41d16ce3b3a85a222399afd2a8a03a425270))
+
 ## [0.33.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.32.0...portalr-v0.33.0) (2026-12-26)
 
 

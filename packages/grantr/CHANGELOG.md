@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.21.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.20.0...grantr-v0.21.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **artifactr:** some of what `artifactr.agent.compaction`, `artifactr.agent.full` and `artifactr.agent.summary` export has changed for whoever imports it directly; none of it is in the reference, and nothing in lattice's other packages uses it. `stays_from` is now `parts_of`, `Cover` has no `upto`, `Compactable` takes the thread's context, and `summary.instruction` takes the older messages in place of a number.
+
+### Features
+
+* **artifactr:** compact a chat in one of three ways, with people's own words kept in each ([#1743](https://github.com/alexnodeland/lattice/issues/1743)) ([414c7a1](https://github.com/alexnodeland/lattice/commit/414c7a11d7dae27f4492b5b01bf62a0bd4d8762e))
+
 ## [0.20.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.19.0...grantr-v0.20.0) (2026-12-25)
 
 

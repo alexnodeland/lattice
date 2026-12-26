@@ -28,14 +28,12 @@ function page(lines: number, heading: number): string {
   return `data:image/svg+xml;base64,${btoa(svg)}`;
 }
 
-/** The first three of four pages: two shown, one being read; and one that couldn't be. */
+/** The first three of four pages: two shown, and one being read. */
 export const PAGES: readonly PageShown[] = [
   { page: 1, src: page(24, 260) },
   { page: 2, src: page(18, 180) },
   { page: 3, state: "reading" },
 ];
-
-export const FAILED: readonly PageShown[] = [{ page: 1, state: "failed" }];
 
 /** A check-out's expiry, on the day `NOW` is. */
 export const UNTIL = "2026-10-17T17:30:00Z";

@@ -37,4 +37,4 @@ The new look ([ADR-0103](0103-the-portal-is-glass-over-a-coloured-light-with-rou
 - A glance is made from the list the page already reads, which carries each file's data. A workspace of very large notes makes that list heavy, as it did before; a glance reads only the first 4,000 characters of a text, and draws at most 200 of a diagram's elements, each line through at most 24 of its points.
 - The kit gains `FileCards` and `FileCard`, `FileButton` (the chooser's button without its zone) and `DropAnywhere`; `SegmentedFilter` can keep to one `line`; and nine icons.
 - The app's `total` grows from 515,673 to 521,816 gzipped bytes, under its ceiling of 526,000, and its `initial` from about 207,200 to 207,591, as every route is preloaded. No ceiling moves ([ADR-0040](0040-scenarios-against-a-generated-application-and-size-budgets.md)).
-- To revisit: a file's own page, which still opens on its facts rather than its content.
+- A file's own page follows in [ADR-0111](0111-a-files-own-page-opens-on-the-file.md).

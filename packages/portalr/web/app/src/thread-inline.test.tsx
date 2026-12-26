@@ -593,6 +593,26 @@ test("beside the chat, a file's download is in the pane's row, and its page is t
   expect(drawn.element()).toBe(image);
 });
 
+test("a file's version, in its chat, leads to the versions on its page, not to the page's top", async () => {
+  // Short, so the versions are out of sight until the link brings them into it.
+  await page.viewport(1280, 300);
+  onTestFinished(() => page.viewport(414, 896));
+  const { screen, router } = await open(THREAD, serving(), undefined, {
+    artifactrLog: thread([["doc_1", "word_document"]]),
+  });
+  await screen
+    .getByRole("region", { name: "brief.docx, beside the chat" })
+    .getByRole("link", { name: "Version 1" })
+    .click();
+  await expect.poll(() => router.state.location.pathname).toBe("/t/acme/w/notes/artifacts/doc_1");
+  const versions = screen.getByRole("heading", { level: 2, name: "Versions" });
+  await expect.element(versions).toBeInTheDocument();
+  await expect.element(screen.getByRole("img", { name: "Page 1 of 3" })).toBeInTheDocument();
+  await expect.element(versions).toBeInViewport();
+  const { top } = versions.element().getBoundingClientRect();
+  expect(top + window.scrollY).toBeGreaterThan(window.innerHeight);
+});
+
 test("a half-filled form is the same form as the window is made narrower and wide again", async () => {
   await page.viewport(1280, 900);
   onTestFinished(() => page.viewport(414, 896));

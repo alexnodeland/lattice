@@ -1,8 +1,8 @@
 /**
- * A native file on its artifact's page (portalr ADR-0048): who has it, its pages, a download, and
- * what each revision changed in its words. Every read goes through native files' routes, as the
- * signed-in person: a page is shown as a `data:` URL, and a download is saved from a `Blob`, so
- * the app's policy gains nothing for either.
+ * What is done with a native file wherever it is shown (portalr ADR-0048): who has it, checking it
+ * out and in, a download, and what each version changed in its words. Every read goes through
+ * native files' routes, as the signed-in person: a download is saved from a `Blob`, so the app's
+ * policy gains nothing for it.
  */
 
 import {
@@ -10,24 +10,13 @@ import {
   deploymentAt,
   type FilesApi,
   type Names,
-  Refused,
   useEnabled,
   usePeople,
 } from "@portalr/client";
 import { changes } from "@portalr/client/diff";
-import {
-  Alert,
-  Button,
-  Diff,
-  Disclosure,
-  FileHolder,
-  type Holder,
-  type PageShown,
-  PageStrip,
-  SectionTitle,
-} from "@portalr/ui";
-import { useQueries, useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Alert, Diff, Disclosure, FileHolder, type Holder } from "@portalr/ui";
+import { useQueries } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckOut, editorAt, type Place, type Said } from "./check-out";
 import { useEditing } from "./editing";
 import type { Native } from "./native";
@@ -77,7 +66,7 @@ type Status = FilesApi.components["schemas"]["FileStatus"];
 
 /**
  * A download of a version of a file, saved under its name, and whether one is being saved or
- * wasn't: what the file's section and its entry in a thread both offer.
+ * wasn't.
  */
 export function useDownload(place: Place, name: string | undefined) {
   const { context, tenant, workspace, artifact } = place;
@@ -100,34 +89,6 @@ export function useDownload(place: Place, name: string | undefined) {
 /** What a download's status region says while it goes: its failure is said where it is shown. */
 export const downloadingSaid = (saving: "saving" | "failed" | null) =>
   saving === "saving" ? "Downloading…" : "";
-
-/**
- * The download's button. While it goes it can't be pressed again, but keeps the focus, and says
- * so politely; its failure is said with the file's controls.
- */
-function DownloadButton({
-  saving,
-  onDownload,
-}: {
-  saving: "saving" | "failed" | null;
-  onDownload: () => void;
-}) {
-  return (
-    <>
-      <Button
-        variant="secondary"
-        disabled={saving === "saving"}
-        focusableWhenDisabled
-        onClick={onDownload}
-      >
-        {saving === "saving" ? "Downloading…" : "Download"}
-      </Button>
-      <span role="status" className="sr-only">
-        {downloadingSaid(saving)}
-      </span>
-    </>
-  );
-}
 
 /**
  * Who has a file, and the reader's check-out and check-in, or its editor here where its app's
@@ -208,83 +169,6 @@ export function FileControls({
         <Alert tone="error">The file wasn't downloaded. Try again in a moment.</Alert>
       )}
     </>
-  );
-}
-
-/**
- * A native file's own section: who has it, checking it out and in, a download of its head, its
- * pages, a few at a time, and what came of what the reader did. Where its app is off in the
- * workspace, it is only read here; where its routes aren't served, there is no section: the
- * manifest above is all there is.
- */
-export function NativeFile({
-  place,
-  native,
-  me,
-}: {
-  place: Place;
-  /** The file's app, by its name and the integration that switches it. */
-  native: Native;
-  /** The reader's user id. */
-  me: string;
-}) {
-  const { context, tenant, workspace, artifact } = place;
-  const { queries } = context;
-  const heading = useId();
-  const { data: status, error } = useQuery(queries.files.status(tenant, workspace, artifact));
-  const [shown, setShown] = useState(PAGES_AT_ONCE);
-  const { saving, download } = useDownload(place, status?.name);
-  const total = status?.pages ?? 0;
-  const numbers = Array.from({ length: Math.min(shown, total) }, (_, index) => index + 1);
-  const pages = useQueries({
-    queries: numbers.map((page) =>
-      queries.files.page(tenant, workspace, artifact, status?.version ?? 1, page),
-    ),
-  });
-  if (error instanceof Refused && error.status === 404) {
-    return null;
-  }
-  const title = <SectionTitle id={heading}>The file</SectionTitle>;
-  if (status === undefined) {
-    // Unread, or refused before it was ever read: a refusal later keeps what was read.
-    return error === null ? null : (
-      <section aria-labelledby={heading} className="flex flex-col gap-3">
-        {title}
-        <Alert tone="error">
-          The file's status couldn't be read: who has it, and its pages. Reload the page to try
-          again.
-        </Alert>
-      </section>
-    );
-  }
-  return (
-    <section aria-labelledby={heading} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {title}
-        <DownloadButton saving={saving} onDownload={() => void download(status.version)} />
-      </div>
-      <FileControls
-        place={place}
-        native={native}
-        me={me}
-        status={status}
-        onDownload={download}
-        saving={saving}
-      />
-      {total > 0 && (
-        <PageStrip
-          label={`Pages of version ${status.version}`}
-          pages={numbers.map((page, index): PageShown => {
-            const read = pages[index];
-            return read?.data !== undefined
-              ? { page, src: read.data }
-              : { page, state: read?.isError ? "failed" : "reading" };
-          })}
-          total={total}
-          onMore={() => setShown((before) => before + PAGES_AT_ONCE)}
-        />
-      )}
-    </section>
   );
 }
 

@@ -48,7 +48,10 @@ export function PageBar({ children, end }: { children: ReactNode; end?: ReactNod
       <div className={cn(CAPSULE, "min-w-0 max-w-fit grow basis-24 phone:mx-auto me-auto")}>
         {children}
       </div>
-      <div className={cn(CAPSULE, "shrink-0 gap-0.5")}>{end}</div>
+      {/* A place that something is put in later, and still empty, is as nothing there. */}
+      <div className={cn(CAPSULE, "shrink-0 gap-0.5 has-[>:only-child:empty]:invisible")}>
+        {end}
+      </div>
     </div>
   );
 }

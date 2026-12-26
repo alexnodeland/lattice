@@ -74,6 +74,17 @@ async function limits(page: Page) {
   return options;
 }
 
+Then(
+  "the choice of model says of {string} {string}",
+  async ({ page }, model: string, words: string) => {
+    await page.getByRole("button", { name: /^Chat options/ }).click();
+    const models = page
+      .getByRole("dialog", { name: "Chat options" })
+      .getByRole("radiogroup", { name: "Model" });
+    await expect(models.getByRole("radio", { name: model })).toHaveAccessibleDescription(words);
+  },
+);
+
 When("they have it compacted with {string}", async ({ page }, way: string) => {
   const options = await limits(page);
   await options.getByRole("button", { name: /^How it is compacted/ }).click();

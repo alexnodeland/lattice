@@ -37,8 +37,8 @@ The owner's answers: the choice is per message, pre-selected per thread with the
 
 ## Amendment (2026-12-26)
 
-[Lattice RFC-0018](../../rfcs/0018-long-chats-compaction-summaries-and-search.md) puts each model's size beside its name, since how long a chat may get depends on the model.
+[Lattice RFC-0018](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md) puts each model's size beside its name, since how long a chat may get depends on the model.
 
 - **An offered model has a `window`:** how many tokens it can read at once, or none where nobody says. The route's answer is then `{id, label, family, local, reasoning, window}`.
-- **stackr's template fills it from where the chat's size comes from** (artifactr [ADR-0108](../../artifactr/adr/0108-what-a-model-holds-and-how-full-a-chat-is.md)): the operator's `context` for the model, else the gateway's own list. A gateway that can't be asked leaves it out, and the models are offered all the same.
+- **stackr's template fills it from where the chat's size comes from** (artifactr [ADR-0108](../../artifactr/adr/0108-what-a-model-holds-and-how-full-a-chat-is.md)): the operator's `context` for the model, else the gateway's own list. A gateway that refuses leaves it out, and the models are offered all the same. One that doesn't answer holds the list up for about ten seconds, and isn't asked again for half a minute. No turn could be answered then either, and the message box works without the list.
 - **The choice says it in the model's line:** "Small and quick. Reads up to 32,000 tokens." It is the model's own size. A smaller maximum that the chat has is said by the chat's size, beneath.

@@ -51,6 +51,10 @@ Feature: Chats
     And they have the agent ask before it changes something
     Then the message box says it asks first
 
+  Scenario: Seeing how much a model can read
+    When they start the chat "Models"
+    Then the choice of model says of "Fast" "Small and quick. Reads up to 32,000 tokens."
+
   Scenario: Having a chat compacted earlier
     When they start the chat "Limits"
     And they have it compacted at 50 percent

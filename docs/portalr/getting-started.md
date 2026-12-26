@@ -13,8 +13,8 @@ portalr reads and writes through the packages you already run, so it needs their
 | Needs | For |
 |---|---|
 | [grantr](../grantr/index.md) | Who may see and do what. Every read and command is checked by it, and the UIs ask it what to show |
-| [artifactr](../artifactr/index.md)'s router | The app's workspaces, threads, artifacts and proposals |
-| [reflexr](../reflexr/index.md)'s router | The app's rules and runs, and admin's Runs |
+| [artifactr](../artifactr/index.md)'s router | The app's workspaces, chats (artifactr's threads), files (its artifacts) and proposals |
+| [reflexr](../reflexr/index.md)'s router | The app's automations (reflexr's rules) and runs, and admin's Runs |
 | [Supabase Auth](../stackr/guides/supabase.md) | Signing in, inviting people, and naming them by email |
 | Any of Tempo, Loki, Prometheus, Langfuse, LiteLLM and Grafana | Admin's traces, logs and health, feedback, spend, and the operators' links. Each is optional: a tool you don't run is "not configured", and only its own area says so |
 
@@ -180,7 +180,7 @@ A person's grantr id is their Supabase user's `sub`, an opaque UUID, and grantr 
 | `GET /portalr/config.json` | What the UIs need to know about your deployment, below |
 | `/portalr/v1/…` | portalr's own reads, its two commands, and, with `people`, the emails of people: [the admin guide](guides/admin.md) and [the operators' runbook](guides/operators.md) say what each is for |
 
-The UIs call the other routers directly, on the same origin and with the same token: a chat goes to artifactr's WebSocket, a rule to reflexr's REST, a grant to grantr's API. Nothing proxies them.
+The UIs call the other routers directly, on the same origin and with the same token: a chat goes to artifactr's WebSocket, an automation to reflexr's REST, a grant to grantr's API. Nothing proxies them.
 
 ### `config.json`
 

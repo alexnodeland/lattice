@@ -96,7 +96,7 @@ afterEach(() => {
 
 test("threads of one title are told apart by who spoke last, what they said, and when", async () => {
   const { screen } = await open("/t/acme/w/notes", serving(), undefined, { artifactrLog: LOG });
-  const rows = screen.getByRole("list", { name: "Threads" }).getByRole("listitem");
+  const rows = screen.getByRole("list", { name: "Chats" }).getByRole("listitem");
   await expect.poll(() => rows.first().element().textContent).toContain("Lisbon offsite");
   // The most recently active first.
   await expect
@@ -115,7 +115,7 @@ test("an artifact's row says its kind, its version and when, and not its raw id"
   const { screen } = await open("/t/acme/w/notes/artifacts", serving(), undefined, {
     artifactrLog: [...LOG, titled(6, minutes(30))],
   });
-  const rows = screen.getByRole("list", { name: "Artifacts" }).getByRole("listitem");
+  const rows = screen.getByRole("list", { name: "Files" }).getByRole("listitem");
   // The most recently made or changed first: the PDF, made 3 minutes ago, before the note.
   const titledRow = rows.nth(1);
   await expect.poll(() => titledRow.element().textContent).toContain("Flights on Monday");
@@ -156,7 +156,7 @@ test("a row's second line holds up: right to left, emoji, long, empty, and a tim
     ],
   });
   const row = (name: string) =>
-    screen.getByRole("list", { name: "Threads" }).getByRole("listitem").filter({ hasText: name });
+    screen.getByRole("list", { name: "Chats" }).getByRole("listitem").filter({ hasText: name });
   await expect
     .poll(() => row("رحلة لشبونة").element().textContent)
     .toContain("You: احجز الرحلات يوم الاثنين");

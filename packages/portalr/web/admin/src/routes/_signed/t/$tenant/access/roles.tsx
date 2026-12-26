@@ -3,7 +3,15 @@ import { Alert, Button, ConfirmDialog, ItemTable } from "@portalr/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { counted, opening, possessive, refused, type Said, useAccess } from "../../../../../access";
+import {
+  counted,
+  kindSaid,
+  opening,
+  possessive,
+  refused,
+  type Said,
+  useAccess,
+} from "../../../../../access";
 import { type Changing, DefineSet } from "../../../../../define-set";
 
 /** The role form's words, and its rows' Change, which names the role it changes. */
@@ -107,7 +115,11 @@ function Roles() {
         caption="Built-in roles"
         columns={[
           { key: "role", label: "Role", cell: (role) => role.name },
-          { key: "kinds", label: "Granted on", cell: (role) => role.kinds.join(", ") },
+          {
+            key: "kinds",
+            label: "Granted on",
+            cell: (role) => role.kinds.map(kindSaid).join(", "),
+          },
         ]}
         items={catalog.roles}
         keyOf={(role) => role.name}
@@ -143,7 +155,7 @@ function Roles() {
         )}
         empty={{
           title: "No custom roles yet",
-          body: `A custom role holds some of a workspace admin's actions, granted on ${catalog.custom_kinds.join(", ")}.`,
+          body: `A custom role holds some of a workspace admin's actions, granted on ${catalog.custom_kinds.map(kindSaid).join(", ")}.`,
         }}
       />
     </div>

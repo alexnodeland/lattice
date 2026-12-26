@@ -117,7 +117,7 @@ export function failuresSaid(reading: PointsReading): Said {
   return {
     figure: figure(Math.round(last)),
     line: "agent turns in the last day",
-    note: "Not rules' runs: a rule's run that fails isn't counted here.",
+    note: "Not automations' runs: an automation's run that fails isn't counted here.",
   };
 }
 

@@ -173,7 +173,7 @@ test("other filters are another page: nothing asked carries over", async () => {
   await screen.getByRole("button", { name: "Show this line" }).click();
   await expect.element(screen.getByText(/launch on Tuesday/)).toBeVisible();
   expect(lines()).toHaveLength(1);
-  await screen.getByRole("textbox", { name: "Thread" }).fill("thr_1");
+  await screen.getByRole("textbox", { name: "Chat" }).fill("thr_1");
   await screen.getByRole("button", { name: "Apply" }).click();
   await expect.poll(() => router.state.location.search).toMatchObject({ thread: "thr_1" });
   await expect.element(screen.getByText(/launch on Tuesday/)).not.toBeInTheDocument();
@@ -232,7 +232,7 @@ test("a list that isn't all of them says so", async () => {
   await expect
     .element(screen.getByRole("status"))
     .toHaveTextContent(
-      "These are the newest: there may be more. A shorter window, or a thread or a run, finds the rest.",
+      "These are the newest: there may be more. A shorter window, or a chat or a run, finds the rest.",
     );
 });
 

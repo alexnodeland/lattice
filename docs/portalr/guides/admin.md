@@ -63,19 +63,19 @@ Spend per day against the tenant's LiteLLM budget, each day against its share of
 
 ## Traces
 
-The tenant's newest traces in the last hour, day or week, or one thread's or run's, from Tempo. A trace opens as a **tree of its spans** beside a waterfall: the arrow keys walk the tree, Left folds, Right opens, and a failed span is a word and a hatched bar. A trace read is bounded: 5,000 spans at most, and ten seconds from Tempo.
+The tenant's newest traces in the last hour, day or week, or one chat's or run's, from Tempo. A trace opens as a **tree of its spans** beside a waterfall: the arrow keys walk the tree, Left folds, Right opens, and a failed span is a word and a hatched bar. A trace read is bounded: 5,000 spans at most, and ten seconds from Tempo.
 
 Spans show structure, timings and tokens. **What was said in a span, its prompt and completion, is not shown** until you ask for that span: [Privacy](privacy.md#traces) says what is withheld and how.
 
 ## Logs and Health
 
-**Logs** lists the tenant's newest log records, in a window of at most 24 hours (1, 6 or 24), 1,000 at most, filtered by a thread or a run, in a virtualized list. A record shows its time, level, service, thread and run, and **the length of its line, not the line**; "Show this line" reads that one record's line when you ask. A line shows its ANSI colours from a fixed palette and nothing else of its escapes. If the read reached its limit it says there may be more.
+**Logs** lists the tenant's newest log records, in a window of at most 24 hours (1, 6 or 24), 1,000 at most, filtered by a chat or a run, in a virtualized list. A record shows its time, level, service, chat and run, and **the length of its line, not the line**; "Show this line" reads that one record's line when you ask. A line shows its ANSI colours from a fixed palette and nothing else of its escapes. If the read reached its limit it says there may be more.
 
 **Health**, at the top of the same page, charts a turn's latency at the 95th percentile and the failed turns in each step, over the last hour, day or week, from Prometheus. It says the step of each point (1 minute, 15 minutes, 2 hours) and that times are UTC, and a step with no turns is a gap, not a zero.
 
 ## Runs
 
-A workspace's rule runs, live from reflexr's stream, for the workspace you pick. The default is **Needs attention**: the *dead-lettered* runs (rules' runs that failed every attempt; not the workspace's list of events a rule couldn't evaluate, and not the bridge's) and the *retrying*. **Every state** shows all.
+A workspace's automation runs, live from reflexr's stream, for the workspace you pick. The default is **Needs attention**: the *dead-lettered* runs (automations' runs that failed every attempt; not the workspace's list of events an automation couldn't evaluate, and not the bridge's) and the *retrying*. **Every state** shows all.
 
 A failed or dead-lettered run is edged in red and a retrying one in gold, each with a shape and a word of its own. Each run offers **Retry**, **Skip** or **Cancel** as its state allows and grantr allows in that workspace. Each asks first, says what it does and what it can't undo, and takes an optional reason for Skip and Cancel. A command is sent once: the dialog can't be dismissed while it is under way, and a lost connection resends it under the same id, so the server carries it out once. A run lists **what people did to it**: who, when, why, from the log's own events. Only a run's reason code is shown, never its error message, which may hold what a person or a model said ([ADR-0032](../adr/0032-runs-in-admin.md)).
 

@@ -67,7 +67,7 @@ export function ThreadMenu({
   return (
     <div className="flex flex-col items-end gap-1">
       <Menu
-        label="Thread actions"
+        label="Chat actions"
         icon={glyphs.more}
         items={items}
         onOpenChange={setOpened}

@@ -17,11 +17,11 @@ const PHRASES = new Map(
   [
     "create_app|Made|an app",
     "update_app|Updated|an app",
-    "create_artifact|Made|an artifact",
-    "edit_artifact|Edited|an artifact",
-    "read_artifact|Read|an artifact",
-    "archive_artifact|Archived|an artifact",
-    "list_artifacts|Looked through|the artifacts",
+    "create_artifact|Made|a file",
+    "edit_artifact|Edited|a file",
+    "read_artifact|Read|a file",
+    "archive_artifact|Archived|a file",
+    "list_artifacts|Looked through|the files",
     "draw|Drew|a diagram",
     "draw_mermaid|Drew|a diagram",
     "edit_elements|Edited|a diagram",
@@ -29,15 +29,15 @@ const PHRASES = new Map(
     "view_diagram|Looked at|a diagram",
     "read_native|Read|a file",
     "edit_native|Edited|a file",
-    "edit_text|Edited|an artifact",
-    "draft_rule|Drafted|a rule",
+    "edit_text|Edited|a file",
+    "draft_rule|Drafted|an automation",
     "view_page|Looked at|a page",
     "find_commands|Looked up|commands",
     "read_events|Read|the events",
     "read_review|Read|a review",
     "post_notice|Posted|a notice",
     "send_message|Sent|a message",
-    "create_thread|Started|a thread",
+    "create_thread|Started|a chat",
     "read_item|Read|an item",
     "file_item|Filed|an item",
     "set_item_state|Updated|an item",
@@ -81,9 +81,9 @@ export function callLabel(tool: Artifactr.Tool): string {
 
 /**
  * The calls together, done, as the line may say them, longest first: each tool's verb and its
- * count, in the order first called, so "Made an app, read 2 artifacts"; tools no table names are
+ * count, in the order first called, so "Made an app, read 2 files"; tools no table names are
  * one "used 3 tools". Then, for a line short of room, the first two kinds, then the first, each
- * whole, with the calls of the rest counted: "Made an app, read 2 artifacts and 3 more".
+ * whole, with the calls of the rest counted: "Made an app, read 2 files and 3 more".
  */
 export function doneLabels(tools: readonly Artifactr.Tool[]): string[] {
   // By their words, so two tools that say the same, as draw and draw_mermaid do, are one.

@@ -45,7 +45,7 @@ import {
   shownOf,
 } from "../../../../runs";
 
-const HEADER = <PageHeader title="Runs" meta="The rules' runs in a workspace" />;
+const HEADER = <PageHeader title="Runs" meta="The automations' runs in a workspace" />;
 
 /**
  * A workspace's rule runs, live from reflexr's stream, for a tenant's owners and admins: those that
@@ -101,7 +101,7 @@ function RunsPage() {
     <div className="flex flex-col gap-6">
       {HEADER}
       {workspace === undefined ? (
-        <EmptyState title="No workspaces">A tenant's rules run in its workspaces.</EmptyState>
+        <EmptyState title="No workspaces">A tenant's automations run in its workspaces.</EmptyState>
       ) : (
         <>
           <div className="grid items-start gap-3 sm:grid-cols-2">
@@ -144,8 +144,9 @@ function RunsPage() {
 function DeadLetters() {
   return (
     <p className="max-w-prose text-muted text-sm">
-      A dead-lettered run is a rule's run that failed every attempt. It is not the workspace's list
-      of events a rule could not evaluate, nor the bridge's, which have their own.
+      A dead-lettered run is an automation's run that failed every attempt. It is not the
+      workspace's list of events an automation could not evaluate, nor the bridge's, which have
+      their own.
     </p>
   );
 }
@@ -180,17 +181,23 @@ function Runs({ tenant, workspace, show }: { tenant: string; workspace: string; 
   return (
     <section aria-labelledby="runs" className="flex flex-col gap-3">
       <SectionTitle id="runs" tabIndex={-1} ref={heading}>
-        Rules' runs in {workspace}
+        Automations' runs in {workspace}
       </SectionTitle>
       <Connection status={snapshot.status} />
       {snapshot.status === "live" && runs.length === 0 ? (
         <EmptyState title={show === "attention" ? "No run needs attention" : "No runs"}>
           {show === "attention"
             ? "A run that failed every attempt, or is waiting to try again, is shown here."
-            : "A rule's run is shown when the rule fires."}
+            : "An automation's run is shown when the automation fires."}
         </EmptyState>
       ) : (
-        <RunList caption="Rules' runs" title="Rule" runs={parts} attempts feedback={false} />
+        <RunList
+          caption="Automations' runs"
+          title="Automation"
+          runs={parts}
+          attempts
+          feedback={false}
+        />
       )}
     </section>
   );

@@ -218,13 +218,13 @@ test("a rule artifact shows what its preview found, its pipeline and its JSON to
   await expect
     .element(screen.getByText("It would have fired 4 times since 2026-10-21."))
     .toBeVisible();
-  const pipeline = screen.getByRole("list", { name: "The rule, stage by stage" });
+  const pipeline = screen.getByRole("list", { name: "The automation, stage by stage" });
   await expect.element(pipeline).toBeVisible();
   await expect.element(screen.getByText("portal:ticket.opened")).toBeVisible();
   await expect
     .element(screen.getByText("fires when 3 arrive within 1 minute, then starts over"))
     .toBeVisible();
-  await screen.getByRole("button", { name: "The rule, as JSON" }).click();
+  await screen.getByRole("button", { name: "The automation, as JSON" }).click();
   await expect.element(screen.getByRole("button", { name: /Copy/ })).toBeVisible();
   expect(await axeViolations(screen.container)).toEqual([]);
   expect(rule.title({ rule: RULE })).toBe("ops.page_on_fire");

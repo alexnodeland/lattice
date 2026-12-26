@@ -57,10 +57,10 @@ test("the menu offers what may be done: sharing, and restricting by whether it i
   const share = vi.fn();
   const restrict = vi.fn(async () => done);
   const screen = await render(<Menu fill={fillOf(api().api)} share={share} restrict={restrict} />);
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await screen.getByRole("menuitem", { name: "Restrict" }).click();
   expect(restrict).toHaveBeenCalledOnce();
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await screen.getByRole("menuitem", { name: "Share…" }).click();
   expect(share).toHaveBeenCalledOnce();
 });
@@ -76,7 +76,7 @@ test("a restricted thread's item lifts it, and a refusal is said", async () => {
       />
     </QueryClientProvider>,
   );
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await expect.element(screen.getByRole("menuitem", { name: "Share…" })).not.toBeInTheDocument();
   await screen.getByRole("menuitem", { name: "Lift restriction" }).click();
   await expect.element(screen.getByRole("alert")).toHaveTextContent("That wasn't done: not yours");
@@ -100,9 +100,9 @@ test("a viewer who may do nothing has no menu to open, so no read of how full th
 test("how full the chat is is read as the menu opens, for the model the next message asks for, and not before", async () => {
   const { api: read, GET } = api();
   const screen = await render(<Menu fill={fillOf(read, { model: "deep" })} />);
-  await expect.element(screen.getByRole("button", { name: "Thread actions" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Chat actions" })).toBeVisible();
   expect(GET).not.toHaveBeenCalled();
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await expect.element(screen.getByText("4,000 of 10,000 tokens used (40%).")).toBeVisible();
   expect(GET).toHaveBeenCalledOnce();
   expect(GET.mock.calls[0]).toEqual([
@@ -130,11 +130,11 @@ test("how full the chat is is read as the menu opens, for the model the next mes
 test("each time the menu opens it asks again, and a run that ends while it is open asks once more", async () => {
   const { api: read, GET } = api();
   const screen = await render(<Menu fill={fillOf(read)} />);
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await expect.element(screen.getByText(/^4,000 of 10,000/)).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(screen.getByRole("menu")).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await expect.element(screen.getByText(/^4,000 of 10,000/)).toBeVisible();
   expect(GET).toHaveBeenCalledTimes(2);
   await screen.rerender(<Menu fill={fillOf(read, { running: true })} />);
@@ -152,7 +152,7 @@ test("each time the menu opens it asks again, and a run that ends while it is op
 test("a read that is refused says so in the menu, and the menu still works", async () => {
   const share = vi.fn();
   const screen = await render(<Menu fill={fillOf(api(null).api)} share={share} />);
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   await expect.element(screen.getByText("How full this chat is couldn't be read.")).toBeVisible();
   await screen.getByRole("menuitem", { name: "Share…" }).click();
   expect(share).toHaveBeenCalledOnce();

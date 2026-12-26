@@ -183,7 +183,7 @@ function Records({
       return reading.data.records.length === 0 ? (
         <EmptyState title={filtered ? "No records match" : "No log records in this window"}>
           {filtered
-            ? "Widen the window, or clear the thread or run."
+            ? "Widen the window, or clear the chat or run."
             : "Whatever the application writes is shown here, newest first."}
         </EmptyState>
       ) : (
@@ -209,7 +209,7 @@ function Filter({ shown }: { shown: Required<Shown> }) {
         kind="filter"
         said={[
           LOG_RANGES.find((range) => range.hours === shown.hours)?.label,
-          shown.thread && `thread ${shown.thread}`,
+          shown.thread && `chat ${shown.thread}`,
           shown.run && `run ${shown.run}`,
         ]
           .filter(Boolean)
@@ -229,7 +229,7 @@ function Filter({ shown }: { shown: Required<Shown> }) {
             onValueChange={setHours}
           />
           <TextField
-            label="Thread"
+            label="Chat"
             name="thread"
             defaultValue={shown.thread ?? ""}
             autoComplete="off"

@@ -210,10 +210,10 @@ test("a pending button can't be pressed again, looks disabled, and keeps the foc
 test("a link in a button's look stays a link: an anchor with its href, no button role, the button's fill", async () => {
   const screen = await render(
     <ButtonLink href="#threads" variant="secondary">
-      All threads
+      All chats
     </ButtonLink>,
   );
-  const link = screen.getByRole("link", { name: "All threads" }).element();
+  const link = screen.getByRole("link", { name: "All chats" }).element();
   expect(link.tagName).toBe("A");
   expect(link.getAttribute("href")).toBe("#threads");
   expect(link.getAttribute("role")).toBeNull();
@@ -223,9 +223,9 @@ test("a link in a button's look stays a link: an anchor with its href, no button
 
 test("a link in a button's look follows on Enter and not on Space, and shows the ring from the keyboard", async () => {
   onTestFinished(() => history.replaceState(null, "", location.pathname + location.search));
-  const screen = await render(<ButtonLink href="#threads">All threads</ButtonLink>);
+  const screen = await render(<ButtonLink href="#threads">All chats</ButtonLink>);
   await userEvent.tab();
-  const link = screen.getByRole("link", { name: "All threads" }).element();
+  const link = screen.getByRole("link", { name: "All chats" }).element();
   expect(link).toBe(document.activeElement);
   expect(getComputedStyle(link).outlineColor).toBe(token("focus"));
   await userEvent.keyboard(" ");
@@ -241,12 +241,12 @@ test("a link in a button's look that is the current page is told by its weight a
         Runs
       </ButtonLink>
       <ButtonLink variant="ghost" size="sm" href="#rules">
-        Rules
+        Automations
       </ButtonLink>
     </>,
   );
   const current = screen.getByRole("link", { name: "Runs" }).element();
-  const other = screen.getByRole("link", { name: "Rules" }).element();
+  const other = screen.getByRole("link", { name: "Automations" }).element();
   expect(getComputedStyle(current).fontWeight).toBe("600");
   expect(getComputedStyle(current, "::before").backgroundColor).toBe(token("accent"));
   expect(getComputedStyle(other, "::before").backgroundColor).toBe("rgba(0, 0, 0, 0)");

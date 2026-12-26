@@ -24,20 +24,22 @@ const ruleOf = (name: string, description: string, when: object = THROTTLED) =>
 
 const own = (rule: string | null) => {
   if (rule === null) {
-    throw new Error("no rule was installed: install one of their own first");
+    throw new Error("no automation was installed: install one of their own first");
   }
   return rule;
 };
 
 const listed = (page: Page, rule: string) =>
-  page.getByRole("list", { name: "Rules" }).getByRole("listitem", { name: `Rule ${rule}` });
+  page
+    .getByRole("list", { name: "Automations" })
+    .getByRole("listitem", { name: `Automation ${rule}` });
 
-const field = (page: Page) => page.getByRole("textbox", { name: "Rule, as reflexr's JSON" });
+const field = (page: Page) => page.getByRole("textbox", { name: "Automation, as reflexr's JSON" });
 
 /** Fill the field with the rule's JSON, and send it with the button. */
 async function send(page: Page, rule: string, button: string) {
   // Installing is folded under its button until asked (portalr ADR-0085).
-  const install = page.getByRole("button", { name: "Install a rule…" });
+  const install = page.getByRole("button", { name: "Install an automation…" });
   if ((await install.count()) > 0 && (await install.getAttribute("aria-expanded")) === "false") {
     await install.click();
   }
@@ -45,21 +47,24 @@ async function send(page: Page, rule: string, button: string) {
   await page.getByRole("button", { name: button, exact: true }).click();
 }
 
-When("they install a rule of their own", async ({ page, scenario }) => {
+When("they install an automation of their own", async ({ page, scenario }) => {
   scenario.rule = `tickets:r${crypto.randomUUID().slice(0, 8)}`;
   await send(page, ruleOf(scenario.rule, "Triage it again"), "Install");
 });
 
-When("they install a rule with no throttle", async ({ page }) => {
+When("they install an automation with no throttle", async ({ page }) => {
   const name = `tickets:r${crypto.randomUUID().slice(0, 8)}`;
   await send(page, ruleOf(name, "Unbounded", { filter: THROTTLED.filter }), "Install");
 });
 
-When("they install a rule whose throttle allows {string}", async ({ page }, times: string) => {
-  const name = `tickets:r${crypto.randomUUID().slice(0, 8)}`;
-  const when = { ...THROTTLED, throttle: { ...THROTTLED.throttle, at_most: times } };
-  await send(page, ruleOf(name, "Mistyped", when), "Install");
-});
+When(
+  "they install an automation whose throttle allows {string}",
+  async ({ page }, times: string) => {
+    const name = `tickets:r${crypto.randomUUID().slice(0, 8)}`;
+    const when = { ...THROTTLED, throttle: { ...THROTTLED.throttle, at_most: times } };
+    await send(page, ruleOf(name, "Mistyped", when), "Install");
+  },
+);
 
 When("they install {string}", async ({ page }, text: string) => {
   await send(page, text, "Install");
@@ -69,15 +74,15 @@ Then("the field says {string}", async ({ page }, text: string) => {
   await expect(field(page)).toHaveAccessibleDescription(new RegExp(text));
 });
 
-Then("their rule is listed {string}", async ({ page, scenario }, text: string) => {
+Then("their automation is listed {string}", async ({ page, scenario }, text: string) => {
   await expect(listed(page, own(scenario.rule))).toContainText(text);
 });
 
-Then("their rule isn't listed", async ({ page, scenario }) => {
+Then("their automation isn't listed", async ({ page, scenario }) => {
   await expect(listed(page, own(scenario.rule))).toHaveCount(0);
 });
 
-Then("the rule {string} is listed {string}", async ({ page }, rule: string, text: string) => {
+Then("the automation {string} is listed {string}", async ({ page }, rule: string, text: string) => {
   await expect(listed(page, rule)).toContainText(text);
 });
 
@@ -89,17 +94,17 @@ Then("the schedule {string} is listed", async ({ page }, schedule: string) => {
   ).toBeVisible();
 });
 
-Then("they can't install a rule", async ({ page }) => {
-  await expect(page.getByRole("heading", { name: "Rules", level: 1 })).toBeVisible();
+Then("they can't install an automation", async ({ page }) => {
+  await expect(page.getByRole("heading", { name: "Automations", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Install" })).toHaveCount(0);
 });
 
-When("they open the rule {string}", async ({ page }, rule: string) => {
+When("they open the automation {string}", async ({ page }, rule: string) => {
   await listed(page, rule).getByRole("link", { name: rule }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(rule);
 });
 
-When("they open their rule", async ({ page, scenario }) => {
+When("they open their automation", async ({ page, scenario }) => {
   const rule = own(scenario.rule);
   await listed(page, rule).getByRole("link", { name: rule }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(rule);
@@ -107,14 +112,14 @@ When("they open their rule", async ({ page, scenario }) => {
 
 Then("they can't edit or archive it", async ({ page }) => {
   // It reads as the pipeline it runs; its JSON is folded under it (portalr ADR-0017).
-  await expect(page.getByRole("list", { name: "The rule, stage by stage" })).toBeVisible();
-  await page.getByRole("button", { name: "The rule, as JSON" }).click();
-  await expect(page.getByRole("region", { name: "rule's JSON" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "The automation, stage by stage" })).toBeVisible();
+  await page.getByRole("button", { name: "The automation, as JSON" }).click();
+  await expect(page.getByRole("region", { name: "automation's JSON" })).toBeVisible();
   await expect(field(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Archive" })).toHaveCount(0);
 });
 
-When("they describe their rule as {string}", async ({ page, scenario }, text: string) => {
+When("they describe their automation as {string}", async ({ page, scenario }, text: string) => {
   await send(page, ruleOf(own(scenario.rule), text), "Save");
 });
 
@@ -130,13 +135,13 @@ When("they load version {int}", async ({ page }, version: number) => {
   await page.getByRole("button", { name: `Load version ${version}` }).click();
 });
 
-When("they open their rule's page again", async ({ page, scenario }) => {
+When("they open their automation's page again", async ({ page, scenario }) => {
   const rule = own(scenario.rule);
   await page.goto(`${page.url().replace(/\/rules$/, "")}/rules/${encodeURIComponent(rule)}`);
 });
 
 Given(
-  "the rule is changed elsewhere to {string}",
+  "the automation is changed elsewhere to {string}",
   async ({ page, request, scenario }, text: string) => {
     const updated = await request.post(`${origin()}/reflexr/v1/workspaces/notes/commands`, {
       headers: { Authorization: `Bearer ${await session(page)}`, "X-Tenant": "acme" },
@@ -154,8 +159,11 @@ Given(
   },
 );
 
-When("they archive their rule", async ({ page }) => {
+When("they archive their automation", async ({ page }) => {
   await page.getByRole("button", { name: "Archive" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Archive the rule" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Rules");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Archive the automation" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Automations");
 });

@@ -1,7 +1,7 @@
 Feature: Runs
-  A tenant's owners and admins see a workspace's rule runs live, those that need someone first,
+  A tenant's owners and admins see a workspace's automation runs live, those that need someone first,
   and may retry, skip or cancel a run, each after a confirmation. What people did to a run stays
-  with it. The scenarios use the test application's triage rule, which fails a ticket whose
+  with it. The scenarios use the test application's triage automation, which fails a ticket whose
   subject starts with "fail".
 
   Scenario: A dead-lettered run is retried only once it is confirmed, and says who retried it

@@ -215,6 +215,7 @@ test("a FreeCAD model is read inline as any native file is, a page at a time", a
 
 test("a kind is named as people say it: a native file by its type", () => {
   expect(kindName("note", {})).toBe("Note");
+  expect(kindName("rule", {})).toBe("Automation");
   expect(kindName("tracker_item", {})).toBe("Tracker item");
   expect(kindName("word_document", DATA.doc_1?.[1] ?? {})).toBe("Word document");
 });
@@ -475,7 +476,7 @@ test("beside a wide thread, the created card links to the change in the chat", a
     const { screen } = await open(THREAD, serving(), undefined, {
       artifactrLog: [...CREATED_BLANK, filling(4)],
     });
-    const beside = screen.getByRole("complementary", { name: "Beside the thread" });
+    const beside = screen.getByRole("complementary", { name: "Beside the chat" });
     await beside.getByRole("link", { name: /waiting for your review/ }).click();
     await expect
       .element(screen.getByRole("region", { name: "Proposal: Write the travel plan" }))

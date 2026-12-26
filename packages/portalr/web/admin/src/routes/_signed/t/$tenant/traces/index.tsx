@@ -124,8 +124,7 @@ function Traces() {
       )}
       {traces.length >= TRACES_LIMIT && (
         <Alert tone="warn">
-          The newest {TRACES_LIMIT} are shown. A shorter window, or a thread or a run, finds the
-          rest.
+          The newest {TRACES_LIMIT} are shown. A shorter window, or a chat or a run, finds the rest.
         </Alert>
       )}
       <ItemTable
@@ -175,10 +174,10 @@ function Traces() {
         )}
         empty={
           filtered
-            ? { title: "No traces match", body: "Widen the window, or clear the thread or run." }
+            ? { title: "No traces match", body: "Widen the window, or clear the chat or run." }
             : {
                 title: "No traces in this window",
-                body: "A trace is made each time the agent takes a turn or a rule runs.",
+                body: "A trace is made each time the agent takes a turn or an automation runs.",
               }
         }
       />
@@ -206,7 +205,7 @@ function Filter({ shown }: { shown: Required<Shown> }) {
         kind="filter"
         said={[
           RANGES.find((range) => range.hours === shown.hours)?.label,
-          shown.thread && `thread ${shown.thread}`,
+          shown.thread && `chat ${shown.thread}`,
           shown.run && `run ${shown.run}`,
         ]
           .filter(Boolean)
@@ -223,7 +222,7 @@ function Filter({ shown }: { shown: Required<Shown> }) {
             onValueChange={setHours}
           />
           <TextField
-            label="Thread"
+            label="Chat"
             name="thread"
             defaultValue={shown.thread ?? ""}
             autoComplete="off"

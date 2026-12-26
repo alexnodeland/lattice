@@ -39,10 +39,12 @@ test("on its page, a rule is its pipeline, its JSON a fold away, and its revisio
   const { screen } = await open("/t/acme/w/notes/artifacts/rule_1", serve, () => null, WORLD);
   await expect.element(screen.getByText(FIRED, { exact: true })).toBeVisible();
   await expect
-    .element(screen.getByRole("list", { name: "The rule, stage by stage" }).first())
+    .element(screen.getByRole("list", { name: "The automation, stage by stage" }).first())
     .toBeVisible();
   await expect.element(screen.getByText("per service").first()).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "The rule, as JSON" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "The automation, as JSON" }))
+    .toBeVisible();
   // Its revisions say which stage changed, and open on what it was and what it is.
   const second = screen.getByRole("listitem", { name: "Version 2" });
   await expect.element(second.getByText("Changed the throttle")).toBeVisible();

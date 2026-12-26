@@ -169,8 +169,7 @@ function Charts({ summary, everywhere }: { summary: Summary; everywhere: boolean
         />
       ) : (
         <EmptyState title="No feedback in this window">
-          People's thumbs on the agent's messages, artifacts, turns and runs are counted here, each
-          day.
+          People's thumbs on the agent's messages, files, turns and runs are counted here, each day.
         </EmptyState>
       )}
       {drawn.length > 0 ? (

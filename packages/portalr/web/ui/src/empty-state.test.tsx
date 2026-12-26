@@ -5,14 +5,14 @@ import { contrast, over, token } from "./test/colours";
 
 test("an empty state is a region named by its heading, with a sentence and one action", async () => {
   const screen = await render(
-    <EmptyState title="No artifacts yet" action={<a href="#new">Start a thread</a>}>
-      An artifact appears here when the agent makes one.
+    <EmptyState title="No files yet" action={<a href="#new">Start a chat</a>}>
+      A file appears here when the agent makes one.
     </EmptyState>,
   );
-  const region = screen.getByRole("region", { name: "No artifacts yet" });
+  const region = screen.getByRole("region", { name: "No files yet" });
   await expect.element(region.getByRole("heading", { level: 2 })).toBeVisible();
-  await expect.element(region.getByRole("link", { name: "Start a thread" })).toBeVisible();
-  const sentence = screen.getByText("An artifact appears here when the agent makes one.").element();
+  await expect.element(region.getByRole("link", { name: "Start a chat" })).toBeVisible();
+  const sentence = screen.getByText("A file appears here when the agent makes one.").element();
   const style = getComputedStyle(sentence);
   // A card, as what will be there is (portalr ADR-0103).
   const card = getComputedStyle(region.element()).backgroundColor;

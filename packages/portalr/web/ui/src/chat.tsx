@@ -22,6 +22,7 @@ import {
 import { Alert } from "./alert";
 import { WhatItHadRead } from "./approval";
 import type { Values } from "./artifactr-ui";
+import { kindIn } from "./artifacts";
 import { Button, ButtonLink } from "./button";
 import { cn } from "./cn";
 import { CopyButton } from "./copy-button";
@@ -122,7 +123,7 @@ export function ActionsMenu({
 }: {
   /** Whether its button is for a screen reader alone, as where a long press opens it. */
   unseen?: boolean;
-  /** The menu's name, such as "Artifact actions". */
+  /** The menu's name, such as "File actions". */
   label: string;
   given: Thumb | null;
   /** Give thumbs; without it, the menu holds the actions alone. */
@@ -1114,7 +1115,7 @@ export function proposedOn(proposal: Artifactr.Proposal): string | null {
 function describe(change: NonNullable<Artifactr.Proposal["change"]>): string {
   switch (change.type) {
     case "create_artifact":
-      return `Create a ${change.kind}${change.artifact_id ? `, ${change.artifact_id}` : ""}`;
+      return `Create ${/^[aeiou]/i.test(kindIn(change.kind)) ? "an" : "a"} ${kindIn(change.kind)}${change.artifact_id ? `, ${change.artifact_id}` : ""}`;
     case "edit_artifact":
       return change.summary ?? `Edit ${change.artifact_id}`;
     case "archive_artifact":

@@ -42,11 +42,11 @@ const AREAS: readonly {
   readonly label: string;
   readonly icon: Glyph;
 }[] = [
-  { to: "/t/$tenant/w/$workspace", label: "Threads", icon: glyphs.messageSquare },
-  { to: "/t/$tenant/w/$workspace/artifacts", label: "Artifacts", icon: glyphs.fileText },
+  { to: "/t/$tenant/w/$workspace", label: "Chats", icon: glyphs.messageSquare },
+  { to: "/t/$tenant/w/$workspace/artifacts", label: "Files", icon: glyphs.fileText },
   { to: "/t/$tenant/w/$workspace/proposals", label: "Proposals", icon: glyphs.workflow },
   { to: "/t/$tenant/w/$workspace/runs", label: "Runs", icon: glyphs.play },
-  { to: "/t/$tenant/w/$workspace/rules", label: "Rules", icon: glyphs.zap },
+  { to: "/t/$tenant/w/$workspace/rules", label: "Automations", icon: glyphs.zap },
 ];
 
 function Workspaces() {

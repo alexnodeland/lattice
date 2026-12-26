@@ -1,6 +1,6 @@
 Feature: Logs
   A tenant's owners and admins see what the application wrote, from the logs it sends to Loki, and
-  how it is doing, from Prometheus. A record is listed with its time, level, service, thread and
+  how it is doing, from Prometheus. A record is listed with its time, level, service, chat and
   run, and the length of its line: the line itself, which may hold what a person or a model said,
   stays out of the page until that record is asked for.
 
@@ -8,7 +8,7 @@ Feature: Logs
     Given a log record with a phrase has been sent for acme
     And alice has signed in to admin
     When they open Logs
-    And they find that record by its thread
+    And they find that record by its chat
     Then its phrase is not in the page, nor was it sent to it
     And it names the length of its line
     When they ask to see its line

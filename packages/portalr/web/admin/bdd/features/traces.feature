@@ -14,7 +14,7 @@ Feature: Traces
   Scenario: A model call's prompt is withheld until that span is asked for
     Given a trace with a prompt has been sent for acme
     And alice has signed in to admin
-    When they find that trace by its thread
+    When they find that trace by its chat
     And they open the newest trace
     And they choose the span "chat claude"
     Then its prompt is not in the page, nor was it sent to it

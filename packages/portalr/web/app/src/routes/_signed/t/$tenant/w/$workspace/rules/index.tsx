@@ -26,7 +26,7 @@ const ACTIONS = ["reflexr:install_rule"] as const;
  */
 export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/rules/")({
   head: ({ params, match }) => ({
-    meta: [{ title: match.context.title(`Rules · ${params.workspace}`) }],
+    meta: [{ title: match.context.title(`Automations · ${params.workspace}`) }],
   }),
   loader: ({ context, params }) =>
     Promise.all([
@@ -75,7 +75,7 @@ function Rules() {
       provenance: {},
     });
     if (answer.outcome === "refused") {
-      return refusal("The rule wasn't installed", answer);
+      return refusal("The automation wasn't installed", answer);
     }
     await queryClient.invalidateQueries({ queryKey: keys.reflexr.rules(tenant, workspace) });
     setText(SKELETON);
@@ -84,17 +84,17 @@ function Rules() {
 
   return (
     <>
-      <PageHeader title="Rules" />
+      <PageHeader title="Automations" />
       <Connection
         snapshot={automation}
         onReconnect={automationStream.reconnect}
-        waiting="the latest changes to the rules"
+        waiting="the latest changes to the automations"
       />
-      <Rows label="Rules">
+      <Rows label="Automations">
         {rules.map((rule) => (
           <Row
             key={rule.rule}
-            aria-label={`Rule ${rule.rule}`}
+            aria-label={`Automation ${rule.rule}`}
             name={
               <RowLink
                 className="font-mono"
@@ -155,14 +155,14 @@ function Rules() {
       </section>
       {allowed.has("reflexr:install_rule") && (
         // Folded until asked (portalr ADR-0085): installing is a rare act, its JSON long.
-        <Disclosure summary="Install a rule…" className="flex flex-col">
+        <Disclosure summary="Install an automation…" className="flex flex-col">
           <Card
             render={<form aria-labelledby="install" action={install} />}
             className="flex flex-col gap-3"
           >
-            <SectionTitle id="install">Install a rule</SectionTitle>
+            <SectionTitle id="install">Install an automation</SectionTitle>
             <TextField
-              label="Rule, as reflexr's JSON"
+              label="Automation, as reflexr's JSON"
               value={text}
               onValueChange={setText}
               error={refused}

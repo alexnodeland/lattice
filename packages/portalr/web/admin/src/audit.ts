@@ -178,7 +178,7 @@ export function said(event: AuditEvent, names: Names = shortId): string {
     case "capability_called": {
       const where = calledIn(event.workspace, event.tenant);
       const through = event.client ? ` through ${event.client}` : "";
-      const rule = event.rule ? ` for the rule ${event.rule}` : "";
+      const rule = event.rule ? ` for the automation ${event.rule}` : "";
       const principal = event.principal
         ? `, with the service principal ${event.principal}'s own key`
         : "";
@@ -246,7 +246,7 @@ export const MAKERS = [
   { value: "", label: "Anyone" },
   { value: "user", label: "A person" },
   { value: "service_principal", label: "A service principal" },
-  { value: "rule", label: "A rule" },
+  { value: "rule", label: "An automation" },
   { value: "agent", label: "The agent" },
 ] as const;
 

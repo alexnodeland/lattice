@@ -46,7 +46,7 @@ test("to a finger, a button, an icon button, a field and a disclosure's line are
 
 function Opened({ onChange }: { onChange: (open: boolean) => void }) {
   return (
-    <Dialog open onOpenChange={onChange} title="Share the thread" description="With whom.">
+    <Dialog open onOpenChange={onChange} title="Share the chat" description="With whom.">
       <TextField label="Email" />
     </Dialog>
   );
@@ -55,7 +55,7 @@ function Opened({ onChange }: { onChange: (open: boolean) => void }) {
 test("a dialog is a sheet along the bottom: a dialog still, the focus in it, Escape and the backdrop closing it", async () => {
   const onChange = vi.fn();
   const screen = await render(<Opened onChange={onChange} />);
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" });
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" });
   await expect.element(dialog).toBeVisible();
   await expect
     .poll(() => Math.round(dialog.element().getBoundingClientRect().bottom))
@@ -83,7 +83,7 @@ test("a dialog is a sheet along the bottom: a dialog still, the focus in it, Esc
 test("a sheet dragged down past a third of its height closes; let go sooner, it stays", async () => {
   const onChange = vi.fn();
   const screen = await render(<Opened onChange={onChange} />);
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" });
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" });
   const handle = () => dialog.element().querySelector("[data-sheet-handle]") as HTMLElement;
   // The touch module loads as the sheet opens; the drag listens once it is here.
   await expect.poll(() => dialog.element().hasAttribute("data-sheet-drag")).toBe(true);
@@ -138,7 +138,7 @@ test("a menu and a popover sit as sheets too, and keep their roles", async () =>
   const screen = await render(
     <div className="p-4">
       <Menu
-        label="Thread actions"
+        label="Chat actions"
         icon={glyphs.more}
         items={[{ label: "Share…", onSelect: vi.fn() }]}
       />
@@ -150,7 +150,7 @@ test("a menu and a popover sit as sheets too, and keep their roles", async () =>
     await expect.poll(() => Math.round(box().bottom)).toBe(window.innerHeight);
     expect(Math.round(box().width)).toBe(window.innerWidth);
   };
-  await screen.getByRole("button", { name: "Thread actions" }).click();
+  await screen.getByRole("button", { name: "Chat actions" }).click();
   const menu = screen.getByRole("menu");
   await expect.element(menu).toBeVisible();
   await alongTheBottom(() => menu.element().getBoundingClientRect());
@@ -192,7 +192,7 @@ function Closed({ onChange }: { onChange: (open: boolean) => void }) {
           setOpen(next);
           onChange(next);
         }}
-        title="Share the thread"
+        title="Share the chat"
       >
         <TextField label="Email" />
       </Dialog>
@@ -205,7 +205,7 @@ test("a dialog opened by its button is dragged closed too: the drag arms as the 
   const screen = await render(<Closed onChange={onChange} />);
   await settle(800);
   await screen.getByRole("button", { name: "Share" }).click();
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" });
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" });
   await expect.element(dialog).toBeVisible();
   const el = dialog.element() as HTMLElement;
   await armed(el);
@@ -218,11 +218,11 @@ test("a dialog opened by its button is dragged closed too: the drag arms as the 
 
 test("the sheet follows the finger while dragged", async () => {
   const screen = await render(
-    <Dialog open onOpenChange={vi.fn()} title="Share the thread">
+    <Dialog open onOpenChange={vi.fn()} title="Share the chat">
       <TextField label="Email" />
     </Dialog>,
   );
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" });
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" });
   await expect.element(dialog).toBeVisible();
   const el = dialog.element() as HTMLElement;
   await armed(el);
@@ -236,11 +236,11 @@ test("the sheet follows the finger while dragged", async () => {
 test("a gesture the browser takes springs the sheet back, never closes it", async () => {
   const onChange = vi.fn();
   const screen = await render(
-    <Dialog open onOpenChange={onChange} title="Share the thread">
+    <Dialog open onOpenChange={onChange} title="Share the chat">
       <TextField label="Email" />
     </Dialog>,
   );
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" });
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" });
   await expect.element(dialog).toBeVisible();
   const el = dialog.element() as HTMLElement;
   await armed(el);
@@ -280,7 +280,7 @@ test("a pinch zoom is no keyboard: nothing is kept clear for it", async () => {
 test("a flick down closes the sheet though it went a short way", async () => {
   const onChange = vi.fn();
   const screen = await render(<Opened onChange={onChange} />);
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" });
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" });
   await expect.element(dialog).toBeVisible();
   const el = dialog.element() as HTMLElement;
   await armed(el);
@@ -298,7 +298,7 @@ function Floating() {
   return (
     <div className="p-4">
       <Menu
-        label="Thread actions"
+        label="Chat actions"
         icon={glyphs.more}
         items={[{ label: "Share…", onSelect: vi.fn() }]}
       />
@@ -323,7 +323,7 @@ function Floating() {
 }
 
 for (const [what, trigger, role] of [
-  ["a menu", "Thread actions", "menu"],
+  ["a menu", "Chat actions", "menu"],
   ["the account menu", /^Account/, "menu"],
   ["a popover", "Attach", "dialog"],
 ] as const) {

@@ -52,8 +52,8 @@ export function Gallery() {
           workspace="notes"
           tenants={[{ id: "acme" }, { id: "globex" }]}
           workspaces={[
-            { id: "notes", detail: "4 threads" },
-            { id: "support", detail: "12 threads" },
+            { id: "notes", detail: "4 chats" },
+            { id: "support", detail: "12 chats" },
           ]}
           onTenant={() => undefined}
           onWorkspace={() => undefined}
@@ -72,23 +72,23 @@ export function Gallery() {
       nav={
         <SideNav label="Workspace">
           <NavLink href="#threads" icon={glyphs.messageSquare} count={1}>
-            Threads
+            Chats
           </NavLink>
           <NavLink href="#artifacts" icon={glyphs.scrollText}>
-            Artifacts
+            Files
           </NavLink>
           <NavLink href="#runs" icon={glyphs.play} aria-current="page">
             Runs
           </NavLink>
           <NavLink href="#rules" icon={glyphs.zap}>
-            Rules
+            Automations
           </NavLink>
         </SideNav>
       }
     >
       <PageHeader
         title="Runs"
-        meta="The agent's turns and the rules' runs, newest first"
+        meta="The agent's turns and the automations' runs, newest first"
         actions={
           <SegmentedFilter
             label="Show"
@@ -164,11 +164,11 @@ export function Gallery() {
             typed="acme"
             onConfirm={async () => undefined}
           >
-            Its 6 workspaces, their threads, artifacts and rules, and its 14 members' access go.
+            Its 6 workspaces, their chats, files and automations, and its 14 members' access go.
           </ConfirmDialog>
         </Card>
-        <EmptyState title="No artifacts yet" action={<Button>Start a thread</Button>}>
-          An artifact appears here when the agent makes one.
+        <EmptyState title="No files yet" action={<Button>Start a chat</Button>}>
+          A file appears here when the agent makes one.
         </EmptyState>
       </div>
     </RailShell>
@@ -181,7 +181,7 @@ export function Sharing() {
     <Dialog
       open
       onOpenChange={() => undefined}
-      title="Share the thread"
+      title="Share the chat"
       description="Who holds a role on it."
     >
       <TextField label="Person" defaultValue="bob" />
@@ -604,10 +604,10 @@ export function Kit() {
       <Breadcrumbs
         trail={[
           { label: "Workspace", href: "#notes" },
-          { label: "Threads", href: "#threads" },
+          { label: "Chats", href: "#threads" },
         ]}
       />
-      <Rows label="Threads">
+      <Rows label="Chats">
         <Row
           name={<RowLink href="#a">Launch plan</RowLink>}
           meta="2 days ago"

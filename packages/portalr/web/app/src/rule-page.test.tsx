@@ -33,7 +33,7 @@ const TRIAGE =
 /** What a stage of the rule's pipeline says. */
 const stage = (screen: Awaited<ReturnType<typeof open>>["screen"], name: string) =>
   screen
-    .getByRole("list", { name: "The rule, stage by stage" })
+    .getByRole("list", { name: "The automation, stage by stage" })
     .getByText(name, { exact: true })
     .element().nextElementSibling?.textContent;
 
@@ -47,10 +47,10 @@ test("a code rule is shown as its pipeline, its JSON folded under it", async () 
   expect(stage(screen, "retries")).toMatch(/^up to 3 attempts/);
   expect(stage(screen, "more")).toBe('start: "beginning"');
   await expect.element(screen.getByText("Disabled", { exact: true })).toBeVisible();
-  const json = screen.getByRole("button", { name: "The rule, as JSON" });
+  const json = screen.getByRole("button", { name: "The automation, as JSON" });
   await expect.element(json).toHaveAttribute("aria-expanded", "false");
   await json.click();
-  const folded = screen.getByRole("region", { name: "rule's JSON" });
+  const folded = screen.getByRole("region", { name: "automation's JSON" });
   await expect.element(folded).toBeVisible();
   expect(folded.element().textContent).toContain("max_attempts 3");
 });
@@ -81,9 +81,9 @@ test("a stored rule shows its pipeline above the field that edits its JSON", asy
   };
   const { screen } = await open("/t/acme/w/notes/rules/triage", stored);
   await expect.element(screen.getByText("per ticket")).toBeVisible();
-  const field = screen.getByRole("textbox", { name: "Rule, as reflexr's JSON" });
+  const field = screen.getByRole("textbox", { name: "Automation, as reflexr's JSON" });
   await expect.element(field).toBeVisible();
-  const pipeline = screen.getByRole("list", { name: "The rule, stage by stage" }).element();
+  const pipeline = screen.getByRole("list", { name: "The automation, stage by stage" }).element();
   expect(
     pipeline.compareDocumentPosition(field.element()) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();

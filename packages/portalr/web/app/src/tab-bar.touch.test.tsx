@@ -33,12 +33,12 @@ const visible = (element: Element | null) =>
   element instanceof HTMLElement && element.checkVisibility();
 
 for (const width of [320, 375, 390, 430]) {
-  test(`at ${width}px the areas are a tab bar at the foot, the current one marked, and the last thread sits above it`, async () => {
+  test(`at ${width}px the areas are a tab bar at the foot, the current one marked, and the last chat sits above it`, async () => {
     await page.viewport(width, 667);
     const { screen } = await open("/t/acme/w/notes", serve, () => null, { artifactrLog: LOG });
     await expect.poll(() => visible(tabBar())).toBe(true);
     const bar = tabBar();
-    const threads = [...bar.querySelectorAll("a")].find((a) => a.textContent?.includes("Threads"));
+    const threads = [...bar.querySelectorAll("a")].find((a) => a.textContent?.includes("Chats"));
     expect(threads?.getAttribute("aria-current")).toBe("page");
     expect(bar.querySelector('nav[aria-label="Workspace"]')).not.toBeNull();
     // The areas' row at the page's top is gone, and so is the old band.
@@ -66,10 +66,10 @@ test("the title's New starts a thread: the composer opens, its words take the fo
   await page.viewport(375, 667);
   const { screen } = await open("/t/acme/w/notes", serve, () => null, { artifactrLog: LOG });
   expect(screen.getByRole("textbox", { name: "Message" }).query()).toBeNull();
-  const start = screen.getByRole("button", { name: "New thread" });
+  const start = screen.getByRole("button", { name: "New chat" });
   await expect.element(start).toBeVisible();
   // The title keeps its whole word, on the button's line.
-  const title = screen.getByRole("heading", { level: 1, name: "Threads" }).element();
+  const title = screen.getByRole("heading", { level: 1, name: "Chats" }).element();
   expect(title.getBoundingClientRect().height).toBeLessThan(48);
   await start.click();
   await expect.element(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
@@ -115,7 +115,7 @@ test("a thread's page has no tab bar: its approval holds the foot, uncovered, an
   await expect.element(approve).toBeInTheDocument();
   expect(tabBar()).toBeNull();
   await expect
-    .element(screen.getByRole("banner").getByRole("link", { name: "All threads" }))
+    .element(screen.getByRole("banner").getByRole("link", { name: "All chats" }))
     .toBeVisible();
   window.scrollTo(0, 0);
   await expect
@@ -173,7 +173,7 @@ test("writing a thread from New, the bar gives way and the composer holds the fo
   await page.viewport(375, 667);
   const { screen } = await open("/t/acme/w/notes", serve, () => null, { artifactrLog: LOG });
   await expect.poll(() => visible(tabBar())).toBe(true);
-  await screen.getByRole("button", { name: "New thread" }).click();
+  await screen.getByRole("button", { name: "New chat" }).click();
   const box = screen.getByRole("textbox", { name: "Message" });
   await expect.element(box).toHaveFocus();
   expect(getComputedStyle(tabBar()).display).toBe("none");

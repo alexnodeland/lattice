@@ -68,7 +68,7 @@ function Lines({ lines, depth = 0 }: { lines: readonly Line[]; depth?: number })
 export function RulePipeline({ rule }: { rule: Readonly<Record<string, unknown>> }) {
   return (
     <ol
-      aria-label="The rule, stage by stage"
+      aria-label="The automation, stage by stage"
       className="m-0 flex flex-col divide-y divide-line rounded-(--card-radius) as-card p-0 text-sm"
     >
       {stages(rule).map((stage: Stage) => (
@@ -100,8 +100,8 @@ function RuleArtifact({ data }: { data: Data }) {
     <div className="flex min-w-0 flex-col gap-3">
       {fired && <p className="text-fg text-sm">{fired}</p>}
       <RulePipeline rule={rule} />
-      <Disclosure summary="The rule, as JSON">
-        <JsonView data={rule} name="rule's JSON" />
+      <Disclosure summary="The automation, as JSON">
+        <JsonView data={rule} name="automation's JSON" />
       </Disclosure>
     </div>
   );

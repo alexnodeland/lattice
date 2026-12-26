@@ -45,11 +45,11 @@ test("a card casts a faint shadow, and a menu casts more", async () => {
 
 test("a dialog casts the most shadow, over a scrim that blurs what is behind it", async () => {
   await render(
-    <Dialog open onOpenChange={() => undefined} title="Share the thread">
+    <Dialog open onOpenChange={() => undefined} title="Share the chat">
       Who holds a role on it.
     </Dialog>,
   );
-  const dialog = page.getByRole("dialog", { name: "Share the thread" }).element();
+  const dialog = page.getByRole("dialog", { name: "Share the chat" }).element();
   expect(getComputedStyle(dialog).boxShadow).not.toBe("none");
   const backdrop = document.querySelector("[class*='bg-scrim']");
   expect(getComputedStyle(backdrop as Element).backdropFilter).toMatch(/blur\(/);
@@ -84,11 +84,11 @@ test("a drawer casts its shadow too", async () => {
 
 test("a dialog opens with a fade and a scale, and with none where motion is reduced", async () => {
   const screen = await render(
-    <Dialog open onOpenChange={() => undefined} title="Share the thread">
+    <Dialog open onOpenChange={() => undefined} title="Share the chat">
       Who holds a role on it.
     </Dialog>,
   );
-  const dialog = screen.getByRole("dialog", { name: "Share the thread" }).element();
+  const dialog = screen.getByRole("dialog", { name: "Share the chat" }).element();
   expect(getComputedStyle(dialog).transitionProperty).toBe("none");
   await commands.reduceMotion(false);
   try {

@@ -203,7 +203,7 @@ test("off until turned on: the switch says what it records, and then the page is
   const events = relay.replayed.flatMap((each) => each.body.events);
   expect(unmasked(events)).toBeNull();
   const json = JSON.stringify(events);
-  for (const word of ["Threads", "Artifacts", "Proposals", "alice", "acme", "notes"]) {
+  for (const word of ["Chats", "Files", "Proposals", "alice", "acme", "notes"]) {
     expect(json, word).not.toContain(word);
   }
   expect(json, "the layout is there").toContain('"tagName":"nav"');

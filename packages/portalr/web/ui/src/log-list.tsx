@@ -137,8 +137,8 @@ export function LogList({
         </Heading>
         {!complete && (
           <Alert tone="warn">
-            These are the newest: there may be more. A shorter window, or a thread or a run, finds
-            the rest.
+            These are the newest: there may be more. A shorter window, or a chat or a run, finds the
+            rest.
           </Alert>
         )}
         <div
@@ -221,7 +221,7 @@ const label = (record: LogRecord) =>
     time(record.time_ns),
     record.level,
     record.service,
-    record.thread && `thread ${record.thread}`,
+    record.thread && `chat ${record.thread}`,
     record.run && `run ${record.run}`,
     `${record.length} characters`,
   ]
@@ -243,7 +243,7 @@ function Details({ record, reveal }: { record: LogRecord; reveal: LineReveal }) 
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
         {record.level && <Fact term="Level">{record.level}</Fact>}
         {record.service && <Fact term="Service">{record.service}</Fact>}
-        {record.thread && <Fact term="Thread">{record.thread}</Fact>}
+        {record.thread && <Fact term="Chat">{record.thread}</Fact>}
         {record.run && <Fact term="Run">{record.run}</Fact>}
         <Fact term="Line">{record.length} characters</Fact>
       </dl>

@@ -72,8 +72,8 @@ function Threads() {
       const settled = await stream.send({ type: "create_thread", thread_id: thread, title });
       if (settled.outcome !== "done") {
         return settled.outcome === "refused"
-          ? "The thread wasn't started: the server refused it."
-          : "The thread wasn't started: the connection closed.";
+          ? "The chat wasn't started: the server refused it."
+          : "The chat wasn't started: the connection closed.";
       }
       await toThread(thread);
       return null;
@@ -189,14 +189,14 @@ function Threads() {
     <div className="mx-auto flex w-full max-w-300 flex-1 flex-col gap-6 lg:gap-8">
       {/* The filter on the title's line, in its corner; on a phone, the row under it. */}
       <PageHeader
-        title="Threads"
+        title="Chats"
         actions={
           <>
             {filter && <div className="max-sm:hidden">{filter}</div>}
             {/* A phone's way to start one, at the title's end (portalr ADR-0087). */}
             <Button
-              aria-label="New thread"
-              title="New thread"
+              aria-label="New chat"
+              title="New chat"
               className="hidden phone:flex"
               onClick={compose}
             >
@@ -209,23 +209,23 @@ function Threads() {
       {filter && <div className="sm:hidden">{filter}</div>}
       <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the workspace" />
       {live && all.length === 0 && (
-        <EmptyState title="No threads yet">
+        <EmptyState title="No chats yet">
           Write to the agent below to start one, or name one first.
         </EmptyState>
       )}
       {live && all.length > 0 && listed.length === 0 && (
-        <EmptyState title="No thread here">None of the threads is in that state.</EmptyState>
+        <EmptyState title="No chat here">None of the chats is in that state.</EmptyState>
       )}
       {rows.length > 0 && (
         // A table from 1024 pixels, its arrows moving from one thread's link to the
         // next's, and rows below it (portalr ADR-0087).
         <div className="contents">
           <div className="max-lg:hidden">
-            <Table caption="Threads" className="table-fixed">
+            <Table caption="Chats" className="table-fixed">
               <thead>
                 <tr>
                   <th scope="col" className="w-[32%]">
-                    Thread
+                    Chat
                   </th>
                   <th scope="col">Last message</th>
                   <th scope="col" className="w-40">
@@ -268,7 +268,7 @@ function Threads() {
             </Table>
           </div>
           <div className="lg:hidden">
-            <Rows label="Threads">
+            <Rows label="Chats">
               {rows.map(({ thread, title, status, said, when, moved, link }) => (
                 <Row
                   key={thread.id}
@@ -333,7 +333,7 @@ function Threads() {
           />
           {naming && (
             <form className="flex flex-wrap items-end gap-2" action={start}>
-              <TextField label="New thread" name="title" error={refused} required autoFocus />
+              <TextField label="New chat" name="title" error={refused} required autoFocus />
               <Button type="submit" disabled={!live} pending={pending}>
                 Start
               </Button>

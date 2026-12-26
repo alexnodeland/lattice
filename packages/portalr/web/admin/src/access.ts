@@ -127,7 +127,7 @@ export function whom(grantee: Grantee, names: Names = shortId): string {
     case "group":
       return `${grantee.id} (group)`;
     case "rule":
-      return `${grantee.rule} (rule in ${grantee.workspace})`;
+      return `${grantee.rule} (automation in ${grantee.workspace})`;
     default:
       return who(grantee, names);
   }
@@ -145,20 +145,30 @@ export function whomIn(grantee: Grantee, names: Names = shortId): string {
     case "service_principal":
       return `the service principal ${grantee.id}`;
     case "rule":
-      return `the rule ${grantee.rule} in ${grantee.workspace}`;
+      return `the automation ${grantee.rule} in ${grantee.workspace}`;
     case "user":
       return names(grantee.id);
   }
 }
 
-/** Where a grant is, as people read it: "the tenant", "workspace ws_1", "thread t_1 in ws_1". */
+/** What the screen calls the code's kinds of resource (portalr ADR-0104). */
+const SAID: Readonly<Record<string, string>> = {
+  thread: "chat",
+  artifact: "file",
+  rule: "automation",
+};
+
+/** A kind of resource as people read it: a chat, a file or an automation, or the kind itself. */
+export const kindSaid = (kind: string): string => SAID[kind] ?? kind;
+
+/** Where a grant is, as people read it: "the tenant", "workspace ws_1", "chat t_1 in ws_1". */
 export function where(on: Resource): string {
   if (on.kind === "tenant" || on.kind === "deployment") {
     return `the ${on.kind}`;
   }
   return on.kind === "workspace"
     ? `workspace ${on.workspace}`
-    : `${on.kind} ${on.id} in ${on.workspace}`;
+    : `${kindSaid(on.kind)} ${on.id} in ${on.workspace}`;
 }
 
 /** A member or a group as a form names it, `kind:id`, since grantr keeps the kinds apart. */

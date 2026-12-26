@@ -16,7 +16,7 @@ Two things are not withheld: a span's **name**, which is cut to 200 characters (
 
 ## Logs
 
-A log read gives each record its **time, level, service, thread and run, and the length of its line**, with the labels known to be safe. It does not give the line, not even a preview, and the labels are gated twice: a label's **name** must be on the list, and its **value** must be plain: an id must match an id's form, a level must be one of `trace`, `debug`, `info`, `warn`, `warning`, `error`, `fatal` or `critical`, and a name must be short and plain. One that fails is withheld and named.
+A log read gives each record its **time, level, service, chat and run, and the length of its line**, with the labels known to be safe. It does not give the line, not even a preview, and the labels are gated twice: a label's **name** must be on the list, and its **value** must be plain: an id must match an id's form, a level must be one of `trace`, `debug`, `info`, `warn`, `warning`, `error`, `fatal` or `critical`, and a name must be short and plain. One that fails is withheld and named.
 
 A line is read for one record when you choose **Show this line** (`GET /v1/logs/{record_id}`, `no-store`), and kept only while shown. A record's id is made of its time, a digest of its shown labels and its place among that stream's records at that instant: nothing of the line, so holding ids and guessing a line can't confirm the guess. A line that isn't the length its record said is not shown.
 
@@ -26,13 +26,13 @@ Reads are bounded: a window of at most 24 hours, 1,000 records, and ten seconds 
 
 ## Runs
 
-A rule's run shows its status, attempts, retries and the **code** of why it last failed. Its error message is never shown: it may hold what a person or a model said, and the store never keeps it ([ADR-0032](../adr/0032-runs-in-admin.md)).
+An automation's run shows its status, attempts, retries and the **code** of why it last failed. Its error message is never shown: it may hold what a person or a model said, and the store never keeps it ([ADR-0032](../adr/0032-runs-in-admin.md)).
 
 ## What is shown on purpose
 
 - **Feedback** shows the comments people left with their thumbs. They were written for the tenant's admins to read.
-- **A thread, a message, an artifact** show in the app to whoever grantr says may read them; a restricted thread shows to those with a role on it.
-- **An artifact's content** is the tenant's own, shown through its renderer, as Markdown without raw HTML.
+- **A chat, a message, a file** show in the app to whoever grantr says may read them; a restricted chat shows to those with a role on it.
+- **A file's content** is the tenant's own, shown through its renderer, as Markdown without raw HTML.
 
 ## Emails and names
 
@@ -65,7 +65,7 @@ Without the `people` hook there is no people route, and the UIs show a short id 
 
 ## The browser
 
-- A message written and not yet sent is kept in the tab's `sessionStorage`, under `portalr:draft:` with the tenant, the person and the thread, so a reload brings it back (portalr ADR-0058). It is the tab's alone, gone when the tab closes, let go once sent, and every one is let go when the person signs out or the session ends.
+- A message written and not yet sent is kept in the tab's `sessionStorage`, under `portalr:draft:` with the tenant, the person and the chat, so a reload brings it back (portalr ADR-0058). It is the tab's alone, gone when the tab closes, let go once sent, and every one is let go when the person signs out or the session ends.
 - The session lives in `localStorage`, under `portalr`. The UIs' Content-Security-Policy allows only their own origin and your Supabase project, no inline script, no framing, and no WebAssembly.
 - `config.json` is public and holds only Supabase's *publishable* key: `Site` refuses a secret key.
 - Reads that expose content are not kept: a revealed span or line is dropped when nothing shows it. An operator's links are read once each and not cached, because each is recorded.
@@ -76,7 +76,7 @@ Without the `people` hook there is no people route, and the UIs show a short id 
 Where the deployment runs product analytics (lattice RFC-0008), the app's account menu has a **Privacy** switch. Nothing is collected until a person turns it on, and nothing asks them to.
 
 - **What is collected:** which pages a person opens in a tenant, named by the app's routes (`/t/$tenant/w/$workspace/runs`), never the address in the bar or anything typed. Each event carries the tenant and a signed session id. The person is a keyed hash of their id, never their id or email. No address and no browser details are kept.
-- **What is never collected:** messages, artifacts, file names, emails, search text, or any other content.
+- **What is never collected:** messages, files, file names, emails, search text, or any other content.
 - **Where it goes:** to portalr's relay on the app's own origin, then to ClickHouse's `analytics` database in the deployment's own stack. Each tenant reads only its own events.
 - **Turning it off** deletes everything the person shared, at once. If ClickHouse can't take the deletion just then, it stays owed, the menu says so ("Deleting what you shared hasn't finished yet. It will be retried until it is done."), and portalr tries again until it is done. Anything waiting in the browser to be sent is dropped as the person says no. A backup taken before then keeps the events until the backups expire.
 - **Umami**, where a deployment runs stackr's `umami` profile, gets a copy of each event the person shared, for operators' journeys: from portalr's own address and agent, never the person's, with the person as a hash of their tenant and their keyed hash. Turning sharing off deletes their sessions there too, and portalr retries until both are done ([ADR-0076](../adr/0076-the-relay-sends-umami-a-copy-and-deletes-there-too.md)).
@@ -88,7 +88,7 @@ Where the deployment runs product analytics (lattice RFC-0008), the app's accoun
 Where a deployment turns it on (lattice RFC-0008, [ADR-0077](../adr/0077-session-replay-its-own-yes-masked-in-the-browser-and-checked-at-the-relay.md)), the Privacy group has a second switch, **Record my sessions to improve the app**. It is off until a person turns it on, it needs their yes to sharing how they use the app first, and **it is off in every release until its [privacy review](replay-privacy-review.md) is signed off**.
 
 - **What is recorded:** the layout of the pages a person visits in the app, and where they click and scroll. All text and anything they type is hidden, as asterisks. Links, titles, labels, alternative text and sources are hidden too, and so is every attribute that is not a plain structural one. A replay is styled by the application's own stylesheet; no stylesheet text is sent from a browser.
-- **What is never recorded:** a page's content area is an empty box unless the page is one of those with nothing in it but ids, statuses and counts (today, the runs page). So threads and chats, artifacts and files, mini apps, forms, rules, proposals, and the dialogs that hold who has access, are empty boxes; on the runs page, what names things (a thread's title, a rule's name) and the comment on a thumb are empty boxes too. The admin UI is never recorded at all. The navigation, the switcher and the account menu are recorded, with their text hidden.
+- **What is never recorded:** a page's content area is an empty box unless the page is one of those with nothing in it but ids, statuses and counts (today, the runs page). So chats, files, mini apps, forms, automations, proposals, and the dialogs that hold who has access, are empty boxes; on the runs page, what names things (a chat's title, an automation's name) and the comment on a thumb are empty boxes too. The admin UI is never recorded at all. The navigation, the switcher and the account menu are recorded, with their text hidden.
 - **Where it goes:** to portalr's relay on the app's own origin, which drops the whole batch if anything in it is not known to be structural, then to Umami, from portalr's own address and agent, under the person's hash. A recording is kept in Umami's database, not in ClickHouse.
 - **Turning it off** deletes the person's recordings. Umami keeps a recording in the session it belongs to, so this deletes the person's sessions there, **with the page journeys that product analytics copied to them**; the events in ClickHouse stay unless sharing is turned off too. So does turning off sharing how they use the app. If Umami can't take the deletion just then, it stays owed, the menu says so ("Deleting your recordings hasn't finished yet. It will be retried until it is done."), and portalr tries again until it is done. A backup taken before then keeps the recordings until it expires.
 - **How long it is kept:** 30 days by default, where the operator runs stackr's `umami` profile: its `umami-retention` service deletes the recordings older than `UMAMI_REPLAY_RETENTION_DAYS` every six hours (0 keeps them). It deletes recordings by chunk, so the older part of a long session goes and what remains of it may not play back. Sessions and page journeys stay, but a saved replay left with no recording is deleted. It runs whether or not replay is on, so recordings made before replay was turned off still expire on the same schedule. Umami 3.4.0 has no retention setting of its own, and its API deletes a recording only with its whole session. A backup taken before keeps them until it expires.

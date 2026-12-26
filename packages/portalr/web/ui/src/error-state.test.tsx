@@ -28,13 +28,13 @@ test("an error state says what couldn't be read, the failure, and reading it aga
 test("an empty state takes the focus only when it stands in for the page", async () => {
   const screen = await render(
     <>
-      <EmptyState title="No artifacts yet">Nothing here.</EmptyState>
-      <EmptyState focus title="Artifact not found">
+      <EmptyState title="No files yet">Nothing here.</EmptyState>
+      <EmptyState focus title="File not found">
         Not here.
       </EmptyState>
     </>,
   );
-  await expect.element(screen.getByRole("heading", { name: "Artifact not found" })).toHaveFocus();
-  const quiet = screen.getByRole("heading", { name: "No artifacts yet" }).element();
+  await expect.element(screen.getByRole("heading", { name: "File not found" })).toHaveFocus();
+  const quiet = screen.getByRole("heading", { name: "No files yet" }).element();
   expect(quiet.hasAttribute("tabindex")).toBe(false);
 });

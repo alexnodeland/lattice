@@ -143,7 +143,7 @@ function Filter({ filter }: { filter: AuditFilter }) {
           />
           {(kind === "user" || kind === "service_principal" || kind === "rule") && (
             <TextField
-              label={kind === "rule" ? "The rule's name" : "Their id"}
+              label={kind === "rule" ? "The automation's name" : "Their id"}
               name="actor"
               defaultValue={filter.actor ?? ""}
               autoComplete="off"
@@ -155,7 +155,7 @@ function Filter({ filter }: { filter: AuditFilter }) {
           )}
           {kind === "rule" && (
             <TextField
-              label="The rule's workspace"
+              label="The automation's workspace"
               name="workspace"
               defaultValue={filter.workspace ?? ""}
               autoComplete="off"

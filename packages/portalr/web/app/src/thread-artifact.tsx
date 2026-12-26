@@ -18,6 +18,7 @@ import {
   FormHostContext,
   factsOf,
   InlineArtifact,
+  kindIn,
   Reading,
   TextLink,
 } from "@portalr/ui";
@@ -50,7 +51,7 @@ const CAPITALS: Readonly<Record<string, string>> = { pdf: "PDF", cad: "CAD", svg
 
 /** A kind as words, without its data: `pdf_document` as "PDF document". */
 export function kindWords(kind: string): string {
-  const words = kind.split("_").map((word) => CAPITALS[word] ?? word);
+  const words = kind.split("_").map((word) => CAPITALS[word] ?? kindIn(word));
   const first = words[0] ?? "";
   return [first.charAt(0).toUpperCase() + first.slice(1), ...words.slice(1)].join(" ");
 }
@@ -109,7 +110,7 @@ export function ThreadArtifact({
       {/* A read again that fails keeps what was read, so a running app keeps running. */}
       {latest === undefined && read.isError ? (
         <Alert tone="error">
-          This {artifact.kind} couldn't be read. Reload the page to try again.
+          This {kindIn(artifact.kind)} couldn't be read. Reload the page to try again.
         </Alert>
       ) : superseded !== undefined ? (
         <div className="flex flex-col gap-1">
@@ -119,7 +120,7 @@ export function ThreadArtifact({
           </p>
         </div>
       ) : latest === undefined ? (
-        <Reading>Loading the {artifact.kind}…</Reading>
+        <Reading>Loading the {kindIn(artifact.kind)}…</Reading>
       ) : native && createdBlank(latest) ? (
         // Its name and kind are the header's; the change that fills it is the proposal's. Nothing
         // is checked out or edited until it has content: its page still offers both.

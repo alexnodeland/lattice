@@ -723,6 +723,22 @@ test("a proposal that can't be accepted says why, keeps Accept in reach, and is 
   expect(onRespond.mock.calls).toEqual([["reject"]]);
 });
 
+test("a proposal to create an automation says so in the screen's word, with its article", async () => {
+  const create = (kind: string): Artifactr.Proposal["change"] => ({
+    type: "create_artifact",
+    kind,
+    data: {},
+  });
+  const screen = await render(
+    <>
+      <ProposalCard proposal={proposal({ change: create("rule") })} />
+      <ProposalCard proposal={proposal({ id: "prop_2", change: create("app") })} />
+    </>,
+  );
+  await expect.element(screen.getByText("Create an automation")).toBeVisible();
+  await expect.element(screen.getByText("Create an app")).toBeVisible();
+});
+
 test("a resolved proposal says how, without buttons", async () => {
   const screen = await render(
     <>
@@ -1314,13 +1330,9 @@ test("the composer holds a way to attach at the start of its row, and hands drop
 test("a page's actions menu holds thumbs as checked items, then asks why", async () => {
   const onThumbs = sent();
   const screen = await render(
-    <ActionsMenu
-      label="Artifact actions"
-      given={{ up: true, comment: null }}
-      onThumbs={onThumbs}
-    />,
+    <ActionsMenu label="File actions" given={{ up: true, comment: null }} onThumbs={onThumbs} />,
   );
-  await screen.getByRole("button", { name: "Artifact actions" }).click();
+  await screen.getByRole("button", { name: "File actions" }).click();
   const menu = screen.getByRole("menu");
   await expect
     .element(menu.getByRole("menuitemcheckbox", { name: "Helpful" }))
@@ -1725,13 +1737,9 @@ test("asked to keep them, the composer gives the words back when the connection 
 test("in the actions menu, the thumb already given is given: choosing it again sends nothing", async () => {
   const onThumbs = sent();
   const screen = await render(
-    <ActionsMenu
-      label="Artifact actions"
-      given={{ up: true, comment: null }}
-      onThumbs={onThumbs}
-    />,
+    <ActionsMenu label="File actions" given={{ up: true, comment: null }} onThumbs={onThumbs} />,
   );
-  await screen.getByRole("button", { name: "Artifact actions" }).click();
+  await screen.getByRole("button", { name: "File actions" }).click();
   await screen.getByRole("menuitemcheckbox", { name: "Helpful" }).click();
   expect(onThumbs).not.toHaveBeenCalled();
 });

@@ -1,6 +1,6 @@
 # ADR-0118: A person changes what the agent reads where they read it, and an undo says what goes with it
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 **Implements:** taking lines out, adding one and undo of [RFC-0018](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md#what-people-see) ([#1423](https://github.com/alexnodeland/lattice/issues/1423)), over artifactr's commands. Having a summary written again comes later

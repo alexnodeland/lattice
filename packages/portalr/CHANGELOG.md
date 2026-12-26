@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.48.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.47.0...portalr-v0.48.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** a chat shows where it was compacted, and people correct and undo what its agent reads ([#1868](https://github.com/alexnodeland/lattice/issues/1868)) ([384c83f](https://github.com/alexnodeland/lattice/commit/384c83f0c8918dd7ee6b338042082431ced038e9))
+
 ## [0.47.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.46.0...portalr-v0.47.0) (2026-12-26)
 
 

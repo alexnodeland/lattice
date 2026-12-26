@@ -53,6 +53,7 @@ import { useChatModel } from "../../../../../../../chat-model";
 import { AnsweredBy, ChatOptions, loadSize, type Showing } from "../../../../../../../chat-options";
 import { standing, useChatSize, useCompacting } from "../../../../../../../chat-standing";
 import { ChatTop } from "../../../../../../../chat-top";
+import { CompactedLine } from "../../../../../../../compacted";
 import { NativeProposal } from "../../../../../../../files";
 import { NATIVE } from "../../../../../../../native";
 import type { SetsLimit } from "../../../../../../../on-demand/chat-size";
@@ -632,6 +633,14 @@ function Chat() {
                   >
                     {questions(entry)}
                   </li>
+                );
+              case "compacted":
+                return (
+                  <CompactedLine
+                    key={`compacted-${entry.seq}`}
+                    compacted={entry}
+                    {...{ context, me, tenant, workspace, thread: id }}
+                  />
                 );
               case "proposal":
                 return <ProposalLine key={entry.proposal.id} proposal={entry.proposal} />;

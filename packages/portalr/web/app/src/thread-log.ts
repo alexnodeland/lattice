@@ -3,7 +3,8 @@
  * calls, the questions its runs asked through `ask_user` (artifactr ADR-0083), and the turns that
  * failed, or were stopped, with what they had streamed, each where the log has it. A run's calls
  * in a row are one group; a mini app updated by one is shown again beneath it (portalr ADR-0055).
- * A proposal that was decided is a line after its run's last entry (portalr ADR-0092).
+ * A proposal that was decided is a line after its run's last entry (portalr ADR-0092), and each
+ * time the chat was compacted is one where that happened (portalr ADR-0117).
  */
 
 import type { Artifactr } from "@portalr/client";
@@ -26,6 +27,13 @@ export type Entry =
       readonly question: Artifactr.Question;
     }
   | { readonly kind: "failed"; readonly seq: number; readonly run: Artifactr.Run }
+  | {
+      readonly kind: "compacted";
+      readonly seq: number;
+      readonly summarized: boolean;
+      /** Whether the agent reads by this one: none came after it. */
+      readonly latest: boolean;
+    }
   | {
       readonly kind: "proposal";
       readonly seq: number;
@@ -124,6 +132,10 @@ export function threadLog(
   );
   const entries: Entry[] = [
     ...thread.messages.map((message) => ({ kind: "message", seq: message.seq, message }) as const),
+    ...thread.compactions.map(
+      (compacted, at, { length }) =>
+        ({ kind: "compacted", ...compacted, latest: at === length - 1 }) as const,
+    ),
     ...inline.map((artifact) => ({ kind: "artifact", seq: artifact.seq, artifact }) as const),
     ...shown,
     ...mine.flatMap((run) => {

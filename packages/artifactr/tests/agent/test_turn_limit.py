@@ -16,6 +16,7 @@ from pydantic_ai import (
     ModelRequest,
     ModelResponse,
     RunContext,
+    TextPart,
     ToolReturnPart,
     UserPromptPart,
 )
@@ -31,6 +32,7 @@ from artifactr.agent import (
     TurnRequestsReached,
     function_model,
 )
+from artifactr.agent.capability import _told
 from artifactr.core import (
     Actor,
     AnswerDeferred,
@@ -380,6 +382,54 @@ async def test_the_limit_holds_across_a_pause() -> None:
     assert [(e.status, e.reason, e.limit) for e in ends] == [("stopped", "turn_requests", 4)]
     assert ends[0].usage is not None
     assert ends[0].usage.requests == 2, "a segment's usage counts from its resumption"
+
+
+async def test_the_requests_before_a_pause_are_found_however_far_back_the_log_goes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("artifactr.agent.runner._LOOK_BACK", 2)
+    script, ws, thread, (runner, sent) = await _paused(
+        4, call("ping", "call_3"), call("ping", "call_4"), say("never reached")
+    )
+    with pytest.raises(TurnRequestsReached):
+        await started(sent).wait()
+    await runner.drain()
+    await runner.aclose()
+    assert len(script.requests) == 4, "read in pages of two, the two before the pause still count"
+    assert [e.limit for e in await _ends(ws, thread)] == [4]
+
+
+async def test_requests_that_cant_be_counted_are_none_and_never_fail_the_turn(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def broken(*_: object) -> int:
+        raise RuntimeError("the log is down")
+
+    monkeypatch.setattr("artifactr.agent.runner._requests_used", broken)
+    script, _, _, (runner, sent) = await _paused(
+        2, call("ping", "call_3"), call("ping", "call_4"), say("never reached")
+    )
+    with pytest.raises(TurnRequestsReached):
+        await started(sent).wait()
+    await runner.drain()
+    await runner.aclose()
+    assert len(script.requests) == 4, "two before the pause, and the whole limit of two after"
+    assert "before its pause couldn't be counted" in caplog.text
+
+
+def test_notes_no_request_carried_are_told_in_the_last_request_or_a_new_one() -> None:
+    request = ModelRequest(parts=[UserPromptPart("hi")])
+    response = ModelResponse(parts=[TextPart("ok")])
+    assert _told([request], []) == [request]
+    [told] = _told([request], ["note"])
+    assert isinstance(told, ModelRequest)
+    assert [p.content for p in told.parts if isinstance(p, UserPromptPart)] == ["hi", "note"]
+    after = _told([request, response], ["note"])
+    assert after[:2] == [request, response]
+    assert isinstance(after[2], ModelRequest)
+    [only] = _told([], ["note"])
+    assert isinstance(only, ModelRequest)
+    assert [p.content for p in only.parts if isinstance(p, UserPromptPart)] == ["note"]
 
 
 async def test_a_turn_resumed_with_nothing_left_ends_at_once_with_the_answers_kept() -> None:

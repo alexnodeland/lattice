@@ -116,6 +116,7 @@ nav:
   - adr/0102-the-icons-are-phosphors-one-module-each.md
   - adr/0103-the-portal-is-glass-over-a-coloured-light-with-round-shapes.md
   - adr/0104-on-screen-its-chats-files-and-automations-and-the-code-keeps-its-names.md
+  - adr/0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md
 - RFCs:
   - rfcs/README.md
   - rfcs/0001-v0.1-implementation-plan.md

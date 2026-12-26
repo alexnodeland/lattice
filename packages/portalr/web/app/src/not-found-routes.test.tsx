@@ -91,7 +91,7 @@ test("a page that isn't there in a workspace is not found inside its frame", asy
   expect(document.querySelectorAll("main")).toHaveLength(1);
   await expect.poll(() => document.title).toMatch(/^Page not found · notes/);
   await expect
-    .element(screen.getByRole("link", { name: "The workspace's chats" }))
+    .element(screen.getByRole("link", { name: "The workspace's Home" }))
     .toHaveAttribute("href", "/t/acme/w/notes");
 });
 

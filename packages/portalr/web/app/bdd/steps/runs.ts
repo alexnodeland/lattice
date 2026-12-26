@@ -85,15 +85,6 @@ Given("bob has published a ticket that fails", async ({ request, scenario }) => 
   scenario.run = await ticket(request, await token(request, "bob"), `fail ${crypto.randomUUID()}`);
 });
 
-When("they start a chat of their own", async ({ page, scenario }) => {
-  scenario.thread = `Thread ${crypto.randomUUID().slice(0, 8)}`;
-  await page.getByRole("button", { name: "Name it first…" }).click();
-  await page.getByRole("textbox", { name: "New chat" }).fill(scenario.thread);
-  await page.getByRole("button", { name: "Start" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(scenario.thread);
-  scenario.threadUrl = page.url();
-});
-
 Then("its run is {string}", async ({ page, scenario }, status: string) => {
   await expect(runOf(page, scenario.run).getByRole("status")).toHaveText(status);
 });

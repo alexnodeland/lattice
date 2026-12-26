@@ -234,18 +234,6 @@ test("Try again refused as already posted, by another tab, says nothing went wro
   expect(screen.getByText("That wasn't done: the server refused it.").elements()).toHaveLength(0);
 });
 
-test("a thread's page is marked in Threads, its way back up, with no breadcrumb", async () => {
-  const { screen } = await open("/t/acme/w/notes/threads/thr_1", serve, () => null, {
-    artifactrLog: LOG,
-  });
-  const threads = screen
-    .getByRole("navigation", { name: "Workspace" })
-    .first()
-    .getByRole("link", { name: "Chats" });
-  await expect.element(threads).toHaveAttribute("aria-current", "true");
-  expect(screen.getByRole("navigation", { name: "Breadcrumb" }).elements()).toHaveLength(0);
-});
-
 test("Try again refused in words alone, without the typed reason, is a refusal", async () => {
   const { screen } = await open(
     "/t/acme/w/notes/threads/thr_1",
@@ -265,7 +253,7 @@ test("Try again refused in words alone, without the typed reason, is a refusal",
 });
 
 test("following a thread's link from the list lands on the thread's heading, and Back on the list's", async () => {
-  const { screen, router } = await open("/t/acme/w/notes", serve, () => null, {
+  const { screen, router } = await open("/t/acme/w/notes/chats", serve, () => null, {
     artifactrLog: LOG,
   });
   const link = screen

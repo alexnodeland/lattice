@@ -3,8 +3,8 @@ import { useRender } from "@base-ui/react/use-render";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { cn } from "./cn";
 import { Icon } from "./icon";
-import { type Glyph, glyphs } from "./icons";
-import { FEEDBACK, RING } from "./states";
+import { glyphs } from "./icons";
+import { FEEDBACK } from "./states";
 
 /**
  * A list of rows (portalr ADR-0080): on the surface, bounded by a hairline with the table's
@@ -95,78 +95,5 @@ export function RowLink({ render, className, ...props }: RowLinkProps) {
       },
       props,
     ),
-  });
-}
-
-/**
- * A compact track of ways on, such as a workspace's areas (portalr ADR-0085): a segment's look,
- * flat on the quiet wash, each a link with its glyph and its word, the current one raised as a
- * chosen segment is (ADR-0087); on a phone the track is the row's width, each cell its glyph over
- * its word, a finger's 44px tall. It sits above a row's stretched link, so each is its own target.
- */
-export function Tracks({
-  label,
-  className,
-  children,
-}: {
-  label: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <nav
-      aria-label={label}
-      data-track=""
-      className={cn(
-        "relative z-10 inline-flex gap-0.5 self-start rounded-(--segmented-radius) p-(--segmented-pad) max-sm:flex max-sm:self-stretch",
-        className,
-      )}
-    >
-      {children}
-    </nav>
-  );
-}
-
-/**
- * One of a track's links, the router's through `render`, which marks the current one with
- * `aria-current`; with how many wait there, said in its name and beside its word.
- */
-export function TrackLink({
-  render,
-  icon,
-  count,
-  children,
-}: {
-  render: ReactElement;
-  icon: Glyph;
-  count?: number;
-  children: string;
-}) {
-  return useRender({
-    defaultTagName: "a",
-    render,
-    props: {
-      "aria-label": count ? `${children} ${count} waiting for you` : children,
-      className: cn(
-        "inline-flex min-w-0 items-center justify-center gap-1.5 rounded-(--segmented-item-radius) px-1 py-(--segmented-item-pad-y) font-medium text-muted text-sm hover:text-fg aria-[current]:bg-wash aria-[current]:text-accent aria-[current]:font-semibold max-sm:flex-auto phone:min-w-11 max-sm:flex-col sm:px-(--segmented-item-pad-x)",
-        RING,
-        FEEDBACK,
-      ),
-      children: (
-        <>
-          <Icon icon={icon} />
-          <span aria-hidden="true" className="max-w-full truncate text-xs">
-            {children}
-            {/* A space, so the name said contains the words shown (Voice Control). */}
-            {count ? (
-              <>
-                {" "}
-                <span className="text-accent tabular-nums">{count}</span>
-              </>
-            ) : null}
-          </span>
-        </>
-      ),
-    },
   });
 }

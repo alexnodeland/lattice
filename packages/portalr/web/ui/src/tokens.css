@@ -301,9 +301,10 @@
   --notice-shadow: var(--shadow-3);
 
   /*
-   * The frame's navigation: a nav link's corners and padding, the header's triggers (the switcher,
-   * the account menu, the home link), the room a narrow window's pinned header takes, which a
-   * scroll stops below, the rail's width, and the drawer's width, shadow and slide.
+   * The frame's navigation: a nav link's corners and padding, the frame's triggers (the switcher,
+   * the account menu, the home link), the room that what floats at the window's top takes, which a
+   * scroll stops below, the width of the app's panel and of admin's rail, and the drawer's width,
+   * shadow and slide.
    */
   --nav-radius: var(--radius-full);
   --nav-pad-x: var(--space-3);

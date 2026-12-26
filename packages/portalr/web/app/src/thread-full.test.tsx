@@ -137,8 +137,10 @@ test("refused again, the card says it anew, and its ways are open again", async 
 test("a new chat starts with the words, which are no longer this one's", async () => {
   const { screen, say } = await chat();
   await say("What is left?");
-  await screen.getByRole("link", { name: "New chat" }).click();
-  await expect.element(screen.getByRole("heading", { name: "Chats" })).toBeVisible();
+  await screen.getByRole("main").getByRole("link", { name: "New chat" }).click();
+  await expect
+    .element(screen.getByRole("heading", { name: "What should we work on?" }))
+    .toBeVisible();
   const box = screen.getByRole("textbox", { name: "Message" });
   await expect.element(box).toHaveValue("What is left?");
   await expect.element(box).toHaveFocus();

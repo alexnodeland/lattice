@@ -12,6 +12,8 @@ const LOOK = {
   label: TYPE.label,
   /** A card's title over the figure it names. */
   labelQuiet: TYPE.labelQuiet,
+  /** A list's in the panel: the smallest, over names that matter more (portalr ADR-0105). */
+  note: TYPE.note,
 } as const;
 
 type Level = 2 | 3 | 4;

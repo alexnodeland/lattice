@@ -1,6 +1,7 @@
 import { allowedIn, keys, refusal, workspaceOf } from "@portalr/client";
 import {
   Button,
+  ButtonLink,
   Card,
   Disclosure,
   Moment,
@@ -84,7 +85,17 @@ function Rules() {
 
   return (
     <>
-      <PageHeader title="Automations" />
+      <PageHeader
+        title="Automations"
+        actions={
+          <ButtonLink
+            variant="ghost"
+            render={<Link to="/t/$tenant/w/$workspace/runs" params={{ tenant, workspace }} />}
+          >
+            Runs
+          </ButtonLink>
+        }
+      />
       <Connection
         snapshot={automation}
         onReconnect={automationStream.reconnect}

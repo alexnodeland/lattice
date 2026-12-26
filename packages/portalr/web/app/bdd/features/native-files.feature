@@ -48,7 +48,7 @@ Feature: Native files
     And they accept the assistant's proposal there
     And they check in the brief with "Everyone comes." for "Who comes."
     Then the file says "brief.docx changed after you checked it out, so your check-in is a proposal"
-    When they open the workspace's proposals
+    When they open the workspace's inbox
     Then the check-in is a proposal there, with its pages beside version 2's
 
   Scenario: A check-in whose answer never came is sent again, and makes nothing new

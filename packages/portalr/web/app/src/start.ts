@@ -1,0 +1,65 @@
+/**
+ * Start a chat by writing to the agent (portalr ADR-0080): its title is the first line, its first
+ * message what was written, and the page moves to it on success alone.
+ */
+
+import { useNavigate } from "@tanstack/react-router";
+import { useRef } from "react";
+import { alreadyMade, messageId } from "./posting";
+import { useStream } from "./workspace";
+
+export const newThreadId = () => `thr_${crypto.randomUUID().replaceAll("-", "")}`;
+
+/** A chat's title from what starts it: the first line, cut where a title would be too long. */
+const firstLine = (content: string) => {
+  const line = content.trim().split("\n", 1)[0]?.trim() ?? "";
+  return line.length > 80 ? `${line.slice(0, 79).trimEnd()}…` : line;
+};
+
+/** Go to a chat's page. */
+export function useToThread(tenant: string, workspace: string) {
+  const navigate = useNavigate();
+  return (thread: string) =>
+    navigate({
+      to: "/t/$tenant/w/$workspace/threads/$thread",
+      params: { tenant, workspace, thread },
+    });
+}
+
+/**
+ * What the composer sends to start a chat. The ids are fixed per draft, so the words, kept in the
+ * composer on any failure, sent again make nothing twice: a chat already made is gone on from, a
+ * message already posted is done.
+ */
+export function useStart(tenant: string, workspace: string) {
+  const stream = useStream();
+  const toThread = useToThread(tenant, workspace);
+  const attempt = useRef<{ content: string; thread: string; message: string } | null>(null);
+  return async (content: string) => {
+    const ids =
+      attempt.current?.content === content
+        ? attempt.current
+        : { content, thread: newThreadId(), message: messageId() };
+    attempt.current = ids;
+    const created = await stream.send({
+      type: "create_thread",
+      thread_id: ids.thread,
+      title: firstLine(content),
+    });
+    if (created.outcome !== "done" && !alreadyMade(created, "thread", ids.thread)) {
+      return created;
+    }
+    const posted = await stream.send({
+      type: "post_message",
+      thread_id: ids.thread,
+      message_id: ids.message,
+      content,
+    });
+    if (posted.outcome !== "done" && !alreadyMade(posted, "message", ids.message)) {
+      return posted;
+    }
+    attempt.current = null;
+    await toThread(ids.thread);
+    return { outcome: "done" as const };
+  };
+}

@@ -42,7 +42,7 @@ const button = cn(
 );
 
 /**
- * admin's frame (portalr ADR-0087: the app's is `AppShell`, a bar along the top). One header holds the mark, the switcher, the navigation
+ * admin's frame (the app's is `SideShell`, portalr ADR-0105). One header holds the mark, the switcher, the navigation
  * and the account: from 1024 pixels it is a rail on the paper, set apart by space alone (portalr ADR-0080), that stays as the page scrolls;
  * narrower, it is a bar of the mark, the switcher and the account, and Menu opens a drawer that
  * holds the switcher, the navigation and the account too, whose name is shown. While the drawer

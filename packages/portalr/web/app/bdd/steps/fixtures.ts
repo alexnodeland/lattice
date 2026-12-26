@@ -8,6 +8,9 @@
 import type { Page } from "@playwright/test";
 import { test as base, createBdd } from "playwright-bdd";
 
+/** Whether a scenario is tagged as a phone's: a narrow window, and a finger for a pointer. */
+const phone = (tags: string[]) => tags.includes("@phone");
+
 export const test = base.extend<{
   scenario: {
     note: string | null;
@@ -25,6 +28,10 @@ export const test = base.extend<{
     item: string | null;
   };
 }>({
+  viewport: async ({ $tags, viewport }, use) =>
+    use(phone($tags) ? { width: 390, height: 844 } : viewport),
+  hasTouch: async ({ $tags, hasTouch }, use) => use(phone($tags) || hasTouch),
+  isMobile: async ({ $tags, isMobile }, use) => use(phone($tags) || isMobile),
   // Playwright reads a fixture's dependencies from its first parameter, and Biome refuses an
   // empty pattern there: `page`, which every scenario has, stands in.
   scenario: async ({ page: _page }, use) => {

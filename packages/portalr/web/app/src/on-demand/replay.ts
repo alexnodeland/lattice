@@ -307,9 +307,9 @@ const PAGE = `main > ${ALLOWED}`;
  * blocked unless the page has marked itself `allow`, as a direct child of the content area,
  * `main` itself (portalr ADR-0087), so a page that says nothing, a new one, or a not-found page that echoes an
  * address, is not recorded, and a mark deeper in a page's content opens nothing. Besides: what a
- * page marks `block` (a thread, an artifact, and the cells of a list that name things), every
+ * page or the panel marks `block` (a thread, an artifact, and what lists things by name), every
  * frame (mini apps run in one), and every dialog: one holds who has access to a thread, and the
- * palette the workspace's titles. The app's frame has no drawer (portalr ADR-0087).
+ * palette the workspace's titles; in a narrow window the app's panel is one (portalr ADR-0105).
  */
 export const BLOCKED = [
   `main:not(:has(> ${ALLOWED}))`,

@@ -1,4 +1,5 @@
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { commands, page } from "vitest/browser";
 import { grown, keepWindow, WINDOW } from "./window";
 import { windowIsKept } from "./window-kept";
 
@@ -33,3 +34,31 @@ test("a frame that fits the window leaves it alone, and one that doesn't grows i
 
 test("the window keeps its size across two page.viewport calls, while the frame's follows them", () =>
   windowIsKept(WINDOW));
+
+/** Where the pointer last moved to in the frame, in the frame's own coordinates. */
+function lastPointer() {
+  const seen = { x: -1, y: -1 };
+  const note = (event: MouseEvent) => {
+    seen.x = event.clientX;
+    seen.y = event.clientY;
+  };
+  document.addEventListener("mousemove", note);
+  onTestFinished(() => document.removeEventListener("mousemove", note));
+  return seen;
+}
+
+test("pointerAway goes to the frame's far corner, not the window's", async () => {
+  onTestFinished(() => page.viewport(414, 896));
+  await page.viewport(500, 400);
+  const seen = lastPointer();
+  await commands.pointerAway();
+  await expect.poll(() => [seen.x, seen.y]).toEqual([499, 399]);
+});
+
+test("pointAt with nothing to point at lets go at the frame's far corner", async () => {
+  onTestFinished(() => page.viewport(414, 896));
+  await page.viewport(500, 400);
+  const seen = lastPointer();
+  await commands.pointAt("");
+  await expect.poll(() => [seen.x, seen.y]).toEqual([499, 399]);
+});

@@ -87,9 +87,10 @@ Then("they see the workspace's places", async ({ page }) => {
 
 /** Along the foot: at the window's bottom, whatever the page's length. */
 Then("the places are along the window's foot", async ({ page }) => {
-  const box = await page.getByRole("navigation", { name: "Places" }).boundingBox();
+  const places = page.getByRole("navigation", { name: "Places" });
   const height = page.viewportSize()?.height ?? 0;
-  expect(box?.y ?? 0).toBeGreaterThan(height - 100);
+  // Asked until it holds: while the page is being drawn, the places have no box to measure.
+  await expect.poll(async () => (await places.boundingBox())?.y ?? 0).toBeGreaterThan(height - 100);
 });
 
 Then("the chat has the window to itself, with its way back at the top", async ({ page }) => {

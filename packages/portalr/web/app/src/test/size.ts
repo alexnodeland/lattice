@@ -36,6 +36,7 @@ export const sized = (used: number, limits: Limits = limitsOf()): ThreadContext 
     used_tokens: used,
     window: { tokens: 32_000, source: "operator" },
   },
+  changed_tokens: 0,
   fraction_of_maximum: limits.context_max.value === null ? null : used / limits.context_max.value,
   limits,
 });

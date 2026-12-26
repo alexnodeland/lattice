@@ -45,9 +45,13 @@ def test_every_action_is_a_commands_gate_or_listed_with_its_reason() -> None:
     assert all(LISTED.values())
 
 
-def test_answering_a_deferred_call_and_the_focus_are_portalrs_alone() -> None:
+def test_what_only_a_person_does_is_portalrs_alone() -> None:
     hidden = {n for n, c in COMMANDS.items() if isinstance(c.exposure, NotExposed)}
-    assert hidden == {"artifactr.answer_deferred", "artifactr.set_focus"}
+    assert hidden == {
+        "artifactr.answer_deferred",
+        "artifactr.edit_summary",
+        "artifactr.set_focus",
+    }
     assert all(COMMANDS[n].surfaces == {"portalr"} for n in hidden)
 
 

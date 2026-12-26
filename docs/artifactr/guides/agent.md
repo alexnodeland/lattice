@@ -119,6 +119,34 @@ result = await runner.execute(workspace, CompactThread(thread_id, note="before t
 
 Keep it so in what you add. Instructions that change from one request to the next, such as the time or a count, make the model read the whole thread again: tell the agent in a message, with `ctx.enqueue(...)`, or let a tool return it.
 
+### Correcting a summary
+
+A summary may overreach, or miss what mattered. `EditSummary` takes lines out of it and adds a person's own, all in one change ([ADR-0117](../adr/0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md)):
+
+```python
+from artifactr.core import EditSummary
+
+thread = await workspace.thread(thread_id)
+compaction = thread.compaction
+result = await runner.execute(
+    workspace,
+    EditSummary(
+        thread_id=thread_id,
+        of=compaction.compaction_id,
+        takes_out=(compaction.lines[0].id,),
+        adds=("The launch is on Wednesday.",),
+    ),
+)
+```
+
+- **The agent reads what people added in a block of its own,** after the summary. It says that people in the chat wrote it, that it is right where the summary disagrees, and that it holds unless something later changes it. It stays through later compactions, until someone takes it out.
+- **Only a person may,** a `UserActor` whom `artifactr:compact_thread` allows. The thread's agent and a person's connected apps are refused, though both may have a thread compacted.
+- **A line with a quote is never reworded,** since the quote would no longer support it. Take it out and add your own.
+- **It names the version that was read.** If someone has changed the summary meanwhile, it is refused with `reason: not_in_effect`: read it again.
+- **What someone can't read, they can't take out.** A line that is hidden from them is `not_found`, and one of which they see the quote alone is refused with `reason: withheld`. Both stay as they are for the others.
+- **It erases nothing.** The version before is in the log, and the messages are in the chat.
+- **A provider's cache is lost once for each edit,** so send several changes together.
+
 ### How long a chat may get
 
 A chat has three limits: whether it is compacted by itself, at what percent of its maximum, and the most tokens it may use with each model ([ADR-0113](../adr/0113-a-chat-has-limits-of-its-own-else-its-starters-and-its-workspace-bounds-them.md)). The first two say when a chat is compacted with nobody asking ([below](#a-chat-that-compacts-by-itself)). A message that wouldn't fit under the third is refused ([below](#a-full-chat)).
@@ -185,7 +213,7 @@ except ThreadFull as full:
 
 - **`ways` has only what would work,** and what the sender's access allows, so you can make a button of each. `needed_tokens` is the least maximum that would hold the message. A model that holds more and a new chat are always ways out.
 - **Show its own `used_tokens`,** not the context read's, while you show the refusal. The context read adds what was said since the last request, notices too, and the refusal can't.
-- **When in doubt, the message goes through:** when no request has counted the chat, when another model did, when nobody knows the maximum, when the settings can't be read, and when someone has compacted the chat since it was counted.
+- **When in doubt, the message goes through:** when no request has counted the chat, when another model did, when nobody knows the maximum, when the settings can't be read, and when someone has compacted the chat since it was counted. An edit of the chat's summary isn't such a case: what it changed is known, and is counted in.
 - **Some messages are never refused:** a notice, one that joins a running turn, and one that answers a paused run.
 - **A maximum that somebody set never locks a chat.** Where even compacting couldn't bring the chat under it, or where the model has just been asked for a summary and wrote none that could be used, the message goes through, unless a shorter one would fit.
 - **Send it again under a new command id.** `Runner.execute` remembers a refusal under the old one. The message id may stay the same.

@@ -26,12 +26,13 @@ from pydantic import (
     Tag,
 )
 
-from artifactr.core.actors import Actor
+from artifactr.core.actors import Actor, UserActor
 from artifactr.core.commands import MessageKind, ProposedChange, ThreadMode
 from artifactr.core.feedback import FeedbackTarget
 from artifactr.core.ids import (
     ArtifactId,
     CompactionId,
+    LineId,
     MessageId,
     ProposalId,
     RunId,
@@ -134,7 +135,8 @@ application told the agent of the workspace)."""
 class SummaryLine(BaseModel):
     """One line of a summary: a statement, and the quote from the conversation it rests on.
 
-    A line is data and is never rewritten (ADR-0112). Someone from whom one of ``artifacts`` is
+    A line is data and is never rewritten (ADR-0112), though a person may take it out (ADR-0117).
+    Someone from whom one of ``artifacts`` is
     hidden doesn't read the line, and someone from whom one of ``read`` is hidden reads its quote
     alone: the model that wrote the statement had read it.
     """
@@ -158,6 +160,32 @@ class SummaryLine(BaseModel):
     faded: bool = False
     """Whether it is no longer sent to the model, since the lines had outgrown their share as a
     later compaction was made (ADR-0116). It stays here, for people."""
+
+    id: LineId = ""
+    """What a person names it by to take it out, which the model isn't sent; ``""`` for a line from
+    before lines had one, until the thread is compacted again."""
+
+    written_in: CompactionId | None = None
+    """The compaction it was written for, which each later one keeps; ``None`` as for ``id``."""
+
+
+class AddedLine(BaseModel):
+    """A line a person added to a summary, in their own words (ADR-0117).
+
+    It is kept apart from what a model wrote, stays through later compactions, and never fades.
+    Everyone in the thread reads it, as they read a message.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    id: LineId
+    text: str
+    by: UserActor
+    at: AwareDatetime
+
+
+SummaryChange = Literal["edited", "redone", "undone"]
+"""What a person did to a compaction to make this version of it (ADR-0117)."""
 
 
 class DroppedLine(BaseModel):
@@ -271,6 +299,21 @@ class ThreadCompacted(_Event):
 
     automatic: AutomaticCompaction | None = None
     """What it went by, where nobody asked for it; ``None`` where someone did."""
+
+    added: tuple[AddedLine, ...] = ()
+    """What people added to the summary in their own words, oldest first (ADR-0117)."""
+
+    change: SummaryChange | None = None
+    """What was done to ``made_from`` to make this version, or ``None`` for a compaction: a reader
+    that asks when a thread was compacted goes by it."""
+
+    made_from: CompactionId | None = None
+    """The version that was edited or written again, or the one an undo puts back: ``None`` where
+    that is the messages whole."""
+
+    told_under: CompactionId | None = None
+    """The compaction by whose id what the agent was told of an artifact is still its latest
+    (ADR-0110), where that isn't this one: an edit clears nothing, so nothing is told again."""
 
 
 class MessagePosted(_Event):

@@ -281,6 +281,44 @@ def test_a_run_that_began_before_a_compaction_and_ended_after_it_counts_as_after
     assert usage.estimated_tokens == 0
 
 
+def edited(before: int, after: int) -> ThreadCompacted:
+    change = {"change": "edited", "made_from": "cmp_1", "compaction_id": "cmp_2"}
+    return compacted(before, after).model_copy(update=change)
+
+
+def test_what_people_change_of_a_summary_is_counted_and_a_thread_is_no_less_known_for_it() -> None:
+    events = log(started("r1", model="local"), ended(step(9_000, 100)), edited(700, 1_900))
+    usage = thread_usage([*events, *log(edited(1_900, 1_600))])
+    assert (usage.compacted, usage.changed_tokens) == (False, 900)
+    assert (usage.measured_tokens, usage.estimated_tokens) == (9_100, 900)
+    context = thread_context(usage, model="local", window=WINDOW)
+    assert (context.counted_tokens, context.fill.used_tokens) == (10_000, 10_000)
+    assert thread_context(ThreadUsage(), model=None, window=WINDOW).counted_tokens is None
+
+
+def test_a_change_of_a_summary_makes_no_compaction_known_again_and_is_in_the_next_count() -> None:
+    begun = [*log(started("r1")), *log(ended(step(9_000, 0))), *log(compacted(6_000, 700))]
+    after = [*begun, *log(edited(700, 900))]
+    usage = thread_usage(after)
+    assert (usage.compacted, usage.changed_tokens) == (True, 200)
+    assert usage.estimated_tokens == -5_100
+    counted = [*after, *log(started("r2")), *log(ended(step(3_900, 0), run_id="r2"))]
+    usage = thread_usage(counted)
+    assert (usage.compacted, usage.changed_tokens) == (False, 0)
+    assert usage.measured_tokens == 3_900
+
+
+def test_a_change_made_while_a_run_was_under_way_is_taken_to_be_in_its_count() -> None:
+    usage = thread_usage(log(started("r1"), edited(700, 1_900), ended(step(5_000, 0))))
+    assert (usage.compacted, usage.changed_tokens, usage.estimated_tokens) == (False, 0, 0)
+
+
+def test_what_people_add_to_a_summary_counts_towards_when_it_is_due() -> None:
+    context = _full(7_000)
+    assert compaction_due(context, message=900) is None
+    assert compaction_due(context.model_copy(update={"changed_tokens": 200}), message=900)
+
+
 def test_with_no_request_counted_the_last_compactions_estimate_is_all_that_is_known() -> None:
     events = log(compacted(9_000, 700), said("between"), compacted(710, 300), said("after"))
     usage = thread_usage(events)

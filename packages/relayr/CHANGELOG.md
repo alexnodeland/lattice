@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0](https://github.com/alexnodeland/lattice/compare/relayr-v0.11.0...relayr-v0.12.0) (2026-12-26)
+
+
+### Features
+
+* **artifactr:** a turn that reaches its limit of requests stops, keeps its work, and says so ([#1883](https://github.com/alexnodeland/lattice/issues/1883)) ([daa017f](https://github.com/alexnodeland/lattice/commit/daa017ff06d080489667bd9c39171e85f2422586))
+
 ## [0.11.0](https://github.com/alexnodeland/lattice/compare/relayr-v0.10.1...relayr-v0.11.0) (2026-12-26)
 
 

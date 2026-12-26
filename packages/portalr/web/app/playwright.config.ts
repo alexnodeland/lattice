@@ -12,6 +12,9 @@ const testDir = defineBddConfig({
 export default defineConfig({
   testDir,
   forbidOnly: true,
+  // As CI has: they all share one application, so more of them take as long, and on a machine
+  // with many cores the first pages wait past their time.
+  workers: 2,
   reporter: [["list"]],
   use: {
     baseURL: new URL("/portalr/app/", process.env.PORTALR_APP_URL ?? "http://localhost:8000").href,

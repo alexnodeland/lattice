@@ -101,6 +101,24 @@ Feature: Chats
     Then the summary has "It moved to Wednesday" under "Added by people"
     And the summary has "Plan the launch for Tuesday" under "What people want"
 
+  Scenario: Correcting what the agent reads of a compacted chat, and undoing it
+    When they start the chat "Undone"
+    And they post "Plan the launch for Tuesday"
+    Then the assistant says "You said: Plan the launch for Tuesday"
+    When they post "hello"
+    Then the assistant says "You said: hello"
+    When they post "hello again"
+    Then the assistant says "You said: hello again"
+    When they enter "/compact"
+    And they open what the agent reads of the older messages
+    And they take out "Plan the launch for Tuesday" and add "It moved to Wednesday"
+    Then the summary has "It moved to Wednesday" under "Added by people"
+    And the summary has no "Plan the launch for Tuesday"
+    When they undo the last change
+    Then the summary has "Plan the launch for Tuesday" under "What people want"
+    When they undo the compaction
+    Then the chat says "A compaction was undone here"
+
   Scenario: Sending a line that only looks like a command
     When they start the chat "Paths"
     And they enter "/etc/hosts is wrong"

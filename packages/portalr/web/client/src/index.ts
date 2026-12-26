@@ -29,7 +29,7 @@ export {
   refusal,
   type SettingValue,
 } from "./commands";
-export { WAYS, type Way } from "./compacting";
+export { ADDED_LINES, addedTokens, WAYS, type Way } from "./compacting";
 export {
   type Answered,
   answerConsent,

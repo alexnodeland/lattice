@@ -88,15 +88,27 @@ test("a thread keeps where each compaction was, and whether it summarized, and n
   const line = { section: "goal", text: "Launch", quote: "Launch it", origin: "person" };
   const state = replay({ type: "thread_created", thread_id: "thr_1", title: "Launch" });
   const once = apply(state, envelope({ ...compacted, summarizes_to: null }, 7));
-  const twice = apply(once, envelope({ ...compacted, summarizes_to: "r2", lines: [line] }, 9));
+  const again = { ...compacted, compaction_id: "cmp_2", summarizes_to: "r2", lines: [line] };
+  const twice = apply(once, envelope(again, 9));
+  const made = { undone: false, undid: null };
   expect(twice.threads.thr_1?.compactions).toEqual([
-    { seq: 7, read: 7, summarized: false },
-    { seq: 9, read: 9, summarized: true },
+    {
+      ...made,
+      id: "cmp_1",
+      seq: 7,
+      read: 7,
+      summarized: false,
+      undo: { what: "compaction", to: null },
+    },
+    {
+      ...{ ...made, id: "cmp_2", seq: 9, read: 9, summarized: true },
+      undo: { what: "compaction", to: { id: "cmp_1", read: 7 } },
+    },
   ]);
 });
 
 /** A thread that is compacted at 3 and at 5, and then changed, from 7 on, as each of these says. */
-function changed(...changes: [id: string, change: string, made_from: string | null][]) {
+function changed(...changes: [id: string, change: string | null, made_from: string | null][]) {
   const made = { type: "thread_compacted", thread_id: "thr_1" };
   const events = [
     { ...made, compaction_id: "cmp_a", summarizes_to: null },
@@ -112,31 +124,79 @@ function changed(...changes: [id: string, change: string, made_from: string | nu
   ).threads.thr_1?.compactions;
 }
 
-const FIRST = { seq: 3, read: 3, summarized: false };
+const A = { id: "cmp_a", read: 3 };
+const B = { id: "cmp_b", read: 5 };
+const FIRST = {
+  ...{ ...A, seq: 3, summarized: false, undone: false, undid: null },
+  undo: { what: "compaction", to: null },
+};
+const SECOND = {
+  ...{ ...B, seq: 5, summarized: true, undone: false, undid: null },
+  undo: { what: "compaction", to: A },
+};
 
 test("a change of what a compaction says is no compaction, and is read where that one stands", () => {
-  const edited = { seq: 5, read: 7, summarized: true };
+  const edited = { ...SECOND, id: "cmp_c", read: 7, undo: { what: "change", to: B } };
   expect(changed(["cmp_c", "edited", "cmp_b"])).toEqual([FIRST, edited]);
   expect(changed(["cmp_c", "edited", "cmp_b"], ["cmp_d", "redone", "cmp_c"])).toEqual([
     FIRST,
-    { ...edited, read: 9 },
+    { ...edited, id: "cmp_d", read: 9, undo: { what: "change", to: { id: "cmp_c", read: 7 } } },
   ]);
 });
 
-test("an undo puts a version back with what stood before it, and is undone in the same way", () => {
-  expect(changed(["cmp_c", "undone", "cmp_a"])).toEqual([{ ...FIRST, read: 7 }]);
-  expect(changed(["cmp_c", "undone", null])).toEqual([]);
+test("undoing a change puts back the version it was made of, whose own last step is undone next", () => {
+  expect(changed(["cmp_c", "edited", "cmp_b"], ["cmp_d", "undone", "cmp_b"])).toEqual([
+    FIRST,
+    { ...SECOND, id: "cmp_d", read: 9, undid: { id: "cmp_c", read: 7 } },
+  ]);
+});
+
+test("an undone compaction stays where it was, with the one before it in effect, until it is put back", () => {
+  const undone = { ...SECOND, id: "cmp_c", undone: true, undo: null, undid: B };
+  expect(changed(["cmp_c", "undone", "cmp_a"])).toEqual([
+    { ...FIRST, id: "cmp_c", read: 7 },
+    undone,
+  ]);
+  expect(changed(["cmp_c", "undone", "cmp_a"], ["cmp_d", "undone", "cmp_b"])).toEqual([
+    FIRST,
+    { ...SECOND, id: "cmp_d", read: 9 },
+  ]);
+  // To the messages whole: neither is in effect, and only the last can be put back from here.
+  expect(changed(["cmp_c", "undone", null])).toEqual([undone]);
   expect(changed(["cmp_c", "undone", null], ["cmp_d", "undone", "cmp_b"])).toEqual([
     FIRST,
-    { seq: 5, read: 9, summarized: true },
+    { ...SECOND, id: "cmp_d", read: 9 },
   ]);
 });
 
-test("a change of a version that isn't known is one of what stands last", () => {
-  expect(changed(["cmp_c", "edited", "cmp_x"])).toEqual([
-    FIRST,
-    { seq: 5, read: 7, summarized: true },
+test("an undone compaction is gone once the thread is compacted again, or what stands is changed", () => {
+  const third = { ...SECOND, id: "cmp_d", seq: 9, read: 9 };
+  expect(changed(["cmp_c", "undone", null], ["cmp_d", null, null])).toEqual([
+    { ...third, undo: { what: "compaction", to: null } },
   ]);
+  expect(changed(["cmp_c", "undone", "cmp_a"], ["cmp_d", "edited", "cmp_c"])).toEqual([
+    {
+      ...{ ...FIRST, id: "cmp_d", read: 9, summarized: true },
+      undo: { what: "change", to: { id: "cmp_c", read: 7 } },
+    },
+  ]);
+});
+
+test("a change of a version that isn't known is one of what stands last, and isn't undone from here", () => {
+  const change = { ...SECOND, id: "cmp_c", read: 7, undo: null };
+  expect(changed(["cmp_c", "edited", "cmp_x"])).toEqual([FIRST, change]);
+  expect(changed(["cmp_c", "undone", "cmp_x"])).toEqual([
+    FIRST,
+    { ...change, summarized: false, undid: B },
+  ]);
+});
+
+test("an undo of what the store never saw leaves no line", () => {
+  const { threads } = replay({
+    ...{ type: "thread_compacted", thread_id: "thr_1", compaction_id: "cmp_c" },
+    ...{ change: "undone", made_from: null },
+  });
+  expect(threads.thr_1?.compactions).toEqual([]);
 });
 
 test("a run streams its text until its message is posted, and keeps its status", () => {

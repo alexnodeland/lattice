@@ -291,7 +291,9 @@ test("changed by someone, it is the same line, and opens to what the agent reads
   const dialog = await show();
   await expect
     .element(dialog.getByRole("region", { name: "Added by people" }))
-    .toHaveTextContent("Added by peopleThe launch is on Wednesday.BobAsk Dana first.You");
+    .toHaveTextContent(
+      "Added by peopleThe launch is on Wednesday.BobAsk Dana first.YouAbout 14 tokens of each request",
+    );
   expect(dialog.getByText("The launch is moved to Tuesday.").elements()).toEqual([]);
   expect(asked[0]?.get("after_seq")).toBe("4");
   await dialog.getByRole("button", { name: "How it was made" }).click();

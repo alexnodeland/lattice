@@ -14,3 +14,21 @@ export const WAYS: Readonly<Record<Way, string>> = {
   fade: "Fading with age",
   words: "Nothing summarized",
 };
+
+/**
+ * What people may add to a chat's summary (artifactr ADR-0117): how many lines in all, and how
+ * many characters each. The server holds them to it, and a test holds these to the server.
+ */
+export const ADDED_LINES = { most: 20, longest: 400 } as const;
+
+/** The bytes of text the server counts as a token where no model has counted them. */
+const BYTES_PER_TOKEN = 3.6;
+
+/** About how many tokens those lines take, as the agent is sent them: one a line, after a dash. */
+export const addedTokens = (texts: readonly string[]): number => {
+  const bytes = texts.reduce(
+    (sum, text) => sum + new TextEncoder().encode(`- ${text}\n`).length,
+    0,
+  );
+  return Math.ceil(bytes / BYTES_PER_TOKEN);
+};

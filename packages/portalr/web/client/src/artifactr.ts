@@ -35,14 +35,31 @@ export interface Message {
   readonly model?: string;
 }
 
+/** One version of what a thread's agent reads: its id, and the `seq` of the event that has it. */
+export interface Version {
+  readonly id: v1.CompactionId;
+  readonly read: number;
+}
+
 /** Where a thread was compacted: what it says is read when someone asks, as they may see it then. */
 export interface Compacted {
   /** Its place in the log, which a change of what it says leaves it at (artifactr ADR-0117). */
   readonly seq: number;
+  /** The version in effect, by whose id it is changed or undone. */
+  readonly id: v1.CompactionId;
   /** The `seq` of the event that has what it says now: its own, or its last change's. */
   readonly read: number;
   /** Whether a summary stands in for its older messages, or only old tool results are left out. */
   readonly summarized: boolean;
+  /**
+   * Whether it was undone: the agent reads by the one before it, or the messages whole. What it
+   * said is still read at `read`, until the thread is compacted or changed again.
+   */
+  readonly undone: boolean;
+  /** What undoing its last step puts back, with null for the messages whole, where it is known. */
+  readonly undo: { readonly what: "compaction" | "change"; readonly to: Version | null } | null;
+  /** The version that an undo replaced: putting it back undoes the undo. */
+  readonly undid: Version | null;
 }
 
 export interface Thread {
@@ -270,25 +287,43 @@ function thread(state: Workspace, id: v1.ThreadId): Thread {
   );
 }
 
+const inEffect = (compactions: readonly Compacted[]) => compactions.filter((each) => !each.undone);
+
 /**
  * A thread's compactions once one more version of them took effect. One that changes another
  * stands where that one does: it is no compaction of its own, and what came after the version an
- * undo puts back is undone too. An undo that puts none back leaves the messages whole.
+ * undo puts back is undone too. The one that was in effect then stays, as `undone`, so that it can
+ * be put back from where it was.
  */
 function compactedBy(
   { compactions, versions }: Thread,
-  event: v1.ThreadCompacted,
+  { compaction_id: id, change, made_from: made, summarizes_to }: v1.ThreadCompacted,
   seq: number,
 ): readonly Compacted[] {
-  const version = { seq, read: seq, summarized: event.summarizes_to != null };
-  if (event.change == null) {
-    return [...compactions, version];
+  const standing = inEffect(compactions);
+  const last = standing.at(-1);
+  const was = last ? { id: last.id, read: last.read } : null;
+  const version = { id, read: seq, summarized: summarizes_to != null, undone: false, undid: null };
+  if (change == null) {
+    return [...standing, { ...version, seq, undo: { what: "compaction", to: was } }];
   }
-  if (event.made_from == null) {
-    return [];
+  const from = made == null ? [] : inEffect(versions[made] ?? compactions);
+  const base = from.at(-1);
+  // Of a version the store never saw, what came before isn't known, and no undo is offered.
+  const known = made != null && versions[made] ? base : undefined;
+  const at = { ...version, seq: base?.seq ?? seq };
+  if (change !== "undone") {
+    const to = known && made != null ? { id: made, read: known.read } : null;
+    return [...from.slice(0, -1), { ...at, undo: to && { what: "change", to } }];
   }
-  const from = versions[event.made_from] ?? compactions;
-  return [...from.slice(0, -1), { ...version, seq: from.at(-1)?.seq ?? seq }];
+  const back = { ...at, undo: known?.undo ?? null };
+  if (last && last.seq === base?.seq) {
+    return [...from.slice(0, -1), { ...back, undid: was }];
+  }
+  const kept = base ? [...from.slice(0, -1), back] : [];
+  return !last || from.some((each) => each.seq === last.seq)
+    ? kept
+    : [...kept, { ...last, id, undone: true, undo: null, undid: was }];
 }
 
 function withThread(state: Workspace, id: v1.ThreadId, change: Partial<Thread>): Workspace {

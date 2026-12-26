@@ -1,6 +1,6 @@
 # ADR-0117: A chat says where it was compacted, and opens what its agent reads there
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0118](0118-a-person-changes-what-the-agent-reads-where-they-read-it-and-an-undo-says-what-goes-with-it.md)
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 **Implements:** the line and the summary of [RFC-0018](../../rfcs/0018-long-chats-compaction-summaries-people-can-edit-and-search-over-everything-said.md#what-people-see) ([#1423](https://github.com/alexnodeland/lattice/issues/1423)), without changing one

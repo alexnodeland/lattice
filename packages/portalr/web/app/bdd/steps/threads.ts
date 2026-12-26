@@ -131,7 +131,7 @@ When("they open what the agent reads of the older messages", async ({ page }) =>
     .click();
 });
 
-/** By its command: the page doesn't offer it yet. The chat's page hears of it as of anyone's. */
+/** By its command, as someone else would: the chat's page hears of it as of anyone's. */
 When("they add {string} to its summary from elsewhere", async ({ page, request }, line: string) => {
   const older = page.getByRole("button", { name: "Older messages are summarized for the agent" });
   await expect(older).toBeVisible();
@@ -158,6 +158,30 @@ When("they add {string} to its summary from elsewhere", async ({ page, request }
 
 Then("the summary has {string} under {string}", async ({ page }, words: string, part: string) => {
   await expect(summary(page).getByRole("region", { name: part })).toContainText(words);
+});
+
+When("they take out {string} and add {string}", async ({ page }, words: string, line: string) => {
+  const window = summary(page);
+  await window.getByRole("button", { name: "Change the summary" }).click();
+  await window.getByRole("button", { name: `Take out ${words}` }).click();
+  await window.getByRole("textbox", { name: "Add a line in your own words" }).fill(line);
+  await window.getByRole("button", { name: "Save" }).click();
+});
+
+Then("the summary has no {string}", async ({ page }, words: string) => {
+  await expect(summary(page).getByText(words)).toHaveCount(0);
+});
+
+When(/^they undo the (last change|compaction)$/, async ({ page }, what: string) => {
+  await summary(page)
+    .getByRole("button", { name: `Undo the ${what}` })
+    .click();
+  await summary(page).getByRole("button", { name: "Undo", exact: true }).click();
+});
+
+Then("the chat says {string}", async ({ page }, words: string) => {
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("log", { name: "Messages" }).getByText(words)).toBeVisible();
 });
 
 Then("it was made with the note {string}", async ({ page }, note: string) => {

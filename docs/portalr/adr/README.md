@@ -122,6 +122,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0114](0114-an-admin-page-opens-on-what-it-is-about.md) | An admin page opens on what it is about | Accepted, amended by 0115 |
 | [0115](0115-a-setting-is-a-line-that-says-what-applies-and-opens-to-change-it.md) | A setting is a line that says what applies, and opens to change it | Accepted |
 | [0116](0116-the-message-box-runs-a-line-that-is-a-command.md) | The message box runs a line that is a command, and sends every other | Accepted |
-| [0117](0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md) | A chat says where it was compacted, and opens what its agent reads there | Accepted |
+| [0117](0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md) | A chat says where it was compacted, and opens what its agent reads there | Accepted, amended by 0118 |
+| [0118](0118-a-person-changes-what-the-agent-reads-where-they-read-it-and-an-undo-says-what-goes-with-it.md) | A person changes what the agent reads where they read it, and an undo says what goes with it | Proposed |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

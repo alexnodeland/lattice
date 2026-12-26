@@ -47,6 +47,8 @@ Everything said in a chat is sent to the model with each message, up to a maximu
 - **As it comes near,** a line over the message box says how many tokens are left. When it is due, it is compacted before the next answer.
 - **Compact now** does it at once. It may take a minute, and the line says how it went.
 - **A line in the chat** shows where it was compacted ([ADR-0117](../adr/0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md)). Press it to read what the agent reads in place of the older messages, each line with the words it rests on. **How it was made**, at its end, says when, by whom, and about how many tokens the messages took before and after.
+- **Correct what the agent reads** there, if you may compact the chat ([ADR-0118](../adr/0118-a-person-changes-what-the-agent-reads-where-they-read-it-and-an-undo-says-what-goes-with-it.md)). **Change the summary** lets you take lines out and add up to 20 of your own, and says about how many tokens yours take. The agent goes by them where the summary says otherwise, and everyone in the chat sees them. The messages stay as they are.
+- **Undo the compaction,** or the last change to the summary, in the same place. The agent then reads what it read before, and you can put back what you undid. If the chat is so full that it would be compacted again at once, one button stops it from compacting by itself and undoes.
 - **Blue** means there is room, or that room is about to be made. **Orange** means that little is left and nothing makes any, and the words say so too.
 
 **Change limits** is for everyone in the chat ([ADR-0107](../adr/0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md)):

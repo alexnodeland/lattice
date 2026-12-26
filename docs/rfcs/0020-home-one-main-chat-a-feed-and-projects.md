@@ -235,7 +235,7 @@ Each step is of use on its own, and the settings that keep a chat private and a 
 
 ## Tracking
 
-- [ ] `turn-requests`: a turn has a limit, and keeps its work when it reaches it ([#1752](https://github.com/alexnodeland/lattice/issues/1752)).
+- [x] `turn-requests`: a turn has a limit, and keeps its work when it reaches it ([#1752](https://github.com/alexnodeland/lattice/issues/1752); [#1883](https://github.com/alexnodeland/lattice/pull/1883), artifactr ADR-0119).
 - [ ] An ADR in artifactr's series, and one in grantr's amending ADR-0003: a chat or a file can be private to one person. Who is asking, and how far a read looked, in storage's port; `private_to`; the policy; keepers; the test that reads as somebody else.
 - [ ] Traces, evaluation, feedback and approvals of a private chat.
 - [ ] Sharing a private file or side chat, with the switch for all that the chat used.

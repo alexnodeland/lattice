@@ -71,6 +71,8 @@ Feature: Chats
     When they start the chat "Whole"
     And they have it compacted with "Nothing summarized"
     Then its limits say it is compacted with "Nothing summarized"
+    When they have the newest 25 percent stay as it is
+    Then its limits say that the newest 25 percent stays
 
   Scenario: Reading what the agent reads of a compacted chat
     When they start the chat "Compacted"

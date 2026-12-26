@@ -59,7 +59,7 @@ export const proposed = (seq: number, id: string, artifact = "art_note") =>
     },
   });
 export const rejected = (seq: number, id: string) =>
-  at(seq, { type: "proposal_rejected", proposal_id: id, reason: null });
+  at(seq, { type: "proposal_resolved", proposal_id: id, status: "rejected", reason: null });
 
 export const FLAGS = "/grantr/v1/tenants/acme/workspaces/notes/enabled-integrations";
 /** A server that allows everything and has one note, for pages that read little more than the log. */

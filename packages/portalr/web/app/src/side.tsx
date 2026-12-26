@@ -68,6 +68,24 @@ export const NewChat = (params: Place) => (
   <IconButton label="New chat" icon={glyphs.compose} render={newChat(params)} />
 );
 
+/**
+ * What waits for the reader, where no place shows it: the way to the Inbox, with how many, while
+ * the panel is folded away and on a phone's chat; nothing where none wait.
+ */
+export function Waiting(params: Place) {
+  const waiting = waitingIn(useWorkspace().state);
+  return (
+    waiting > 0 && (
+      <IconButton
+        label="Inbox"
+        icon={glyphs.inbox}
+        count={waiting}
+        render={<Link to="/t/$tenant/w/$workspace/inbox" params={params} />}
+      />
+    )
+  );
+}
+
 const PLACES: readonly {
   readonly to:
     | "/t/$tenant/w/$workspace"

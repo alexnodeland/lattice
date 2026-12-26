@@ -3,7 +3,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { AppAccount } from "../../../../../analytics";
 import { SearchButton, SearchPalette } from "../../../../../search";
-import { ChatsAtHand, NewChat, Places } from "../../../../../side";
+import { ChatsAtHand, NewChat, Places, Waiting } from "../../../../../side";
 import { WorkspaceAddons, WorkspaceStreams } from "../../../../../workspace";
 
 /**
@@ -68,7 +68,12 @@ function Workspace() {
         <SideShell
           switcher={switcher}
           search={<SearchButton />}
-          start={<NewChat {...params} />}
+          start={
+            <>
+              <NewChat {...params} />
+              <Waiting {...params} />
+            </>
+          }
           places={<Places {...params} />}
           lists={<ChatsAtHand {...params} />}
           account={<AppAccount />}
@@ -84,7 +89,12 @@ function Workspace() {
                         render={<Link to="/t/$tenant/w/$workspace/chats" params={params} />}
                       />
                     ),
-                    end: <SearchButton docked />,
+                    end: (
+                      <>
+                        <Waiting {...params} />
+                        <SearchButton docked />
+                      </>
+                    ),
                   }
                 : null
           }

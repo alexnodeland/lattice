@@ -280,7 +280,11 @@ class Portal:
 {%- if use_artifactr %}
 
     async def _offered(self, tenant_id: str, workspace_id: str) -> list[OfferedModel]:
-        """The models a workspace allows, as the runner's check reads them, for the picker."""
+        """The models a workspace allows, as the runner's check reads them, for the picker.
+
+        Each says how much it reads at once, as the chat's size does: a gateway that can't be
+        asked leaves that unsaid, and the models are offered all the same.
+        """
         assert self._models is not None, "listed only with models"
         allowed = await self._models.allowed(self.grants, tenant_id, workspace_id)
         return [
@@ -290,6 +294,7 @@ class Portal:
                 family=model.family,
                 local=model.local,
                 reasoning=model.reasoning,
+                window=(await self._models.window(model.id)).tokens,
             )
             for model in allowed
         ]

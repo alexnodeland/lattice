@@ -899,7 +899,7 @@ def test_the_composer_lists_the_models_a_turn_may_use_from_the_same_settings(
 ) -> None:
     """The portal's list and the runner's check read one ``models:allowed``: narrowed for acme,
     a model it leaves out is neither listed nor used, and a message naming it gets a notice."""
-    deep = ModelInfo(id="deep", label="Deep", family="anthropic", reasoning=True)
+    deep = ModelInfo(id="deep", label="Deep", family="anthropic", reasoning=True, context=200_000)
     named = with_portal(ui_dir=str(ui))
     gateway = replace(
         named.gateway, models=(*ALWAYS, deep), allowed_models=("default", "fast", "deep")
@@ -917,7 +917,9 @@ def test_the_composer_lists_the_models_a_turn_may_use_from_the_same_settings(
             "family": "anthropic",
             "local": False,
             "reasoning": True,
+            "window": 200_000,
         }
+        assert offered[1]["window"] is None, "nobody says: unknown, and never guessed"
         alice = User(id="alice")
         in_thread(grants.set_setting(TENANT, "models:allowed", ["default", "fast"], by=alice))
         offered = client.get("/portalr/v1/models", params=listed).json()["models"]

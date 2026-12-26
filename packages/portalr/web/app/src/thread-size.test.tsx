@@ -20,8 +20,8 @@ const LOG = [
   at(2, { type: "message_posted", thread_id: "thr_1", message_id: "m1", content: "Plan it" }),
 ];
 const MODELS = [
-  { id: "default", label: "Default", family: "", local: false, reasoning: false },
-  { id: "deep", label: "Deep", family: "anthropic", local: false, reasoning: true },
+  { id: "default", label: "Default", family: "", local: false, reasoning: false, window: null },
+  { id: "deep", label: "Deep", family: "anthropic", local: false, reasoning: true, window: null },
 ];
 const CONTEXT = "/artifactr/v1/workspaces/notes/threads/thr_1/context";
 const COMPACTED = { type: "thread_compacted", thread_id: "thr_1", compaction_id: "cmp_1" };

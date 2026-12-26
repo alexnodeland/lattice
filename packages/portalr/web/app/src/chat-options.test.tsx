@@ -9,9 +9,9 @@ import { AnsweredBy, about, ChatOptions, type Showing } from "./chat-options";
 import { limitsOf, sized } from "./test/size";
 
 const MODELS: readonly OfferedModel[] = [
-  { id: "default", label: "Default", family: "", local: false, reasoning: false },
-  { id: "fast", label: "Fast", family: "", local: false, reasoning: false },
-  { id: "deep", label: "Deep", family: "anthropic", local: false, reasoning: true },
+  { id: "default", label: "Default", family: "", local: false, reasoning: false, window: null },
+  { id: "fast", label: "Fast", family: "", local: false, reasoning: false, window: null },
+  { id: "deep", label: "Deep", family: "anthropic", local: false, reasoning: true, window: null },
 ];
 
 /** An API whose models' read answers `listed`, or refuses; and what it was asked. */
@@ -312,13 +312,18 @@ test("a panel that grows past the room over the box stays there, and scrolls", a
 });
 
 test("a model's line says what is known of it, and nothing where nothing is", () => {
-  const model = { id: "other", label: "Other", family: "x", local: false, reasoning: false };
+  const known = { label: "Other", family: "x", local: false, reasoning: false, window: null };
+  const model = { id: "other", ...known };
   expect(about(model)).toBeUndefined();
-  expect(about({ ...model, id: "fast" })).toBe("Small and quick");
+  expect(about({ ...model, id: "fast" })).toBe("Small and quick.");
   expect(about({ ...model, id: DEFAULT, local: true })).toBe(
-    "The workspace's default, runs locally",
+    "The workspace's default, runs locally.",
   );
-  expect(about({ ...model, reasoning: true })).toBe("Thinks before it answers");
+  expect(about({ ...model, reasoning: true })).toBe("Thinks before it answers.");
+  expect(about({ ...model, window: 128_000 })).toBe("Reads up to 128,000 tokens.");
+  expect(about({ ...model, id: "fast", window: 32_000 })).toBe(
+    "Small and quick. Reads up to 32,000 tokens.",
+  );
 });
 
 const run = (asked?: string, model?: string, usage: object | null = { model: "claude-sonnet" }) =>

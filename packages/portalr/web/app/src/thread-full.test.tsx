@@ -25,8 +25,8 @@ const FULL = {
 };
 
 const MODELS = [
-  { id: "default", label: "Default", family: "", local: false, reasoning: false },
-  { id: "deep", label: "Deep", family: "anthropic", local: false, reasoning: true },
+  { id: "default", label: "Default", family: "", local: false, reasoning: false, window: null },
+  { id: "deep", label: "Deep", family: "anthropic", local: false, reasoning: true, window: null },
 ];
 
 const serve: Serve = async (request, path) => {

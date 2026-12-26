@@ -20,7 +20,7 @@ afterEach(() => {
 const MODELS = {
   models: [
     { id: "default", label: "Default" },
-    { id: "fast", label: "Fast" },
+    { id: "fast", label: "Fast", window: 32_000 },
     { id: "other", label: "Other", family: "Not a description" },
   ],
 };
@@ -103,7 +103,7 @@ test("a model chosen is said by the control and sent with the next message", asy
   await expect.element(models.getByRole("radio", { name: "Default" })).toBeChecked();
   await expect
     .element(models.getByRole("radio", { name: "Fast" }))
-    .toHaveAccessibleDescription("Small and quick");
+    .toHaveAccessibleDescription("Small and quick. Reads up to 32,000 tokens.");
   // What isn't known is not said: no line from a family.
   expect(sheet.element().textContent).not.toContain("Not a description");
   await models.getByRole("radio", { name: "Fast" }).click();

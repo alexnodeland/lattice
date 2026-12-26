@@ -143,6 +143,7 @@ export {
 export { Row, RowLink, Rows } from "./rows";
 export { FiredContext, firedOf, RulePipeline, rule } from "./rule";
 export { RunFailed } from "./run-failed";
+export { RunLimited } from "./run-limited";
 export { RuleRunStatus, RunList, type RunParts } from "./run-list";
 export { safeHref } from "./safe-href";
 export { SchemaForm } from "./schema-form";

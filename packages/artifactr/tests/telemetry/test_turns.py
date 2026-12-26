@@ -14,7 +14,7 @@ from pydantic_ai import Agent, DeferredToolRequests, FunctionToolset, RunContext
 from pydantic_ai.capabilities import Instrumentation
 from pydantic_ai.models.instrumented import InstrumentationSettings
 
-from artifactr.agent import ArtifactWorkspace, Runner, Session
+from artifactr.agent import ArtifactWorkspace, Runner, Session, TurnRequestsReached
 from artifactr.core import AnswerDeferred, Thread, UserActor
 from artifactr.telemetry.attributes import (
     ACTOR_KIND,
@@ -25,15 +25,19 @@ from artifactr.telemetry.attributes import (
     GEN_AI_WORKFLOW_NAME,
     LANGFUSE_OBSERVATION_TYPE,
     RUN_ID,
+    RUN_REASON,
+    RUN_STATUS,
     SESSION_ID,
     TENANT_ID,
     THREAD_ID,
     TURN_OUTCOME,
+    TURN_REASON,
     TURN_TRIGGER,
     USER_ID,
     WORKSPACE_ID,
 )
-from artifactr.workspace import InMemoryStorage, Workspace, Workspaces
+from artifactr.workspace import InMemoryStorage, Limits, Workspace, Workspaces
+from lattice_core.settings import TURN_REQUESTS, SettingsDefaults
 from tests.agent.conftest import Gate, HeldStorage, Script, ask, call, in_words, say, started
 from tests.artifact_types import Checklist, Note
 from tests.telemetry.conftest import Recorder, attributes, trace_id
@@ -327,3 +331,37 @@ async def test_a_turn_context_is_entered_inside_the_turns_span(
     )
     await started(await runner.send(ws, thread.id, "Hi")).wait()
     assert entered == [("invoke_workflow turn", thread.id)]
+
+
+async def test_a_turn_that_reaches_its_limit_is_stopped_for_that_reason_and_is_no_error(
+    recorder: Recorder, gate: Gate
+) -> None:
+    limits = Limits(SettingsDefaults(operator={TURN_REQUESTS: 2}))
+    ws = await Workspaces(InMemoryStorage(), limits=limits, **recorder.providers).open(
+        "t1", "w1", actor=ALICE
+    )
+    thread = await ws.create_thread("Launch")
+    tools = FunctionToolset[Session[Gate]]()
+
+    @tools.tool_plain
+    def ping() -> str:
+        """Answer."""
+        return "pong"
+
+    script = Script(call("ping", "c1"), call("ping", "c2"), say("Unreached."))
+    runner = Runner(traced(script, recorder, tools=[tools]), app=gate, **recorder.providers)
+    handle = started(await runner.send(ws, thread.id, "Ping"))
+    with pytest.raises(TurnRequestsReached):
+        await handle.wait()
+
+    turn = recorder.span("invoke_workflow turn")
+    assert (attributes(turn)[TURN_OUTCOME], attributes(turn)[TURN_REASON]) == (
+        "stopped",
+        "turn_requests",
+    )
+    assert turn.status.status_code == StatusCode.UNSET, "a limit is no error: no alert"
+    assert ERROR_TYPE not in attributes(turn)
+    assert recorder.total("artifactr.turns", {TURN_OUTCOME: "stopped"}) == 1
+    assert recorder.total("artifactr.turns", {TURN_OUTCOME: "failed"}) == 0
+    ended = {RUN_STATUS: "stopped", RUN_REASON: "turn_requests"}
+    assert recorder.total("artifactr.runs", ended) == 1

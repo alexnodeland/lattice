@@ -115,6 +115,9 @@ class TurnEnded(ArtifactrEvent, name="turn_ended"):
     usage: RunUsage | None = None
     error: str | None = None
     reason: str | None = None
+    limit: int | None = None
+    """For a `stopped` turn whose `reason` is `turn_requests`, the limit of requests to the model
+    it reached; its work is kept."""
 
 
 class FeedbackGiven(ArtifactrEvent, name="feedback_given"):

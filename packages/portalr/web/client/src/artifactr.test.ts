@@ -308,6 +308,7 @@ test("a run streams its text until its message is posted, and keeps its status",
     ended: 5,
     error: null,
     reason: null,
+    limit: null,
     prompt: [],
     actsFor: null,
     questions: [],
@@ -669,6 +670,29 @@ test("a run pauses on its requests, and resumes when every one is answered", () 
     envelope({ type: "run_paused", run_id: "run_2", thread_id: "thr_1", requests: [ask] }, 5),
   );
   expect(again.runs.run_2).toMatchObject({ status: "paused", requests: [ask], answered: [] });
+});
+
+test("a run stopped at its limit of requests keeps the limit it had, as no other end does", () => {
+  const ended = apply(
+    started(),
+    envelope(
+      {
+        type: "run_ended",
+        run_id: "run_1",
+        thread_id: "thr_1",
+        status: "stopped",
+        reason: "turn_requests",
+        limit: 50,
+      },
+      2,
+    ),
+  );
+  expect(ended.runs.run_1).toMatchObject({ status: "stopped", reason: "turn_requests", limit: 50 });
+  const stopped = apply(
+    started(),
+    envelope({ type: "run_ended", run_id: "run_1", thread_id: "thr_1", status: "stopped" }, 2),
+  );
+  expect(stopped.runs.run_1).toMatchObject({ reason: null, limit: null });
 });
 
 test("a run that started before what the store read is left alone", () => {

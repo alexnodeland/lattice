@@ -17,6 +17,7 @@ from lattice_core.settings import (
     TAINT_ASK,
     TAINT_DENY,
     TAINT_NARROW,
+    TURN_REQUESTS,
     IntRange,
     Setting,
     SettingsDefaults,
@@ -59,6 +60,7 @@ def test_lattices_settings_are_each_apps_hourly_tries() -> None:
         COMPACT_AT,
         COMPACT_HOW,
         COMPACT_KEEP,
+        TURN_REQUESTS,
     ]
     for app in ("freecad", "blender"):
         tools = KNOWN_SETTINGS[f"connect-tools:{app}"]

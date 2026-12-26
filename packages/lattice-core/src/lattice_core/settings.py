@@ -51,6 +51,7 @@ __all__ = [
     "TAINT_DENY",
     "TAINT_NARROW",
     "TIERS",
+    "TURN_REQUESTS",
     "AmountMap",
     "Amounts",
     "Choice",
@@ -736,6 +737,11 @@ COMPACT_KEEP: Final = "compact:keep"
 """The setting that says how much of a chat stays when it is compacted, in percent of its messages
 (artifactr ADR-0116): a preference, as ``compact:how`` is."""
 
+TURN_REQUESTS: Final = "turn-requests"
+"""The setting that says the most requests to the model one turn of a chat may make, across its
+pauses (artifactr ADR-0119): the operator's value is the ceiling, and a tenant, a workspace or a
+person may only lower it."""
+
 CONTEXT_MAX: Final = "context-max"
 """The setting that says the most tokens a chat may use, for each model (lattice ADR-0051,
 RFC-0018's amendment). An application declares it over its models with :func:`context_max`."""
@@ -798,6 +804,18 @@ _COMPACT_KEEP = Setting(
     rule="nearest",
 )
 
+_TURN_REQUESTS = Setting(
+    TURN_REQUESTS,
+    IntRange(1, 1000),
+    default=50,
+    lowest="person",
+    description=(
+        "The most requests to the model one turn of a chat may make before it stops and keeps"
+        " its work; a tenant, a workspace or a person may only lower it."
+    ),
+    fails_to="base",
+)
+
 
 def context_max(models: Iterable[str], *, high: int, low: int = 1) -> Setting:
     """``context-max``, for the settings registry, over the models an application offers.
@@ -835,6 +853,7 @@ KNOWN_SETTINGS: Final = registry(
     _COMPACT_AT,
     _COMPACT_HOW,
     _COMPACT_KEEP,
+    _TURN_REQUESTS,
 )
 """lattice's settings. A connected app vetted later adds its own ``connect-per-hour:<app>`` and
 ``connect-tools:<app>``; an application with ``admin_high`` capabilities adds

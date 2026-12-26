@@ -139,6 +139,7 @@ const LABELS: Readonly<Record<string, string>> = {
   "compact:how": "How a long chat is made shorter",
   "compact:keep": "How much of a chat stays whole when it is compacted, in percent",
   "context-max": "Most tokens a chat may use, for each model",
+  "turn-requests": "Most requests to the model one turn of a chat may make",
 };
 
 /**
@@ -146,7 +147,7 @@ const LABELS: Readonly<Record<string, string>> = {
  * app's settings, or another of a chat's, joins its section without a change here.
  */
 const SECTIONS: readonly (readonly [title: string, starts: readonly string[]])[] = [
-  ["Chats", ["compact:", "context-max"]],
+  ["Chats", ["compact:", "context-max", "turn-requests"]],
   ["Approvals", ["approve", "admin-high:", "agent-writes:"]],
   ["Once an agent has read something from outside", ["taint:"]],
   ["Connected apps", ["connect-"]],

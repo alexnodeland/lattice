@@ -264,6 +264,23 @@ When("they try it again", async ({ page }) => {
   await page.getByRole("button", { name: "Try again" }).click();
 });
 
+Then(
+  "the chat says its turn reached its limit of {int} requests to the model",
+  async ({ page }, limit: number) => {
+    await expect(
+      page
+        .getByRole("log", { name: "Messages" })
+        .getByText(
+          `This turn reached its limit of ${limit} requests to the model. What it did is kept.`,
+        ),
+    ).toBeVisible();
+  },
+);
+
+When("they go on", async ({ page }) => {
+  await page.getByRole("button", { name: "Go on" }).click();
+});
+
 Then("the agent asks to run {string}", async ({ page }, tool: string) => {
   await expect(page.getByRole("region", { name: `Approve ${tool}?` })).toBeVisible();
 });

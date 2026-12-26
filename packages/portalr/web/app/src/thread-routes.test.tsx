@@ -436,3 +436,92 @@ test("a thread shown live is marked read here, as far as it is active", async ()
     .toEqual({ thr_1: LOG.findLast((entry) => entry.event.type === "message_posted")?.seq });
   localStorage.removeItem("portalr:seen:acme/notes");
 });
+
+/** A chat whose latest turn reached its limit of requests: its messages, then `after`. */
+const LIMITED = (
+  why: { reason?: string; limit?: number } = { reason: "turn_requests", limit: 50 },
+  ...after: readonly (readonly [{ kind: string; id: string }, Record<string, unknown>])[]
+) =>
+  (
+    [
+      [ALICE, { type: "thread_created", thread_id: "thr_1", title: "Launch" }],
+      [
+        ALICE,
+        { type: "message_posted", thread_id: "thr_1", message_id: "m1", content: "Sort them all" },
+      ],
+      [
+        agent("run_1"),
+        { type: "run_started", run_id: "run_1", thread_id: "thr_1", message_ids: ["m1"] },
+      ],
+      [
+        agent("run_1"),
+        {
+          type: "run_ended",
+          run_id: "run_1",
+          thread_id: "thr_1",
+          status: "stopped",
+          ...why,
+        },
+      ],
+      ...after,
+    ] as const
+  ).map(([actor, event], index) => ({
+    type: "event",
+    seq: index + 1,
+    id: `evt_${index + 1}`,
+    ts: "2026-10-20T00:00:00Z",
+    workspace_id: "notes",
+    actor,
+    event,
+  }));
+
+test("a turn that reached its limit says so with the real number, keeps no Stopped, and goes on when asked", async () => {
+  const sent: { type: string; content?: string; message_id?: string }[] = [];
+  const { screen } = await open(
+    "/t/acme/w/notes/threads/thr_1",
+    serve,
+    (command) => {
+      sent.push(command);
+      return null;
+    },
+    { artifactrLog: LIMITED() },
+  );
+  const log = screen.getByRole("log", { name: "Messages" });
+  await expect
+    .element(
+      log.getByText(
+        "This turn reached its limit of 50 requests to the model. What it did is kept.",
+      ),
+    )
+    .toBeVisible();
+  expect(log.getByText("Stopped").elements()).toHaveLength(0);
+  await log.getByRole("button", { name: "Go on" }).click();
+  expect(sent.at(-1)).toMatchObject({
+    type: "post_message",
+    content: "Go on.",
+    message_id: "msg_go_on_run_1",
+  });
+  await expect.element(log.getByText("Go on.")).toBeVisible();
+});
+
+test("Go on is offered for the latest turn alone: not once the chat has a message after it", async () => {
+  const { screen } = await open("/t/acme/w/notes/threads/thr_1", serve, () => null, {
+    artifactrLog: LIMITED(undefined, [
+      ALICE,
+      { type: "message_posted", thread_id: "thr_1", message_id: "m2", content: "Never mind" },
+    ]),
+  });
+  const log = screen.getByRole("log", { name: "Messages" });
+  await expect.element(log.getByText(/reached its limit of 50 requests/)).toBeVisible();
+  expect(log.getByRole("button", { name: "Go on" }).elements()).toHaveLength(0);
+});
+
+test("a person's stop is still Stopped, whose reason is none", async () => {
+  const { screen } = await open("/t/acme/w/notes/threads/thr_1", serve, () => null, {
+    artifactrLog: LIMITED({}),
+  });
+  const log = screen.getByRole("log", { name: "Messages" });
+  await expect.element(log.getByText("Stopped")).toBeVisible();
+  expect(log.getByText(/reached its limit/).elements()).toHaveLength(0);
+  expect(log.getByRole("button", { name: "Go on" }).elements()).toHaveLength(0);
+});

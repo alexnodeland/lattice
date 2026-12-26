@@ -566,6 +566,26 @@ def agent() -> dict[str, Any]:
     )
     series(
         layout,
+        "Turns that reached their limit of requests",
+        [
+            (
+                rate(
+                    "artifactr_runs_total",
+                    TENANT,
+                    by="artifactr_tenant_id",
+                    extra='artifactr_run_status="stopped", artifactr_run_reason="turn_requests"',
+                ),
+                "{{artifactr_tenant_id}}",
+            )
+        ],
+        unit="reqps",
+        description=(
+            "Turns stopped at their limit of requests to the model, which kept their work. They"
+            " are no failure, and the turns panel counts them as stopped."
+        ),
+    )
+    series(
+        layout,
         "Run segments by status",
         [
             (

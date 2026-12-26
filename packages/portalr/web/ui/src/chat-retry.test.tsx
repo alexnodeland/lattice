@@ -45,6 +45,7 @@ const run = (id: string): Artifactr.Run =>
     ended: null,
     error: null,
     reason: null,
+    limit: null,
     prompt: [],
     actsFor: null,
     questions: [],

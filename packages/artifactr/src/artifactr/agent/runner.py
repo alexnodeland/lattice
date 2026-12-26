@@ -124,10 +124,12 @@ from artifactr.agent.summary import (
     sources,
     unseen,
 )
+from artifactr.agent.turn_limit import DEFAULT_REQUESTS, TurnLimits, TurnRequestsReached
 from artifactr.core import (
     ASK_USER,
     NOTHING_NEW,
     NOTHING_TO_CLEAR,
+    TURN_REQUESTS,
     Actor,
     AgentActor,
     AnswerDeferred,
@@ -160,6 +162,7 @@ from artifactr.core import (
     RunEnded,
     RunId,
     RunPaused,
+    RunStarted,
     SetThreadSetting,
     StopRun,
     SystemActor,
@@ -196,6 +199,7 @@ from artifactr.telemetry.attributes import (
     SESSION_ID,
     TENANT_ID,
     TURN_OUTCOME,
+    TURN_REASON,
     TURN_TRIGGER,
     WORKSPACE_ID,
 )
@@ -254,6 +258,9 @@ so free text from the chat never answers one: the run waits for the form's own a
 
 _STOPPED: Final = "its run was stopped"
 """Why an approval a run asked is withdrawn when the run is stopped before it pauses on it."""
+
+_LIMITED: Final = "its turn reached its limit of requests"
+"""Why an approval a run asked is withdrawn when its turn reaches its limit before it pauses."""
 
 _FAILED: Final = "its run failed"
 """Why an approval a run asked is withdrawn when the run fails before it pauses on it."""
@@ -1440,6 +1447,7 @@ class Runner[AppDepsT]:
             turn = None if self._closed else await self._plan(workspace, claim)
             if turn is None or self._closed:
                 return None
+            limit, used = await self._turn_requests(workspace, thread_id, turn)
             session = Session[AppDepsT].start(
                 workspace,
                 thread_id,
@@ -1453,6 +1461,8 @@ class Runner[AppDepsT]:
                 model=turn.model,
                 # A run that goes on is no new turn (ADR-0114).
                 make_room=partial(self._make_room, turn) if turn.deferred is None else None,
+                turn_requests=limit,
+                requests_used=used,
             )
             session.delivered.seq, session.delivered.cursor = turn.taken, _taken(thread_id)
             session.delivered.claim = claim
@@ -1470,6 +1480,41 @@ class Runner[AppDepsT]:
         self._runs[turn.run_id] = handle
         task.add_done_callback(lambda _: self._finished(handle))
         return handle
+
+    async def _turn_requests(
+        self, workspace: Workspace, thread_id: ThreadId, turn: "_Turn"
+    ) -> tuple[int, int]:
+        """The turn's limit of requests to the model, and what its earlier segments used of it.
+
+        The limit is the setting's value for whom the turn acts for, as the turn begins (ADR-0119);
+        a chat's own limits don't change it. A turn that resumes after a pause has used the
+        requests of the segments before it, which their ``run_paused`` events count. Neither may
+        fail the turn, as a failure before it takes its message would plan it again on every
+        claim: what can't be read is logged, and the turn has lattice-core's default, and nothing
+        used.
+        """
+        runner = _runner(workspace)
+        try:
+            person = _person_of(turn.on_behalf_of)
+            limit = await runner.turn_requests(person)
+        except Exception:
+            logger.exception(
+                "thread %s: the limit of requests for its turn couldn't be read, so it has %d",
+                thread_id,
+                DEFAULT_REQUESTS,
+            )
+            limit = DEFAULT_REQUESTS
+        used = 0
+        if turn.deferred is not None:
+            try:
+                used = await _requests_used(runner, thread_id, turn.run_id)
+            except Exception:
+                logger.exception(
+                    "thread %s: the requests of run %s before its pause couldn't be counted",
+                    thread_id,
+                    turn.run_id,
+                )
+        return limit, used
 
     async def _plan(self, workspace: Workspace, claim: tuple[ThreadId, str]) -> "_Turn | None":
         """Decide, holding the thread, which turn carries out the oldest message not taken.
@@ -1826,8 +1871,13 @@ class Runner[AppDepsT]:
                         history = await load_history(workspace, session.thread_id)
                         if turn.deferred is None:  # a new run: close the calls left open
                             history = repair_messages(history)
+                        assert session.turn_requests is not None, "the Runner gives each turn one"
+                        left = max(session.turn_requests - session.requests_used, 0)
                         result = await self._agent.run(
                             turn.prompt,
+                            usage_limits=TurnLimits(
+                                request_limit=left, limit=session.turn_requests
+                            ),
                             model=turn.resolved,
                             deps=session,
                             message_history=history,
@@ -1838,6 +1888,13 @@ class Runner[AppDepsT]:
                 except asyncio.CancelledError:
                     outcome = "stopped"
                     await self._withdraw(session, _STOPPED)
+                    raise
+                except TurnRequestsReached:
+                    # Stopped with its work kept, which is neither a failure, that raises an
+                    # alert, nor a completion, that is judged (ADR-0119).
+                    outcome = "stopped"
+                    span.set_attribute(TURN_REASON, TURN_REQUESTS)
+                    await self._withdraw(session, _LIMITED)
                     raise
                 except Exception as error:
                     span.record_exception(error)
@@ -2033,6 +2090,36 @@ async def _resumed_for(workspace: Workspace, run: Run, by: Envelope | None) -> A
         if isinstance(e.event, DeferredAnswered) and e.event.tool_call_id not in approvals
     ]
     return others[-1] if others else paused.actor
+
+
+def _person_of(acting: UserActor | ExternalAgentActor | None) -> str | None:
+    """The person a turn acts for, whose settings it goes by: the person, or their client's."""
+    if isinstance(acting, ExternalAgentActor):
+        acting = acting.on_behalf_of
+    return None if acting is None else acting.id
+
+
+async def _requests_used(workspace: Workspace, thread_id: ThreadId, run_id: RunId) -> int:
+    """The requests a run's earlier segments made, as their ``run_paused`` events count them.
+
+    Each segment counts from its resumption (ADR-0096), so the turn's total is their sum. It is
+    read back from the thread's end to the run's first start.
+    """
+    used = 0
+    before: int | None = None
+    while True:
+        page = await workspace.read(threads={thread_id}, before_seq=before, last=_LOOK_BACK)
+        for envelope in reversed(page):
+            event = envelope.event
+            if not isinstance(event, RunPaused | RunStarted) or event.run_id != run_id:
+                continue
+            if isinstance(event, RunPaused):
+                used += 0 if event.usage is None else event.usage.requests
+            elif event.trigger != "resume":
+                return used
+        if len(page) < _LOOK_BACK:
+            return used
+        before = page[0].seq
 
 
 async def _since_pause(workspace: Workspace, run: Run) -> list[Envelope]:

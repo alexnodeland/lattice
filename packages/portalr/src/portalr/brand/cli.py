@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from portalr.brand.icons import rgb, set_of
+from portalr.brand.draw import set_of
 from portalr.brand.kit import load
 from portalr.brand.kit import paper as light_paper
 from portalr.brand.tokens import DEFAULT, JSON_BYTES, BrandError, own_bytes
@@ -104,8 +104,8 @@ def icons(folder: Path) -> str:
     """Draw a kit's installable icons from its light mark, on its light paper; what was done.
 
     The four PNGs are written under ``assets/`` and named in ``brand.json``'s ``assets.icons``,
-    replacing any icons it names. Only a mark of polygons, rectangles and circles, each filled
-    with a ``#rrggbb`` colour, can be drawn: a kit whose mark is anything else brings its icons.
+    replacing any icons it names. It needs the ``icons`` extra, which brings resvg; the mark goes
+    through the kit's SVG allow-list before it is drawn.
 
     Raises:
         BrandError: If the folder holds no readable ``brand.json`` or its mark, or the mark can't
@@ -124,11 +124,7 @@ def icons(folder: Path) -> str:
         raise BrandError(
             f"{brand['assets']['mark']['light']}: the mark is an SVG file to draw from"
         )
-    try:
-        paper = rgb(light_paper(folder)[0])
-        drawn = set_of(mark.read_bytes(), paper)
-    except BrandError as error:
-        raise BrandError(f"{mark.name}: {error}: bring the icons yourself, as PNGs") from None
+    drawn = set_of(mark.read_bytes(), light_paper(folder)[0])
     (folder / "assets").mkdir(exist_ok=True)
     for name, png in drawn.items():
         (folder / ICON_FILES[name]).write_bytes(png)

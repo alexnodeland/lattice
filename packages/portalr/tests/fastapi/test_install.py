@@ -18,13 +18,19 @@ from portalr.fastapi.install import SHORT, head, look, manifest, short
 from portalr.fastapi.ui import NO_CACHE, UnbrandableIndex, branded
 from portalr.invites import Invite
 from tests.fastapi.conftest import INDEX, Stack, app_for
+from tests.kits import without_icons
 
 BRAND = Path(__file__).parents[2] / "src" / "portalr" / "brand"
 URL, KEY = "https://project.supabase.co", "sb_publishable_x"
 OWN = Site(supabase_url=URL, supabase_key=KEY)
 KIT = Site(supabase_url=URL, supabase_key=KEY, brand=BRAND / "template")
-BARE = Site(supabase_url=URL, supabase_key=KEY, brand=BRAND / "examples" / "calm")
-"""A kit with a mark and no installable icons."""
+
+
+@pytest.fixture
+def bare(tmp_path: Path) -> Site:
+    """A kit with a mark and no installable icons."""
+    kit = without_icons(tmp_path / "bare", "examples/calm")
+    return Site(supabase_url=URL, supabase_key=KEY, brand=kit)
 
 
 @pytest.fixture
@@ -140,7 +146,7 @@ async def test_a_kits_manifest_is_its_own_name_colours_and_icons(
         app = (await client.get("/app.webmanifest")).json()
         admin = (await client.get("/admin.webmanifest")).json()
     assert (app["name"], admin["name"]) == ("Your product", "Your product admin")
-    assert (app["short_name"], admin["short_name"]) == ("Your product", "Your product")
+    assert (app["short_name"], admin["short_name"]) == ("Your product", "Admin")
     assert app["theme_color"] == kit.theme[0]
     assert {i["src"] for i in app["icons"]} == {
         f"/portalr/{kit.base}assets/icon-{name}.png" for name in ("192", "512", "maskable")
@@ -162,9 +168,9 @@ async def test_a_kit_with_a_tagline_gives_a_description(
 
 
 async def test_a_kit_with_no_icons_gives_a_manifest_with_none_and_never_portalrs(
-    serving: Callable[[Site], httpx.AsyncClient],
+    serving: Callable[[Site], httpx.AsyncClient], bare: Site
 ) -> None:
-    async with serving(BARE) as client:
+    async with serving(bare) as client:
         body = (await client.get("/app.webmanifest")).json()
         page = (await client.get("/app/")).text
         own = await client.get("/icons/app-192.png")
@@ -258,10 +264,10 @@ def test_a_name_is_cut_between_words_to_fit_under_an_icon() -> None:
     assert short("a" * SHORT + " b") == "a" * SHORT
 
 
-def test_a_look_has_a_manifest_that_is_valid_with_no_icons() -> None:
-    bare = look(BARE.kit, "app")
-    assert bare.icons == {}
-    assert manifest(bare, "app")["icons"] == []
+def test_a_look_has_a_manifest_that_is_valid_with_no_icons(bare: Site) -> None:
+    installed = look(bare.kit, "app")
+    assert installed.icons == {}
+    assert manifest(installed, "app")["icons"] == []
     assert set(SIZES) == {"192", "512", "maskable", "apple"}
 
 
@@ -276,3 +282,36 @@ def test_every_word_of_the_head_is_escaped() -> None:
 def test_an_index_that_has_no_head_is_refused_for_a_portal_with_no_kit_too() -> None:
     with pytest.raises(UnbrandableIndex):
         branded("<title>x</title>", None, "app")
+
+
+async def test_a_kit_says_its_own_short_name_for_the_app_and_admin_keeps_its_cut(
+    serving: Callable[[Site], httpx.AsyncClient], tmp_path: Path
+) -> None:
+    copied = tmp_path / "kit"
+    shutil.copytree(BRAND / "template", copied)
+    data = json.loads((copied / "brand.json").read_text())
+    data["identity"]["short"] = "Acme"
+    data["identity"]["admin"] = "Acme control room"
+    (copied / "brand.json").write_text(json.dumps(data))
+    async with serving(Site(supabase_url=URL, supabase_key=KEY, brand=copied)) as client:
+        app = (await client.get("/app.webmanifest")).json()
+        admin = (await client.get("/admin.webmanifest")).json()
+        page = (await client.get("/app/")).text
+    assert app["short_name"] == "Acme"
+    assert admin["short_name"] == "Acme control"
+    assert 'name="apple-mobile-web-app-title" content="Acme"' in page
+
+
+def test_admins_short_name_is_never_the_apps() -> None:
+    kit = KIT.kit
+    assert kit is not None
+    assert look(kit, "app").short_name != look(kit, "admin").short_name
+
+
+def test_every_line_of_the_head_is_indented_alike() -> None:
+    page = branded(
+        INDEX.replace("<head>", "<head>\n  ").replace("</head>", "\n  </head>"), None, "app"
+    )
+    lines = page[page.index('<link rel="icon"') - 4 : page.index("</head>")].splitlines()[:-1]
+    assert lines
+    assert all(line.startswith("    <") and not line.startswith("     ") for line in lines), lines

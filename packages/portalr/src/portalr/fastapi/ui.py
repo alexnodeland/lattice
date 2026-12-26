@@ -181,7 +181,8 @@ def branded(index: str, kit: Kit | None, ui: str) -> str:
     installed = look(kit, ui)
     named = f"<title>{html.escape(installed.name)}</title>"
     index = f"{index[: title.start()]}{named}{index[title.end() :]}"
-    return index.replace("</head>", f"{head(installed, ui)}\n  </head>", 1)
+    # In place of the end tag and the indent before it, so the first line is indented as the rest.
+    return re.sub(r"[ \t]*</head>", lambda _: f"{head(installed, ui)}\n  </head>", index, count=1)
 
 
 def _serve(

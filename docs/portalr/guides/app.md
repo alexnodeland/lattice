@@ -147,7 +147,7 @@ The portal can be installed, so it opens in a window of its own, without the bro
 - **Android, in Chrome:** the menu, then **Install app** (or **Add to Home screen**).
 - **Desktop Chrome or Edge:** the install icon at the right of the address bar.
 
-The installed portal is the same page, signed in as before; admin has its own icon and name, and installs separately. It doesn't yet show notifications, which come with web push ([#952](https://github.com/alexnodeland/lattice/issues/952)).
+The installed portal is the same page, but on an iPhone a page added to the home screen keeps its storage apart from Safari's, so you may have to sign in once more. Admin has its own icon and name, and installs separately. It doesn't yet show notifications, which come with web push ([#952](https://github.com/alexnodeland/lattice/issues/952)).
 
 ## A new version
 

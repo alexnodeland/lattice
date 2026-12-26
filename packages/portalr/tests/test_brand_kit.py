@@ -20,6 +20,7 @@ from portalr.brand.kit import (
 )
 from portalr.brand.tokens import SWAPPED, BrandError, layered, resolved
 from portalr.brand.validate import PAIRS, colour
+from tests.kits import without_icons
 
 EXAMPLES = Path(__file__).parents[1] / "src" / "portalr" / "brand" / "examples"
 MARK = (
@@ -661,8 +662,8 @@ def test_a_kit_with_icons_serves_them_and_has_nothing_to_note(installable: Path)
     assert brand(installable)["assets"]["icons"]["192"] == "assets/icon-192.png"
 
 
-def test_a_kit_without_icons_loads_and_says_what_it_lacks() -> None:
-    built = load(EXAMPLES / "calm")
+def test_a_kit_without_icons_loads_and_says_what_it_lacks(tmp_path: Path) -> None:
+    built = load(without_icons(tmp_path / "bare"))
     assert len(built.notes) == 1
     assert "no installable icons" in built.notes[0]
     assert "portalr brand icons" in built.notes[0]
@@ -739,3 +740,16 @@ def test_a_kit_names_all_four_icons_or_none(installable: Path) -> None:
     del data["assets"]["icons"]["apple"]
     write(installable, data)
     assert "assets.icons.apple: Field required" in faults(installable)
+
+
+def test_a_short_name_is_at_most_twelve_characters_and_a_plain_word(installable: Path) -> None:
+    data = brand(installable)
+    data["identity"]["short"] = "Acme"
+    write(installable, data)
+    assert load(installable).brand.identity.short == "Acme"
+    data["identity"]["short"] = "x" * 13
+    write(installable, data)
+    assert "identity.short" in faults(installable)
+    data["identity"]["short"] = "\u202eAcme"
+    write(installable, data)
+    assert "control, format, blank or line-break" in faults(installable)

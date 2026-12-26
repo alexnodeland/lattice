@@ -1,5 +1,4 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "playwright-bdd";
 import { Then, When } from "./fixtures";
 
 type Manifest = {
@@ -9,19 +8,19 @@ type Manifest = {
   icons?: { src: string; sizes: string; purpose: string }[];
 };
 
-/** What Chromium made of a page's manifest, and what it says stops the page being installed. */
-async function read(page: Page, settle = 1500) {
+/**
+ * What Chromium made of a page's manifest. Whether it would offer to install the page isn't asked:
+ * its headless shell, which CI installs, answers "nothing stops it" for any page, so that answer
+ * would prove nothing here.
+ */
+async function read(page: Page) {
   const session = await page.context().newCDPSession(page);
   const { url, errors, data } = await session.send("Page.getAppManifest");
-  // Installability is worked out after the page settles.
-  await page.waitForTimeout(settle);
-  const { installabilityErrors } = await session.send("Page.getInstallabilityErrors");
   await session.detach();
   return {
     url,
     errors: errors.map((each) => each.message),
     manifest: (data ? JSON.parse(data) : null) as Manifest | null,
-    stoppers: installabilityErrors.map((each) => each.errorId),
   };
 }
 
@@ -81,32 +80,4 @@ Then("every icon the manifest names loads at the size it says", async ({ page })
     );
     expect(side, icon.src).toBe(icon.sizes);
   }
-});
-
-/**
- * Chromium's own verdict. Its headless shell, which CI installs, never works installability out,
- * and says "nothing is wrong" of any page, so an empty answer proves nothing there. A control
- * tells which it is: the same page with the icons taken out of its manifest on the way must be
- * refused. Only where it is does the page's own answer count, and where it isn't, the step says so
- * in the report and leaves the verdict to the manifest and icon steps above.
- */
-Then("the browser finds nothing that stops it installing the portal", async ({ page }) => {
-  const control = await page.context().newPage();
-  await control.route(/\.webmanifest$/, async (route) => {
-    const response = await route.fetch();
-    const manifest = (await response.json()) as Record<string, unknown>;
-    await route.fulfill({ response, json: { ...manifest, icons: [] } });
-  });
-  await control.goto(page.url());
-  const { stoppers: refused } = await read(control);
-  await control.close();
-  if (refused.length === 0) {
-    test.info().annotations.push({
-      type: "installability",
-      description: "this Chromium doesn't work installability out: only the manifest was checked",
-    });
-    return;
-  }
-  expect(refused.join(" ")).toMatch(/icon/);
-  expect(seen(page).stoppers).toEqual([]);
 });

@@ -64,6 +64,11 @@ def look(kit: Kit | None, ui: str) -> Look:
         return Look(name, short_name, None, light, dark, icons, icons["192"], None)
     identity = kit.brand.identity
     name = identity.admin if ui == "admin" else identity.app
+    app_short = identity.short or short(identity.app)
+    # Admin's is the cut of its name, unless that is the app's too, as "Your product admin" cut is
+    # "Your product": two icons of one name, so then admin's is its own word.
+    cut = short(name)
+    short_name = app_short if ui == "app" else "Admin" if cut == app_short else cut
     light, dark = kit.theme
     declared = kit.brand.assets.icons
     icons = (
@@ -73,7 +78,7 @@ def look(kit: Kit | None, ui: str) -> Look:
     )
     return Look(
         name,
-        short(name),
+        short_name,
         kit.brand.copy_.tagline,
         light,
         dark,

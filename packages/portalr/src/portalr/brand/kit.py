@@ -78,6 +78,9 @@ class Identity(BaseModel):
     product: Name
     app: Name
     admin: Name
+    short: Annotated[str, StringConstraints(min_length=1, max_length=12)] | None = None
+    """The app's name where there is room for little: under its icon on a home screen, and as
+    iOS's title for it. None cuts ``app`` to 12 characters between words."""
 
 
 class Words(BaseModel):
@@ -484,7 +487,7 @@ def load(kit: Path) -> Kit:
     except ValueError as error:  # not UTF-8, not JSON, or a number too long to read
         raise BrandError(f"brand.json: not JSON in UTF-8 ({error})") from error
     for text in (
-        *brand.identity.model_dump().values(),
+        *(each for each in brand.identity.model_dump().values() if each is not None),
         *(t for t in (brand.copy_.tagline, brand.copy_.sign_in) if t is not None),
     ):
         try:

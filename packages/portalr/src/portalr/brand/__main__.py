@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from portalr.brand import compile_kit
-from portalr.brand.icons import rgb, set_of
+from portalr.brand.draw import set_of
 from portalr.brand.kit import default_theme
 
 REPO = Path(__file__).parents[5]
@@ -22,12 +22,20 @@ ICONS = Path(__file__).parent / "default" / "install"
 
 def icons(marks: Path = REPO / "docs" / "portalr" / "assets" / "brand") -> dict[str, bytes]:
     """Each of portalr's own icons, by file name, drawn from the marks in `marks`."""
-    paper = rgb(default_theme()[0])
     return {
         f"{ui}-{name}.png": data
         for ui, mark in MARKS.items()
-        for name, data in set_of((marks / mark).read_bytes(), paper).items()
+        for name, data in set_of(_plain((marks / mark).read_bytes()), default_theme()[0]).items()
     }
+
+
+def _plain(mark: bytes) -> bytes:
+    """A docs mark as a kit's loader reads one.
+
+    Without ``aria-labelledby``, which the docs' marks carry for the page they sit in and the
+    kit's SVG allow-list doesn't take.
+    """
+    return mark.replace(b' aria-labelledby="title"', b"")
 
 
 def main(argv: list[str]) -> None:

@@ -10,6 +10,7 @@ import pytest
 from portalr.brand import cli
 from portalr.brand.cli import STARTS, main
 from portalr.brand.tokens import DEFAULT
+from tests.kits import without_icons
 
 TEMPLATE = Path(cli.__file__).parent / "template"
 
@@ -259,25 +260,40 @@ def test_the_notes_of_a_kit_are_said_as_json_too(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / "a").mkdir()
-    (tmp_path / "b").mkdir()
     said(capsys)
     assert main(["brand", "validate", str(started(tmp_path / "a")), "--json"]) == 0
     assert json.loads(said(capsys)[0].splitlines()[-1])["notes"] == []
-    started_calm = started(tmp_path / "b", "calm")
-    assert main(["brand", "validate", str(started_calm), "--json"]) == 0
-    assert "no installable icons" in json.loads(said(capsys)[0].splitlines()[-1])["notes"][0]
+    assert main(["brand", "validate", str(without_icons(tmp_path / "b")), "--json"]) == 0
+    assert "no installable icons" in json.loads(said(capsys)[0])["notes"][0]
 
 
-def test_a_mark_with_curves_is_refused_and_the_kit_is_told_to_bring_its_icons(
+def test_a_mark_that_breaks_the_allow_list_is_refused_and_no_icon_is_written(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    kit = started(tmp_path, "calm")
+    kit = without_icons(tmp_path / "kit")
+    (kit / "assets" / "mark-light.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><script/></svg>'
+    )
     said(capsys)
     assert main(["brand", "icons", str(kit)]) == 1
-    err = said(capsys)[1]
-    assert "mark-light.svg: a <path> can't be drawn into an icon" in err
-    assert "bring the icons yourself, as PNGs" in err
+    assert (
+        "the mark: <'{http://www.w3.org/2000/svg}script'> isn't allowed in a mark"
+        in said(capsys)[1]
+    )
+    assert not list((kit / "assets").glob("*icon*.png"))
     assert "icons" not in json.loads((kit / "brand.json").read_text())["assets"]
+
+
+def test_without_resvg_the_command_says_one_line_what_to_install_and_exits_as_a_fault_does(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kit = without_icons(tmp_path / "kit")
+    monkeypatch.setitem(sys.modules, "resvg_py", None)
+    said(capsys)
+    assert main(["brand", "icons", str(kit)]) == 1
+    assert said(capsys)[1] == (
+        "drawing icons needs resvg: install portalr's extra, `pip install 'portalr[icons]'`\n"
+    )
 
 
 def test_icons_need_a_kit_with_a_mark_to_draw_from(

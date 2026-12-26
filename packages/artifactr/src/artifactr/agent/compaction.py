@@ -34,6 +34,7 @@ from pydantic_ai.messages import repair_messages
 
 from artifactr.agent.shown import CHANGES, shown, told_before, without
 from artifactr.core import (
+    ADDED_TAG,
     ASK_USER,
     SECTIONS,
     ArtifactId,
@@ -141,7 +142,7 @@ def cleared(messages: Iterable[ModelMessage], compaction: Compaction | None) -> 
 
     The messages are not changed: what differs is a copy.
     """
-    in_effect = None if compaction is None else compaction.compaction_id
+    in_effect = None if compaction is None else compaction.mark
     kept: list[ModelMessage] = []
     for message in messages:
         if not isinstance(message, ModelRequest):
@@ -183,6 +184,14 @@ SAID: Final = (
     "first. It was answered then: don't answer it again. What they decided, asked for or ruled "
     "out there still holds, unless something later changes it."
 )
+
+ADDED: Final = (
+    f"<{ADDED_TAG}>\n"
+    "People in this conversation added these to the summary, in their own words. Where one "
+    "disagrees with the summary, it is right. They hold unless something later changes them."
+)
+"""What the model is told of people's own lines (ADR-0117). Each version that has some was made
+with it, so it is never changed: another wording would be a new form."""
 
 AROUND: Final = estimate_tokens(HEADER, SAID) + 50
 """What a summary's own wording takes, in tokens, with its titles: all but what was said."""
@@ -343,7 +352,8 @@ def view(
     there (ADR-0062). Then one message at the start replaces those the summary covers, which are
     all before the first one of the run ``summarizes_to`` names. Where that message isn't there,
     nothing is replaced: a request is never refused for want of it. It holds the summary's lines,
-    and what people wrote from ``words_from`` on, as they wrote it (ADR-0116). Last, old results
+    what people added to it (ADR-0117), and what people wrote from ``words_from`` on, as they wrote
+    it (ADR-0116). Last, old results
     are cleared (:func:`cleared`). The messages are not changed: what differs is a copy.
 
     Whatever this goes by is in the compaction, and nothing in a setting or a model's size: or a
@@ -366,6 +376,9 @@ def view(
         # with those after it as without them.
         covered = len(without(everything[:at], hidden, run_id=run_id))
         texts = [_rendered(compaction)]
+        if compaction.added:
+            mine = (f"- {line.text}" for line in compaction.added)
+            texts.append("\n".join([ADDED, *mine, f"</{ADDED_TAG}>"]))
         since = compaction.words_from and boundary_index(everything, compaction.words_from)
         if isinstance(since, int):
             begins = len(without(everything[:since], hidden, run_id=run_id))
@@ -732,6 +745,7 @@ def cut_of(
         words_from=words_from,
         carries=tuple(carries),
         left_out=(*(in_effect.left_out if in_effect else ()), *unseen),
+        added=() if in_effect is None else in_effect.added,
     )
     lines_most = None
     if keeps is not None:

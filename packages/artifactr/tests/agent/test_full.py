@@ -22,6 +22,7 @@ from artifactr.core import (
     Command,
     CommandResult,
     CompactThread,
+    EditSummary,
     ExternalAgentActor,
     MessagePosted,
     PostMessage,
@@ -1037,3 +1038,50 @@ async def test_a_history_that_cant_be_read_stops_no_message_and_no_setting(
     assert any("so its message goes through" in line for line in said)
     assert any("so its turn starts" in line for line in said)
     assert any("so it is set" in line for line in said)
+
+
+# ─── what people add to a summary ─────────────────────────────────────────────
+
+
+async def test_people_add_to_a_full_threads_summary_only_what_leaves_room(make: MakeRoom) -> None:
+    """Each edit makes the thread one that was compacted since its last count, which lets the next
+    message through (:meth:`Runner._fullness`), and must not let the next edit through."""
+    room = await make()
+    assert (await limit(room, "compact:auto", value=False)).ok
+    for _ in range(4):
+        await room.turn(1_400)
+    assert (await do(room, CompactThread(thread_id=room.thread.id))).ok
+    while await room.used() < MAXIMUM - 3_000:
+        await room.turn(500)
+    long = ("A long line. " * 30).strip()
+
+    async def edit(*adds: str, takes_out: tuple[str, ...] = ()) -> str:
+        of = (await room.compactions())[-1].compaction_id
+        command = EditSummary(thread_id=room.thread.id, of=of, adds=adds, takes_out=takes_out)
+        result = await do(room, command)
+        return "" if result.ok else str((result.rejection or {})["reason"])
+
+    log = await room.log()
+    assert await edit(*[long] * 19) == "no_room"
+    assert await room.log() == log
+    [first, *_] = (await room.compactions())[-1].lines
+    assert await edit(takes_out=(first.id,)) == "", "what makes it shorter is always taken"
+    assert await edit(*[long] * 19) == "no_room", "and opens no door to what doesn't fit"
+    assert await edit("Ask Dana.") == ""
+    few = [await edit(*[long] * 3) for _ in range(5)]
+    assert few[0] == "", "three of them fit"
+    assert few[-1] == "no_room", "but not as often as anyone likes: what was added counts"
+    assert (await limit(room, "context-max", MAXIMUM - 1_000)).ok
+    assert await edit("Ask Sam.") == "no_room"
+    await accepted(room, await say(room))
+    assert "Ask Dana." in json.dumps(room.sent[-1]["messages"])
+
+
+async def test_what_isnt_known_of_a_thread_refuses_no_edit(make: MakeRoom) -> None:
+    room = await make(counts=False)
+    for _ in range(4):
+        await room.turn(1_400)
+    assert (await do(room, CompactThread(thread_id=room.thread.id))).ok
+    of = (await room.compactions())[-1].compaction_id
+    edit = EditSummary(thread_id=room.thread.id, of=of, adds=("x" * 400,) * 20)
+    assert (await do(room, edit)).ok

@@ -8,7 +8,7 @@ too.
 
 import math
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict
@@ -43,6 +43,7 @@ __all__ = [
     "faded",
     "full_for",
     "line_tokens",
+    "takes_more",
     "thread_context",
     "thread_usage",
 ]
@@ -240,14 +241,32 @@ def full_for(context: ThreadContext, message: int) -> TooFull | None:
     the settings couldn't be read, or there is no maximum. A request that used more than the model
     is said to read shows that figure to be wrong, so that isn't known either.
     """
+    known = _known(context, message)
+    return None if known is None or known.fits(0) else known
+
+
+def takes_more(context: ThreadContext, more: int) -> bool:
+    """Whether a thread could still take a message and answer it with this many tokens more.
+
+    It is the check a message has (:func:`full_for`), of a message as long as what is kept for a
+    reply, and as there, what isn't known refuses nothing. But it goes by the last count and what
+    was said and freed since. A message is let through after any compaction, since its request
+    counts the thread again; an edit of a summary makes none, so a few of them, each let through by
+    the one before, could fill a thread.
+    """
+    known, used = _known(context, 0), context.fill.used_tokens
+    return known is None or used is None or replace(known, used=used).takes_one(-more)
+
+
+def _known(context: ThreadContext, message: int) -> TooFull | None:
+    """How full a thread is with a message, or ``None`` wherever any of it isn't known."""
     limits, fill = context.limits, context.fill
     if limits is None or limits.unread or fill.basis != "measured":
         return None
     used, most = fill.measured_tokens, limits.context_max.value
     if used is None or most is None or (limits.context_max.source == "model" and used > most):
         return None
-    full = TooFull(used=used, message=message, maximum=most)
-    return None if full.fits(0) else full
+    return TooFull(used=used, message=message, maximum=most)
 
 
 def thread_context(

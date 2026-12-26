@@ -352,7 +352,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         session = ctx.deps
         workspace = session.workspace
         known = shown(messages)
-        compaction = None if thread.compaction is None else thread.compaction.compaction_id
+        compaction = None if thread.compaction is None else thread.compaction.mark
         news: list[UserPromptPart] = []
         if thread.mode != known.mode:
             news.append(mode_told(thread.mode, SUGGEST if thread.mode == "suggest" else EDIT))

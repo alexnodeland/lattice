@@ -324,6 +324,74 @@
       "tenant_wide": false,
       "toolset": "core"
     },
+    "artifactr.edit_summary": {
+      "capability": {
+        "description": "Take lines out of a compacted thread's summary, or add lines in your own words.",
+        "effects": [],
+        "gate": {
+          "action": "artifactr:compact_thread",
+          "different_approver": false,
+          "integration": null
+        },
+        "input_schema": {
+          "additionalProperties": false,
+          "description": "What to change in a thread's summary.",
+          "properties": {
+            "adds": {
+              "default": [],
+              "description": "Lines to add, in the person's own words.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Adds",
+              "type": "array"
+            },
+            "of": {
+              "description": "The version of the summary that was read: another in effect by then refuses the edit.",
+              "title": "Of",
+              "type": "string"
+            },
+            "takes_out": {
+              "default": [],
+              "description": "The lines to take out, by id.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Takes Out",
+              "type": "array"
+            },
+            "thread_id": {
+              "description": "The thread.",
+              "title": "Thread Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "thread_id",
+            "of"
+          ],
+          "type": "object"
+        },
+        "limits": [],
+        "name": "artifactr.edit_summary",
+        "output_schema": null,
+        "provider": "command",
+        "reversibility": "compensable",
+        "risk_class": null,
+        "tier": "write",
+        "version": "1.0.0"
+      },
+      "exposure": {
+        "reason": "a summary is corrected by a person, never a model"
+      },
+      "resource": null,
+      "route": "/portalr/app/t/{tenant}/w/{workspace}/threads/{thread_id}",
+      "surfaces": [
+        "portalr"
+      ],
+      "tenant_wide": false,
+      "toolset": "core"
+    },
     "artifactr.edit_text": {
       "capability": {
         "description": "Replace one exact passage of an artifact's text field.",

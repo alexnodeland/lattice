@@ -71,7 +71,7 @@ from collections import Counter
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any, Final, Literal, Protocol
 
@@ -105,6 +105,7 @@ from artifactr.agent.compaction import (
     Written,
     boundary_index,
     is_summary,
+    message_tokens,
     view,
 )
 from artifactr.agent.full import Compactable, Fullness
@@ -141,6 +142,7 @@ from artifactr.core import (
     Cut,
     DeferredAnswered,
     DeferredRequest,
+    EditSummary,
     Envelope,
     ExternalAgentActor,
     Forbidden,
@@ -178,7 +180,9 @@ from artifactr.core import (
     new_message_id,
     new_run_id,
     same_principal,
+    takes_more,
 )
+from artifactr.core.rules import edited
 from artifactr.core.visibility import seen_request
 from artifactr.telemetry import Telemetry, attribution, parse_traceparent
 from artifactr.telemetry.attributes import (
@@ -872,6 +876,42 @@ class Runner[AppDepsT]:
             raise InvalidState(f"{nothing}, and no summary was kept: {written.reason}")
         return await workspace.commit(command, cut=cut)
 
+    async def edit_summary(self, workspace: Workspace, command: EditSummary) -> Recorded:
+        """Take lines out of a thread's summary, and add a person's own (ADR-0117).
+
+        How long the thread is before and after needs its history, so it is worked out here and
+        committed with the command. No model is asked. An active run reads the thread at each
+        request, so it takes the edit from its next.
+
+        Raises:
+            NotFound: If the thread or a line is missing, or hidden from the caller.
+            Forbidden: If the caller may not compact the thread, or is no person.
+            SummaryUnchanged: If the version isn't the one in effect, nothing is summarized, a
+                line isn't the caller's to take out, or there is no room for those added.
+        """
+        thread_id, actor, now = command.thread_id, workspace.actor, datetime.now(UTC)
+        await workspace.thread(thread_id)
+        await workspace.check(Access(action=_COMPACT, thread_id=thread_id))
+        if not isinstance(actor, UserActor):
+            raise Forbidden("a summary is changed by a person")
+        cut = Cut(tokens_before=0, tokens_after=0, at=now)
+        # Measured whole, as far as the Runner may read it, whatever of it is hidden from them.
+        was = (await _runner(workspace).thread(thread_id)).compaction
+        if was is not None and was.compaction_id == command.of:
+            history = repair_messages(await load_history(workspace, thread_id))
+            version = edited(was, command, by=actor, at=now)
+            before, after = (message_tokens(view(history, each)) for each in (was, version))
+            runs = await workspace.runs(thread_id=thread_id)
+            asked = runs[-1].model if runs else None
+            _, context = await workspace.kept_context(thread_id, model=asked)
+            cut = Cut(
+                tokens_before=before,
+                tokens_after=after,
+                at=now,
+                room=takes_more(context, after - before),
+            )
+        return await workspace.commit(command, cut=cut)
+
     async def _make_room(self, turn: "_Turn", session: Session[AppDepsT]) -> None:
         """Compact the thread before its turn's first request, if it is due (ADR-0114).
 
@@ -1248,6 +1288,8 @@ class Runner[AppDepsT]:
                 return (await self.answer(workspace, command)).outcome
             case CompactThread():
                 return await self.compact(workspace, command)
+            case EditSummary():
+                return await self.edit_summary(workspace, command)
             case SetThreadSetting():
                 return await workspace.commit(
                     command, refusal=await self._least(workspace, command)

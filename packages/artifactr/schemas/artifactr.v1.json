@@ -30,6 +30,34 @@
       "title": "ActiveRun",
       "type": "object"
     },
+    "AddedLine": {
+      "description": "A line a person added to a summary, in their own words (ADR-0117).\n\nIt is kept apart from what a model wrote, stays through later compactions, and never fades.\nEveryone in the thread reads it, as they read a message.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "by": {
+          "$ref": "#/$defs/UserActor"
+        },
+        "id": {
+          "$ref": "#/$defs/LineId"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "by",
+        "at"
+      ],
+      "title": "AddedLine",
+      "type": "object"
+    },
     "AgentActor": {
       "description": "The built-in agent of one thread, acting within one run.\n\nA run acts for whoever's message or answer started it: its ``on_behalf_of``, which every\ncheck sees. A run started by the system, or by another agent, acts for no one.",
       "properties": {
@@ -656,6 +684,7 @@
               "create_artifact": "#/$defs/CreateArtifact",
               "create_thread": "#/$defs/CreateThread",
               "edit_artifact": "#/$defs/EditArtifact",
+              "edit_summary": "#/$defs/EditSummary",
               "give_feedback": "#/$defs/GiveFeedback",
               "post_message": "#/$defs/PostMessage",
               "propose_change": "#/$defs/ProposeChange",
@@ -703,6 +732,9 @@
             },
             {
               "$ref": "#/$defs/CompactThread"
+            },
+            {
+              "$ref": "#/$defs/EditSummary"
             },
             {
               "$ref": "#/$defs/AnswerDeferred"
@@ -1214,6 +1246,53 @@
       "title": "EditArtifact",
       "type": "object"
     },
+    "EditSummary": {
+      "additionalProperties": false,
+      "description": "Take lines out of a thread's summary, and add lines in a person's own words (ADR-0117).\n\nOnly a person may. A line with a quote is never reworded: it is taken out, and another may be\nadded. All of it is one change, so that a thread's start changes once however many lines it is\nof. The version before is kept in the log, and the thread's history is as it was.",
+      "properties": {
+        "adds": {
+          "default": [],
+          "items": {
+            "maxLength": 400,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Adds",
+          "type": "array"
+        },
+        "compaction_id": {
+          "$ref": "#/$defs/CompactionId"
+        },
+        "of": {
+          "$ref": "#/$defs/CompactionId"
+        },
+        "takes_out": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LineId"
+          },
+          "maxItems": 500,
+          "title": "Takes Out",
+          "type": "array"
+        },
+        "thread_id": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "type": {
+          "const": "edit_summary",
+          "default": "edit_summary",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thread_id",
+        "of",
+        "type"
+      ],
+      "title": "EditSummary",
+      "type": "object"
+    },
     "ErrorFrame": {
       "description": "A frame the server could not understand, or a failure it could not attribute.",
       "properties": {
@@ -1695,6 +1774,9 @@
       "type": "object"
     },
     "JsonValue": {},
+    "LineId": {
+      "type": "string"
+    },
     "LiveFrame": {
       "description": "A live event of one run, as sent on the wire.",
       "properties": {
@@ -3280,7 +3362,7 @@
       "type": "object"
     },
     "SummaryLine": {
-      "description": "One line of a summary: a statement, and the quote from the conversation it rests on.\n\nA line is data and is never rewritten (ADR-0112). Someone from whom one of ``artifacts`` is\nhidden doesn't read the line, and someone from whom one of ``read`` is hidden reads its quote\nalone: the model that wrote the statement had read it.",
+      "description": "One line of a summary: a statement, and the quote from the conversation it rests on.\n\nA line is data and is never rewritten (ADR-0112), though a person may take it out (ADR-0117).\nSomeone from whom one of ``artifacts`` is\nhidden doesn't read the line, and someone from whom one of ``read`` is hidden reads its quote\nalone: the model that wrote the statement had read it.",
       "properties": {
         "artifacts": {
           "default": [],
@@ -3294,6 +3376,10 @@
           "default": false,
           "title": "Faded",
           "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/LineId",
+          "default": ""
         },
         "origin": {
           "enum": [
@@ -3331,6 +3417,17 @@
         "text": {
           "title": "Text",
           "type": "string"
+        },
+        "written_in": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompactionId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -3491,6 +3588,14 @@
     "ThreadCompacted": {
       "description": "A thread's old tool results are left out of what its agent is sent, from now on.\n\nNothing is deleted. Who asked is the envelope's actor (ADR-0110); where nobody did, that is\nthe Runner, and ``automatic`` says why (ADR-0114).",
       "properties": {
+        "added": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AddedLine"
+          },
+          "title": "Added",
+          "type": "array"
+        },
         "automatic": {
           "anyOf": [
             {
@@ -3509,6 +3614,23 @@
           },
           "title": "Carries",
           "type": "array"
+        },
+        "change": {
+          "anyOf": [
+            {
+              "enum": [
+                "edited",
+                "redone",
+                "undone"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Change"
         },
         "clears_to": {
           "format": "date-time",
@@ -3559,6 +3681,17 @@
           "title": "Lines",
           "type": "array"
         },
+        "made_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompactionId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "model": {
           "anyOf": [
             {
@@ -3605,6 +3738,17 @@
           "minimum": 0,
           "title": "Tokens Before",
           "type": "integer"
+        },
+        "told_under": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompactionId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "type": {
           "const": "thread_compacted",

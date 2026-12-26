@@ -17,12 +17,14 @@ from artifactr.core.actors import Actor, UserActor
 from artifactr.core.artifacts import Artifact, Versioned
 from artifactr.core.commands import ProposedChange, ThreadMode
 from artifactr.core.events import (
+    AddedLine,
     AutomaticCompaction,
     Carried,
     DeferredRequest,
     DroppedLine,
     KnownEvent,
     StepUsage,
+    SummaryChange,
     SummaryLine,
 )
 from artifactr.core.ids import (
@@ -83,6 +85,20 @@ class Compaction(BaseModel):
     automatic: AutomaticCompaction | None = None
     """What it went by, where nobody asked for it (ADR-0114)."""
 
+    added: tuple[AddedLine, ...] = ()
+    """What people added to the summary in their own words (ADR-0117)."""
+
+    change: SummaryChange | None = None
+    """What a person did to ``made_from`` to make this version, or ``None`` for a compaction."""
+
+    made_from: CompactionId | None = None
+    told_under: CompactionId | None = None
+
+    @property
+    def mark(self) -> CompactionId:
+        """What it is told of an artifact is marked with; under another, it is told again."""
+        return self.told_under or self.compaction_id
+
 
 class Cut(BaseModel):
     """Where to cut a thread's history: what a command needs that core can't read for itself.
@@ -125,6 +141,13 @@ class Cut(BaseModel):
     model: str | None = None
     usage: StepUsage | None = None
     automatic: AutomaticCompaction | None = None
+
+    at: AwareDatetime | None = None
+    """When a person's lines are added, for an edit (ADR-0117): core has no clock."""
+
+    room: bool = True
+    """Whether the thread could take another message and answer it afterwards, as far as is known.
+    An edit that makes it longer is refused where it couldn't."""
 
 
 class Thread(BaseModel):

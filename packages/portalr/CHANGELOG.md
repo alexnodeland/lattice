@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.45.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.44.0...portalr-v0.45.0) (2026-12-26)
+
+
+### Features
+
+* **portalr:** a chat's limits have how much of it stays when it is compacted ([#1844](https://github.com/alexnodeland/lattice/issues/1844)) ([52d0987](https://github.com/alexnodeland/lattice/commit/52d09872e86c907e69d5488d9be8b6b0cb2fdb08))
+* **portalr:** a setting is a line that says what applies, and opens to change it ([#1843](https://github.com/alexnodeland/lattice/issues/1843)) ([6293ed4](https://github.com/alexnodeland/lattice/commit/6293ed432bb4b8389937c50fe72e104975469801))
+
 ## [0.44.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.43.0...portalr-v0.44.0) (2026-12-26)
 
 

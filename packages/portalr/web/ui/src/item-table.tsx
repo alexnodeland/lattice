@@ -128,7 +128,7 @@ export function ItemTable<T>({
         {items.map((item, index) => (
           <li key={keyOf(item)} {...name(item, index, "card")}>
             <Card className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-3">
                 <Heading
                   id={id(index, "card")}
                   level={headed}
@@ -137,7 +137,13 @@ export function ItemTable<T>({
                 >
                   {first.cell(item)}
                 </Heading>
-                {actions?.(item)}
+                {/* A thumb's button is taller than a line: it takes the card's own space above
+                    and below it, so a card with one is as close-set as a card without. */}
+                {actions && (
+                  <div className="-my-2 ml-auto flex flex-wrap items-center justify-end gap-1 empty:hidden">
+                    {actions(item)}
+                  </div>
+                )}
               </div>
               {rest.length > 0 && (
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">

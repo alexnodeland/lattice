@@ -1,6 +1,6 @@
 # RFC-0018: Long chats: compaction, summaries people can edit, and search over everything said
 
-**Status:** Accepted, amended on 2026-12-24 ([a chat's own maximum, and when it compacts](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts)) and 2026-12-25 ([how a chat is compacted](#amendment-2026-12-25-how-a-chat-is-compacted))
+**Status:** Accepted, amended on 2026-12-24 ([a chat's own maximum, and when it compacts](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts)), 2026-12-25 ([how a chat is compacted](#amendment-2026-12-25-how-a-chat-is-compacted)) and 2026-12-26 ([how much stays, and what editing a summary is](#amendment-2026-12-26-how-much-stays-and-what-editing-a-summary-is))
 **Author:** Alex Nodeland
 **Created:** 2026-12-24
 **Discussion:** the pull request that adds this file
@@ -158,9 +158,10 @@ Decided by the owner on 2026-12-24:
 - [x] grantr ADR: a person's own settings, narrowed by their workspace's ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423): [#1679](https://github.com/alexnodeland/lattice/pull/1679).
 - [x] artifactr ADR: a chat's own values, its starter's otherwise, and automatic compaction by them; the context read answers the maximum and the start in effect ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423). The values and the read: [#1702](https://github.com/alexnodeland/lattice/pull/1702). By itself: [#1711](https://github.com/alexnodeland/lattice/pull/1711). When it is full: [#1730](https://github.com/alexnodeland/lattice/pull/1730).
 - [x] portalr: the exact tokens, the maximum and the model in the chat's menu ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423): [#1663](https://github.com/alexnodeland/lattice/pull/1663).
-- [ ] portalr: the sizes in the choice of model, the settings in the chat's menu and the account's, the notice before a compaction, what a full chat says and offers, and the three commands ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423). What a full chat says: [#1744](https://github.com/alexnodeland/lattice/pull/1744). The chat's settings and the notice: [#1780](https://github.com/alexnodeland/lattice/pull/1780). The commands: [#1821](https://github.com/alexnodeland/lattice/pull/1821).
+- [ ] portalr: the sizes in the choice of model, the settings in the chat's menu and the account's, the notice before a compaction, what a full chat says and offers, and the three commands ([Amendment](#amendment-2026-12-24-a-chats-own-maximum-and-when-it-compacts), #1423). What a full chat says: [#1744](https://github.com/alexnodeland/lattice/pull/1744). The chat's settings and the notice: [#1780](https://github.com/alexnodeland/lattice/pull/1780). The commands: [#1821](https://github.com/alexnodeland/lattice/pull/1821). The sizes: [#1833](https://github.com/alexnodeland/lattice/pull/1833).
 - [ ] Summaries: written, checked, carried data, and untrusted causes. All but the causes: [#1689](https://github.com/alexnodeland/lattice/pull/1689).
-- [ ] portalr: the line, the summary, edit, redo, undo, and `/compact`.
+- [ ] artifactr: taking a line out of a summary, adding one, redo and undo, and who may ([artifactr ADR-0117](../artifactr/adr/0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md), #1423).
+- [ ] portalr: the line, the summary, edit, redo, undo, and `/compact`. `/compact`: [#1821](https://github.com/alexnodeland/lattice/pull/1821). The line, and the summary to read: [#1835](https://github.com/alexnodeland/lattice/pull/1835).
 - [ ] The search table, the agent's three tools, and search in the chat for people.
 - [ ] `search:other-chats`.
 - [ ] The planted-facts evaluation, and the defaults it gives.
@@ -300,3 +301,20 @@ The same recorded chats are compacted by each strategy, and by today's rule of t
 
 - **The arguments of tool calls.** A call that writes a document carries the document, and artifactr ADR-0110 leaves calls as they were. How much room they take is measured first.
 - **Writing the summary ahead of time,** in the background, so that nobody waits for it. OpenCode does this.
+
+## Amendment (2026-12-26): how much stays, and what editing a summary is
+
+Two answers from the owner, now that the first parts are built, and what the line in the chat came to say.
+
+- **`compact:keep` is a share of the chat,** not of the maximum in use: from 10 to 60%, and 40 unless somebody sets it. With a share of the maximum, Compact now would do nothing in a chat that is only a third full, as all of it would fit. [artifactr ADR-0116](../artifactr/adr/0116-a-chat-is-compacted-in-one-of-three-ways-and-peoples-own-words-stay-in-each.md) has the details. This replaces what the two amendments above say of it.
+- **Editing a summary is taking a line out, or adding one.** When this was proposed, a summary was free text. Each of its lines now rests on a quote that is checked letter for letter, so a line with a quote is never reworded. A person may take one out, or add one in their own words, which is marked as theirs.
+- **Redo with a note, undo, and every version kept** stay as proposed.
+- **Only people who may edit the chat do any of it,** never an agent or a connected app, though both may have a chat compacted. What an agent has read somewhere mustn't become what people are said to have decided.
+- **[artifactr ADR-0117](../artifactr/adr/0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md) says how.** An undo that the next message would reverse offers both steps in one press: stop compacting this chat by itself, and undo.
+- **The line in the chat** says "Older messages are summarized for the agent". "Earlier" would be untrue of the newest turns, which stay whole just above it. A line of the summary shows its quote and doesn't link to its message, which the log doesn't name ([portalr ADR-0117](../portalr/adr/0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md)).
+
+| Question | Decision, by the owner on 2026-12-26 |
+|---|---|
+| How much of a chat stays word for word? | A share of the chat |
+| What is editing a summary? | Taking lines out and adding one's own, and never rewording one that has a quote |
+| What does undo do where the chat would be compacted again at once? | It says so, and offers to stop that for this chat and undo, in one press |

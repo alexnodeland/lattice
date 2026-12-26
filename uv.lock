@@ -276,7 +276,7 @@ wheels = [
 
 [[package]]
 name = "artifactr-ai"
-version = "0.25.1"
+version = "0.25.2"
 source = { editable = "packages/artifactr" }
 dependencies = [
     { name = "jsonpatch" },
@@ -2332,7 +2332,7 @@ workflows = [{ name = "actionlint-py", specifier = ">=1.7.12" }]
 
 [[package]]
 name = "lattice-core-ai"
-version = "0.24.0"
+version = "0.24.1"
 source = { editable = "packages/lattice-core" }
 dependencies = [
     { name = "pydantic", version = "2.13.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
@@ -3398,7 +3398,7 @@ wheels = [
 
 [[package]]
 name = "portalr"
-version = "0.43.0"
+version = "0.44.0"
 source = { editable = "packages/portalr" }
 dependencies = [
     { name = "fastapi" },
@@ -4600,7 +4600,7 @@ wheels = [
 
 [[package]]
 name = "relayr-ai"
-version = "0.10.0"
+version = "0.10.1"
 source = { editable = "packages/relayr" }
 dependencies = [
     { name = "artifactr-ai" },
@@ -5203,7 +5203,7 @@ wheels = [
 
 [[package]]
 name = "stackr"
-version = "0.16.0"
+version = "0.17.0"
 source = { virtual = "packages/stackr" }
 
 [package.dev-dependencies]

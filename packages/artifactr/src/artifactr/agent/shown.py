@@ -28,7 +28,7 @@ from pydantic_ai import (
     ModelRequest,
     ModelRequestPart,
     ModelResponsePart,
-    RetryPromptPart,
+    RetryFeedbackPart,
     TextContent,
     TextPart,
     ThinkingPart,
@@ -178,16 +178,20 @@ def _withheld(
                     calls[part.tool_call_id] = ((i, j), named)
                     if named:
                         dropped.add((i, j))
-            elif isinstance(part, ToolReturnPart | RetryPromptPart):
+            elif isinstance(part, ToolReturnPart):
                 call, named = calls.get(part.tool_call_id, (None, False))
                 if own:
                     if call in dropped:
                         dropped.discard(call)
                         emptied.add(call)
-                elif named or names(_answer(part), hidden):
+                elif named or names(part.model_response_str(), hidden):
                     dropped.add((i, j))
                     if call is not None:
                         dropped.add(call)
+            elif isinstance(part, RetryFeedbackPart):
+                # It answers no call, and quotes the answer of the model's that couldn't be used.
+                if not own and names(part.model_response(), hidden):
+                    dropped.add((i, j))
             elif isinstance(part, UserPromptPart) and _tells(part, hidden, own=own):
                 dropped.add((i, j))
     return dropped, emptied
@@ -232,11 +236,6 @@ def _tells(part: UserPromptPart, hidden: Collection[str], *, own: bool) -> bool:
     )
 
 
-def _answer(part: ToolReturnPart | RetryPromptPart) -> str:
-    """What a call was answered with, as the model reads it."""
-    return part.model_response_str() if isinstance(part, ToolReturnPart) else part.model_response()
-
-
 def _unlinked(part: ModelResponsePart, *, emptied: bool) -> ModelResponsePart:
     """A part without its provider's id for it, which would ask for the thoughts left out."""
     if isinstance(part, ToolCallPart):
@@ -254,7 +253,7 @@ def proposals_in(messages: Iterable[ModelMessage]) -> set[ProposalId]:
     for message in messages:
         for part in message.parts:
             if isinstance(part, ToolReturnPart):
-                found.update(_PROPOSAL.findall(_answer(part)))
+                found.update(_PROPOSAL.findall(part.model_response_str()))
             elif isinstance(part, UserPromptPart) and (mark := _mark(part)) is not None:
                 found.update(mark.proposals or ())
     return found

@@ -14,7 +14,6 @@ from pydantic_ai import (
     BinaryContent,
     ModelMessage,
     ModelRequest,
-    RetryPromptPart,
     ToolReturnPart,
 )
 
@@ -257,4 +256,5 @@ def _retry(messages: list[ModelMessage]) -> str:
     """What the model was told to retry with, in a request."""
     last = messages[-1]
     assert isinstance(last, ModelRequest)
-    return " ".join(str(p.content) for p in last.parts if isinstance(p, RetryPromptPart))
+    retries = [p for p in last.parts if isinstance(p, ToolReturnPart) and p.outcome == "retried"]
+    return " ".join(str(p.content) for p in retries)

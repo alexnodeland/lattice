@@ -48,6 +48,18 @@ When("they post {string}", async ({ page }, message: string) => {
   await expect(posted(page, "You")).toContainText(message);
 });
 
+When("they have the agent ask before it changes something", async ({ page }) => {
+  await page.getByRole("button", { name: /^Chat options/ }).click();
+  const options = page.getByRole("dialog", { name: "Chat options" });
+  await options.getByRole("radio", { name: "Ask me" }).click();
+  await expect(options.getByRole("radio", { name: "Ask me" })).toBeChecked();
+  await page.keyboard.press("Escape");
+});
+
+Then("the message box says it asks first", async ({ page }) => {
+  await expect(page.getByRole("button", { name: /^Chat options: .*Asks first$/ })).toBeVisible();
+});
+
 Then("the assistant says {string}", async ({ page }, text: string) => {
   await expect(posted(page, "Assistant")).toContainText(text);
 });

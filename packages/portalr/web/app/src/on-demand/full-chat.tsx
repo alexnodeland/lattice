@@ -10,7 +10,7 @@ import { type Api, models } from "@portalr/client";
 import type { Alert, Button, Sent } from "@portalr/ui";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { DEFAULT } from "../model-memory";
+import { DEFAULT } from "../chat-model";
 
 /** What a person may do in a full chat that makes room, as the server names them. */
 export type Way = "compact" | "raise_maximum" | "turn_on_automatic";

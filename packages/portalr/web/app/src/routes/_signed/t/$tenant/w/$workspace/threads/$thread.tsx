@@ -37,12 +37,10 @@ import {
   RunStrip,
   reachWaiting,
   rendererFor,
-  SelectField,
   StatusBadge,
   Streaming,
   ThumbBar,
   Tray,
-  useLoaded,
   type Waiting,
 } from "@portalr/ui";
 import {
@@ -61,9 +59,9 @@ import {
   useSyncExternalStore,
 } from "react";
 import { author, unnamedPeople } from "../../../../../../../author";
-import { ComposerFooter } from "../../../../../../../composer-footer";
+import { useChatModel } from "../../../../../../../chat-model";
+import { AnsweredBy, ChatOptions } from "../../../../../../../chat-options";
 import { NativeProposal } from "../../../../../../../files";
-import { remembered } from "../../../../../../../model-memory";
 import { NATIVE } from "../../../../../../../native";
 import type { Refusal } from "../../../../../../../on-demand/full-chat";
 import { fullOf, loadFull, usePosting } from "../../../../../../../posting";
@@ -102,8 +100,6 @@ const threadOf = (workspace: string, thread: string) =>
 
 const TENANT = { kind: "tenant" } as const;
 
-/** The composer's choice of model, loaded as the composer first takes the focus (portalr ADR-0086). */
-const loadPicker = () => import("../../../../../../../on-demand/model-picker");
 /** From this width a thread's artifact, and an approval, sit beside it (portalr ADR-0087). */
 const SPLIT = "(min-width: 1100px)";
 const splitChanges = (changed: () => void) => {
@@ -194,8 +190,8 @@ function Chat() {
   const wide = useSyncExternalStore(splitChanges, () => matchMedia(SPLIT).matches);
   // Files dropped on the composer, for the uploader it holds (portalr ADR-0080).
   const [dropped, setDropped] = useState<FileList | null>(null);
-  // The model the next message names, or null for the default (portalr ADR-0086): the models,
-  // and the picker, are read the first time the composer takes the focus, never as the page loads.
+  // The model the next message names, or null for the default (portalr ADR-0086): the models are
+  // read the first time the composer takes the focus, never as the page loads.
   const [focused, setFocused] = useState(false);
   const composer = useRef<HTMLDivElement>(null);
   // After every render, not once: the composer is drawn only once the thread is, and may go.
@@ -208,8 +204,9 @@ function Chat() {
     box.addEventListener("focusin", heard);
     return () => box.removeEventListener("focusin", heard);
   });
-  const [model, setModel] = useState<string | null>(null);
-  const picker = useLoaded(loadPicker, focused).module;
+  const place = { api: context.api, tenant, workspace };
+  const chosen = useChatModel(place, id, focused);
+  const { model } = chosen;
   // The last message this chat was too full for, until one is taken (portalr ADR-0101): said of
   // the thread, and the model, that it was sent to.
   const [full, setFull] = useState<{
@@ -223,10 +220,6 @@ function Chat() {
     readonly nth: number;
     readonly card: Awaited<ReturnType<typeof loadFull>>;
   } | null>(null);
-  // What the chat's menu measures against: the choice, once the picker has made it, else the one
-  // this browser remembers, which the picker will start on.
-  const asking = useMemo(() => (picker ? model : remembered(id)), [picker, model, id]);
-  const place = { api: context.api, tenant, workspace };
   // The people who posted without a name of their own, named when drawn: the stream's state
   // holds the actors as the server sent them, never an email.
   const names = usePeople(
@@ -421,14 +414,11 @@ function Chat() {
     atLoad?.id === id &&
     !atLoad.waiting.has(latestRequest.tool_call_id);
   const toQuestion = () => toRequest(latestRequest?.tool_call_id);
-  // The agent's mode, where the reader may set it: in the composer's row, or alone without one.
-  const mode = allowed.has("artifactr:set_thread_mode") && (
-    <ModeSwitch
-      mode={thread.mode}
-      disabled={snapshot.status !== "live"}
-      onChange={(chosen) => stream.send({ type: "set_thread_mode", thread_id: id, mode: chosen })}
-    />
-  );
+  // Whether the agent asks first, set where the reader may.
+  const setMode = allowed.has("artifactr:set_thread_mode")
+    ? (mode: Artifactr.Thread["mode"]) =>
+        stream.send({ type: "set_thread_mode", thread_id: id, mode })
+    : undefined;
 
   const canPost = snapshot.status !== "closed" && allowed.has("artifactr:post_message");
   // A turn's strip, while it works or waits on a question: while it works, above the composer,
@@ -590,7 +580,7 @@ function Chat() {
                   workspace={workspace}
                   thread={id}
                   allowed={allowed}
-                  model={asking}
+                  model={model}
                   running={active.length > 0}
                 />
               </Suspense>
@@ -715,7 +705,7 @@ function Chat() {
         // In the thread's own flow, so a waiting approval's card can hold the window's foot.
         <div key={run.id} className="contents">
           {(!canPost || run.status !== "running") && strip(run)}
-          {picker && <picker.AnsweredBy place={place} run={run} />}
+          {focused && <AnsweredBy offered={chosen.offered} run={run} />}
           {[
             // An approval waits in its own card, which holds the window's foot (ADR-0085).
             ...run.requests
@@ -771,7 +761,7 @@ function Chat() {
               parts={{ Alert, Button }}
             />
           )}
-          {/* The composer's first focus loads the model picker (portalr ADR-0086). */}
+          {/* The composer's first focus reads the models (portalr ADR-0086). */}
           <div className="contents" ref={composer}>
             <Composer
               onSend={send}
@@ -780,55 +770,32 @@ function Chat() {
               key={id}
               draft={`${tenant}/${user}/${id}`}
               attach={
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-                  <Uploader
-                    context={context}
-                    tenant={tenant}
-                    workspace={workspace}
+                <Uploader
+                  context={context}
+                  tenant={tenant}
+                  workspace={workspace}
+                  thread={id}
+                  attach
+                  files={dropped}
+                />
+              }
+              options={
+                <>
+                  <ChatOptions
+                    place={place}
                     thread={id}
-                    attach
-                    files={dropped}
-                  />
-                  {/* The agent's mode, a setting of the thread's, beside what is sent to it (portalr
-                      ADR-0085); on a phone it is in the "+" sheet, said when it isn't the default. */}
-                  <span className="contents phone:hidden">{mode}</span>
-                  <ComposerFooter
-                    api={context.api}
-                    tenant={tenant}
-                    workspace={workspace}
-                    thread={id}
-                    focused={focused}
-                    model={model}
-                    onModel={setModel}
+                    models={chosen}
                     running={active.length > 0}
                     mode={thread.mode}
-                    onMode={
-                      allowed.has("artifactr:set_thread_mode")
-                        ? (chosen) =>
-                            stream.send({ type: "set_thread_mode", thread_id: id, mode: chosen })
-                        : undefined
-                    }
-                    onFiles={setDropped}
+                    live={snapshot.status === "live"}
+                    onMode={setMode}
+                    onOpen={() => setFocused(true)}
                   />
                   {/* A phone's thumb bar: the request's next step, at the row's end (portalr ADR-0082). */}
                   {latestRequest !== undefined && (
                     <ThumbBar target={`request-${latestRequest.tool_call_id}`} />
                   )}
-                  {/* The model's choice last: where the row is narrow it wraps to a line of its own (portalr ADR-0087). */}
-                  {/* A select on a desktop; on a phone the pill and its sheet (portalr ADR-0087). */}
-                  <span className="contents phone:hidden">
-                    {picker && (
-                      <picker.ModelPicker
-                        place={place}
-                        thread={id}
-                        value={model}
-                        onChange={setModel}
-                        running={active.length > 0}
-                        Select={SelectField}
-                      />
-                    )}
-                  </span>
-                </div>
+                </>
               }
             />
           </div>
@@ -838,7 +805,13 @@ function Chat() {
       {snapshot.status !== "closed" && !allowed.has("artifactr:post_message") && (
         <>
           {/* Who may set the mode but not post has it on its own, where the composer would be. */}
-          {mode}
+          {setMode && (
+            <ModeSwitch
+              mode={thread.mode}
+              disabled={snapshot.status !== "live"}
+              onChange={setMode}
+            />
+          )}
           <Uploader context={context} tenant={tenant} workspace={workspace} thread={id} />
         </>
       )}

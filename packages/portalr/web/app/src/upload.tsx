@@ -13,12 +13,10 @@
 import { newArtifactId, type UploadAnswer, uploadFile } from "@portalr/client";
 import {
   Alert,
-  Button,
   FileChooser,
   fileSize,
   glyphs,
-  Icon,
-  Popover,
+  IconButton,
   plainName,
   TextLink,
   type UploadItem,
@@ -152,6 +150,13 @@ export function uploadRefused(
   }
 }
 
+/** A row of the message box's own, over the words. */
+const ABOVE = "order-first basis-full";
+
+/** What is said where no app for files is on. */
+const NO_APP =
+  "No app for files is on in this workspace: an admin can switch one on in its integrations.";
+
 export function Uploader({
   context,
   tenant,
@@ -166,8 +171,8 @@ export function Uploader({
   /** The thread the files are made in, if any. */
   thread?: string;
   /**
-   * In a thread's composer: an Attach button that opens the chooser above the composer, and the
-   * list of what is going there, rather than a zone at the page's end (portalr ADR-0080).
+   * In a chat's message box: a "+" that opens the system's chooser at once, and what is going in a
+   * row of its own over the words, rather than a zone at the page's end (portalr ADR-0106).
    */
   attach?: boolean;
   /** Files dropped on the composer, taken as chosen ones. */
@@ -260,28 +265,30 @@ export function Uploader({
     }
   }, [items, offered, send]);
 
-  const [open, setOpen] = useState(false);
-  const chooser = useRef<HTMLDivElement>(null);
+  const chooser = useRef<HTMLInputElement>(null);
+  // Asked to add files where no app for any is on: said, rather than a chooser that takes none.
+  const [none, setNone] = useState(false);
   // This render's `choose`, for files dropped on the composer: each is chosen, and the list
-  // opens to show it going. Each drop is a new FileList, and the files it holds are taken once.
+  // shows it going. Each drop is a new FileList, and the files it holds are taken once.
   const choosing = useRef<(file: File) => void>(() => {});
   useEffect(() => {
     if (files && files.length > 0) {
       for (const file of Array.from(files)) {
         choosing.current(file);
       }
-      setOpen(true);
     }
   }, [files]);
 
   if (offered === undefined || !offered.allowed) {
     // Dropped on the composer all the same: said, rather than lost without a word.
     return attach && files && files.length > 0 ? (
-      <Alert tone="error">
-        {offered === undefined
-          ? "Files can't be added until the chat's apps are read: try again in a moment."
-          : "You can't add files to this chat."}
-      </Alert>
+      <div className={ABOVE}>
+        <Alert tone="error">
+          {offered === undefined
+            ? "Files can't be added until the chat's apps are read: try again in a moment."
+            : "You can't add files to this chat."}
+        </Alert>
+      </div>
     ) : null;
   }
   const on = offered.kinds.filter((kind) => kind.enabled);
@@ -353,62 +360,43 @@ export function Uploader({
   choosing.current = choose;
   if (attach) {
     return (
-      <div className="flex min-w-0 flex-col">
-        <Popover
-          label="Attach files"
-          open={open}
-          onOpenChange={setOpen}
-          initialFocus={() =>
-            chooser.current?.querySelector<HTMLElement>("input[type=file]") ?? null
-          }
-          className="w-[min(var(--dialog-width),calc(100vw-var(--dialog-margin)))]"
-          trigger={
-            // On a phone the composer's "+" adds files (portalr ADR-0087): this trigger is a
-            // desktop's.
-            <Button variant="ghost" size="sm" className="phone:hidden">
-              <Icon icon={glyphs.fileUp} className="size-3.5" />
-              Attach
-              {items.length > 0 && (
-                <span className="sr-only">
-                  , {items.length === 1 ? "1 file" : `${items.length} files`}
-                </span>
-              )}
-            </Button>
-          }
-        >
-          <div ref={chooser} className="flex flex-col gap-3">
-            <FileChooser
-              label="Add files to this chat"
-              hint={
-                on.length === 0
-                  ? "No app for files is on in this workspace: an admin can switch one on in its integrations."
-                  : `up to ${fileSize(most)}`
-              }
-              types={on.length > 0 && `${sizes}.`}
-              accept={extensions.join(",")}
-              multiple
-              disabled={on.length === 0}
-              onFile={choose}
-            />
+      <>
+        <IconButton
+          label="Add files"
+          icon={glyphs.plus}
+          onClick={() => (on.length === 0 ? setNone(true) : chooser.current?.click())}
+        />
+        {/* Out of sight, and the "+" is its way in: the same files again are a change too. */}
+        <input
+          ref={chooser}
+          type="file"
+          accept={extensions.join(",")}
+          multiple
+          tabIndex={-1}
+          aria-hidden="true"
+          className="sr-only"
+          onClick={(event) => {
+            event.currentTarget.value = "";
+          }}
+          onChange={(event) => Array.from(event.currentTarget.files ?? []).forEach(choose)}
+        />
+        {(items.length > 0 || (none && on.length === 0)) && (
+          <div className={ABOVE}>
+            {none && on.length === 0 && <Alert>{NO_APP}</Alert>}
             {list}
           </div>
-        </Popover>
-        {!open && items.length > 0 && <div className="mt-2">{list}</div>}
+        )}
         <p role="status" className="sr-only">
           {announced}
         </p>
-      </div>
+      </>
     );
   }
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <FileChooser
         label={thread === undefined ? "Upload files" : "Add files to this chat"}
-        hint={
-          on.length === 0
-            ? "No app for files is on in this workspace: an admin can switch one on in its integrations."
-            : `up to ${fileSize(most)}`
-        }
+        hint={on.length === 0 ? NO_APP : `up to ${fileSize(most)}`}
         types={on.length > 0 && `${sizes}.`}
         accept={extensions.join(",")}
         multiple

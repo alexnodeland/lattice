@@ -150,20 +150,17 @@ export function RunList({
                   </span>
                 )
               }
-              end={
-                (run.actions || (feedback && run.feedback)) && (
-                  <>
-                    {run.actions}
-                    {feedback && run.feedback && (
-                      <span data-portalr-replay="block">
-                        <ActionsMenu
-                          label={`Feedback on ${run.name}`}
-                          given={run.feedback.given}
-                          onThumbs={run.feedback.onThumbs}
-                        />
-                      </span>
-                    )}
-                  </>
+              end={run.actions}
+              corner={
+                feedback &&
+                run.feedback && (
+                  <span data-portalr-replay="block">
+                    <ActionsMenu
+                      label={`Feedback on ${run.name}`}
+                      given={run.feedback.given}
+                      onThumbs={run.feedback.onThumbs}
+                    />
+                  </span>
                 )
               }
             />

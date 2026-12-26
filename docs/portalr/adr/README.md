@@ -22,7 +22,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0014](0014-the-apps-shell.md) | The app's shell: English strings, a committed route tree, and Supabase Auth's client | Accepted |
 | [0015](0015-the-chat-components-and-streamdown.md) | The chat's components, and Markdown through Streamdown | Accepted, amended by 0043 |
 | [0016](0016-the-threads-area.md) | The Threads area: a workspace's stream, and a scripted agent to chat with | Accepted |
-| [0017](0017-the-artifacts-and-proposals-areas.md) | The Artifacts and Proposals areas: renderers by kind, and diffs by revision | Accepted; 0110 (Proposed) would amend it |
+| [0017](0017-the-artifacts-and-proposals-areas.md) | The Artifacts and Proposals areas: renderers by kind, and diffs by revision | Accepted; 0110 and 0113 (Proposed) would amend it |
 | [0018](0018-the-runs-area-and-feedback.md) | The Runs area, feedback on runs, and what a person may do | Accepted |
 | [0019](0019-the-kits-look.md) | The kit's look: a side rail, labelled icons, raised surfaces and quiet statuses | Accepted, amended by 0036, 0037, 0039, 0080 and 0103 |
 | [0020](0020-the-rules-area.md) | The Rules area: stored rules as reflexr's JSON, sent over its REST | Accepted |
@@ -70,7 +70,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0062](0062-badges-and-headings.md) | Badges and headings | Accepted, amended by 0080 |
 | [0063](0063-disclosures.md) | Disclosures | Accepted |
 | [0064](0064-the-frames-edges.md) | The frame's edges | Accepted |
-| [0065](0065-empty-error-and-not-found-states.md) | Empty, error and not-found states | Accepted, amended by 0068 |
+| [0065](0065-empty-error-and-not-found-states.md) | Empty, error and not-found states | Accepted, amended by 0068; 0113 (Proposed) would amend it |
 | [0066](0066-the-style-census-enforced.md) | The style census, enforced | Accepted |
 | [0067](0067-settings-in-admin.md) | Settings in admin | Accepted, amended by 0069 |
 | [0068](0068-where-the-focus-goes-and-one-not-found.md) | Where the focus goes, and one not-found | Accepted, amended by 0079 |
@@ -90,7 +90,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0082](0082-sheets-the-thumb-bar-and-a-phone-s-tables.md) | Sheets, the thumb bar, and a phone's tables | Accepted, amended by 0100 |
 | [0083](0083-a-turn-shows-its-progress-phase-thinking-and-an-estimated-count.md) | A turn shows its progress: phase, thinking, and an estimated count | Accepted |
 | [0084](0084-several-portal-origins-an-allow-list-aliases-and-a-union-policy.md) | Several portal origins: an allow-list, aliases, and a union policy | Accepted |
-| [0085](0085-polish-one-shape-per-part-and-what-is-folded.md) | Polish: one shape per part, and what is folded | Accepted, amended by 0087, 0092, 0106 and 0108; 0110 and 0111 (Proposed) would amend it |
+| [0085](0085-polish-one-shape-per-part-and-what-is-folded.md) | Polish: one shape per part, and what is folded | Accepted, amended by 0087, 0092, 0106 and 0108; 0110, 0111 and 0113 (Proposed) would amend it |
 | [0086](0086-the-composer-chooses-the-model-of-the-next-turn.md) | The composer chooses the model of the next turn | Accepted, amended by 0087 and 0106 |
 | [0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) | A command-first layout: a top bar, a palette, a table and a split view | Accepted, amended by 0092, 0105, 0106 and 0109 |
 | [0088](0088-connected-apps-opened-from-the-admin-and-the-palette.md) | Connected apps, opened from the admin and the palette | Accepted |
@@ -110,7 +110,7 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0102](0102-the-icons-are-phosphors-one-module-each.md) | The icons are Phosphor's, one module each | Accepted |
 | [0103](0103-the-portal-is-glass-over-a-coloured-light-with-round-shapes.md) | The portal is glass over a coloured light, with round shapes | Accepted |
 | [0104](0104-on-screen-its-chats-files-and-automations-and-the-code-keeps-its-names.md) | On screen it's chats, files and automations, and the code keeps its names | Accepted |
-| [0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md) | The app's frame is a side panel, and a phone's places are along its foot | Accepted, amended by 0108; 0112 (Proposed) would amend it |
+| [0105](0105-the-apps-frame-is-a-side-panel-and-a-phones-places-are-along-its-foot.md) | The app's frame is a side panel, and a phone's places are along its foot | Accepted, amended by 0108; 0112 and 0113 (Proposed) would amend it |
 | [0106](0106-the-message-box-is-one-line-and-one-control-holds-what-a-message-is-sent-with.md) | The message box is one line, and one control holds what a message is sent with | Accepted, amended by 0107 |
 | [0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) | A chat says when it will be compacted, and its limits are changed where its size is | Accepted, amended by 0108 |
 | [0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) | A chat's title floats over it and opens what can be done with it | Accepted, amended by 0109 |
@@ -118,5 +118,6 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0110](0110-the-files-page-shows-what-each-file-holds.md) | The Files page shows what each file holds | Proposed |
 | [0111](0111-a-files-own-page-opens-on-the-file.md) | A file's own page opens on the file | Proposed |
 | [0112](0112-what-waits-in-the-inbox-is-answered-in-the-inbox.md) | What waits in the Inbox is answered in the Inbox | Proposed |
+| [0113](0113-automations-say-what-they-are-for-and-a-page-that-cant-be-read-keeps-its-frame.md) | Automations say what they are for, and a page that can't be read keeps its frame | Proposed |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

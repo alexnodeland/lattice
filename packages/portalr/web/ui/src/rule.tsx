@@ -64,24 +64,35 @@ function Lines({ lines, depth = 0 }: { lines: readonly Line[]; depth?: number })
   );
 }
 
-/** The stages of a rule, in order, each its name beside what it says. */
+/**
+ * The stages of a rule, in order, each its name beside what it says. Those it leaves out are named
+ * together at the end: that it has no filter is worth knowing, and not worth a row (ADR-0113).
+ */
 export function RulePipeline({ rule }: { rule: Readonly<Record<string, unknown>> }) {
+  const all = stages(rule);
+  const without = all.filter((stage) => stage.none).map((stage) => stage.name);
   return (
     <ol
       aria-label="The automation, stage by stage"
       className="m-0 flex flex-col divide-y divide-line rounded-(--card-radius) as-card p-0 text-sm"
     >
-      {stages(rule).map((stage: Stage) => (
-        <li key={stage.name} className="flex flex-col gap-0.5 px-4 py-2">
-          <span className={cn(TYPE.labelQuiet, "first-letter:uppercase")}>{stage.name}</span>
-          <div className={cn("min-w-0", stage.none ? "text-muted" : "text-fg")}>
-            <Lines lines={stage.lines} />
-          </div>
-        </li>
-      ))}
+      {all
+        .filter((stage: Stage) => !stage.none)
+        .map((stage) => (
+          <li key={stage.name} className="flex flex-col gap-0.5 px-4 py-2">
+            <span className={cn(TYPE.labelQuiet, "first-letter:uppercase")}>{stage.name}</span>
+            <div className="min-w-0 text-fg">
+              <Lines lines={stage.lines} />
+            </div>
+          </li>
+        ))}
+      {without.length > 0 && <li className="px-4 py-2 text-muted">No {NONE.format(without)}</li>}
     </ol>
   );
 }
+
+/** What a rule has none of, as one phrase. */
+const NONE = new Intl.ListFormat("en-GB", { type: "disjunction" });
 
 /** The stages that can be several lines, compared line by line. */
 const LINED = new Set(["event types", "filter", "pattern", "action", "retries", "more"]);

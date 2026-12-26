@@ -1,10 +1,10 @@
-import { allowedIn, keys, refusal, workspaceOf } from "@portalr/client";
+import { allowedIn, keys, type ReflexrApi, refusal, workspaceOf } from "@portalr/client";
 import {
   Button,
-  ButtonLink,
   Card,
   Disclosure,
-  Moment,
+  EmptyState,
+  Minute,
   PageHeader,
   Row,
   RowLink,
@@ -15,14 +15,15 @@ import {
 } from "@portalr/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useActionState, useMemo, useState } from "react";
-import { read, SKELETON } from "../../../../../../../rules";
+import { type ReactNode, useActionState, useMemo, useState } from "react";
+import { AutomationsSwitch } from "../../../../../../../automations-switch";
+import { events, read, SKELETON } from "../../../../../../../rules";
 import { Connection, useAutomation, useAutomationStream } from "../../../../../../../workspace";
 
 const ACTIONS = ["reflexr:install_rule"] as const;
 
 /**
- * The workspace's rules, code rules first, each with how far it has read the log, and the
+ * The workspace's rules, code rules first, each by what it is for (portalr ADR-0113), and the
  * schedules that tick into it; and, where grantr allows, a stored rule installed from its JSON.
  */
 export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/rules/")({
@@ -44,9 +45,40 @@ export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/rules/")({
   component: Rules,
 });
 
-/** A time the server gave, in the reader's own zone, how long ago on hover; or never. */
-function When({ at }: { at: string | null }) {
-  return at === null ? "never" : <Moment at={at} />;
+/** When a schedule ticks next, and last did, in the reader's own zone. */
+function ticks({ next_tick, last_tick }: ReflexrApi.components["schemas"]["ScheduleStatus"]) {
+  if (next_tick === null) {
+    return "Not started yet";
+  }
+  return (
+    <>
+      Next <Minute at={next_tick} />
+      {last_tick !== null && (
+        <>
+          , last <Minute at={last_tick} />
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * What is out of the ordinary about a rule, or nothing: one that is on and keeps up says nothing,
+ * so that the one that doesn't is seen (portalr ADR-0113).
+ */
+function unusual(rule: ReflexrApi.components["schemas"]["RuleStatus"]): ReactNode {
+  const said = [
+    rule.lag > 0 && `${events(rule.lag)} behind`,
+    rule.dead_letters > 0 && `couldn't handle ${events(rule.dead_letters)}`,
+  ].filter((words) => words !== false);
+  return (
+    (!rule.enabled || said.length > 0) && (
+      <>
+        {!rule.enabled && <StatusBadge tone="stopped">Disabled</StatusBadge>}
+        {said.length > 0 && <span className="text-muted text-xs">{said.join(", ")}</span>}
+      </>
+    )
+  );
 }
 
 function Rules() {
@@ -87,83 +119,69 @@ function Rules() {
     <>
       <PageHeader
         title="Automations"
-        actions={
-          <ButtonLink
-            variant="ghost"
-            render={<Link to="/t/$tenant/w/$workspace/runs" params={{ tenant, workspace }} />}
-          >
-            Runs
-          </ButtonLink>
-        }
+        actions={<AutomationsSwitch tenant={tenant} workspace={workspace} />}
       />
       <Connection
         snapshot={automation}
         onReconnect={automationStream.reconnect}
         waiting="the latest changes to the automations"
       />
-      <Rows label="Automations">
-        {rules.map((rule) => (
-          <Row
-            key={rule.rule}
-            aria-label={`Automation ${rule.rule}`}
-            name={
-              <RowLink
-                className="font-mono"
-                render={
-                  <Link
-                    to="/t/$tenant/w/$workspace/rules/$rule"
-                    params={{ tenant, workspace, rule: rule.rule }}
-                  />
+      {rules.length === 0 ? (
+        <EmptyState title="No automations yet">
+          An automation runs an agent or a function when something happens in the workspace.
+        </EmptyState>
+      ) : (
+        <Rows label="Automations">
+          {rules.map((rule) => {
+            const purpose = rule.description.trim();
+            return (
+              <Row
+                key={rule.rule}
+                aria-label={`Automation ${rule.rule}`}
+                name={
+                  <RowLink
+                    {...(!purpose && { className: "font-mono" })}
+                    render={
+                      <Link
+                        to="/t/$tenant/w/$workspace/rules/$rule"
+                        params={{ tenant, workspace, rule: rule.rule }}
+                      />
+                    }
+                  >
+                    {purpose || rule.rule}
+                  </RowLink>
                 }
-              >
-                {rule.rule}
-              </RowLink>
-            }
-            meta={rule.origin === "code" ? "in code" : `stored, version ${rule.version}`}
-            end={
-              <>
-                {/* Its state and how far behind it is, kept on one line where the row wraps. */}
-                <span className="flex items-center gap-3">
-                  <StatusBadge tone={rule.enabled ? "done" : "stopped"}>
-                    {rule.enabled ? "Enabled" : "Disabled"}
-                  </StatusBadge>
-                  <span className="text-muted text-xs">
-                    {rule.lag === 0 ? "caught up" : `${rule.lag} behind`}
-                  </span>
-                </span>
-                {rule.dead_letters > 0 && (
-                  <span className="text-muted text-xs">
-                    {rule.dead_letters === 1
-                      ? "1 dead letter"
-                      : `${rule.dead_letters} dead letters`}
-                  </span>
-                )}
-              </>
-            }
-          />
-        ))}
-      </Rows>
-      <section aria-labelledby="schedules" className="flex flex-col gap-3">
-        <SectionTitle id="schedules">Schedules</SectionTitle>
-        {schedules.length === 0 ? (
-          <p>No schedules tick into this workspace.</p>
-        ) : (
+                meta={
+                  <>
+                    {purpose && (
+                      <>
+                        <span className="font-mono">{rule.rule}</span>,{" "}
+                      </>
+                    )}
+                    {rule.origin === "code" ? "in code" : `stored, version ${rule.version}`}
+                  </>
+                }
+                end={unusual(rule)}
+              />
+            );
+          })}
+        </Rows>
+      )}
+      {schedules.length > 0 && (
+        <section aria-labelledby="schedules" className="flex flex-col gap-3">
+          <SectionTitle id="schedules">Schedules</SectionTitle>
           <Rows label="Schedules">
             {schedules.map((schedule) => (
               <Row
                 key={schedule.schedule}
                 aria-label={`Schedule ${schedule.schedule}`}
                 name={<code className="font-mono">{schedule.schedule}</code>}
-                meta={
-                  <>
-                    next <When at={schedule.next_tick} />, last <When at={schedule.last_tick} />
-                  </>
-                }
+                meta={ticks(schedule)}
               />
             ))}
           </Rows>
-        )}
-      </section>
+        </section>
+      )}
       {allowed.has("reflexr:install_rule") && (
         // Folded until asked (portalr ADR-0085): installing is a rare act, its JSON long.
         <Disclosure summary="Install an automation…" className="flex flex-col">

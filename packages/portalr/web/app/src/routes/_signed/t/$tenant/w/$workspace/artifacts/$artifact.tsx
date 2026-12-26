@@ -306,7 +306,13 @@ function NotFound() {
       title="File not found"
       action={
         <ButtonLink
-          render={<Link to="/t/$tenant/w/$workspace/artifacts" params={{ tenant, workspace }} />}
+          render={
+            <Link
+              to="/t/$tenant/w/$workspace/artifacts"
+              params={{ tenant, workspace }}
+              activeOptions={{ exact: true }}
+            />
+          }
         >
           All files
         </ButtonLink>

@@ -12,6 +12,12 @@ export type Segment<V extends string> = {
   readonly count?: number;
 };
 
+/** The track, and one part of it, which a switch between pages takes too (`page-switch.tsx`). */
+export const TRACK =
+  "inline-flex gap-0.5 self-start rounded-(--segmented-radius) border border-transparent bg-subtle p-(--segmented-pad)";
+export const PART =
+  "inline-flex items-center gap-1.5 rounded-(--segmented-item-radius) px-(--segmented-item-pad-x) py-(--segmented-item-pad-y) font-medium text-muted";
+
 /** On one line, from edge to edge of a narrow page, with the chosen segment in the middle. */
 function OneLine({ value, children }: { value: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -86,7 +92,8 @@ export function SegmentedFilter<V extends string>({
       disabled={disabled}
       onValueChange={(chosen) => onValueChange(chosen)}
       className={cn(
-        "inline-flex gap-0.5 self-start rounded-(--segmented-radius) border border-transparent bg-subtle p-(--segmented-pad) aria-invalid:border-status-failed",
+        TRACK,
+        "aria-invalid:border-status-failed",
         // In a row of controls, one line at its content's width, never squeezed into two.
         size === "sm" || line ? "shrink-0" : "flex-wrap",
         fill && "w-full",
@@ -101,7 +108,8 @@ export function SegmentedFilter<V extends string>({
             segment.count === undefined ? undefined : `${segment.label}, ${segment.count}`
           }
           className={cn(
-            "inline-flex cursor-default items-center gap-1.5 rounded-(--segmented-item-radius) px-(--segmented-item-pad-x) py-(--segmented-item-pad-y) font-medium text-muted hover:not-data-disabled:text-fg data-checked:bg-raised data-checked:font-semibold data-checked:text-fg data-checked:shadow-(--card-shadow) data-disabled:cursor-not-allowed data-disabled:text-muted",
+            PART,
+            "cursor-default hover:not-data-disabled:text-fg data-checked:bg-raised data-checked:font-semibold data-checked:text-fg data-checked:shadow-(--card-shadow) data-disabled:cursor-not-allowed data-disabled:text-muted",
             size === "sm" ? "text-xs" : "text-sm",
             fill && "flex-1 justify-center",
             RING,

@@ -1,6 +1,6 @@
 # ADR-0105: The app's frame is a side panel, and a phone's places are along its foot
 
-**Status:** Accepted, amended by [ADR-0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) (what floats at the top of a chat); [ADR-0112](0112-what-waits-in-the-inbox-is-answered-in-the-inbox.md) (Proposed) would amend it (what the Inbox lists)
+**Status:** Accepted, amended by [ADR-0108](0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md) (what floats at the top of a chat); [ADR-0112](0112-what-waits-in-the-inbox-is-answered-in-the-inbox.md) (Proposed) would amend it (what the Inbox lists), and so would [ADR-0113](0113-automations-say-what-they-are-for-and-a-page-that-cant-be-read-keeps-its-frame.md) (Proposed) (how Automations and Runs lead to each other, and what a failed page shows)
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) (the top bar, the areas' row, the phone's tab bar, the threads' table, and where a chat is started)

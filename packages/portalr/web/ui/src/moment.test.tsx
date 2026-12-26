@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
-import { Ago, ago, Moment } from "./moment";
+import { Ago, ago, Minute, Moment } from "./moment";
 
 const now = new Date("2026-10-13T12:00:00Z");
 
@@ -16,6 +16,16 @@ test("a moment shows its time, and how long ago it was on hover", async () => {
   const time = screen.getByText(new Date("2026-10-13T09:00:00Z").toLocaleString());
   await expect.element(time).toHaveAttribute("datetime", "2026-10-13T09:00:00Z");
   await expect.element(time).toHaveAttribute("title", "3 hours ago");
+});
+
+test("a planned moment is said to the minute, and how soon it is on hover", async () => {
+  const screen = await render(<Minute at="2026-10-13T15:00:00Z" now={now} />);
+  const time = screen.container.querySelector("time");
+  expect(time?.textContent).toMatch(/2026/);
+  // The hour and the minute, and no seconds.
+  expect(time?.textContent?.match(/\d\d?:\d\d(:\d\d)?/)?.[1]).toBeUndefined();
+  expect(time?.getAttribute("dateTime")).toBe("2026-10-13T15:00:00Z");
+  expect(time?.getAttribute("title")).toBe("in 3 hours");
 });
 
 test("Ago says how long ago, with the moment on hover; one ahead of the clock is now", async () => {

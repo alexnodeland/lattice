@@ -12,7 +12,13 @@ function PageNotFound() {
   return (
     <NotFound
       title="Page not found"
-      action={<ButtonLink render={<Link to="/t/$tenant" params={{ tenant }} />}>Home</ButtonLink>}
+      action={
+        <ButtonLink
+          render={<Link to="/t/$tenant" params={{ tenant }} activeOptions={{ exact: true }} />}
+        >
+          Home
+        </ButtonLink>
+      }
     >
       There's nothing at this address in {tenant}.
     </NotFound>

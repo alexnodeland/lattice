@@ -36,13 +36,18 @@ const listed = (page: Page, rule: string) =>
 
 const field = (page: Page) => page.getByRole("textbox", { name: "Automation, as reflexr's JSON" });
 
+/** Installing one, and editing one's JSON, are folded until asked (portalr ADR-0085, ADR-0113). */
+async function unfold(page: Page) {
+  const folded = page.getByRole("button", { name: /^(Install an automation|Edit its JSON)…$/ });
+  await folded.waitFor();
+  if ((await folded.getAttribute("aria-expanded")) === "false") {
+    await folded.click();
+  }
+}
+
 /** Fill the field with the rule's JSON, and send it with the button. */
 async function send(page: Page, rule: string, button: string) {
-  // Installing is folded under its button until asked (portalr ADR-0085).
-  const install = page.getByRole("button", { name: "Install an automation…" });
-  if ((await install.count()) > 0 && (await install.getAttribute("aria-expanded")) === "false") {
-    await install.click();
-  }
+  await unfold(page);
   await field(page).fill(rule);
   await page.getByRole("button", { name: button, exact: true }).click();
 }
@@ -50,6 +55,18 @@ async function send(page: Page, rule: string, button: string) {
 When("they install an automation of their own", async ({ page, scenario }) => {
   scenario.rule = `tickets:r${crypto.randomUUID().slice(0, 8)}`;
   await send(page, ruleOf(scenario.rule, "Triage it again"), "Install");
+});
+
+/** The switch at the top of the automations and of their runs (portalr ADR-0113). */
+When("they switch to {string}", async ({ page }, name: string) => {
+  await page
+    .getByRole("navigation", { name: "Automations and their runs" })
+    .getByRole("link", { name, exact: true })
+    .click();
+});
+
+Then("the page is {string}", async ({ page }, title: string) => {
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
 });
 
 When("they install an automation with no throttle", async ({ page }) => {
@@ -100,13 +117,13 @@ Then("they can't install an automation", async ({ page }) => {
 });
 
 When("they open the automation {string}", async ({ page }, rule: string) => {
-  await listed(page, rule).getByRole("link", { name: rule }).click();
+  await listed(page, rule).getByRole("link").click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(rule);
 });
 
 When("they open their automation", async ({ page, scenario }) => {
   const rule = own(scenario.rule);
-  await listed(page, rule).getByRole("link", { name: rule }).click();
+  await listed(page, rule).getByRole("link").click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(rule);
 });
 
@@ -126,6 +143,7 @@ When("they describe their automation as {string}", async ({ page, scenario }, te
 When(
   "they change only its description, in the JSON shown, to {string}",
   async ({ page }, text: string) => {
+    await unfold(page);
     const rule = JSON.parse(await field(page).inputValue());
     await send(page, JSON.stringify({ ...rule, description: text }, null, 2), "Save");
   },

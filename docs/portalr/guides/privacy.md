@@ -28,6 +28,8 @@ Reads are bounded: a window of at most 24 hours, 1,000 records, and ten seconds 
 
 An automation's run shows its status, attempts, retries and the **code** of why it last failed. Its error message is never shown: it may hold what a person or a model said, and the store never keeps it ([ADR-0032](../adr/0032-runs-in-admin.md)).
 
+An automation shows **how many** events it couldn't handle, and never why, for the same reason ([ADR-0113](../adr/0113-automations-say-what-they-are-for-and-a-page-that-cant-be-read-keeps-its-frame.md)).
+
 ## What is shown on purpose
 
 - **Feedback** shows the comments people left with their thumbs. They were written for the tenant's admins to read.

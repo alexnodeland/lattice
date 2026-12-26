@@ -36,7 +36,7 @@ export function ComposerDock({ className, children }: { className?: string; chil
       ref={dock}
       data-composer-dock=""
       className={cn(
-        "sticky bottom-(--keyboard-inset,0px) z-10 bg-paper pt-2 short:static",
+        "sticky bottom-(--keyboard-inset,0px) as-afloat z-10 pt-2 short:static",
         className,
       )}
     >

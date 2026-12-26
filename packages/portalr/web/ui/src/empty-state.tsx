@@ -31,7 +31,7 @@ export function EmptyState({
   return (
     <section
       aria-labelledby={heading}
-      className="flex w-full flex-col items-center gap-2 rounded-(--card-radius) border border-line border-dashed p-(--empty-state-pad) text-center"
+      className="flex w-full flex-col items-center gap-2 rounded-(--card-radius) as-card p-(--empty-state-pad) text-center"
     >
       <SectionTitle id={heading} ref={ref} tabIndex={focus ? -1 : undefined}>
         {title}

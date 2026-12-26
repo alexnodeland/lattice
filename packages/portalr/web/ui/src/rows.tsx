@@ -14,7 +14,7 @@ export function Rows({ label, children }: { label: string; children: ReactNode }
   return (
     <ul
       aria-label={label}
-      className="flex flex-col divide-y divide-line overflow-hidden rounded-(--table-radius) border border-line bg-surface"
+      className="flex flex-col divide-y divide-line overflow-hidden rounded-(--table-radius) as-card"
     >
       {children}
     </ul>
@@ -118,7 +118,7 @@ export function Tracks({
       aria-label={label}
       data-track=""
       className={cn(
-        "relative z-10 inline-flex gap-0.5 self-start rounded-(--segmented-radius) border border-line bg-subtle p-(--segmented-pad) max-sm:flex max-sm:self-stretch",
+        "relative z-10 inline-flex gap-0.5 self-start rounded-(--segmented-radius) p-(--segmented-pad) max-sm:flex max-sm:self-stretch",
         className,
       )}
     >
@@ -148,7 +148,7 @@ export function TrackLink({
     props: {
       "aria-label": count ? `${children} ${count} waiting for you` : children,
       className: cn(
-        "inline-flex min-w-0 items-center justify-center gap-1.5 rounded-(--segmented-item-radius) px-1 py-(--segmented-item-pad-y) font-medium text-muted text-sm hover:text-fg aria-[current]:bg-surface aria-[current]:text-fg aria-[current]:shadow-(--card-shadow) aria-[current]:font-semibold max-sm:flex-auto phone:min-w-11 max-sm:flex-col sm:px-(--segmented-item-pad-x)",
+        "inline-flex min-w-0 items-center justify-center gap-1.5 rounded-(--segmented-item-radius) px-1 py-(--segmented-item-pad-y) font-medium text-muted text-sm hover:text-fg aria-[current]:bg-wash aria-[current]:text-accent aria-[current]:font-semibold max-sm:flex-auto phone:min-w-11 max-sm:flex-col sm:px-(--segmented-item-pad-x)",
         RING,
         FEEDBACK,
       ),

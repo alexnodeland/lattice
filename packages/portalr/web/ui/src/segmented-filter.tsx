@@ -56,7 +56,7 @@ export function SegmentedFilter<V extends string>({
       disabled={disabled}
       onValueChange={(chosen) => onValueChange(chosen)}
       className={cn(
-        "inline-flex gap-0.5 self-start rounded-(--segmented-radius) border border-line bg-subtle p-(--segmented-pad) aria-invalid:border-status-failed",
+        "inline-flex gap-0.5 self-start rounded-(--segmented-radius) border border-transparent bg-subtle p-(--segmented-pad) aria-invalid:border-status-failed",
         // In a row of controls, one line at its content's width, never squeezed into two.
         size === "sm" ? "shrink-0" : "flex-wrap",
       )}
@@ -69,7 +69,7 @@ export function SegmentedFilter<V extends string>({
             segment.count === undefined ? undefined : `${segment.label}, ${segment.count}`
           }
           className={cn(
-            "inline-flex cursor-default items-center gap-1.5 rounded-(--segmented-item-radius) px-(--segmented-item-pad-x) py-(--segmented-item-pad-y) font-medium text-muted hover:not-data-disabled:text-fg data-checked:bg-surface data-checked:font-semibold data-checked:text-fg data-checked:shadow-(--card-shadow) data-disabled:cursor-not-allowed data-disabled:text-muted",
+            "inline-flex cursor-default items-center gap-1.5 rounded-(--segmented-item-radius) px-(--segmented-item-pad-x) py-(--segmented-item-pad-y) font-medium text-muted hover:not-data-disabled:text-fg data-checked:bg-raised data-checked:font-semibold data-checked:text-fg data-checked:shadow-(--card-shadow) data-disabled:cursor-not-allowed data-disabled:text-muted",
             size === "sm" ? "text-xs" : "text-sm",
             RING,
             FEEDBACK,

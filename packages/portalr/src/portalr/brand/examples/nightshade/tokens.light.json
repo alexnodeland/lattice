@@ -17,6 +17,20 @@
     },
     "edge": {
       "$value": "#718987"
+    },
+    "light": {
+      "1": {
+        "$value": "#8fe0d9",
+        "$type": "color"
+      },
+      "2": {
+        "$value": "#dfeaa6",
+        "$type": "color"
+      },
+      "3": {
+        "$value": "#a9cdf4",
+        "$type": "color"
+      }
     }
   },
   "radius": {
@@ -30,6 +44,74 @@
       "$value": {
         "value": 0.375,
         "unit": "rem"
+      }
+    },
+    "5": {
+      "$value": {
+        "value": 0.5,
+        "unit": "rem"
+      },
+      "$type": "dimension"
+    },
+    "6": {
+      "$value": {
+        "value": 0.625,
+        "unit": "rem"
+      },
+      "$type": "dimension"
+    }
+  },
+  "light": {
+    "strength": {
+      "$value": 0.32,
+      "$type": "number"
+    }
+  },
+  "component": {
+    "button": {
+      "radius": {
+        "$value": "{radius.3}",
+        "$type": "dimension"
+      }
+    },
+    "badge": {
+      "radius": {
+        "$value": "{radius.3}",
+        "$type": "dimension"
+      }
+    },
+    "icon-button": {
+      "radius": {
+        "$value": "{radius.3}",
+        "$type": "dimension"
+      }
+    },
+    "nav": {
+      "radius": {
+        "$value": "{radius.3}",
+        "$type": "dimension"
+      }
+    },
+    "segmented": {
+      "radius": {
+        "$value": "{radius.3}",
+        "$type": "dimension"
+      },
+      "item-radius": {
+        "$value": "{radius.2}",
+        "$type": "dimension"
+      }
+    },
+    "header": {
+      "trigger-radius": {
+        "$value": "{radius.3}",
+        "$type": "dimension"
+      }
+    },
+    "question": {
+      "chip-radius": {
+        "$value": "{radius.3}",
+        "$type": "dimension"
       }
     }
   }

@@ -11,7 +11,10 @@ import pytest
 
 from portalr.brand import DEFAULT, BrandError, compile_kit
 from portalr.brand.__main__ import main
+from portalr.brand.colour import Rgba, contrast
 from portalr.brand.inventory import ROWS
+from portalr.brand.tokens import layered, resolved
+from portalr.brand.validate import colour
 
 TOKENS = Path(__file__).parent.parent / "web" / "ui" / "src" / "tokens.css"
 
@@ -46,7 +49,48 @@ def kit(tmp_path: Path, light: dict, dark: dict | None = None) -> Path:
 def test_a_kit_sets_only_what_it_changes(tmp_path: Path) -> None:
     css = compile_kit(kit(tmp_path, {"radius": {"3": {"$value": {"value": 0, "unit": "rem"}}}}))
     assert "  --radius-3: 0;" in css
-    assert "  --paper: light-dark(#fafafb, #121317);" in css
+    assert "  --paper: light-dark(#f2f2f5, #0c0c10);" in css
+
+
+def test_a_kit_with_an_accent_of_its_own_has_none_of_portalrs_colours_with_it(
+    tmp_path: Path,
+) -> None:
+    """Its accent is its fill, written on as the first inventory's was, and there is no light."""
+    css = compile_kit(kit(tmp_path, {}, {"color": {"accent": {"$value": "#7fd8cf"}}}))
+    assert "  --accent-fill: var(--accent);" in css
+    assert "  --on-accent: light-dark(#ffffff, #16181d);" in css
+    assert "  --light-strength: 0;" in css
+
+
+def test_a_kit_may_say_its_own_light_and_fill(tmp_path: Path) -> None:
+    light = {
+        "color": {
+            "accent": {"$value": "#0f6e6a"},
+            "accent-fill": {"$value": "#0b5f5b"},
+            "light": {"1": {"$value": "#8fe3dc"}},
+        }
+    }
+    css = compile_kit(kit(tmp_path, light))
+    assert "  --accent-fill: #0b5f5b;" in css
+    assert "  --light-1: #8fe3dc;" in css
+    assert "  --light-strength: 0;" not in css
+
+
+@pytest.mark.parametrize("scheme", [0, 1])
+def test_the_default_kits_words_read_whatever_passes_beneath_the_glass(scheme: int) -> None:
+    """Solid ink under a bar: the darkest a page can put there, or in dark the lightest."""
+    tokens = layered()[scheme]
+    surface, ink = colour("surface", tokens), colour("fg", tokens)
+    share = resolved("glass.thick", tokens)
+    assert isinstance(share, float)
+    glass = Rgba(surface.r, surface.g, surface.b, share).over(ink)
+    assert contrast(ink, glass) >= 4.5
+
+
+def test_apples_own_face_is_named_by_its_keywords(tmp_path: Path) -> None:
+    faces = ["-apple-system", "Geist", "sans-serif"]
+    css = compile_kit(kit(tmp_path, {"font": {"family": {"sans": {"$value": faces}}}}))
+    assert '-apple-system, "Geist", sans-serif;' in css
 
 
 def test_light_holds_in_dark_unless_dark_says_otherwise(tmp_path: Path) -> None:

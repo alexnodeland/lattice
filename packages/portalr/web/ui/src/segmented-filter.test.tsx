@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { SegmentedFilter } from "./segmented-filter";
-import { contrast, token } from "./test/colours";
+import { contrast, over, token } from "./test/colours";
 
 const SEGMENTS = [
   { value: "all", label: "All", count: 7 },
@@ -22,12 +22,12 @@ test("a filter is a named radio group, each choice said with its count", async (
   await expect.element(group.getByRole("radio", { name: "Turns" })).not.toBeChecked();
 });
 
-test("the choice is raised on the surface in the text's weight, where the rest are quiet on the wash", async () => {
+test("the choice is raised from its track in the text's weight, where the rest are quiet", async () => {
   const screen = await render(
     <SegmentedFilter<Shown> label="Show" segments={SEGMENTS} value="all" onValueChange={vi.fn()} />,
   );
   const style = getComputedStyle(screen.getByRole("radio", { name: "All, 7" }).element());
-  expect(style.backgroundColor).toBe(token("surface"));
+  expect(style.backgroundColor).toBe(token("raised"));
   expect(style.color).toBe(token("fg"));
   expect(style.fontWeight).toBe("600");
   const other = getComputedStyle(screen.getByRole("radio", { name: "Needs you, 2" }).element());
@@ -35,8 +35,9 @@ test("the choice is raised on the surface in the text's weight, where the rest a
   expect(other.color).toBe(token("muted"));
   const track = getComputedStyle(screen.getByRole("radiogroup", { name: "Show" }).element());
   expect(track.backgroundColor).toBe(token("subtle")); // the quiet wash (portalr ADR-0081)
-  expect(contrast(other.color, track.backgroundColor)).toBeGreaterThanOrEqual(3);
-  expect(contrast(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  const quiet = over(track.backgroundColor, token("paper"));
+  expect(contrast(other.color, quiet)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(style.color, over(style.backgroundColor, quiet))).toBeGreaterThanOrEqual(4.5);
 });
 
 test("choosing another hands it over", async () => {

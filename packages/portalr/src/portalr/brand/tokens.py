@@ -31,6 +31,9 @@ _FAMILY = re.compile(r"^[A-Za-z0-9 -]+$")
 _GENERIC = frozenset(
     {"ui-sans-serif", "system-ui", "sans-serif", "ui-serif", "serif", "ui-monospace", "monospace"}
 )
+_SYSTEM = frozenset({"-apple-system", "BlinkMacSystemFont"})
+"""Apple's own face, by the two keywords its browsers know it by: printed bare, as a keyword is,
+and never the last of a list, since no other system has it."""
 _UNITS = {"dimension": ("rem", "px"), "duration": ("ms",)}
 
 
@@ -198,7 +201,7 @@ def _family(value: object, path: str) -> str:
     for name in names:
         if not _FAMILY.fullmatch(name):
             raise BrandError(f"{path}: {name!r} has more than letters, digits, spaces and hyphens")
-    return ", ".join(name if name in _GENERIC else f'"{name}"' for name in names)
+    return ", ".join(name if name in _GENERIC | _SYSTEM else f'"{name}"' for name in names)
 
 
 def _shadow(value: object, path: str, resolve: Callable[[object, Type], str]) -> str:
@@ -271,6 +274,16 @@ def _printed(row: Row, value: object, tokens: Mapping[str, object], depth: int =
             return _shadow(value, row.path, resolve)
 
 
+def _folded(declared: str) -> str:
+    """A declaration as the formatter has it: over 100 columns, broken between the list's items."""
+    if len(declared) <= 100:
+        return declared
+    prop, value = declared.split(": ", 1)
+    items = re.sub("(?<!,) ", "\0", value)  # an item's own spaces aren't where it breaks
+    rows = textwrap.wrap(items, 96, break_long_words=False, break_on_hyphens=False)
+    return "\n".join([f"{prop}:", *(f"    {row}".replace("\0", " ") for row in rows)])
+
+
 def _note(text: str) -> list[str]:
     lines = textwrap.wrap(text, 94)
     if len(lines) == 1:
@@ -295,13 +308,34 @@ SWAPPED = frozenset(
 """The tokens base.css's colour-blind mode declares again under ``[data-cvd]`` (ADR-0036)."""
 
 
+def _its_own(named: Mapping[str, object], on_accent: str) -> dict[str, object]:
+    """What a kit that sets its accent has in place of the default's own colours, unless it says.
+
+    The accent's fill is its accent, with ``on_accent`` written on it, as in the inventory's first
+    version; and there is no light behind its page: portalr's light is the colours of portalr's
+    mark, which are no other product's, and a kit written before there was a light was held to its
+    contrast without one (portalr ADR-0103).
+    """
+    if "color.accent" not in named:
+        return {}
+    own: dict[str, object] = {
+        "color.accent-fill": "{color.accent}",
+        "color.on-accent": on_accent,
+    }
+    if not any(path.startswith(("color.light.", "light.")) for path in named):
+        own["light.strength"] = 0
+    return own
+
+
 def layered(kit: Path = DEFAULT, *, default: Path = DEFAULT) -> tuple[dict[str, object], ...]:
     """A kit's tokens in each scheme, light then dark, laid over the default's, as written."""
     light = read(default / "tokens.light.json")
     dark = {**light, **read(default / "tokens.dark.json")}
     if kit != default:
-        light = {**light, **read(kit / "tokens.light.json")}
-        dark = {**dark, **read(kit / "tokens.light.json"), **read(kit / "tokens.dark.json")}
+        both, unlit = read(kit / "tokens.light.json"), read(kit / "tokens.dark.json")
+        named = {**both, **unlit}
+        light = {**light, **_its_own(named, "#ffffff"), **both}
+        dark = {**dark, **_its_own(named, "#16181d"), **both, **unlit}
     return light, dark
 
 
@@ -353,7 +387,7 @@ def compile_kit(kit: Path = DEFAULT, *, default: Path = DEFAULT) -> str:
                 faults.append(str(error))
                 continue
             if lit == unlit:
-                declared = f"  {row.prop}: {lit};"
+                declared = _folded(f"  {row.prop}: {lit};")
             elif row.type == "color":
                 declared = f"  {row.prop}: light-dark({lit}, {unlit});"
             else:

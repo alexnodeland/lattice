@@ -17,7 +17,7 @@ const APPEARANCES: readonly (readonly [Appearance, string])[] = [
 ];
 
 /** An appearance as a segment of a three-way track (portalr ADR-0085), chosen on the surface. */
-const SEGMENT = `flex-1 cursor-default rounded-(--segmented-item-radius) px-(--segmented-item-pad-x) py-(--segmented-item-pad-y) text-center font-medium text-muted outline-none data-checked:bg-surface data-checked:text-fg data-checked:shadow-(--card-shadow) data-highlighted:ring-(length:--focus-width) data-highlighted:ring-focus data-highlighted:ring-inset ${FEEDBACK}`;
+const SEGMENT = `flex-1 cursor-default rounded-(--segmented-item-radius) px-(--segmented-item-pad-x) py-(--segmented-item-pad-y) text-center font-medium text-muted outline-none data-checked:bg-raised data-checked:text-fg data-checked:shadow-(--card-shadow) data-highlighted:ring-(length:--focus-width) data-highlighted:ring-focus data-highlighted:ring-inset ${FEEDBACK}`;
 
 /** Two letters for a name: its first and last words' initials. */
 function initials(name: string): string {
@@ -187,7 +187,7 @@ export function AccountMenu({
         </span>
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner sideOffset={6} align="end" className={`z-30 ${sheetPositioner}`}>
+        <Menu.Positioner sideOffset={12} align="end" className={`z-30 ${sheetPositioner}`}>
           <Menu.Popup ref={asSheet} className={`${popup} ${sheetPopup}`}>
             <SheetHandle />
             <Menu.Group>
@@ -206,7 +206,7 @@ export function AccountMenu({
               <Menu.RadioGroup
                 value={appearance}
                 onValueChange={(chosen: Appearance) => onAppearance(chosen)}
-                className="mx-4 mb-2 flex gap-0.5 rounded-(--segmented-radius) border border-line bg-subtle p-(--segmented-pad)"
+                className="mx-4 mb-2 flex gap-0.5 rounded-(--segmented-radius) border border-transparent bg-subtle p-(--segmented-pad)"
               >
                 {APPEARANCES.map(([value, label]) => (
                   <Menu.RadioItem key={value} value={value} className={SEGMENT}>

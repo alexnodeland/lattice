@@ -108,8 +108,8 @@ test("its links, code, quotes and tables take portalr's colours", async () => {
   const quote = screen.container.querySelector("blockquote");
   expect(quote && style(quote).color).toBe(token("muted"));
   const table = screen.getByRole("region", { name: "Table" }).element();
-  // The kit's table frame: the strong rule along its top, the hairline round the rest.
-  expect(style(table).borderTopColor).toBe(token("edge"));
+  // The kit's table frame: the hairline all round.
+  expect(style(table).borderTopColor).toBe(token("line"));
   expect(style(table).borderBottomColor).toBe(token("line"));
 });
 

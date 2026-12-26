@@ -26,10 +26,7 @@ async function opened(analytics: AnalyticsAnswer) {
       onSignOut={vi.fn()}
     />,
   );
-  await Promise.all([
-    document.fonts.load('1em "Schibsted Grotesk"'),
-    document.fonts.load('600 1em "Schibsted Grotesk"'),
-  ]);
+  await Promise.all([document.fonts.load('1em "Geist"'), document.fonts.load('600 1em "Geist"')]);
   await document.fonts.ready;
   await screen.getByRole("button", { name: "Account: Alex Nodeland" }).click();
   await expect.element(page.getByRole("menu")).toBeVisible();

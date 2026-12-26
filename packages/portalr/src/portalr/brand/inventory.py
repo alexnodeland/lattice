@@ -9,8 +9,12 @@ the default kit and a bump, and a row renamed or removed is a major one.
 from dataclasses import dataclass
 from typing import Literal
 
-VERSION = 1
-"""The inventory's version, which a kit's ``brand.json`` names (lattice RFC-0007)."""
+VERSION = 2
+"""The inventory's version, which a kit's ``brand.json`` names (lattice RFC-0007).
+
+2 adds the glass, the light and the accent's fill (portalr ADR-0103). A kit written for an earlier
+version still loads: what it doesn't name takes the default's value, or its own accent's
+(:func:`portalr.brand.tokens.layered`)."""
 
 Type = Literal[
     "color", "dimension", "duration", "cubicBezier", "number", "fontWeight", "fontFamily", "shadow"
@@ -93,6 +97,20 @@ PRIMITIVES: tuple[Group, ...] = (
         _scale("shadow", "shadow", "--shadow", ("1", "2", "3")),
     ),
     Group(
+        "Glass: how much of the surface is in what floats, thin for a panel and a control and thick"
+        " where the page scrolls beneath, and in a card, which has no blur of its own; how far what"
+        " is behind is blurred (half as far again behind the thick), and how much its colours are"
+        " lifted there. base.css mixes the fills, and makes each the plain surface to a reader who"
+        " asks for less transparency (portalr ADR-0103).",
+        (
+            Row("glass.fill", "--glass-fill", "number"),
+            Row("glass.thick", "--glass-thick-fill", "number"),
+            Row("glass.card", "--card-fill", "number"),
+            Row("glass.blur", "--glass-blur", "dimension"),
+            Row("glass.saturate", "--glass-saturate", "number"),
+        ),
+    ),
+    Group(
         "Motion: how long a change takes, scaled by --motion-scale, which reduced motion makes 0"
         " whatever the kit says, and how it eases; a placeholder's pulse and a working status's"
         " spin are loops, which reduced motion pauses (portalr ADR-0057).",
@@ -118,6 +136,23 @@ ROLES: tuple[Group, ...] = (
             ("color.line", "--line"),
             ("color.accent", "--accent"),
             ("color.on-accent", "--on-accent"),
+        ),
+    ),
+    Group(
+        "The working colour as a fill with words on it, a primary button's or a chosen check's: the"
+        " accent itself in light, and in dark deeper than the accent, which is lifted there to be"
+        " read as words. A kit that sets its accent and not this has its accent for both.",
+        _rows("color", ("color.accent-fill", "--accent-fill")),
+    ),
+    Group(
+        "The light behind the page: three bars of colour, the mark's, far out of focus, and how"
+        " strong they are, from 0, which is none. Words are held to their contrast over them, so"
+        " a stronger light takes paler colours (portalr ADR-0103). The rim is the light along the"
+        " edge of glass.",
+        (
+            *_scale("color", "color.light", "--light", ("1", "2", "3")),
+            Row("light.strength", "--light-strength", "number"),
+            Row("color.rim", "--rim-color", "color"),
         ),
     ),
     Group(

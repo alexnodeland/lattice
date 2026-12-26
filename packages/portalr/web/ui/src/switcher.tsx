@@ -101,7 +101,7 @@ export function Switcher({
         <Icon icon={glyphs.chevronDown} className="ml-auto text-muted" />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner sideOffset={6} align="start" className="z-30">
+        <Menu.Positioner sideOffset={12} align="start" className="z-30">
           <Menu.Popup className={popup}>
             <Choices
               label={`Workspaces in ${tenant}`}
@@ -151,7 +151,7 @@ export function TenantSwitcher({
         <Icon icon={glyphs.chevronDown} className="ml-auto text-muted" />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner sideOffset={6} align="start" className="z-30">
+        <Menu.Positioner sideOffset={12} align="start" className="z-30">
           <Menu.Popup className={popup}>
             {tenants.length > 0 && (
               <Choices

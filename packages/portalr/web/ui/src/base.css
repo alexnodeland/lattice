@@ -52,17 +52,22 @@
 
 /*
  * Mixed from the working colour: a tint for hover, the current place, and what is selected or
- * added; and the working colour, hovered. A custom property is resolved where it is declared, so
- * these are declared again wherever a screen re-skins --accent.
+ * added; and the working colour as a fill, hovered. A custom property is resolved where it is
+ * declared, so these are declared again wherever a screen re-skins --accent and --accent-fill.
  */
 :root,
 [data-brand] {
-  --wash: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  --wash: color-mix(in srgb, var(--accent) 10%, transparent);
   /*
    * The quiet wash (portalr ADR-0081): the reader's words, a table's head row, a disabled field,
    * a review strip: the text's colour at a twentieth over the paper, so it is the page's own grey.
    */
-  --subtle: color-mix(in srgb, var(--fg) 5%, var(--paper));
+  --subtle: color-mix(in srgb, var(--fg) 5%, transparent);
+  /* The reader's own words in a chat: the working colour's fill, thinned. */
+  --bubble: light-dark(
+    color-mix(in srgb, var(--accent-fill) 15%, transparent),
+    color-mix(in srgb, var(--accent-fill) 34%, transparent)
+  );
   /*
    * A labelled button's outline (portalr ADR-0081): the edge at a little over half its strength
    * over the surface, lighter than a field's boundary, which keeps the edge at 3:1 because it
@@ -76,7 +81,42 @@
   --selection: color-mix(in srgb, var(--accent) 30%, var(--paper));
   /* A destructive action offered, hovered: a tint of the danger colour. */
   --danger-wash: color-mix(in srgb, var(--danger) 12%, transparent);
-  --accent-hover: color-mix(in srgb, var(--accent) 88%, var(--on-accent));
+  --accent-hover: color-mix(in srgb, var(--accent-fill) 88%, var(--on-accent));
+}
+
+/*
+ * Glass (portalr ADR-0103): the surface, thinned by the share the kit says, for a panel or a
+ * control, for what the page scrolls beneath, and for a card; and the rim, the light along its
+ * edge, over a hairline that tells it from the page. styles.css puts the blur to them.
+ */
+:root {
+  --glass: color-mix(in srgb, var(--surface) calc(var(--glass-fill) * 100%), transparent);
+  --glass-thick: color-mix(
+    in srgb,
+    var(--surface) calc(var(--glass-thick-fill) * 100%),
+    transparent
+  );
+  --card: color-mix(in srgb, var(--surface) calc(var(--card-fill) * 100%), transparent);
+  /* The chosen one of a few, raised from its track. */
+  --raised: light-dark(var(--surface), color-mix(in srgb, var(--fg) 16%, transparent));
+  --rim:
+    inset 0 1.5px 1px -0.5px var(--rim-color),
+    inset 0 0 0 0.75px color-mix(in srgb, var(--rim-color) 60%, transparent),
+    0 0 0 0.5px var(--line);
+}
+
+/*
+ * A reader who asks for less transparency has the plain surface in its place, and no light behind
+ * the page, whatever a kit says.
+ */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass: var(--surface) !important;
+    --glass-thick: var(--surface) !important;
+    --card: var(--surface) !important;
+    --glass-blur: 0px !important;
+    --light-strength: 0 !important;
+  }
 }
 
 :root[data-theme="light"] {

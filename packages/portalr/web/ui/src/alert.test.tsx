@@ -3,7 +3,7 @@ import { commands } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Alert, type AlertTone } from "./alert";
 import { Reading, Skeleton } from "./skeleton";
-import { contrast, token } from "./test/colours";
+import { contrast, over, token } from "./test/colours";
 
 const TONES: readonly AlertTone[] = ["info", "warn", "error"];
 
@@ -66,7 +66,8 @@ test("its words are in the ink and read on the surface; the colour is its one ma
     const alert = screen.getByText(tone).element().parentElement as Element;
     const style = getComputedStyle(alert);
     expect(style.color).toBe(token("fg"));
-    expect(contrast(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(7);
+    const seen = over(style.backgroundColor, token("paper"));
+    expect(contrast(style.color, seen)).toBeGreaterThanOrEqual(7);
     // One signal (portalr ADR-0085): the edge is the hairline all round, the shape takes the tone.
     expect(style.borderLeftColor).toBe(style.borderTopColor);
     const mark = getComputedStyle(alert.querySelector("svg") as Element).color;

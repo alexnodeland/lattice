@@ -9,8 +9,7 @@ export const SCROLLS =
  * A long list's own scroll box, as a log's records and a trace's spans are: up to 30rem tall, on
  * the surface, in a card's corners and hairline, never less than a few rows.
  */
-export const SCROLL_BOX =
-  "max-h-120 min-h-24 overflow-auto rounded-(--card-radius) border border-line bg-surface";
+export const SCROLL_BOX = "max-h-120 min-h-24 overflow-auto rounded-(--card-radius) as-card";
 
 /**
  * What scrolls sideways when it is wider than the page, such as a table or a block of code: a tab

@@ -1,6 +1,6 @@
 # ADR-0056: Brand kits: three token layers, a kit loaded per deployment, and validation in Python
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0103](0103-the-portal-is-glass-over-a-coloured-light-with-round-shapes.md) (the token inventory, now version 2)
 **Date:** 2026-10-20
 **Deciders:** Alex Nodeland
 **Relocates:** the tokens of [ADR-0019](0019-the-kits-look.md), [ADR-0036](0036-the-chart-theme-and-colour-blind-mode.md) and [ADR-0039](0039-elevation-status-colour-states-and-density.md), which keep their names and values and move into the default kit

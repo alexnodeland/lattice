@@ -1,14 +1,15 @@
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import { Card } from "./card";
-import { contrast, token } from "./test/colours";
+import { contrast, over, token } from "./test/colours";
 
-test("a card sits on the surface, outlined, its text readable", async () => {
+test("a card is a film of the surface with a lit rim, its text readable on what is under it", async () => {
   const screen = await render(<Card>Approve publish?</Card>);
   const style = getComputedStyle(screen.getByText("Approve publish?").element());
-  expect(style.backgroundColor).toBe(token("surface"));
-  expect(style.borderTopColor).toBe(token("line"));
-  expect(contrast(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(7);
+  expect(style.backgroundColor).toBe(token("card"));
+  expect(style.boxShadow).toContain("inset");
+  const seen = over(style.backgroundColor, token("paper"));
+  expect(contrast(style.color, seen)).toBeGreaterThanOrEqual(7);
 });
 
 test("a card renders as the element it is given, such as a named section", async () => {

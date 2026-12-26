@@ -431,9 +431,11 @@ def load(kit: Path) -> Kit:
             _plain(text)
         except ValueError as error:
             faults.append(f"brand.json: {error}")
-    if brand.version != VERSION:
-        # One inventory so far: a later one keeps a version-1 kit working by its defaults.
-        faults.append(f"brand.json: version {brand.version}; this portal reads version {VERSION}")
+    if not 1 <= brand.version <= VERSION:
+        # A kit for an earlier inventory works by the defaults of what it doesn't name.
+        faults.append(
+            f"brand.json: version {brand.version}; this portal reads versions 1 to {VERSION}"
+        )
     theme = ("#ffffff", "#000000")
     try:
         css = compile_kit(kit)

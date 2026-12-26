@@ -35,8 +35,8 @@ export function PaletteFrame({
           className={
             docked
               ? // On the on-screen keyboard, as the composer's dock is (`--keyboard-inset`).
-                "fixed inset-x-0 bottom-(--keyboard-inset,0px) z-50 flex max-h-[76dvh] flex-col overflow-hidden border-line border-t bg-surface text-fg outline-none"
-              : "fixed top-[12dvh] left-1/2 z-50 flex max-h-[76dvh] w-[min(var(--dialog-width),calc(100vw-var(--dialog-margin)))] -translate-x-1/2 flex-col overflow-hidden rounded-(--dialog-radius) border border-line bg-surface text-fg shadow-(--dialog-shadow) outline-none"
+                "fixed inset-x-0 bottom-(--keyboard-inset,0px) z-50 flex max-h-[76dvh] flex-col overflow-hidden as-glass-thick rounded-t-(--dialog-radius) text-fg outline-none"
+              : "fixed top-[12dvh] left-1/2 z-50 flex max-h-[76dvh] w-[min(var(--dialog-width),calc(100vw-var(--dialog-margin)))] -translate-x-1/2 flex-col overflow-hidden as-glass-thick rounded-(--dialog-radius) text-fg [--lift:var(--dialog-shadow)] outline-none"
           }
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>

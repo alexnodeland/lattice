@@ -86,7 +86,7 @@
   /* Up and down alone: nothing in a sheet may be dragged to its side. */
   overflow: hidden auto;
   overscroll-behavior: contain;
-  border-width: 1px 0 0;
+  border-width: 0;
   border-radius: var(--dialog-radius) var(--dialog-radius) 0 0;
   /* Turned on its side, the notch's side kept clear. */
   padding-inline: max(var(--dialog-pad), env(safe-area-inset-left))
@@ -105,6 +105,61 @@
   }
   @media (prefers-reduced-motion: reduce) {
     transition: none;
+  }
+}
+
+/*
+ * Glass (portalr ADR-0103): what floats, thin for a panel or a control that sits on the page, and
+ * thick for what the page scrolls beneath. It blurs what is behind it and lifts its colours, has
+ * light along its edge, and casts `--lift`, the kit's highest shadow unless the part says its own.
+ * Its colour alone keeps the words readable, so nothing depends on the blur. Under forced colours,
+ * where fills and shadows are dropped, it has a line round it.
+ *
+ * Two things to know before it goes on a part: `position: fixed` inside it is placed by it, not by
+ * the window, so what fills the window is portalled out of it; and glass inside glass blurs only
+ * what the outer one holds, so a control inside a panel is `bg-card`, which has no blur.
+ */
+@utility as-glass {
+  background-color: var(--glass);
+  box-shadow: var(--rim), var(--lift, var(--shadow-3));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  @media (forced-colors: active) {
+    border: 1px solid var(--system-text);
+  }
+}
+@utility as-glass-thick {
+  @apply as-glass;
+  background-color: var(--glass-thick);
+  backdrop-filter: blur(calc(var(--glass-blur) * 1.5)) saturate(var(--glass-saturate));
+}
+
+/*
+ * A card: the thinned surface on the page, with no blur of its own, as many are drawn at once.
+ * Where cards float over what scrolls, in the composer's dock or pinned to the window's foot, the
+ * part that holds them is `as-afloat`: they are thick glass there, and what is in them is not.
+ */
+@utility as-card {
+  background-color: var(--card);
+  box-shadow: var(--rim), var(--card-shadow);
+  backdrop-filter: var(--card-blur, none);
+  @media (forced-colors: active) {
+    border: 1px solid var(--system-text);
+  }
+  & > * {
+    --card-blur: none;
+  }
+}
+@utility as-afloat {
+  --card: var(--glass-thick);
+  --card-blur: blur(calc(var(--glass-blur) * 1.5)) saturate(var(--glass-saturate));
+}
+/* Glass that is itself the card of what it holds, as the tray over the composer is. */
+@utility as-held {
+  & > * {
+    --card: transparent;
+    --card-blur: none;
+    --card-shadow: 0 0 transparent;
+    --rim: 0 0 transparent;
   }
 }
 
@@ -151,6 +206,19 @@
     0.75rem 100%;
   @media (forced-colors: active) {
     background-image: none;
+  }
+}
+/*
+ * The same where the box has no colour of its own to cover with, as a row of tabs on the page: its
+ * end fades into the page, with room after the last of them, so at the end of the scroll nothing
+ * is under the fade.
+ */
+@utility as-scroll-fade {
+  overscroll-behavior-x: contain;
+  padding-inline-end: 2rem;
+  mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+  &:dir(rtl) {
+    mask-image: linear-gradient(to left, black calc(100% - 2rem), transparent);
   }
 }
 @utility as-pinned-column {
@@ -228,10 +296,9 @@
     padding-left: env(safe-area-inset-left);
   }
   /*
-   * A phone's tab bar (portalr ADR-0087), and the search that takes its place, keep the home
-   * indicator clear.
+   * The search that takes the place of a phone's tab bar (portalr ADR-0087) keeps the home
+   * indicator clear; the bar floats above it.
    */
-  [data-tab-bar],
   [data-docked] {
     padding-bottom: calc(var(--space-1) + env(safe-area-inset-bottom));
   }
@@ -244,9 +311,77 @@
   }
 }
 
+/*
+ * The light behind the page (portalr ADR-0103): the mark's three bars, the size of the window and
+ * far out of focus, for glass to have something to bend. Drawn as gradients, already soft, rather
+ * than blurred, so a scroll costs nothing; behind everything, fixed, and no part of the page. The
+ * third crosses the other two, which never meet: the validator holds words to their contrast over
+ * each and over each crossing (brand/validate.py), so a bar moved here is moved there.
+ */
+@layer base {
+  html::before,
+  body::before,
+  body::after {
+    --bar: color-mix(in srgb, var(--film) calc(var(--light-strength) * 100%), transparent);
+    --soft: 16rem;
+    content: "";
+    position: fixed;
+    z-index: -1;
+    width: calc(40vmax + var(--soft));
+    height: calc(105vmax + var(--soft));
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--bar) 16%, transparent) calc(var(--soft) * 0.25),
+      color-mix(in srgb, var(--bar) 84%, transparent) calc(var(--soft) * 0.75),
+      var(--bar) var(--soft),
+      var(--bar) calc(100% - var(--soft)),
+      color-mix(in srgb, var(--bar) 84%, transparent) calc(100% - var(--soft) * 0.75),
+      color-mix(in srgb, var(--bar) 16%, transparent) calc(100% - var(--soft) * 0.25),
+      transparent
+    );
+    mask-image: linear-gradient(
+      transparent,
+      black var(--soft),
+      black calc(100% - var(--soft)),
+      transparent
+    );
+    rotate: 27deg;
+    pointer-events: none;
+  }
+  html::before {
+    --film: var(--light-1);
+    top: calc(-44vmax - var(--soft) / 2);
+    left: calc(-6vmax - var(--soft) / 2);
+  }
+  body::before {
+    --film: var(--light-2);
+    top: calc(-20vmax - var(--soft) / 2);
+    left: calc(68vmax - var(--soft) / 2);
+  }
+  body::after {
+    --film: var(--light-3);
+    top: calc(6vmax - var(--soft) / 2);
+    left: calc(26vmax - var(--soft) / 2);
+    rotate: -63deg;
+  }
+  @media print, (forced-colors: active) {
+    html::before,
+    body::before,
+    body::after {
+      display: none;
+    }
+  }
+}
+
 @theme inline {
   --color-*: initial;
   --color-paper: var(--paper);
+  --color-glass: var(--glass);
+  --color-card: var(--card);
+  --color-raised: var(--raised);
+  --color-bubble: var(--bubble);
+  --color-fill: var(--accent-fill);
   --color-subtle: var(--subtle);
   --color-outline: var(--outline);
   --color-surface: var(--surface);

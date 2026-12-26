@@ -10,7 +10,7 @@ import {
   plainTitle,
   rendererFor,
 } from "./artifacts";
-import { contrast, token } from "./test/colours";
+import { contrast, over, token } from "./test/colours";
 
 const renderers = new Map([["note", markdown()]]);
 
@@ -67,7 +67,8 @@ test("a diff marks what was added and removed, for eyes and for screen readers",
   const style = (element: Element | null) => getComputedStyle(element as Element);
   expect(style(added).backgroundColor).toBe(token("wash"));
   expect(style(added).textDecorationColor).toBe(token("accent"));
-  expect(contrast(style(added).color, style(added).backgroundColor)).toBeGreaterThanOrEqual(7);
+  const washed = over(style(added).backgroundColor, token("surface"));
+  expect(contrast(style(added).color, washed)).toBeGreaterThanOrEqual(7);
   expect(style(removed).textDecorationLine).toBe("line-through");
   expect(contrast(style(removed).color, token("paper"))).toBeGreaterThanOrEqual(4.5);
   await expect.element(screen.getByText("Launch on")).toBeVisible();

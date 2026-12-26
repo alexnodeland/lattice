@@ -18,7 +18,7 @@ from pathlib import Path
 
 UIS = ("app", "admin")
 LICENCES = (
-    "OFL-schibsted-grotesk.txt",
+    "OFL-geist.txt",
     "OFL-fragment-mono.txt",
     "tremor.txt",
     "phosphor.txt",

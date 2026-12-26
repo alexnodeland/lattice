@@ -57,7 +57,7 @@
     },
     {
       "fg": "on-accent",
-      "bg": "accent",
+      "bg": "accent-fill",
       "min": 4.5,
       "why": "words on the working colour"
     },

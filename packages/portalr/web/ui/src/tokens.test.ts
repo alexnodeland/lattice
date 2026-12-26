@@ -1,9 +1,9 @@
 import { expect, onTestFinished, test } from "vitest";
 import { commands } from "vitest/browser";
-import { contrast, dark, deltaE2000, distance, luminance, token } from "./test/colours";
+import { contrast, dark, deltaE2000, distance, luminance, over, token } from "./test/colours";
 
 test("the working colour is the scheme's violet", () => {
-  expect(token("accent")).toBe(dark ? "rgb(183, 152, 236)" : "rgb(107, 47, 160)");
+  expect(token("accent")).toBe(dark ? "rgb(203, 178, 247)" : "rgb(107, 47, 160)");
 });
 
 test("text is readable on every surface, and on the working colour", () => {
@@ -12,12 +12,15 @@ test("text is readable on every surface, and on the working colour", () => {
     expect(contrast(token("muted"), token(surface))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token("accent"), token(surface))).toBeGreaterThanOrEqual(4.5);
   }
-  // The quiet wash too (portalr ADR-0081): the reader's words and a table's head sit on it.
-  expect(contrast(token("fg"), token("subtle"))).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(token("muted"), token("subtle"))).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(token("accent"), token("subtle"))).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(token("edge"), token("subtle"))).toBeGreaterThanOrEqual(3);
-  expect(contrast(token("on-accent"), token("accent"))).toBeGreaterThanOrEqual(4.5);
+  // The quiet wash too (portalr ADR-0081), a film on either: a table's head and a disabled field.
+  for (const under of ["paper", "surface"]) {
+    const subtle = over(token("subtle"), token(under));
+    expect(contrast(token("fg"), subtle)).toBeGreaterThanOrEqual(7);
+    expect(contrast(token("muted"), subtle)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token("accent"), subtle)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token("edge"), subtle)).toBeGreaterThanOrEqual(3);
+  }
+  expect(contrast(token("on-accent"), token("accent-fill"))).toBeGreaterThanOrEqual(4.5);
 });
 
 test("the focus ring stands out from every surface", () => {
@@ -63,16 +66,23 @@ test("a surface is raised: lighter than the paper, in both schemes", () => {
 });
 
 test("a control's boundary stands out from every surface, and from the wash", () => {
-  for (const surface of ["paper", "surface", "wash"]) {
+  for (const surface of ["paper", "surface"]) {
     expect(contrast(token("edge"), token(surface))).toBeGreaterThanOrEqual(3);
+    expect(
+      contrast(token("edge"), over(token("wash"), token(surface))),
+      `the wash on the ${surface}`,
+    ).toBeGreaterThanOrEqual(3);
   }
 });
 
 test("text and the focus ring read on the wash", () => {
-  expect(contrast(token("fg"), token("wash"))).toBeGreaterThanOrEqual(7);
-  expect(contrast(token("muted"), token("wash"))).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(token("accent"), token("wash"))).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(token("focus"), token("wash"))).toBeGreaterThanOrEqual(3);
+  for (const under of ["paper", "surface"]) {
+    const wash = over(token("wash"), token(under));
+    expect(contrast(token("fg"), wash)).toBeGreaterThanOrEqual(7);
+    expect(contrast(token("muted"), wash)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token("accent"), wash)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token("focus"), wash)).toBeGreaterThanOrEqual(3);
+  }
 });
 
 test("selected text reads on the selection, which is told from the paper", () => {
@@ -81,16 +91,18 @@ test("selected text reads on the selection, which is told from the paper", () =>
 });
 
 test("the danger colour reads on every surface, and its words read on it, hovered or not", () => {
-  for (const surface of ["paper", "surface", "wash"]) {
+  for (const surface of ["paper", "surface"]) {
     expect(contrast(token("danger"), token(surface))).toBeGreaterThanOrEqual(4.5);
+    const washed = over(token("wash"), token(surface));
+    expect(contrast(token("danger"), washed)).toBeGreaterThanOrEqual(4.5);
   }
   expect(contrast(token("on-danger"), token("danger"))).toBeGreaterThanOrEqual(4.5);
   expect(token("danger-hover")).not.toBe(token("danger"));
   expect(contrast(token("on-danger"), token("danger-hover"))).toBeGreaterThanOrEqual(4.5);
 });
 
-test("the hovered working colour keeps its text readable", () => {
-  expect(token("accent-hover")).not.toBe(token("accent"));
+test("the working colour's fill, hovered, keeps its text readable", () => {
+  expect(token("accent-hover")).not.toBe(token("accent-fill"));
   expect(contrast(token("on-accent"), token("accent-hover"))).toBeGreaterThanOrEqual(4.5);
 });
 
@@ -99,11 +111,13 @@ test("a screen that re-skins the working colour re-mixes the wash and the hover 
   onTestFinished(() => screen.remove());
   screen.dataset.brand = "grantr";
   screen.style.setProperty("--accent", dark ? "#fff6d6" : "#6b5300");
+  screen.style.setProperty("--accent-fill", "#6b5300");
   document.body.append(screen);
   expect(token("wash", screen)).not.toBe(token("wash"));
   expect(token("accent-hover", screen)).not.toBe(token("accent-hover"));
-  expect(contrast(token("fg", screen), token("wash", screen))).toBeGreaterThanOrEqual(7);
-  expect(contrast(token("accent", screen), token("wash", screen))).toBeGreaterThanOrEqual(4.5);
+  const wash = over(token("wash", screen), token("surface"));
+  expect(contrast(token("fg", screen), wash)).toBeGreaterThanOrEqual(7);
+  expect(contrast(token("accent", screen), wash)).toBeGreaterThanOrEqual(4.5);
   expect(
     contrast(token("on-accent", screen), token("accent-hover", screen)),
   ).toBeGreaterThanOrEqual(4.5);
@@ -115,7 +129,7 @@ test("a page asks for a scheme with data-theme", () => {
     delete html.dataset.theme;
   });
   html.dataset.theme = dark ? "light" : "dark";
-  expect(token("accent")).toBe(dark ? "rgb(107, 47, 160)" : "rgb(183, 152, 236)");
+  expect(token("accent")).toBe(dark ? "rgb(107, 47, 160)" : "rgb(203, 178, 247)");
 });
 
 const SERIES = ["chart-1", "chart-2", "chart-3"];

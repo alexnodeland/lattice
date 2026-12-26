@@ -58,7 +58,7 @@ export function AppShell({
       <SkipLink />
       <header
         data-frame-header=""
-        className="sticky top-0 z-20 flex h-[calc(var(--header-clearance)+env(safe-area-inset-top))] items-center gap-2 border-line border-b bg-paper px-2 pt-[env(safe-area-inset-top)] sm:px-4"
+        className="as-glass-thick sticky top-[calc(var(--space-2)+env(safe-area-inset-top))] z-20 mx-2 mt-[calc(var(--space-2)+env(safe-area-inset-top))] mb-2 flex h-[calc(var(--header-clearance)-var(--space-4))] items-center gap-2 rounded-full px-1 sm:ps-4 sm:pe-2"
       >
         <span className="me-2 max-lg:hidden">{mark}</span>
         <div className="flex min-w-0">{switcher}</div>
@@ -83,7 +83,7 @@ export function AppShell({
       {tabs && (
         <div
           data-tab-bar=""
-          className="sticky bottom-0 z-20 hidden items-center gap-1 border-line border-t bg-paper px-2 pt-1 phone:flex"
+          className="as-glass-thick sticky bottom-[calc(var(--space-2)+env(safe-area-inset-bottom))] z-20 mx-3 hidden items-center gap-1 rounded-full p-1 phone:flex"
         >
           {tabs}
         </div>

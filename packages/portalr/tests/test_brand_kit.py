@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from portalr.brand.colour import Rgba, contrast, delta_e2000, distance, mix
+from portalr.brand.colour import Rgba, contrast, delta_e2000, distance, mix, saturated
 from portalr.brand.inventory import ROWS
 from portalr.brand.kit import FONT_BYTES, FONTS_BYTES, PNG_BYTES, SVG_BYTES, load, svg_faults
 from portalr.brand.tokens import SWAPPED, BrandError, layered, resolved
@@ -48,6 +48,16 @@ def test_the_example_kits_load(name: str) -> None:
     assert re.fullmatch(r"[0-9a-f]{16}", built.hash)
     assert built.files["brand.css"].decode() == built.stylesheet
     assert built.stylesheet.startswith("/*\n * A brand kit's tokens over portalr's default kit")
+
+
+@pytest.mark.parametrize("name", ["nightshade", "calm"])
+def test_a_kit_written_for_the_first_inventory_still_loads(name: str) -> None:
+    """The example kits as portalr 0.28.0 shipped them: in their own colours, with no light."""
+    kit = Path(__file__).parent / "fixtures" / "brand_v1" / name
+    assert brand(kit)["version"] == 1
+    css = load(kit).stylesheet
+    assert "  --accent-fill: var(--accent);" in css
+    assert "  --light-strength: 0;" in css
 
 
 def test_brand_json_may_name_its_schema(kit: Path) -> None:
@@ -106,9 +116,10 @@ def test_a_version_is_a_whole_number_not_true(kit: Path) -> None:
 
 def test_a_kit_for_another_inventory_is_refused(kit: Path) -> None:
     data = brand(kit)
-    data["version"] = 2
-    write(kit, data)
-    assert "brand.json: version 2; this portal reads version 1" in faults(kit)
+    for version in (0, 3):
+        data["version"] = version
+        write(kit, data)
+        assert f"brand.json: version {version}; this portal reads versions 1 to 2" in faults(kit)
 
 
 def test_a_token_fault_is_listed_with_the_rest(kit: Path) -> None:
@@ -127,6 +138,50 @@ def test_a_clear_colour_is_read_over_the_paper(kit: Path) -> None:
     clear = {"colorSpace": "srgb", "components": [0, 0, 0], "hex": "#000000", "alpha": 0.1}
     write(kit, {"color": {"edge": {"$value": clear}}}, "tokens.light.json")
     assert "light: --edge on --paper is" in faults(kit)
+
+
+def lit(kit: Path, strength: float, **lights: str) -> None:
+    """Give the kit's page a light, in light alone: the dark scheme has none."""
+    data = json.loads((kit / "tokens.light.json").read_text())
+    data["color"]["light"] = {at[1:]: {"$value": colour} for at, colour in lights.items()}
+    data["light"] = {"strength": {"$value": strength}}
+    write(kit, data, "tokens.light.json")
+    dark = json.loads((kit / "tokens.dark.json").read_text())
+    dark["light"] = {"strength": {"$value": 0}}
+    write(kit, dark, "tokens.dark.json")
+
+
+def test_a_light_that_takes_words_under_their_floor_is_refused(kit: Path) -> None:
+    """On the page, on a card and on glass: each word once for each, at its worst."""
+    lit(kit, 0.9, _1="#0f6e6a", _2="#ffffff", _3="#ffffff")
+    said = faults(kit)
+    for where in ("the light", "--card over the light", "--glass over the light"):
+        assert said.count(f"light: --muted on {where} is ") == 1
+    assert "(lower light.strength, or bring color.light.* nearer the paper)" in said
+    assert "dark: --muted on the light" not in said
+
+
+def test_a_light_words_read_over_is_a_kits_to_have(kit: Path) -> None:
+    lit(kit, 0.3, _1="#d5f3ef", _2="#f0f5d8", _3="#dcebfa")
+    assert "--light-strength: 0.3;" in load(kit).stylesheet
+
+
+@pytest.mark.parametrize(
+    ("tokens", "fault"),
+    [
+        ({"glass": {"card": 1.2}}, "light: glass.card: a share is from 0 to 1"),
+        ({"light": {"strength": -0.1}}, "light: light.strength: a share is from 0 to 1"),
+        ({"glass": {"thick": 0.5}}, "glass.thick: what the page scrolls beneath is 0.6 filled"),
+        ({"glass": {"blur": {"value": 41, "unit": "px"}}}, "glass.blur: a blur is from 0 to 40px"),
+        ({"glass": {"saturate": 2.1}}, "glass.saturate: from 0, which is grey, to 2"),
+    ],
+)
+def test_glass_a_page_cant_carry_is_refused(kit: Path, tokens: dict, fault: str) -> None:
+    data = json.loads((kit / "tokens.light.json").read_text())
+    for group, values in tokens.items():
+        data[group] = {name: {"$value": value} for name, value in values.items()}
+    write(kit, data, "tokens.light.json")
+    assert fault in faults(kit)
 
 
 def test_marks_too_close_to_tell_apart_are_refused(kit: Path) -> None:
@@ -451,6 +506,16 @@ def test_the_colour_arithmetic_is_wcags_and_sharma_wu_and_dalals() -> None:
     assert distance(red, green) > distance(red, green, "deuteranopia")
     # Machado's protanopia moves pure red to a dark yellow-brown (their published simulation).
     assert distance(red, Rgba.hex("#6e5e00"), "protanopia") < distance(red, Rgba.hex("#6e5e00"))
+
+
+def test_saturation_is_the_filters() -> None:
+    """CSS's ``saturate()``: 1 leaves a colour, 0 greys it, and what is past the range is held."""
+    teal = Rgba(0.2, 0.6, 0.5)
+    same = saturated(teal, 1)
+    assert (same.r, same.g, same.b) == pytest.approx((0.2, 0.6, 0.5))
+    grey = saturated(teal, 0)
+    assert grey.r == pytest.approx(grey.g) == pytest.approx(grey.b)
+    assert saturated(teal, 2).r == 0
 
 
 def test_an_alias_cycle_is_refused_where_it_is_resolved() -> None:

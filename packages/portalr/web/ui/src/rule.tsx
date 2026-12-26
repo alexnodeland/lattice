@@ -69,7 +69,7 @@ export function RulePipeline({ rule }: { rule: Readonly<Record<string, unknown>>
   return (
     <ol
       aria-label="The rule, stage by stage"
-      className="m-0 flex flex-col divide-y divide-line rounded-(--card-radius) border border-line bg-surface p-0 text-sm"
+      className="m-0 flex flex-col divide-y divide-line rounded-(--card-radius) as-card p-0 text-sm"
     >
       {stages(rule).map((stage: Stage) => (
         <li key={stage.name} className="flex flex-col gap-0.5 px-4 py-2">

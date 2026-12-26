@@ -33,7 +33,7 @@ from artifactr.core.ids import (
     new_proposal_id,
     new_thread_id,
 )
-from artifactr.core.limits import ThreadSettingKey
+from artifactr.core.limits import Strategy, ThreadSettingKey
 from artifactr.core.patches import Patch
 from artifactr.core.tagged import tag_required
 
@@ -185,29 +185,36 @@ class SetThreadSetting(_Command):
 
     One at a time, so that two people who change different ones don't undo each other's. It is
     bounded by what the workspace allows, and a maximum by what its model can read too; a value
-    past either is refused with the most that may be set.
+    past either is refused with the most that may be set. How it is compacted is a preference,
+    which the workspace doesn't bound (ADR-0116).
     """
 
     type: Literal["set_thread_setting"] = "set_thread_setting"
     thread_id: ThreadId
     key: ThreadSettingKey
     """``compact:auto``, whether it is compacted by itself; ``compact:at``, at what percent of
-    its maximum; or ``context-max``, the most tokens it may use with ``model``."""
+    its maximum; ``compact:how``, by which strategy; ``compact:keep``, how much of its messages
+    stays, in percent; or ``context-max``, the most tokens it may use with ``model``."""
 
     model: str | None = Field(default=None, min_length=1, max_length=128, pattern=MODEL_NAME)
     """Whose maximum ``context-max`` sets: a model the application offers, by its name. Given
     for ``context-max``, and for nothing else."""
 
-    value: StrictBool | StrictInt | None
-    """On or off for ``compact:auto``, a whole number for the others, or ``None`` to follow the
-    settings again. It is always given, so that leaving it out unsets nothing."""
+    value: StrictBool | StrictInt | Strategy | None
+    """On or off for ``compact:auto``, a strategy for ``compact:how``, a whole number for the
+    others, or ``None`` to follow the settings again. It is always given, so that leaving it out
+    unsets nothing."""
 
     @model_validator(mode="after")
     def _fits_its_key(self) -> Self:
         if (self.model is not None) != (self.key == "context-max"):
             raise ValueError("context-max is set for a model, and no other setting names one")
-        if self.value is not None and isinstance(self.value, bool) != (self.key == "compact:auto"):
-            raise ValueError("compact:auto is on or off, and the other two are whole numbers")
+        wanted = {"compact:auto": bool, "compact:how": str}.get(self.key, int)
+        if self.value is not None and type(self.value) is not wanted:
+            raise ValueError(
+                "compact:auto is on or off, compact:how is a strategy, and the others are whole"
+                " numbers"
+            )
         return self
 
 

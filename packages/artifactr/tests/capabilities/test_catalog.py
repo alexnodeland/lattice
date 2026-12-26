@@ -342,16 +342,22 @@ async def test_a_threads_own_limits_are_set_by_a_call_and_one_too_high_says_how_
         await run(provider, name, thread_id=thread, key="compact:auto", value=True),
         await run(provider, name, thread_id=thread, key="compact:at", value=50),
         await run(provider, name, thread_id=thread, key="context-max", model="fast", value=9000),
+        await run(provider, name, thread_id=thread, key="compact:how", value="words"),
+        await run(provider, name, thread_id=thread, key="compact:keep", value=60),
     ]
     assert told == [
         f"Thread {thread}'s own compact:auto is off.",
         f"Thread {thread}'s own compact:auto is on.",
         f"Thread {thread}'s own compact:at is 50.",
         f"Thread {thread}'s own context-max for fast is 9000.",
+        f"Thread {thread}'s own compact:how is words.",
+        f"Thread {thread}'s own compact:keep is 60.",
     ]
     assert (await ws.thread(thread)).settings.model_dump() == {
         "compact_auto": True,
         "compact_at": 50,
+        "compact_how": "words",
+        "compact_keep": 60,
         "context_max": {"fast": 9000},
     }
     with pytest.raises(CommandRejected) as refused:

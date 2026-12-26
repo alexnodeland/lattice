@@ -315,8 +315,8 @@ EVENTS: Final = 100
 """The most of a thread's events one ``artifactr.read_thread`` returns."""
 
 
-def _said(value: bool | int) -> str:
-    """A thread's own limit in words: on or off, or the number."""
+def _said(value: bool | int | str) -> str:
+    """A thread's own limit in words: on or off, the number, or the strategy."""
     if isinstance(value, bool):
         return "on" if value else "off"
     return str(value)

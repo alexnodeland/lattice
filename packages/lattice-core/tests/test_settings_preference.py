@@ -5,6 +5,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from lattice_core.settings import (
+    COMPACT_HOW,
+    COMPACT_KEEP,
     KNOWN_SETTINGS,
     AmountMap,
     Choice,
@@ -110,4 +112,4 @@ async def test_the_operators_choice_replaces_the_default() -> None:
 def test_every_preference_is_listed_here_so_that_adding_one_is_seen() -> None:
     """A layer that may widen the one above it would undo a limit: none of these is one."""
     preferences = {key for key, setting in KNOWN_SETTINGS.items() if setting.rule == "nearest"}
-    assert preferences == set()
+    assert preferences == {COMPACT_HOW, COMPACT_KEEP}

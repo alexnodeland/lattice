@@ -242,13 +242,14 @@ def test_a_chat_that_is_nearly_full_compacts_by_itself() -> None:
     """With the rights this application's roles give, and no one asking (artifactr ADR-0114)."""
     fast = next(model for model in ALWAYS if model.id == "fast")
     offers = settings(models=(ModelInfo(id="default", label="Default", context=10_000), fast))
-    # Each answer alone is counted as 90% of the maximum: nearly full, with room for a reply.
+    # Each answer alone is counted as 90% of the maximum: nearly full, with room for a reply. The
+    # newest turn stays whatever it takes, so the first that can be summarized is the one before it.
     long = say("yes " * 9000)
     summary = say('goal | Settle each point | "Point 1 is settled"')
-    script = Script(long, long, long, summary, say("Settled."))
+    script = Script(long, long, summary, say("Settled."))
     with TestClient(app(script, offers), headers=bearer()) as client:
         command(client, type="create_thread", thread_id="t1")
-        for turn in range(1, 5):
+        for turn in range(1, 4):
             said = f"Point {turn} is settled."
             assert command(client, type="post_message", thread_id="t1", content=said)["ok"]
             wait_for(lambda turn=turn: len(events(client, "run_ended")) == turn)

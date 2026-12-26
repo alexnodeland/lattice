@@ -6,6 +6,10 @@ use, for each model (``context-max``). A chat may have a value of its own for ea
 none of follows whoever started the chat, and else its workspace; and nothing goes past the
 workspace's, nor a maximum past what its model can read.
 
+Two more say how it is compacted, and limit nothing (ADR-0116): by which strategy
+(``compact:how``) and how much of it stays (``compact:keep``). They are preferences: the chat's
+own, else its starter's, else the workspace's, whatever each is.
+
 :func:`limits_in_effect` decides that from plain values, and :func:`ceiling_of` says the most a
 chat's own value may be, so what is refused as it is set and what is clamped as it is read are
 one rule. Neither reads anything: :class:`artifactr.workspace.Limits` gathers what they need.
@@ -13,7 +17,7 @@ one rule. Neither reads anything: :class:`artifactr.workspace.Limits` gathers wh
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Final, Literal, assert_never
+from typing import Final, Literal, assert_never, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -21,11 +25,15 @@ from lattice_core.context import ContextWindow
 
 __all__ = [
     "REPLY",
+    "STRATEGIES",
     "Ceiling",
     "LimitSource",
     "MaximumInEffect",
     "PercentInEffect",
     "SettingValues",
+    "ShareInEffect",
+    "Strategy",
+    "StrategyInEffect",
     "SwitchInEffect",
     "ThreadLimits",
     "ThreadSettingKey",
@@ -37,7 +45,18 @@ __all__ = [
     "reply_room",
 ]
 
-ThreadSettingKey = Literal["compact:auto", "compact:at", "context-max"]
+Strategy = Literal["newest", "fade", "words"]
+"""How a thread is compacted (ADR-0116). ``newest``: the newest part stays whole, and all before
+it is summarized. ``fade``: the newest part stays whole, everyone's words stay in the part before
+it, and what is older is summarized. ``words``: the newest part stays whole, everyone's words stay
+in all the rest, and no model is asked."""
+
+STRATEGIES: Final[tuple[Strategy, ...]] = get_args(Strategy)
+"""Every strategy."""
+
+ThreadSettingKey = Literal[
+    "compact:auto", "compact:at", "compact:how", "compact:keep", "context-max"
+]
 """A setting a chat may have a value of its own for, by lattice-core's key for it."""
 
 LimitSource = Literal["model", "workspace", "starter", "chat"]
@@ -47,8 +66,10 @@ chat's own."""
 
 DEFAULT_AUTO: Final = True
 DEFAULT_AT: Final = 80
-"""What lattice-core declares for ``compact:auto`` and ``compact:at``, which a test holds equal:
-what an application that declares neither gets."""
+DEFAULT_HOW: Final[Strategy] = "newest"
+DEFAULT_KEEP: Final = 40
+"""What lattice-core declares for each ``compact:`` setting, which a test holds equal: what an
+application that declares none of them gets."""
 
 
 class ThreadSettings(BaseModel):
@@ -62,11 +83,17 @@ class ThreadSettings(BaseModel):
     compact_at: int | None = None
     """At what percent of its maximum, or ``None`` to follow the settings."""
 
+    compact_how: Strategy | None = None
+    """By which strategy, or ``None`` to follow the settings."""
+
+    compact_keep: int | None = None
+    """How much of it stays, in percent, or ``None`` to follow the settings."""
+
     context_max: Mapping[str, int] = Field(default_factory=dict[str, int])
     """The most tokens it may use, for each model that has one of its own here, by name."""
 
     def having(
-        self, key: ThreadSettingKey, model: str | None, value: bool | int | None
+        self, key: ThreadSettingKey, model: str | None, value: bool | int | str | None
     ) -> "ThreadSettings":
         """These with one value changed, or unset with ``None``; the others stay as they are.
 
@@ -77,6 +104,10 @@ class ThreadSettings(BaseModel):
                 return self.model_copy(update={"compact_auto": value})
             case "compact:at":
                 return self.model_copy(update={"compact_at": value})
+            case "compact:how":
+                return self.model_copy(update={"compact_how": value})
+            case "compact:keep":
+                return self.model_copy(update={"compact_keep": value})
             case "context-max":
                 others = {name: most for name, most in self.context_max.items() if name != model}
                 changed = others if value is None else {**others, model: value}
@@ -94,6 +125,9 @@ class SettingValues:
     context_max: int | None = None
     """The model's maximum, or ``None`` where no layer sets one."""
 
+    compact_how: Strategy = DEFAULT_HOW
+    compact_keep: int = DEFAULT_KEEP
+
 
 @dataclass(frozen=True)
 class Ceiling:
@@ -101,13 +135,16 @@ class Ceiling:
 
     value: bool | int | None
     """On or off, or a number; ``None`` where nothing limits it: a maximum for a model whose
-    window isn't known, in a workspace that sets none."""
+    window isn't known, in a workspace that sets none, and a preference."""
 
     source: Literal["model", "workspace"] = "workspace"
 
-    def allows(self, value: bool | int) -> bool:
-        """Whether a value goes no further than this: on only where this is, no higher else."""
-        return self.value is None or value <= self.value
+    def allows(self, value: bool | int | str) -> bool:
+        """Whether a value goes no further than this: on only where this is, no higher else.
+
+        A name goes past nothing: only a preference has one.
+        """
+        return self.value is None or isinstance(value, str) or value <= self.value
 
 
 def ceiling_of(key: ThreadSettingKey, workspace: SettingValues, window: ContextWindow) -> Ceiling:
@@ -123,6 +160,8 @@ def ceiling_of(key: ThreadSettingKey, workspace: SettingValues, window: ContextW
             return Ceiling(workspace.compact_auto)
         case "compact:at":
             return Ceiling(workspace.compact_at)
+        case "compact:how" | "compact:keep":
+            return Ceiling(None)
         case "context-max":
             most, holds = workspace.context_max, window.tokens
             if holds is not None and (most is None or holds <= most):
@@ -159,6 +198,30 @@ class PercentInEffect(BaseModel):
     """The same in tokens: the fewest that reach it. ``None`` where no maximum is known."""
 
 
+class StrategyInEffect(BaseModel):
+    """How a chat is compacted, and who says so."""
+
+    model_config = ConfigDict(frozen=True)
+
+    value: Strategy
+    source: LimitSource
+    workspace: Strategy
+    """The workspace's, which the chat has where neither it nor its starter chose."""
+
+
+class ShareInEffect(BaseModel):
+    """How much of a chat stays when it is compacted, and who says so."""
+
+    model_config = ConfigDict(frozen=True)
+
+    value: int
+    """In percent of its messages as they are then."""
+
+    source: LimitSource
+    workspace: int
+    """The workspace's, as :attr:`StrategyInEffect.workspace` is."""
+
+
 class MaximumInEffect(BaseModel):
     """The most tokens a chat may use with one model, and who says so."""
 
@@ -192,6 +255,12 @@ class ThreadLimits(BaseModel):
     compact_auto: SwitchInEffect
     compact_at: PercentInEffect
     context_max: MaximumInEffect
+    compact_how: StrategyInEffect = StrategyInEffect(
+        value=DEFAULT_HOW, source="workspace", workspace=DEFAULT_HOW
+    )
+    compact_keep: ShareInEffect = ShareInEffect(
+        value=DEFAULT_KEEP, source="workspace", workspace=DEFAULT_KEEP
+    )
     unread: bool = False
     """Whether the settings couldn't be read. ``compact_auto`` is then off though nobody turned it
     off (lattice ADR-0051), and no message is refused by these (ADR-0115)."""
@@ -209,9 +278,9 @@ def limits_in_effect(
     """A chat's limits in effect with ``model``.
 
     Each is the chat's own value if it has one, else its starter's, else the workspace's, and
-    never past :func:`ceiling_of`. A value says it is the starter's only where theirs differs
-    from the workspace's. What the starter set is not told where the chat has a value of its
-    own.
+    never past :func:`ceiling_of`, which a preference has none of. A value says it is the
+    starter's only where theirs differs from the workspace's. What the starter set is not told
+    where the chat has a value of its own.
 
     Args:
         chat: The chat's own values.
@@ -241,6 +310,7 @@ def limits_in_effect(
         workspace.context_max,
         ceiling,
     )
+    own_keep = chat.compact_keep
     assert auto is not None, "a switch is always on or off"
     assert at is not None, "a start is always a number"
     return ThreadLimits(
@@ -260,8 +330,25 @@ def limits_in_effect(
             workspace=workspace.context_max,
             ceiling=ceiling.value,
         ),
+        compact_how=StrategyInEffect(
+            value=chat.compact_how or starter.compact_how,
+            source=_whose(chat.compact_how, starter.compact_how, workspace.compact_how),
+            workspace=workspace.compact_how,
+        ),
+        compact_keep=ShareInEffect(
+            value=starter.compact_keep if own_keep is None else own_keep,
+            source=_whose(own_keep, starter.compact_keep, workspace.compact_keep),
+            workspace=workspace.compact_keep,
+        ),
         unread=unread,
     )
+
+
+def _whose(chat: object, starter: object, workspace: object) -> LimitSource:
+    """Whose a preference in effect is: the nearest's of a chat, its starter and the workspace."""
+    if chat is not None:
+        return "chat"
+    return "workspace" if starter == workspace else "starter"
 
 
 def _in_effect(

@@ -45,6 +45,7 @@ from artifactr.sql import SqlStorage, create_schema
 from artifactr.workspace import Access, InMemoryStorage, Workspace, Workspaces
 from tests.agent.conftest import (
     ALICE,
+    NEWEST_TWO,
     Gate,
     Script,
     Step,
@@ -185,7 +186,9 @@ async def test_a_hidden_thread_is_not_found_and_one_that_may_not_be_compacted_is
     async def authorize(_tenant: str, _workspace: str | None, actor: Actor, access: Access) -> bool:
         return not (actor == BOB and access.action == "artifactr:compact_thread")
 
-    workspaces = Workspaces(InMemoryStorage(), hidden=hidden, authorize=authorize)
+    workspaces = Workspaces(
+        InMemoryStorage(), hidden=hidden, authorize=authorize, limits=NEWEST_TWO
+    )
     alice = await workspaces.open("tenant", "ws", actor=ALICE)
     bob = await workspaces.open("tenant", "ws", actor=BOB)
     shared = await alice.create_thread("Plans")
@@ -379,7 +382,9 @@ async def test_what_is_hidden_from_a_turns_person_is_not_sent_and_comes_back_who
         person = acting_for(actor) or actor
         return Visibility(artifacts=frozenset({"n2"}) if person == BOB else frozenset())
 
-    workspaces = Workspaces(InMemoryStorage(), types=[Note, Checklist], hidden=hidden)
+    workspaces = Workspaces(
+        InMemoryStorage(), types=[Note, Checklist], hidden=hidden, limits=NEWEST_TWO
+    )
     alice = await workspaces.open("tenant", "ws", actor=ALICE)
     bob = await workspaces.open("tenant", "ws", actor=BOB)
     thread = await alice.create_thread("Launch")
@@ -405,7 +410,7 @@ async def sql_workspace(request: pytest.FixtureRequest, tmp_path: Path) -> Async
     async with empty_database(request.param, tmp_path) as database:
         engine = database.engine()
         await create_schema(engine)
-        yield await Workspaces(SqlStorage(engine)).open("t", "w", actor=ALICE)
+        yield await Workspaces(SqlStorage(engine), limits=NEWEST_TWO).open("t", "w", actor=ALICE)
 
 
 async def test_a_compaction_is_kept_in_sql_and_read_by_the_next_request(

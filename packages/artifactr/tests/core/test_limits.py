@@ -6,6 +6,7 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from artifactr.core import (
+    STRATEGIES,
     AboveCeiling,
     Actor,
     AgentActor,
@@ -23,6 +24,7 @@ from artifactr.core import (
     SetThreadSetting,
     SettingValues,
     State,
+    Strategy,
     SwitchInEffect,
     SystemActor,
     Thread,
@@ -43,7 +45,14 @@ from artifactr.core import (
 )
 from artifactr.core.errors import WAYS_OUT
 from lattice_core.context import UNKNOWN_WINDOW, ContextWindow
-from lattice_core.settings import COMPACT_AT, COMPACT_AUTO, KNOWN_SETTINGS
+from lattice_core.settings import (
+    COMPACT_AT,
+    COMPACT_AUTO,
+    COMPACT_HOW,
+    COMPACT_KEEP,
+    KNOWN_SETTINGS,
+    Choice,
+)
 
 ALICE = UserActor(id="alice", name="Alice")
 BOB = UserActor(id="bob", name="Bob")
@@ -75,6 +84,54 @@ def _on(command: Any, thread: Thread | None, ceiling: Ceiling | None) -> Any:
 def test_nobodys_values_are_the_ones_lattice_core_declares() -> None:
     assert NOBODYS.compact_auto == KNOWN_SETTINGS[COMPACT_AUTO].default
     assert NOBODYS.compact_at == KNOWN_SETTINGS[COMPACT_AT].default
+    assert NOBODYS.compact_how == KNOWN_SETTINGS[COMPACT_HOW].default
+    assert NOBODYS.compact_keep == KNOWN_SETTINGS[COMPACT_KEEP].default
+    assert KNOWN_SETTINGS[COMPACT_HOW].kind == Choice(STRATEGIES)
+    assert limits_in_effect(
+        ThreadSettings(), model=None, starter=NOBODYS, workspace=NOBODYS, window=UNKNOWN_WINDOW
+    ) == ThreadLimits(
+        model=None,
+        compact_auto=SwitchInEffect(value=True, source="workspace", workspace=True),
+        compact_at=PercentInEffect(value=80, source="workspace", workspace=80, tokens=None),
+        context_max=MaximumInEffect(value=None, source=None, workspace=None, ceiling=None),
+    ), "a context built without the preferences has the same ones"
+
+
+@pytest.mark.parametrize(
+    ("chat", "starter", "workspace", "expected"),
+    [
+        (None, ("newest", 40), ("newest", 40), (("newest", "workspace"), (40, "workspace"))),
+        (None, ("fade", 60), ("newest", 40), (("fade", "starter"), (60, "starter"))),
+        (("words", 10), ("fade", 60), ("newest", 40), (("words", "chat"), (10, "chat"))),
+        (("newest", 40), ("fade", 60), ("newest", 40), (("newest", "chat"), (40, "chat"))),
+    ],
+)
+def test_the_nearest_to_a_chat_says_how_it_is_compacted_and_none_bounds_it(
+    chat: tuple[Strategy, int] | None,
+    starter: tuple[Strategy, int],
+    workspace: tuple[Strategy, int],
+    expected: tuple[tuple[str, str], tuple[int, str]],
+) -> None:
+    def values(how: Strategy, keep: int) -> SettingValues:
+        return SettingValues(compact_how=how, compact_keep=keep)
+
+    how, keep = (None, None) if chat is None else chat
+    limits = _limits(
+        ThreadSettings(compact_how=how, compact_keep=keep),
+        starter=values(*starter),
+        workspace=values(*workspace),
+    )
+    assert (
+        (limits.compact_how.value, limits.compact_how.source),
+        (limits.compact_keep.value, limits.compact_keep.source),
+    ) == expected
+    assert (limits.compact_how.workspace, limits.compact_keep.workspace) == workspace
+
+
+def test_a_preference_has_no_ceiling() -> None:
+    for key in ("compact:how", "compact:keep"):
+        ceiling = ceiling_of(key, SettingValues(compact_keep=10), HOLDS_100K)
+        assert (ceiling, ceiling.allows("fade"), ceiling.allows(60)) == (Ceiling(None), True, True)
 
 
 @pytest.mark.parametrize(
@@ -219,11 +276,13 @@ def test_the_ceiling_is_the_workspaces_and_what_the_model_can_read() -> None:
     [
         ("compact:auto", None, False, ThreadSettings(compact_auto=False)),
         ("compact:at", None, 50, ThreadSettings(compact_at=50)),
+        ("compact:how", None, "fade", ThreadSettings(compact_how="fade")),
+        ("compact:keep", None, 55, ThreadSettings(compact_keep=55)),
         ("context-max", "fast", 9000, ThreadSettings(context_max={"fast": 9000})),
     ],
 )
 def test_a_setting_is_kept_on_the_thread_and_recorded_once(
-    key: str, model: str | None, value: bool | int, settings: ThreadSettings
+    key: str, model: str | None, value: bool | int | str, settings: ThreadSettings
 ) -> None:
     command = SetThreadSetting.model_validate(
         {"thread_id": "t1", "key": key, "model": model, "value": value}
@@ -298,7 +357,12 @@ def test_a_setting_needs_its_thread_and_its_ceiling() -> None:
 @pytest.mark.parametrize(
     "fields",
     [
-        {"key": "compact:keep", "value": 50},
+        {"key": "compact:soon", "value": 50},
+        {"key": "compact:keep", "value": "fade"},
+        {"key": "compact:how", "value": 50},
+        {"key": "compact:how", "value": True},
+        {"key": "compact:how", "value": "shuffle"},
+        {"key": "compact:how", "model": "fast", "value": "fade"},
         {"key": "compact:at", "value": True},  # JSON's true is not 1
         {"key": "compact:at", "value": 50.0},
         {"key": "compact:at", "value": "50"},

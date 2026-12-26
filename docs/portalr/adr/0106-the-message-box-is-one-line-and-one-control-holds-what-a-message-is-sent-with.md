@@ -1,6 +1,6 @@
 # ADR-0106: The message box is one line, and one control holds what a message is sent with
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0107](0107-a-chat-says-when-it-will-be-compacted-and-its-limits-are-changed-where-its-size-is.md) (the chat's size in the options)
 **Date:** 2026-12-25
 **Deciders:** Alex Nodeland
 **Amends:** [ADR-0080](0080-ink-on-paper-the-products-visual-language.md) (the composer's row, its Attach panel), [ADR-0085](0085-polish-one-shape-per-part-and-what-is-folded.md) (the agent's mode), [ADR-0086](0086-the-composer-chooses-the-model-of-the-next-turn.md) (the picker) and [ADR-0087](0087-a-command-first-layout-a-top-bar-a-palette-a-table-and-a-split-view.md) (a phone's composer and its sheets)

@@ -55,7 +55,7 @@ Each bridged type is `artifactr:<name>`, and carries who acted in artifactr (`au
 | `artifact_archived` | `artifactr:artifact_archived` | `artifact_id`, `kind`, `version`, `proposal_id` |
 | `proposal_created` | `artifactr:proposal_created` | `proposal_id`, `proposed_by`, `change`, `rationale` |
 | `proposal_resolved` | `artifactr:proposal_resolved` | `proposal_id`, `proposed_by`, `decision`, `artifact_id`, `changes`, `reason`, `version` |
-| `run_ended` | `artifactr:turn_ended` | `status`, `usage`, `error`, `reason` |
+| `run_ended` | `artifactr:turn_ended` | `status`, `usage`, `error`, `reason`, `limit` |
 | `feedback_given` | `artifactr:feedback_given` | `feedback_type`, `target`, `value` |
 | `deferred_answered` | `artifactr:deferred_answered`, whose `turn_id` is the turn that asked | `tool_call_id`, `tool_name`, `answer`, `approved` |
 | an `app_event`, an artifact kind's events, or an answer to a deferred tool | what the application's projection returns | |

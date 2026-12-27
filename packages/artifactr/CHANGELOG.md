@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.32.1](https://github.com/alexnodeland/lattice/compare/artifactr-v0.32.0...artifactr-v0.32.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **artifactr:** a person's page of the log is read by its keys, whatever plan PostgreSQL picks ([#1946](https://github.com/alexnodeland/lattice/issues/1946)) ([479bcf1](https://github.com/alexnodeland/lattice/commit/479bcf16c745ffcf459189e6af9c1708da042814))
+
 ## [0.32.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.31.0...artifactr-v0.32.0) (2026-12-27)
 
 

@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.1](https://github.com/alexnodeland/lattice/compare/relayr-v0.13.0...relayr-v0.13.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **trackers:** a limit on how many deliveries are read at once ([#1942](https://github.com/alexnodeland/lattice/issues/1942)) ([4fcce2b](https://github.com/alexnodeland/lattice/commit/4fcce2b407ab8497b75ec74296f1fcb6342b0b78))
+
 ## [0.13.0](https://github.com/alexnodeland/lattice/compare/relayr-v0.12.0...relayr-v0.13.0) (2026-12-27)
 
 

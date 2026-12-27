@@ -326,9 +326,12 @@ def test_on_its_own_origin_the_portal_passes_its_three_sign_in_calls(
         assert user.json()["headers"]["authorization"] == "Bearer t"
         assert client.post("/auth/v1/logout").json()["path"] == "/auth/v1/logout"
         # Only the three calls, by their methods: nothing of the admin API, nor a change of user.
-        assert client.put("/auth/v1/user", json={}).status_code == 405
+        # Signed in, so a body is read to its route's answer; from no one, it is 401 before that.
+        signed = bearer()
+        assert client.put("/auth/v1/user", json={}, headers=signed).status_code == 405
         assert client.get("/auth/v1/admin/users").status_code == 404
-        assert client.post("/auth/v1/signup", json={}).status_code == 404
+        assert client.post("/auth/v1/signup", json={}, headers=signed).status_code == 404
+        assert client.post("/auth/v1/signup", json={}).status_code == 401
         large = client.post("/auth/v1/token", content=b"x" * (LARGEST + 1))
         assert large.status_code == 413, "refused, and never passed on"
 

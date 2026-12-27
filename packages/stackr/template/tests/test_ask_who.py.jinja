@@ -1,0 +1,492 @@
+"""Who is asking is known before a body is read: refused 401 unread, unless the route is public.
+
+The first half drives ``AskWho`` over small apps; the second goes through every route of the
+generated application that takes a body.
+"""
+
+import asyncio
+import re
+from collections.abc import Iterator
+{%- if use_portal or use_tracker %}
+from dataclasses import replace
+{%- endif %}
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute, APIWebSocketRoute, iter_route_contexts
+from fastapi.testclient import TestClient
+from starlette.requests import HTTPConnection
+from starlette.routing import Mount, Route
+from starlette.testclient import WebSocketDenialResponse
+from starlette.types import Message, Receive, Scope, Send
+from starlette.websockets import WebSocketDisconnect
+{%- if use_tracker %}
+
+from relayr.ledger import WorkspaceKey
+from relayr.trackers import FakeTracker, TrackerBinding, TrackerCredentials
+{%- endif %}
+
+from {{ package_name }}.auth import AskWho, TokenVerifier, Unauthenticated, identified
+{%- if use_portal %}
+from {{ package_name }}.portal import OPEN
+{%- endif %}
+{%- if use_portal or use_tracker %}
+from {{ package_name }}.settings import {% if use_portal %}PortalSettings{% endif %}{% if use_portal and use_tracker %}, {% endif %}{% if use_tracker %}TrackerSettings{% endif %}
+{%- endif %}
+{%- if use_tracker %}
+from {{ package_name }}.tracking import WEBHOOK
+{%- endif %}
+
+from conftest import {% if use_tracker %}TENANT, {% endif %}Script, app, bearer, settings
+
+BODILESS = {"GET", "HEAD", "OPTIONS"}
+
+
+class Reads:
+    """What a request's app read of its body, and said."""
+
+    def __init__(self) -> None:
+        self.count = 0
+        self.status = 0
+        self.headers: dict[str, str] = {}
+
+
+async def drive(
+    application: Any,
+    path: str,
+    *,
+    method: str = "POST",
+    headers: list[tuple[bytes, bytes]] | None = None,
+    pieces: list[bytes] | None = None,
+    stall: bool = False,
+) -> Reads:
+    """Send one request straight to an ASGI app, counting what it reads of the body.
+
+    ``pieces`` is the body as it arrives; with ``stall``, the request then goes quiet.
+    """
+    body = [b"{}"] if pieces is None else pieces
+    seen = Reads()
+    queue = list(body)
+
+    async def receive() -> Message:
+        seen.count += 1
+        if queue:
+            return {"type": "http.request", "body": queue.pop(0), "more_body": bool(queue) or stall}
+        if stall:
+            await asyncio.sleep(3600)
+        return {"type": "http.disconnect"}
+
+    async def send(message: Message) -> None:
+        if message["type"] == "http.response.start":
+            seen.status = message["status"]
+            seen.headers = {k.decode(): v.decode() for k, v in message["headers"]}
+
+    length = [] if len(body) != 1 else [(b"content-length", str(len(body[0])).encode())]
+    scope: Scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [*length, *(headers or [])],
+        "server": ("test", 80),
+        "client": ("test", 1),
+    }
+    # A request that is never given up on fails here, not by hanging the run.
+    await asyncio.wait_for(application(scope, receive, send), 5)
+    return seen
+
+
+async def reading(scope: Scope, receive: Receive, send: Send) -> None:
+    """An app that reads the whole body, and answers 204."""
+    while (await receive()).get("more_body"):
+        pass
+    await JSONResponse(None, status_code=204)(scope, receive, send)
+
+
+class Door:
+    """A check of who is asking, which says who it was asked about, and counts."""
+
+    def __init__(self) -> None:
+        self.asked = 0
+
+    async def __call__(self, connection: HTTPConnection) -> str:
+        self.asked += 1
+        user = connection.headers.get("authorization", "")
+        if not user:
+            raise Unauthenticated("an access token is required")
+        return user
+
+
+SIGNED = [(b"authorization", b"Bearer t")]
+
+
+async def test_a_body_from_no_one_signed_in_is_refused_unread() -> None:
+    door = Door()
+    answer = await drive(AskWho(reading, door), "/anything")
+    assert (answer.status, answer.count) == (401, 0)
+    assert answer.headers["www-authenticate"] == "Bearer"
+    assert answer.headers["connection"] == "close"
+
+
+async def test_a_chunked_body_is_asked_about_too() -> None:
+    chunked = [(b"transfer-encoding", b"Chunked")]
+    answer = await drive(AskWho(reading, Door()), "/", headers=chunked, pieces=[b"a", b"b"])
+    assert (answer.status, answer.count) == (401, 0)
+
+
+async def test_a_signed_in_body_is_read_and_asked_about_once() -> None:
+    door = Door()
+
+    async def once(connection: HTTPConnection) -> str:
+        return await identified(connection, lambda: door(connection))
+
+    async def again(scope: Scope, receive: Receive, send: Send) -> None:
+        await once(HTTPConnection(scope))
+        await reading(scope, receive, send)
+
+    answer = await drive(AskWho(again, once), "/", headers=SIGNED)
+    assert (answer.status, answer.count, door.asked) == (204, 1, 1)
+
+
+async def test_no_body_and_other_connections_are_passed_on_unasked() -> None:
+    door = Door()
+    ask = AskWho(reading, door)
+    assert (await drive(ask, "/", method="GET", pieces=[])).status == 204
+    empty = [(b"content-length", b"0")]
+    assert (await drive(ask, "/", headers=empty, pieces=[])).status == 204
+    lifespan: Scope = {"type": "lifespan"}
+    passed: list[str] = []
+
+    async def note(scope: Scope, receive: Receive, send: Send) -> None:
+        passed.append(scope["type"])
+
+    async def nothing(message: Message | None = None) -> Message:
+        raise AssertionError("nothing is received or sent")
+
+    async def nowhere(message: Message) -> None:
+        await nothing(message)
+
+    await AskWho(note, door)(lifespan, nothing, nowhere)
+    assert (passed, door.asked) == (["lifespan"], 0)
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+async def test_a_page_a_proxy_marks_as_having_a_body_is_answered_and_given_none(
+    method: str,
+) -> None:
+    door = Door()
+    given: list[Message] = []
+
+    async def keeping(scope: Scope, receive: Receive, send: Send) -> None:
+        given.extend([await receive(), await receive()])
+        await JSONResponse(None, status_code=204)(scope, receive, send)
+
+    chunked = [(b"transfer-encoding", b"chunked")]
+    answer = await drive(
+        AskWho(keeping, door), "/", method=method, headers=chunked, pieces=[b"words"]
+    )
+    assert (answer.status, door.asked) == (204, 0)
+    assert given == [
+        {"type": "http.request", "body": b"", "more_body": False},
+        {"type": "http.disconnect"},
+    ]
+
+
+ODD = [
+    pytest.param([(b"content-length", b"5, 5")], id="a repeated length"),
+    pytest.param([(b"content-length", b"+5")], id="a signed length"),
+    pytest.param([(b"content-length", b"abc")], id="a length that is no number"),
+    pytest.param([(b"content-length", b"0"), (b"content-length", b"5")], id="two lengths"),
+    pytest.param([(b"transfer-encoding", b"gzip")], id="another coding"),
+    pytest.param([(b"transfer-encoding", b"identity"), (b"content-length", b"0")], id="a coding"),
+    pytest.param([(b"content-length", b" 7 ")], id="a padded length"),
+]
+
+
+@pytest.mark.parametrize("headers", ODD)
+async def test_a_body_in_any_odd_form_is_asked_about_not_passed_on(
+    headers: list[tuple[bytes, bytes]],
+) -> None:
+    answer = await drive(AskWho(reading, Door()), "/", headers=headers, pieces=[b"a"])
+    assert (answer.status, answer.count) == (401, 0)
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [[], [(b"content-length", b"0")], [(b"content-length", b" 0 ")]],
+    ids=["no length", "a length of 0", "a padded 0"],
+)
+async def test_only_no_coding_and_no_or_zero_length_is_no_body(
+    headers: list[tuple[bytes, bytes]],
+) -> None:
+    answer = await drive(AskWho(reading, Door()), "/", headers=headers, pieces=[])
+    assert answer.status == 204
+
+
+async def test_a_public_route_takes_a_body_from_no_one_signed_in() -> None:
+    door = Door()
+    ask = AskWho(reading, door, public=["/hooks/{id}"])
+    assert (await drive(ask, "/hooks/7")).status == 204
+    assert (await drive(ask, "/hooks/7/more")).status == 401
+    assert door.asked == 1
+
+
+async def test_a_websockets_answer_is_not_kept_so_that_asking_again_is_asked_again() -> None:
+    connection = HTTPConnection({"type": "websocket", "headers": []})
+    asked = 0
+
+    async def count() -> int:
+        nonlocal asked
+        asked += 1
+        return asked
+
+    assert [await identified(connection, count) for _ in range(3)] == [1, 2, 3]
+
+
+async def test_what_the_check_fails_with_is_not_a_refusal_and_is_not_kept() -> None:
+    async def down(connection: HTTPConnection) -> None:
+        raise ConnectionError("the key server is down")
+
+    with pytest.raises(ConnectionError):
+        await drive(AskWho(reading, down), "/")
+    connection = HTTPConnection({"type": "http", "headers": []})
+    tries = 0
+
+    async def flaky() -> str:
+        nonlocal tries
+        tries += 1
+        if tries == 1:
+            raise Unauthenticated("not yet")
+        return "bob"
+
+    with pytest.raises(Unauthenticated):
+        await identified(connection, flaky)
+    assert await identified(connection, flaky) == "bob"
+    assert await identified(connection, flaky) == "bob"
+    assert tries == 2
+
+
+async def test_a_body_that_stops_arriving_is_given_up_on_with_408() -> None:
+    ask = AskWho(reading, Door(), idle=0.05)
+    answer = await drive(ask, "/", headers=SIGNED, pieces=[b"a"], stall=True)
+    assert answer.status == 408
+    assert answer.headers["connection"] == "close"
+
+
+async def test_a_slow_body_is_not_cut_while_it_keeps_arriving() -> None:
+    ask = AskWho(reading, Door(), idle=0.2)
+    queue = [b"a", b"b", b"c", b"d"]
+    answered: list[int] = []
+
+    async def receive() -> Message:
+        if queue:
+            await asyncio.sleep(0.1)  # in all, longer than the wait for any one piece
+            return {"type": "http.request", "body": queue.pop(0), "more_body": bool(queue)}
+        return {"type": "http.disconnect"}
+
+    async def send(message: Message) -> None:
+        if message["type"] == "http.response.start":
+            answered.append(message["status"])
+
+    scope: Scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/",
+        "headers": [(b"transfer-encoding", b"chunked"), *SIGNED],
+    }
+    await ask(scope, receive, send)
+    assert answered == [204]
+
+
+async def test_what_follows_a_whole_body_is_the_servers_own_and_waits_on_no_limit() -> None:
+    heard: list[str] = []
+
+    async def listening(scope: Scope, receive: Receive, send: Send) -> None:
+        await reading(scope, receive, send)
+        heard.append((await receive())["type"])
+
+    answer = await drive(AskWho(listening, Door(), idle=0.05), "/", headers=SIGNED)
+    assert (answer.status, heard) == (204, ["http.disconnect"])
+
+
+async def test_a_stall_after_the_answer_began_cannot_start_another() -> None:
+    async def late(scope: Scope, receive: Receive, send: Send) -> None:
+        await JSONResponse(None, status_code=200)(scope, receive, send)
+        await receive()
+        await receive()
+        assert (await receive())["type"] == "http.disconnect"
+        assert (await receive())["type"] == "http.disconnect"
+
+    ask = AskWho(late, Door(), idle=0.05)
+    answer = await drive(ask, "/", headers=SIGNED, pieces=[b"a"], stall=True)
+    assert answer.status == 200
+
+
+def test_an_app_with_it_answers_401_to_a_body_and_reads_none() -> None:
+    inner = FastAPI()
+
+    @inner.post("/things")
+    async def make(request: Request) -> dict[str, int]:
+        return {"bytes": len(await request.body())}
+
+    inner.add_middleware(AskWho, identify=Door())
+    with TestClient(inner) as client:
+        assert client.post("/things", content=b"abc").status_code == 401
+        assert client.post("/things", content=b"abc", headers={"authorization": "t"}).json() == {
+            "bytes": 3
+        }
+
+
+async def test_a_route_that_parses_the_body_is_answered_408_too_when_it_stops_arriving() -> None:
+    inner = FastAPI()
+
+    @inner.post("/things")
+    async def make(thing: dict[str, int]) -> dict[str, int]:
+        return thing
+
+    inner.add_middleware(AskWho, identify=Door(), idle=0.05)
+    answer = await drive(inner, "/things", headers=SIGNED, pieces=[b'{"a":'], stall=True)
+    assert answer.status == 408
+
+
+def routes(application: FastAPI) -> Iterator[tuple[str, str]]:
+    """The path and method of each route that takes a body, as routers included in the
+    application put it; a mounted app, as ``POST`` to its path."""
+    for context in iter_route_contexts(application.routes):
+        if isinstance(context.original_route, Mount):
+            yield f"{context.path}/", "POST"
+        elif isinstance(context.original_route, APIRoute | Route):
+            for method in sorted((context.methods or set()) - BODILESS):
+                yield str(context.path), method
+
+
+def pages(application: FastAPI) -> Iterator[str]:
+    """The path of each route that answers a ``GET``, and of each mounted app."""
+    for context in iter_route_contexts(application.routes):
+        gets = "GET" in (context.methods or set())
+        if isinstance(context.original_route, Mount):
+            yield f"{context.path}/"
+        elif isinstance(context.original_route, APIRoute | Route) and gets:
+            yield str(context.path)
+
+
+def sockets(application: FastAPI) -> Iterator[str]:
+    """The path of each WebSocket route."""
+    for context in iter_route_contexts(application.routes):
+        if isinstance(context.original_route, APIWebSocketRoute):
+            yield str(context.path)
+
+
+@pytest.fixture
+def served(script: Script, tmp_path: Path) -> FastAPI:
+    """The application with everything on that this variant has: the sign-in calls on its origin,
+    and a tracker."""
+    config = settings()
+    options: dict[str, Any] = {}
+{%- if use_portal %}
+    for name in ("app", "admin"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "index.html").write_text(f"<title>{name}</title>")
+    portal = PortalSettings(supabase_url="/", supabase_key="key", ui_dir=str(tmp_path))
+    # Nothing listens at the discard port: a call passed on there is a 502, at once.
+    auth = replace(config.auth, admin_url="http://127.0.0.1:9/auth/v1")
+    config = replace(config, portal=portal, auth=auth)
+{%- endif %}
+{%- if use_tracker %}
+    credentials = TrackerCredentials(
+        base_url="https://tracker.test", api_key="k", webhook_secret="s", workspace=TENANT
+    )
+    tracker = TrackerSettings(
+        credentials={TENANT: credentials},
+        bindings={WorkspaceKey(TENANT, "main"): TrackerBinding(project="ops")},
+    )
+    config = replace(config, tracker=tracker)
+    options["tracker"] = FakeTracker(api_key="k").connect
+{%- endif %}
+    return app(script, config, **options)
+
+
+def concrete(path: str) -> str:
+    """A route's path with a value in each of its parameters."""
+    return re.sub(r"\{[^}]*\}", "x", path)
+
+
+PUBLIC: list[str] = [{% if use_tracker %}WEBHOOK{% endif %}{% if use_tracker and use_portal %}, {% endif %}{% if use_portal %}*OPEN{% endif %}]
+"""What this variant's parts name as the routes that take a body from no one signed in."""
+
+
+async def test_every_route_that_takes_a_body_refuses_one_unsigned_unread_but_the_public_ones(
+    served: FastAPI,
+) -> None:
+    found = sorted(set(routes(served)))
+    assert found, "the application has routes that take a body"
+    for path, method in found:
+        answer = await drive(served, concrete(path), method=method)
+        if path in PUBLIC:
+            # Public, so it is read; a stale entry, which needs no sign-in, would be refused.
+            assert answer.count > 0, f"{method} {path} is listed as public, and is not read"
+        else:
+            assert (answer.status, answer.count) == (401, 0), f"{method} {path} read a body"
+    paths = {path for path, _ in found}
+    assert set(PUBLIC) <= paths, "an entry names a route that does not take a body"
+
+
+async def test_the_application_is_given_the_public_routes_its_parts_name(served: FastAPI) -> None:
+    middleware = [item for item in served.user_middleware if item.cls is AskWho]
+    assert len(middleware) == 1
+    public = cast(list[str], middleware[0].kwargs["public"])
+    assert sorted(public) == sorted(PUBLIC)
+
+
+def test_a_signed_in_body_is_verified_once_by_the_application(
+    served: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    verified: list[str] = []
+    verify = TokenVerifier.verify
+
+    async def counting(self: TokenVerifier, token: str) -> Any:
+        verified.append(token)
+        return await verify(self, token)
+
+    monkeypatch.setattr(TokenVerifier, "verify", counting)
+    with TestClient(served, headers=bearer()) as client:
+        for path, method in sorted(set(routes(served))):
+            if path in PUBLIC:
+                continue
+            verified.clear()
+            client.request(method, concrete(path), json={})
+            assert len(verified) == 1, f"{method} {path} verified {len(verified)} times"
+
+
+def test_every_page_is_answered_alike_when_a_proxy_marks_it_as_having_a_body(
+    served: FastAPI,
+) -> None:
+    found = sorted(set(pages(served)))
+    assert "/healthz" in found
+    marked = {"Transfer-Encoding": "chunked"}
+    with TestClient(served, follow_redirects=False) as client:
+        assert client.get("/healthz", headers=marked).status_code == 200
+        for path in found:
+            plain = client.get(concrete(path)).status_code
+            assert client.get(concrete(path), headers=marked).status_code == plain, path
+
+
+def test_every_websocket_is_closed_unsigned_before_a_message_is_read(served: FastAPI) -> None:
+    paths = sorted(set(sockets(served)))
+    assert paths, "the application has WebSockets"
+    with TestClient(served) as client:
+        for path in paths:
+            with (
+                pytest.raises((WebSocketDisconnect, WebSocketDenialResponse)) as refused,
+                client.websocket_connect(concrete(path)) as socket,
+            ):
+                socket.receive_text()
+            assert getattr(refused.value, "code", 4401) == 4401

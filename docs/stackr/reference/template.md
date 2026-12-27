@@ -111,6 +111,7 @@ A file whose name ends in `.jinja` in `template/` is rendered with the answers; 
 | `stackr.env` | always | copied |
 | `tests/conftest.py` | always | rendered |
 | `tests/test_app.py` | always | rendered |
+| `tests/test_ask_who.py` | always | rendered |
 | `tests/test_auth.py` | always | rendered |
 | `tests/test_controls.py` | always | rendered |
 | `tests/test_redaction.py` | always | rendered |

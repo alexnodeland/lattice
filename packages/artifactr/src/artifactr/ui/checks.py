@@ -40,6 +40,7 @@ from pydantic import JsonValue, ValidationError
 
 from artifactr.core import (
     Actor,
+    AgentActor,
     AnswerDeferred,
     ArchiveArtifact,
     Artifact,
@@ -232,7 +233,13 @@ class _Rules:
             kind = (await workspace.artifact(change.artifact_id)).kind
         if command.changes is not None and kind in _KEPT:
             raise Forbidden(f"a proposed {kind} change is accepted as proposed, without changes")
-        await self._proposed(workspace.as_actor(proposal.proposed_by), change, on_head=True)
+        by = proposal.proposed_by
+        # An agent is checked in the chat it proposed from: it may have read there what is private.
+        if isinstance(by, AgentActor):
+            author = workspace.acting_in(by, by.thread_id)
+        else:
+            author = workspace.as_actor(by)
+        await self._proposed(author, change, on_head=True)
 
     async def _proposed(
         self, workspace: Workspace, change: ProposedChange, *, on_head: bool

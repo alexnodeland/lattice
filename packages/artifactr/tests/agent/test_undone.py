@@ -254,7 +254,7 @@ async def test_no_agent_or_app_undoes_a_compaction_for_its_person() -> None:
         AgentActor(thread_id=shared.thread.id, on_behalf_of=ALICE),
     ):
         with pytest.raises(Forbidden, match="by a person"):
-            await undoes(shared, shared.alice.as_actor(actor))
+            await undoes(shared, shared.alice.acting_in(actor, shared.thread.id))
 
 
 async def test_whoever_may_not_compact_a_chat_may_not_undo_that() -> None:

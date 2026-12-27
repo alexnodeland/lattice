@@ -186,15 +186,18 @@ METHODS: dict[str, tuple[Call, str]] = {
 """Each public ``Workspace`` method, a call of it, and the one action it asks for."""
 
 OPEN_METHODS = {
+    "acting_in": "derives a handle for work in a thread, whose methods ask as its actor",
     "as_actor": "derives a handle for another actor, whose methods ask as that actor",
     "check": "is the asking itself: what every other method calls",
     "hidden": "is what every read leaves out, which a surface asks of the handle it was given",
+    "lend": "derives a handle for the application's look-ups, whose methods ask as its actor",
 }
 """Public ``Workspace`` methods that ask for no action of their own, and why."""
 
 
 WORKSPACES_METHODS: dict[str, tuple[Callable[[Workspaces], Awaitable[object]], list[str]]] = {
     "open": (lambda w: w.open(TENANT, WORKSPACE, actor=ALICE), ["artifactr:open"]),
+    "keeper": (lambda w: w.keeper(TENANT, WORKSPACE, actor=SystemActor()), ["artifactr:open"]),
     "list": (lambda w: w.list(TENANT, actor=ALICE), [TENANT_WIDE, "artifactr:open"]),
 }
 """Each public ``Workspaces`` method, a call of it, and what it asks for: listing asks to open
@@ -269,7 +272,8 @@ async def test_each_workspaces_method_asks_for_its_actions(
     await _seed(workspaces, recorder)
     call, actions = WORKSPACES_METHODS[method]
     await call(workspaces)
-    assert recorder.by(ALICE) == actions
+    who = SystemActor() if method == "keeper" else ALICE
+    assert recorder.asked == [(who.participant, action) for action in actions]
 
 
 def _command_types() -> set[str]:

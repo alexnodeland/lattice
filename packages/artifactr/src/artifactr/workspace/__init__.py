@@ -1,6 +1,7 @@
 """Tenant-scoped workspaces over pluggable storage.
 
-Open a :class:`Workspace` with :meth:`Workspaces.open`; every read and write goes through it,
+Open a :class:`Workspace` with :meth:`Workspaces.open`, or, for the application's own jobs,
+:meth:`Workspaces.keeper`; every read and write goes through it,
 each asks the application's ``authorize`` hook, every read leaves out what its ``hidden``
 hook hides, every command passes the application's ``checks``, and every write runs core's rules
 in one storage transaction.
@@ -9,6 +10,7 @@ in one storage transaction.
 from artifactr.workspace.gate import KeyOf, integration_gate
 from artifactr.workspace.limits import Limits, WindowOf
 from artifactr.workspace.memory import InMemoryStorage
+from artifactr.workspace.reader import Reader
 from artifactr.workspace.storage import HistoryChunk, Scope, Storage, Transaction, dated, seal
 from artifactr.workspace.workspace import (
     ACTIONS,
@@ -47,6 +49,7 @@ __all__ = [
     "KeyOf",
     "Limits",
     "OnOpen",
+    "Reader",
     "Scope",
     "Storage",
     "ThreadBusy",

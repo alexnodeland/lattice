@@ -190,7 +190,7 @@ class Session[AppDepsT]:
             thread_id=thread_id, run_id=run_id, name=agent_name, on_behalf_of=on_behalf_of
         )
         return cls(
-            workspace=workspace.as_actor(actor),
+            workspace=workspace.acting_in(actor, thread_id),
             thread_id=thread_id,
             run_id=run_id,
             app=app,

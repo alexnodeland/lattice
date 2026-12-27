@@ -327,7 +327,7 @@ async def test_no_agent_or_app_edits_a_summary_for_its_person() -> None:
         AgentActor(thread_id=shared.thread.id, on_behalf_of=ALICE),
     ):
         with pytest.raises(Forbidden, match="by a person"):
-            await shared.edit(shared.alice.as_actor(actor), adds=("Mine.",))
+            await shared.edit(shared.alice.acting_in(actor, shared.thread.id), adds=("Mine.",))
 
 
 async def test_whoever_may_not_compact_a_chat_may_not_edit_its_summary() -> None:

@@ -310,7 +310,8 @@ class Files:
             return done
         tenant_id, workspace_id = key
         try:
-            ws = await workspaces.open(tenant_id, workspace_id, actor=TENDER)
+            # A keeper reads what is private too: what only that names would be deleted otherwise.
+            ws = await workspaces.keeper(tenant_id, workspace_id, actor=TENDER)
 {%- if use_diagrams %}
             swept = await sweep_tombstones(ws, now=now)
             thinned = await thin_revisions(

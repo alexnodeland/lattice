@@ -334,7 +334,7 @@ A message in an idle thread, such as one just created, starts a run unless anoth
 | `ask(workspace, thread_id)` | Asks for the thread's next turn, for whatever its log has that no turn has taken, as `send` asks after its message; it does nothing when there is nothing to take |
 | `resume(workspace, run_id)` | Asks for the thread's next turn, which resumes a paused run whose requests are answered; the oldest message not yet taken answers any left open |
 | `stop(run_id)` | Cancels a run in this process; it ends with status `stopped` |
-| `recover(workspace)` | Takes each turn the workspace's threads were asked for and no run has taken, as the application starts, and returns the runs it started |
+| `recover(workspace)` | Takes each turn the workspace's threads were asked for and no run has taken, as the application starts, and returns the runs it started. Give it a keeper's handle, `workspaces.keeper(...)` |
 | `drain()` | Waits until no run that has ended is still handing its thread over; `aclose()` cancels them instead |
 | `aclose()` | Stops every run in this process, as the application shuts down; see [Serving](serving.md#adding-the-router) |
 | `watch(run_id)` | Yields the run's live output; see [Live output](live-output.md) |

@@ -968,8 +968,9 @@ class NativeFiles:
         Named means by a pending proposal, or by any revision of a native file, or of a type
         `naming` adds, archived ones too; the proposals are read first, so that one accepted
         meanwhile is read as a revision. Bytes put within `keep` are kept whatever names them, for
-        the commit that follows a put. The handle must see every thread and artifact, as an
-        application's own actor does: a blob that only a hidden revision names would otherwise be
+        the commit that follows a put. The handle is a keeper's
+        (:meth:`~artifactr.workspace.Workspaces.keeper`), and must see every thread and artifact, as
+        an application's own actor does: a blob that only a hidden revision names would otherwise be
         lost.
 
         Returns:
@@ -1219,7 +1220,7 @@ def _creator(ws: Workspace) -> Workspace:
     """
     actor = ws.actor
     if isinstance(actor, AgentActor) and actor.on_behalf_of is not None:
-        return ws.as_actor(actor.on_behalf_of)
+        return ws.acting_in(actor.on_behalf_of, actor.thread_id)
     return ws
 
 

@@ -18,8 +18,6 @@ import {
   Composer,
   ComposerDock,
   firedOf,
-  glyphs,
-  Icon,
   Message,
   Messages,
   ModeSwitch,
@@ -67,14 +65,13 @@ import type { ChangesSummary } from "../../../../../../../on-demand/summary-chan
 import { fullOf, loadFull, usePosting } from "../../../../../../../posting";
 import { RENDERERS } from "../../../../../../../renderers";
 import { RuleProposal } from "../../../../../../../rule-proposal";
-import { opensSearch, SearchChat, useChatSearch, useGoing } from "../../../../../../../search-chat";
+import { opensSearch, SearchChat, useChatSearch } from "../../../../../../../search-chat";
 import { markSeen } from "../../../../../../../seen";
 import { ThreadArtifact } from "../../../../../../../thread-artifact";
 import {
   type Asking,
   GO_ON,
   goOnOf,
-  placeOf,
   RETRY_TAKEN,
   retryOf,
   threadLog,
@@ -190,7 +187,6 @@ function Chat() {
   );
   // Searching what was said in the chat, where the reader may read its history (portalr ADR-0120).
   const searching = useChatSearch(id);
-  useGoing(searching.visit);
   const mayRead = allowed.has("artifactr:read_history");
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -622,19 +618,19 @@ function Chat() {
             : undefined
         }
       />
-      {mayRead && (
-        <SearchChat
-          search={searching}
-          tenant={tenant}
-          workspace={workspace}
-          thread={id}
-          where={(hit) => placeOf(log, hit)}
-          compacting={compacting}
-          onDenied={() => void queryClient.invalidateQueries({ queryKey: checks.queryKey })}
-        />
-      )}
       <div className="mx-auto flex w-full max-w-190 flex-1 flex-col gap-6">
         <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the chat" />
+        {mayRead && (
+          <SearchChat
+            search={searching}
+            tenant={tenant}
+            workspace={workspace}
+            thread={id}
+            log={log}
+            compacting={compacting}
+            onDenied={() => void queryClient.invalidateQueries({ queryKey: checks.queryKey })}
+          />
+        )}
         <Revealing value={searching.visit}>
           <Messages>
             {log.map((entry) => {
@@ -771,19 +767,6 @@ function Chat() {
               ))}
           </Messages>
         </Revealing>
-        {searching.back && (
-          <div className="pointer-events-none sticky bottom-(--composer-clearance,0px) z-10 flex justify-center">
-            <Button
-              variant="secondary"
-              size="sm"
-              className="as-afloat pointer-events-auto"
-              onClick={searching.returnTo}
-            >
-              <Icon icon={glyphs.search} className="size-3.5" />
-              Back to the search
-            </Button>
-          </div>
-        )}
         {active.map((run) => (
           // In the thread's own flow, so a waiting approval's card can hold the window's foot.
           <div key={run.id} className="contents">

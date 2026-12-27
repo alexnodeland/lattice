@@ -17,17 +17,14 @@ import {
   TextField,
   useLoaded,
 } from "@portalr/ui";
-import { type RefObject, useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import type { Compacting } from "./chat-standing";
-import type { Where } from "./on-demand/search-chat";
+import type { Entry } from "./thread-log";
 
 const loadSearch = () => import("./on-demand/search-chat");
 
 /** The kit's parts the search draws with: imported there, they would be a chunk every page names. */
-const PARTS = { Button, FailureAlert, Minute, Reading, TextField, callWords };
-
-/** How long what a search took the reader to is marked. */
-const MARKED = 2500;
+const PARTS = { Button, Dialog, FailureAlert, Minute, Reading, TextField, callWords };
 
 /** Where a search sent the reader: the place's `seq`, the part's id, and which visit it is. */
 export interface Visit {
@@ -97,94 +94,53 @@ export function opensSearch(event: KeyboardEvent): boolean {
   );
 }
 
-/**
- * Takes the reader to a visit once what holds it is drawn and the dialog has closed: scrolls to it,
- * focuses it for a screen reader, and marks it for a moment.
- */
-export function useGoing(visit: Visit | null) {
-  useEffect(() => {
-    if (visit === null) {
-      return;
-    }
-    let frame = 0;
-    let unmark: ReturnType<typeof setTimeout> | undefined;
-    let part: HTMLElement | null = null;
-    let tries = 0;
-    const look = () => {
-      part = document.getElementById(visit.id);
-      // The dialog gives the focus back as it closes: only after that is the part's to take.
-      if (part !== null && document.querySelector('[role="dialog"]') === null) {
-        part.scrollIntoView({
-          block: "center",
-          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-        });
-        part.focus({ preventScroll: true });
-        part.dataset.found = "";
-        unmark = setTimeout(() => part && delete part.dataset.found, MARKED);
-      } else if (tries++ < 120) {
-        frame = requestAnimationFrame(look);
-      }
-    };
-    frame = requestAnimationFrame(look);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(unmark);
-      if (part) {
-        delete part.dataset.found;
-      }
-    };
-  }, [visit]);
-}
+/** Where the chat's search is as the page has it: nothing of it is loaded until it is opened. */
+export type ChatSearch = ReturnType<typeof useChatSearch>;
 
+/**
+ * The search's dialog, and the way back to it once a result was gone to, which are one part that
+ * loads when either is wanted: the first page holds this and what the page keeps of the search.
+ */
 export function SearchChat({
   search,
   tenant,
   workspace,
   thread,
-  where,
+  log,
   compacting,
   onDenied,
-  finalFocus,
 }: {
-  search: ReturnType<typeof useChatSearch>;
+  search: ChatSearch;
   tenant: string;
   workspace: string;
   thread: string;
-  where: Where;
+  log: readonly Entry[];
   compacting: Compacting | null;
   onDenied: () => void;
-  /** Where the focus goes back to when it closes without taking the reader to a result. */
-  finalFocus?: RefObject<HTMLElement | null>;
 }) {
-  const { module: found, failed, error } = useLoaded(loadSearch, search.open);
-  const denied = useCallback(onDenied, [onDenied]);
-  return (
-    <Dialog
-      open={search.open}
-      onOpenChange={(next) => (next ? search.show() : search.hide())}
-      title="Search this chat"
-      {...(finalFocus && { finalFocus })}
-    >
-      {failed ? (
+  const { module: host, failed, error } = useLoaded(loadSearch, search.open || search.back);
+  if (failed) {
+    return (
+      <Dialog
+        open={search.open}
+        onOpenChange={(next) => (next ? search.show() : search.hide())}
+        title="Search this chat"
+      >
         <div className="flex flex-col items-start gap-2">
           <FailureAlert error={error} />
           <Button variant="secondary" size="sm" onClick={() => retry(loadSearch)}>
             Try again
           </Button>
         </div>
-      ) : (
-        found && (
-          <found.ChatSearch
-            {...{ tenant, workspace, thread, where, compacting }}
-            typed={search.typed}
-            onTyped={search.type}
-            onGo={(hit, id) => search.visitTo(hit.seq, id)}
-            onDenied={denied}
-            back={search.returning ? (search.visit?.seq ?? null) : null}
-            parts={PARTS}
-          />
-        )
-      )}
-    </Dialog>
+      </Dialog>
+    );
+  }
+  return (
+    host && (
+      <host.SearchHost
+        {...{ search, tenant, workspace, thread, log, compacting, onDenied }}
+        parts={PARTS}
+      />
+    )
   );
 }

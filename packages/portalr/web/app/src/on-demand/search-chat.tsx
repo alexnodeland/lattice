@@ -8,13 +8,22 @@
  */
 
 import { type ArtifactrV1, useMe, usePeople } from "@portalr/client";
-import type { Button, callWords, FailureAlert, Minute, Reading, TextField } from "@portalr/ui";
+import type {
+  Button,
+  callWords,
+  Dialog,
+  FailureAlert,
+  Minute,
+  Reading,
+  TextField,
+} from "@portalr/ui";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { author, unnamedPeople } from "../author";
 import type { Compacting } from "../chat-standing";
-import type { Found } from "../thread-log";
+import type { ChatSearch as Held } from "../search-chat";
+import { type Entry, type Found, placeOf } from "../thread-log";
 
 /** What the search reads, a page at a time. */
 function useFound(tenant: string, workspace: string, thread: string, words: string) {
@@ -99,9 +108,113 @@ function kindOf(hit: Hit, words: typeof callWords): string {
 }
 
 /** Where a hit is drawn, if it is: the chat's to say. */
-export type Where = (hit: Found) => { readonly id: string; readonly past: boolean } | null;
+type Where = (hit: Found) => ReturnType<typeof placeOf>;
 
-export function ChatSearch({
+/** How long what a search took the reader to is marked. */
+const MARKED = 2500;
+
+/**
+ * Takes the reader to a visit once what holds it is drawn and the dialog has closed: scrolls to it,
+ * focuses it for a screen reader, and marks it for a moment.
+ */
+function useGoing(visit: Held["visit"]) {
+  useEffect(() => {
+    if (visit === null) {
+      return;
+    }
+    let frame = 0;
+    let unmark: ReturnType<typeof setTimeout> | undefined;
+    let part: HTMLElement | null = null;
+    let tries = 0;
+    const look = () => {
+      part = document.getElementById(visit.id);
+      // The dialog gives the focus back as it closes: only after that is the part's to take.
+      if (part !== null && document.querySelector('[role="dialog"]') === null) {
+        part.scrollIntoView({
+          block: "center",
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        });
+        part.focus({ preventScroll: true });
+        part.dataset.found = "";
+        unmark = setTimeout(() => part && delete part.dataset.found, MARKED);
+      } else if (tries++ < 120) {
+        frame = requestAnimationFrame(look);
+      }
+    };
+    frame = requestAnimationFrame(look);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(unmark);
+      if (part) {
+        delete part.dataset.found;
+      }
+    };
+  }, [visit]);
+}
+
+/** The dialog, and the way back to it once a result was gone to. */
+export function SearchHost({
+  search,
+  tenant,
+  workspace,
+  thread,
+  log,
+  compacting,
+  onDenied,
+  parts,
+}: {
+  search: Held;
+  tenant: string;
+  workspace: string;
+  thread: string;
+  log: readonly Entry[];
+  compacting: Compacting | null;
+  onDenied: () => void;
+  parts: SearchParts & { readonly Dialog: typeof Dialog };
+}) {
+  useGoing(search.visit);
+  return (
+    <>
+      {search.back && (
+        <div className="pointer-events-none sticky top-16 z-10 -mb-3 flex justify-center">
+          <parts.Button
+            variant="secondary"
+            size="sm"
+            className="as-afloat pointer-events-auto"
+            onClick={search.returnTo}
+          >
+            Back to the search
+          </parts.Button>
+        </div>
+      )}
+      <parts.Dialog
+        open={search.open}
+        onOpenChange={(next) => (next ? search.show() : search.hide())}
+        title="Search this chat"
+      >
+        <ChatSearch
+          {...{ tenant, workspace, thread, compacting, parts, onDenied }}
+          where={(hit) => placeOf(log, hit)}
+          typed={search.typed}
+          onTyped={search.type}
+          onGo={(hit, id) => search.visitTo(hit.seq, id)}
+          back={search.returning ? (search.visit?.seq ?? null) : null}
+        />
+      </parts.Dialog>
+    </>
+  );
+}
+
+interface SearchParts {
+  readonly Button: typeof Button;
+  readonly FailureAlert: typeof FailureAlert;
+  readonly Minute: typeof Minute;
+  readonly Reading: typeof Reading;
+  readonly TextField: typeof TextField;
+  readonly callWords: typeof callWords;
+}
+
+function ChatSearch({
   tenant,
   workspace,
   thread,
@@ -129,14 +242,7 @@ export function ChatSearch({
   compacting: Compacting | null;
   /** The `seq` of the result last gone to: the focus goes back to it. */
   back: number | null;
-  parts: {
-    readonly Button: typeof Button;
-    readonly FailureAlert: typeof FailureAlert;
-    readonly Minute: typeof Minute;
-    readonly Reading: typeof Reading;
-    readonly TextField: typeof TextField;
-    readonly callWords: typeof callWords;
-  };
+  parts: SearchParts;
 }) {
   const { queries, config, user } = useRouteContext({ from: "/_signed" });
   const me = useMe(queries, user, tenant);
@@ -274,7 +380,7 @@ export function ChatSearch({
                     <span aria-hidden="true">·</span>
                     <parts.Minute at={hit.ts} />
                     <span aria-hidden="true">·</span>
-                    <span>{kindOf(hit, parts.callWords)}</span>
+                    <span className="whitespace-nowrap">{kindOf(hit, parts.callWords)}</span>
                   </span>
                   <span className="whitespace-pre-wrap break-words text-fg text-sm">
                     {piecesOf(hit.extract, hit.matches).map(({ text, found }, at) =>

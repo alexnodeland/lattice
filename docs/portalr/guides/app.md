@@ -82,7 +82,7 @@ Any other line that starts with a slash, such as a path, is sent as a message.
 Open the chat's title and choose **Search this chat**, type `/search` and the words in the message box, or press Ctrl+Shift+F ([ADR-0120](../adr/0120-people-search-what-was-said-in-a-chat-in-a-dialog-their-chats-menu-opens.md)). Ctrl+F and ⌘F stay your browser's. It searches everything said in the chat, what a compaction summarized or cleared too, as you type:
 
 - **Every word has to be there,** and the last may be a beginning: "invoic" finds "invoice".
-- **Each result** says who said it, when, and what it was: a message, a notice, your answer to a question, or a tool's result, by what the tool does. The words found are bold and underlined in it.
+- **Each result** says who said it and when (the time for today, the date before that; hover for the whole moment), and what it was if it isn't a message: a notice, your answer to a question, or a tool's result, by what the tool does. The words found are bold and underlined in it.
 - **Best first.** **Show more** reads the next page.
 - **Choose one** to go to it: the chat scrolls to it, it is marked for a moment, and what holds it opens. **Back to the search** brings the results back as they were.
 - **What you may not see isn't found:** a result that names a file hidden from you is left out.

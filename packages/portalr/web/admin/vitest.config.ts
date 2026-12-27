@@ -2,6 +2,8 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
+import { PHONE_WINDOW } from "../ui/src/test/window";
+import { playwrightWindow } from "../ui/src/test/window-provider";
 
 // admin's logic and its route tree run without a browser; its own components, such as Home's
 // cards, run in Chromium. The bdd task drives admin itself.
@@ -10,16 +12,18 @@ import { configDefaults, defineConfig } from "vitest/config";
 const phone = (colorScheme: "light" | "dark") => ({
   browser: "chromium" as const,
   name: colorScheme,
-  provider: playwright({
-    contextOptions: {
-      colorScheme,
-      hasTouch: true,
-      isMobile: true,
-      deviceScaleFactor: 2,
-      viewport: { width: 390, height: 844 },
-      reducedMotion: "reduce",
+  provider: playwrightWindow(
+    {
+      contextOptions: {
+        colorScheme,
+        hasTouch: true,
+        isMobile: true,
+        deviceScaleFactor: 2,
+        reducedMotion: "reduce",
+      },
     },
-  }),
+    PHONE_WINDOW,
+  ),
 });
 
 export default defineConfig({
@@ -40,7 +44,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright({ contextOptions: { reducedMotion: "reduce" } }),
+            provider: playwrightWindow({ contextOptions: { reducedMotion: "reduce" } }),
             instances: [{ browser: "chromium" }],
           },
         },

@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
 import type { BrowserCommand } from "vitest/node";
+import { PHONE_WINDOW } from "../ui/src/test/window";
+import { playwrightWindow } from "../ui/src/test/window-provider";
 import { excalidraw } from "./excalidraw";
 
 // The app's logic and its route tree run without a browser; its own components, such as a
@@ -12,16 +14,18 @@ import { excalidraw } from "./excalidraw";
 const phone = (colorScheme: "light" | "dark") => ({
   browser: "chromium" as const,
   name: colorScheme,
-  provider: playwright({
-    contextOptions: {
-      colorScheme,
-      hasTouch: true,
-      isMobile: true,
-      deviceScaleFactor: 2,
-      viewport: { width: 390, height: 844 },
-      reducedMotion: "reduce",
+  provider: playwrightWindow(
+    {
+      contextOptions: {
+        colorScheme,
+        hasTouch: true,
+        isMobile: true,
+        deviceScaleFactor: 2,
+        reducedMotion: "reduce",
+      },
     },
-  }),
+    PHONE_WINDOW,
+  ),
 });
 
 /** Ask for forced colours, as a high-contrast mode does, or stop asking. */
@@ -50,7 +54,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright({ contextOptions: { reducedMotion: "reduce" } }),
+            provider: playwrightWindow({ contextOptions: { reducedMotion: "reduce" } }),
             instances: [{ browser: "chromium" }],
             commands: { forcedColors },
           },

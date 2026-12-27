@@ -6,7 +6,7 @@ implement :class:`Storage` themselves; the workspace behaviour suite in the test
 what an implementation must do.
 
 Every method that reads or writes takes the :class:`~artifactr.workspace.Reader` of the handle
-that asks, which can't be left out: a row that is private to someone (ADR-0123) is read only by a
+that asks, which can't be left out: a row that is private to someone (ADR-0124) is read only by a
 reader that may read it, and a storage that forgot the argument would read every row.
 """
 

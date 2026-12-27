@@ -1,4 +1,4 @@
-"""The policies on private rows hold on their own, without a statement's filter (ADR-0123).
+"""The policies on private rows hold on their own, without a statement's filter (ADR-0124).
 
 The storage's reads filter by reader, and PostgreSQL's policies say the same as a second line. These
 tests go round the filters: raw statements, as the role the application runs as, with each setting a

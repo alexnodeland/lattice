@@ -1,4 +1,4 @@
-# ADR-0123: Storage keeps each private row to its person, in its reads and in a policy of its own
+# ADR-0124: Storage keeps each private row to its person, in its reads and in a policy of its own
 
 **Status:** Proposed
 **Date:** 2026-12-26
@@ -31,9 +31,13 @@ A row that leaks is worse than a feature that is late. A chat's rows are many: t
 
 **6. On PostgreSQL a restrictive policy on each such table says the same.** `private_to IS NULL`, or the transaction's reader, or a keeper. A transaction sets `lattice.reader` and `lattice.keeper` for itself with `set_config(..., true)`, so a pooled connection carries neither into the next. The revisions can be deleted by a keeper alone. The policy is a second line: it holds with a statement's own filter taken out, and so with a read written without one. The tests run each policy alone, as the application's role, and take each out in turn.
 
-**7. A policy changes what a conflict does.** Tried on PostgreSQL 17: an insert onto a key a policy hides, with `ON CONFLICT DO NOTHING`, inserts nothing and says nothing; without it, it is a unique violation; an update or a delete of a hidden row changes none; `ON CONFLICT DO UPDATE` and a `SELECT ... FOR UPDATE` of one are errors or find nothing. So a save looks up who owns an id before it writes, and refuses; it never relies on `ON CONFLICT DO NOTHING` to mean the row is its own, and nothing locks a row of these tables with `FOR UPDATE`.
+**7. What a reader can learn from `head_seq`, and from numbers.** `head_seq` is not filtered: it says how far the log is, never what is in it. A reader learns that something happened, and when, from it and from the gaps in their own `seq` numbers. Nothing of what was said, by whom, or in which chat.
 
-**8. The migration is 0009.** It adds the columns, null for every row there is, so a database with rows is unchanged for everyone; and the policies on PostgreSQL. Its downgrade counts, with row-level security off for its own transaction, the rows that are private or have an origin, and refuses while there is one: they would show to everyone without it.
+**8. Two transactions that make the same id at once, one of them private.** A workspace's transactions are serialized (a lock on its row on PostgreSQL, one writer on SQLite, a lock in memory), so the second looks up the owner after the first has committed, and finds a row. If the first made it private to someone else, the second gets `AlreadyExists`, the same as for any taken id; if the second is the first's own person, it gets it too. Neither can win silently, and neither learns whose it is. A test on PostgreSQL runs the two at once.
+
+**9. A policy changes what a conflict does.** Tried on PostgreSQL 17: an insert onto a key a policy hides, with `ON CONFLICT DO NOTHING`, inserts nothing and says nothing; without it, it is a unique violation; an update or a delete of a hidden row changes none; `ON CONFLICT DO UPDATE` and a `SELECT ... FOR UPDATE` of one are errors or find nothing. So a save looks up who owns an id before it writes, and refuses; it never relies on `ON CONFLICT DO NOTHING` to mean the row is its own, and nothing locks a row of these tables with `FOR UPDATE`.
+
+**10. The migration is 0009.** It adds the columns, null for every row there is, so a database with rows is unchanged for everyone; and the policies on PostgreSQL. Its downgrade counts, with row-level security off for its own transaction, the rows that are private or have an origin, and refuses while there is one: they would show to everyone without it.
 
 ## Options considered
 
@@ -55,7 +59,7 @@ Methods that take a reader and ignore it (leases, cursors) invite a reader who i
 
 ## Consequences
 
-- **Breaking:** an application's own `Storage` takes `reader: Reader` in each read and write, and `Transaction.save` takes `privately`. The release notes say so.
+- **Breaking:** an application's own `Storage` takes `reader: Reader` in each read and write, and `Transaction.save` takes `privately`. The release notes say: *"`Storage`'s methods all take a required keyword-only `reader: Reader` (leases, cursors, `workspaces` and `head_seq` take it and ignore it), `Storage.transaction` too, and `Transaction.save` takes `privately`. `drop_revisions` refuses a reader that is not everyone's. The SQL tables get `private_to` and `origin_private_to` columns (migration 0009), null for every row. An application with its own `Storage` adds the argument and the columns, and uses `artifactr.workspace.marks`; its tests can run `tests/workspace/test_private_rows.py`."*
 - Private rows need what comes next to exist at all: `_transact` deciding what is private, the Runner's reading a thread before it takes its log, no online evaluator given a private chat, and a handle for `LogFeedbackSource` and a connected app's token that keeps the actor and reads nobody's rows; and the policy on the blobs, which is another migration chain.
 - Rolling back past 0009 is refused while a private row exists.
 - Where row-level security is off (SQLite, memory, or a PostgreSQL without the option), the reads' filters hold alone.

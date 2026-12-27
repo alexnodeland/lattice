@@ -40,7 +40,7 @@ PRIVATE_TABLES: tuple[str, ...] = (
     "artifactr_history",
     "artifactr_said",
 )
-"""The tables whose rows can be private to a person, in a ``private_to`` column (ADR-0123)."""
+"""The tables whose rows can be private to a person, in a ``private_to`` column (ADR-0124)."""
 
 
 class ScopedRow(Base):
@@ -55,7 +55,7 @@ class ScopedRow(Base):
 
 
 class PrivateRow(ScopedRow):
-    """A row that can be private to a person (ADR-0123)."""
+    """A row that can be private to a person (ADR-0124)."""
 
     __abstract__ = True
 

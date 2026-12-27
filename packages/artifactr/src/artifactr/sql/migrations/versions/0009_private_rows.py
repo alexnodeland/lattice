@@ -1,4 +1,4 @@
-"""Rows that are private to a person, and the policies that keep them (ADR-0123).
+"""Rows that are private to a person, and the policies that keep them (ADR-0124).
 
 Each table that can hold one gets a ``private_to`` column: the person whose row it is, or null for
 a row that everyone in the workspace reads, which every row is. The log's rows, the revisions, the

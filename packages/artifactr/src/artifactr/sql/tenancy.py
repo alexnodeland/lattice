@@ -1,6 +1,6 @@
 """Row-level security: each transaction tells PostgreSQL its tenant and whose private rows it reads.
 
-The tenant is lattice RFC-0001's, and the private rows are ADR-0123's.
+The tenant is lattice RFC-0001's, and the private rows are ADR-0124's.
 With the option on, :class:`~artifactr.sql.SqlStorage` opens its sessions as
 :class:`TenantSession`, which sets :data:`SETTING` to its tenant, for the transaction only, as
 the transaction begins. The policies the migrations create on PostgreSQL then show each

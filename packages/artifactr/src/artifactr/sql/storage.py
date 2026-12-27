@@ -6,7 +6,7 @@ transactions on one workspace run one at a time, across processes; ``seq`` is as
 that lock. Subscriptions poll the log, and wake at once for commits made through the same
 :class:`SqlStorage`.
 
-A row that is private to a person (ADR-0123) is read and written only by a transaction whose reader
+A row that is private to a person (ADR-0124) is read and written only by a transaction whose reader
 may read it. Every statement says so itself, with a filter, and on PostgreSQL with row-level
 security on, the policies say so as well: the storage tells each transaction whom it reads for, once
 it knows (a handle narrowed to threads is asked what those threads are).

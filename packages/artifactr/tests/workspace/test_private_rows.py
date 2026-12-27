@@ -1,4 +1,4 @@
-"""A row private to a person is read by that person, and by a keeper, and by no one else (ADR-0123).
+"""A row private to a person is read by that person, and by a keeper, and by no one else (ADR-0124).
 
 Nothing in artifactr makes a row private yet, so these tests make them in the storage, as a keeper,
 which may write a row as private to anyone. Each test runs on memory, SQLite and PostgreSQL, with

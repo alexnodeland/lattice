@@ -1,4 +1,4 @@
-"""Migration 0009 on a database that holds rows, and its downgrade (ADR-0123).
+"""Migration 0009 on a database that holds rows, and its downgrade (ADR-0124).
 
 It runs on SQLite and PostgreSQL. The rows are made by the release before, which wrote no
 ``private_to``; the upgrade leaves them shared, and the downgrade refuses while any row is private

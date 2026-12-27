@@ -1,4 +1,4 @@
-"""Whose private rows a save writes: the rule every storage keeps, in one place (ADR-0123).
+"""Whose private rows a save writes: the rule every storage keeps, in one place (ADR-0124).
 
 A row is private to one person, or to no one. A storage keeps the mark in a column beside the row
 and works it out here, from what it already holds and what the save makes, so memory, SQLite and

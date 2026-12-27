@@ -1,6 +1,6 @@
 # ADR-0053: A limit on the size of a request's body and a WebSocket's message, set where the application is built
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-27
 **Deciders:** Alex Nodeland
 

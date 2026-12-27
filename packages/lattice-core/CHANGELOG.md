@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.28.0...lattice-core-v0.29.0) (2026-12-27)
+
+
+### Features
+
+* **streams:** a stream asks again who may read it ([#1968](https://github.com/alexnodeland/lattice/issues/1968)) ([01cd9b2](https://github.com/alexnodeland/lattice/commit/01cd9b25f05ac6aec2f24f37c36dda45a1e42930))
+
 ## [0.28.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.27.0...lattice-core-v0.28.0) (2026-12-27)
 
 

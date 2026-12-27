@@ -158,13 +158,7 @@ export default defineConfig({
             headless: true,
             provider: playwright(),
             instances: [scheme("light"), scheme("dark")],
-            commands: {
-              forcedColors,
-              pointAt,
-              pointerAway,
-              reduceMotion,
-              reduceTransparency,
-            },
+            commands: { forcedColors, pointAt, pointerAway, reduceMotion, reduceTransparency },
             expect: {
               toMatchScreenshot: {
                 comparatorName: "pixelmatch",

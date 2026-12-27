@@ -1,7 +1,6 @@
 """The statements a search sends, checked where no PostgreSQL is configured (ADR-0121)."""
 
 import pytest
-from sqlalchemy import event
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -55,7 +54,10 @@ def test_only_sqlite_is_given_the_functions_it_scores_and_lowers_with(
 ) -> None:
     engine = create_async_engine(url)
     SqlStorage(engine)
-    assert event.contains(engine.sync_engine.pool, "checkout", _sqlite_functions) is functions
+    # The pool's own listeners: `event.contains` goes by `id()`, which a pool that is gone leaves
+    # to the next one.
+    listeners = list(engine.sync_engine.pool.dispatch.checkout)
+    assert (_sqlite_functions in listeners) is functions
 
 
 @pytest.mark.parametrize("dialect", ["postgresql", "sqlite"])

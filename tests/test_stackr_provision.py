@@ -837,7 +837,7 @@ def test_only_the_databases_the_stack_makes_are_closed_to_the_owner() -> None:
 @pytest.mark.parametrize(
     "words",
     [
-        "leave out `--pull always` and `docker compose pull`",
+        "docker run --rm --pull always --network none",
         "Open the portal at <http://127.0.0.1:8800/portalr/app/>",
         "set `APP_BIND` in `.env`",
         "docker compose restart app`, which closes any page they still have open",
@@ -910,3 +910,10 @@ def test_the_mail_settings_the_guide_has_a_person_write_are_the_ones_gotrue_read
     gotrue = json.dumps(_published.generate(STACKR).compose["services"]["gotrue"])
     for name in names:
         assert name in gotrue, f"{name}: the sign-in service reads it"
+
+
+def test_the_guide_no_longer_says_it_waits_for_a_release() -> None:
+    """stackr v0.22.0 is released with the installer, and its image can be pulled."""
+    text = GUIDE.read_text()
+    assert "not in a release yet" not in text
+    assert "Works from the next release" not in text

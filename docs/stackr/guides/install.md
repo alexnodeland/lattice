@@ -1,8 +1,5 @@
 # Install lattice
 
-!!! note "Works from the next release"
-    This page describes the install of [ADR-0056](../adr/0056-lattice-s-image-setup-from-it-the-application-in-the-core-and-the-first-administrator.md), which is on `main` and not in a release yet. Until then, build the image from a clone (below) and use `lattice:local` where the page says `ghcr.io/alexnodeland/lattice`, and leave out `--pull always` and `docker compose pull`, which have nowhere to pull `lattice:local` from and fail.
-
 From an empty folder, with Docker and nothing else: no clone, no `make`.
 
 ## 1. Write the folder
@@ -14,7 +11,7 @@ docker run --rm --pull always --network none --user "$(id -u):$(id -g)" -v "$PWD
 
 `--pull always` makes Docker fetch the newest release, and not use an older one it has kept. `setup` writes `compose.yaml`, `config/`, `.env` and `app.env`, and makes every key and password, and a name for the Compose project (`COMPOSE_PROJECT_NAME`, `lattice-` and six hex digits) that it never changes. The two env files are yours alone (mode 600): keep them out of Git and backups you share. It runs with no network, and the files it writes belong to you, not to root.
 
-From a clone, build the image first, and name it so that `setup` writes the name in:
+To try a change from a clone instead of the release, build the image first, and name it so that `setup` writes the name in:
 
 ```bash
 docker build -f packages/stackr/deploy/lattice/Dockerfile --build-arg LATTICE_IMAGE=lattice:local -t lattice:local .

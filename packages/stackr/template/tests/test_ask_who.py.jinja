@@ -371,11 +371,11 @@ def routes(application: FastAPI) -> Iterator[tuple[str, str]]:
 def pages(application: FastAPI) -> Iterator[str]:
     """The path of each route that answers a ``GET``, and of each mounted app."""
     for context in iter_route_contexts(application.routes):
+        gets = "GET" in (context.methods or set())
         if isinstance(context.original_route, Mount):
             yield f"{context.path}/"
-        elif isinstance(context.original_route, APIRoute | Route):
-            if "GET" in (context.methods or set()):
-                yield str(context.path)
+        elif isinstance(context.original_route, APIRoute | Route) and gets:
+            yield str(context.path)
 
 
 def sockets(application: FastAPI) -> Iterator[str]:

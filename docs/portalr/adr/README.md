@@ -125,5 +125,6 @@ ADR-0001 to ADR-0006 record the decisions P1 to P6 of [lattice RFC-0002](../../r
 | [0117](0117-a-chat-says-where-it-was-compacted-and-opens-what-its-agent-reads-there.md) | A chat says where it was compacted, and opens what its agent reads there | Accepted, amended by 0118 |
 | [0118](0118-a-person-changes-what-the-agent-reads-where-they-read-it-and-an-undo-says-what-goes-with-it.md) | A person changes what the agent reads where they read it, and an undo says what goes with it | Accepted |
 | [0119](0119-the-portal-is-installable-from-a-manifest-and-icons-that-come-from-its-brand-kit.md) | The portal is installable from a manifest and icons that come from its brand kit | Accepted, amended 2026-12-26 |
+| [0120](0120-people-search-what-was-said-in-a-chat-in-a-dialog-their-chats-menu-opens.md) | People search what was said in a chat, in a dialog their chat's menu opens | Proposed |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

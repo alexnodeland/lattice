@@ -9,10 +9,10 @@ From an empty folder, with Docker and nothing else: no clone, no `make`.
 
 ```bash
 mkdir lattice && cd lattice
-docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/setup" ghcr.io/alexnodeland/lattice setup
+docker run --rm --pull always --network none --user "$(id -u):$(id -g)" -v "$PWD:/setup" ghcr.io/alexnodeland/lattice setup
 ```
 
-`setup` writes `compose.yaml`, `config/`, `.env` and `app.env`, and makes every key and password. The two env files are yours alone (mode 600): keep them out of Git and backups you share. It runs with no network, and the files it writes belong to you, not to root.
+`--pull always` makes Docker fetch the newest release, and not use an older one it has kept. `setup` writes `compose.yaml`, `config/`, `.env` and `app.env`, and makes every key and password, and a name for the Compose project (`COMPOSE_PROJECT_NAME`, `lattice-` and six digits) that it never changes. The two env files are yours alone (mode 600): keep them out of Git and backups you share. It runs with no network, and the files it writes belong to you, not to root.
 
 From a clone, build the image first, and name it so that `setup` writes the name in:
 
@@ -36,15 +36,13 @@ docker compose run --rm admin first-run you@example.com
 
 It asks for a password twice, without echo. For a script, `--password-stdin` reads one line from standard input. It makes your account, a tenant (`home`, or what `LATTICE_TENANT` in `.env` says) and a workspace, and makes you the deployment's operator. Run again, it changes nothing. Give it an email address: it refuses anything else, so a mistyped word doesn't become the operator.
 
-If you made the wrong person the operator (a mistyped address is still an address), hand the role to the right one. Only someone who can run `docker compose run admin` on the server can:
+If you made the wrong person the operator (a mistyped address is still an address), hand the role to the right one. It makes their account if there is none (asking for a password, or one line from `--password-stdin`), makes them the operator and an owner of the tenants the mistyped account owned, and takes both from it, which stays a member. Only someone who can run `docker compose run admin` on the server can:
 
 ```bash
 docker compose run --rm admin replace-operator right@example.com
 ```
 
-It makes that account the operator and takes the role from the others, and both are entries in the audit log.
-
-Open the portal at <http://127.0.0.1:8800/portalr/app/> and sign in with that email and password. (`setup` prints the address too. It is `APP_PORT` in `.env`, 8800 unless you set another, and on your machine alone unless you set `APP_BIND`.)
+Each change is an entry in the audit log, made by no one: it is the server's command, and not any account's. The mistyped account is still a member; take it out with `docker compose run --rm admin remove-person wrong@example.com`.
 
 ## Add a second person
 
@@ -52,7 +50,15 @@ Open the portal at <http://127.0.0.1:8800/portalr/app/> and sign in with that em
 docker compose run --rm admin add-person friend@example.com --role editor
 ```
 
-It makes their account if they have none (asking you for a password to give them, twice, or one line from `--password-stdin`), adds them to the tenant and gives them the role (`viewer`, `editor`, `admin`) in its workspace. Tell them the password another way than in a chat that is kept, and they can change it after they sign in. Run again, it changes nothing.
+It makes their account if they have none (asking you for a password to give them, twice, or one line from `--password-stdin`), adds them to the tenant and gives them the role (`viewer`, `editor`, `admin`) in its workspace. Tell them the password another way than in a chat that is kept. The portal has no page to change a password yet: to change one (theirs, or yours if you lose it), run `docker compose run --rm admin set-password friend@example.com` (it asks twice, or reads one line with `--password-stdin`). A role is checked before anything is made, and a new role replaces the one they held in the workspace, and says so. Run again, it changes nothing.
+
+To take them out again:
+
+```bash
+docker compose run --rm admin remove-person friend@example.com
+```
+
+That ends their access to the tenant and every role they held in it; their account stays.
 
 The portal's own invitation, which emails a link, does not work in this install yet: it needs an outgoing mail server for the sign-in service (`AUTH_SMTP_HOST`, `AUTH_SMTP_PORT`, `AUTH_SMTP_USER`, `AUTH_SMTP_PASSWORD` and `AUTH_SMTP_SENDER` in `.env`), and the portal asks for it at an address that the sign-in service alone doesn't serve. Use `add-person` until then.
 
@@ -100,7 +106,7 @@ For Ollama the address is `http://host.docker.internal:11434/v1`, the key `ollam
 Back up first (below). Then write the folder again with the new version's image, which replaces `compose.yaml` and `config/`, keeps `.env` and `app.env`'s values and makes any key the new version needs, and start it:
 
 ```bash
-docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/setup" ghcr.io/alexnodeland/lattice:NEW-VERSION setup
+docker run --rm --pull always --network none --user "$(id -u):$(id -g)" -v "$PWD:/setup" ghcr.io/alexnodeland/lattice:NEW-VERSION setup
 docker compose pull
 docker compose up --detach --wait
 ```
@@ -122,11 +128,11 @@ The last one deletes your data (the chat, the accounts, anything the parts hold)
 Everything lattice keeps is in PostgreSQL (the chat, the accounts, the gateway's keys) and in `.env` and `app.env`, which hold the passwords that database's roles have. Back up both together, with the stack running:
 
 ```bash
-docker compose exec -T postgres pg_dumpall --username postgres --clean --if-exists > lattice-backup.sql
+(umask 077; docker compose exec -T postgres pg_dumpall --username postgres --clean --if-exists > lattice-backup.sql)
 cp -p .env app.env /somewhere/safe/
 ```
 
-The dump holds every account and the password hashes: treat it as you treat `.env`. To restore into a new install, make the folder (step 1), put the saved `.env` and `app.env` in it in place of the ones `setup` wrote, start PostgreSQL alone, load the dump, and start the rest:
+The dump holds every account and the password hashes: treat it as you treat `.env` (the `umask` makes it yours alone). To restore into a new install, make the folder (step 1), put the saved `.env` and `app.env` in it in place of the ones `setup` wrote, start PostgreSQL alone, load the dump, and start the rest. If the old install is still there, change `COMPOSE_PROJECT_NAME` in the saved `.env` to a name of its own first (and the ports, as below), or the two share their volumes:
 
 ```bash
 docker compose up --detach --wait postgres
@@ -140,10 +146,9 @@ The parts keep their own data in volumes (monitoring's graphs, Vikunja's boards,
 
 ## Two installs on one machine, or a fresh start in a new folder
 
-Compose names the volumes and containers of a folder's project `lattice`, whatever the folder is called, so a second folder would share the first one's database, and a new folder made while the old one's volumes are still there would find a database that holds the old passwords: `docker compose up` stops at `db-init`, which says `password authentication failed for user "postgres"`. Give each install a name of its own and its own ports in `.env`, **before the first `up`**:
+Each folder `setup` writes has a Compose project name of its own in `.env` (`COMPOSE_PROJECT_NAME=lattice-` and six digits), which names its containers and volumes, so a second folder doesn't stop or share the first's. What they share is the machine's ports. Give the second one its own, in its `.env`, after `setup` and before the first `up`; the portal's addresses follow them (`APP_PORT`, `APPS_PORT`), and so does the line `setup` prints if you run it again:
 
 ```ini
-COMPOSE_PROJECT_NAME=lattice-work
 APP_PORT=8810
 APPS_PORT=8811
 POSTGRES_PORT=55442
@@ -151,7 +156,7 @@ AUTH_PORT=9989
 LITELLM_PORT=4410
 ```
 
-Each part's own ports (`GRAFANA_PORT`, `TEMPO_PORT`, ...) are set the same way. To start over in a new folder, either remove the old one's data first (`docker compose --profile '*' down --volumes` in the old folder) or give the new folder a project name the old one doesn't have.
+Each part's own ports (`GRAFANA_PORT`, `TEMPO_PORT`, ...) are set the same way. A folder made before the name was written is named `lattice`, as it always was: give the second folder a different one. A new folder made while an old one's volumes are still there has a name of its own, so it starts empty; to use the old data, copy the old `COMPOSE_PROJECT_NAME` into the new `.env`, or restore a backup. To start over in the *same* name, remove the old data first (`docker compose --profile '*' down --volumes` in the old folder): otherwise `docker compose up` stops at `db-init`, which says `password authentication failed for user "postgres"`.
 
 ## What is not here yet
 

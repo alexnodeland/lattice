@@ -28,15 +28,10 @@ application reads to use the gateway.
 from __future__ import annotations
 
 import argparse
-import re
 import sys
-import urllib.error
-from typing import Any
 
 from _env import ROOT, published_host, settings
-from _gateway import Gateway, error_message
-
-TENANT = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+from _gateway import TENANT, Gateway, Tenant, create_tenant
 
 
 def main() -> int:
@@ -61,63 +56,32 @@ def main() -> int:
     env = settings()
     base_url = f"http://{published_host(env)}:{env['LITELLM_PORT']}"
     gateway = Gateway(base_url, env["LITELLM_MASTER_KEY"], "create-tenant")
-    team_id = f"tenant-{args.tenant}"
-    key_alias = args.key_alias or f"{args.tenant}-default"
-    metadata: dict[str, Any] = {"tenant": args.tenant}
-    if args.allow_mock_responses:
-        metadata["allow_client_mock_response"] = True
+    tenant = Tenant(
+        args.tenant,
+        max_budget=args.max_budget,
+        budget_duration=args.budget_duration,
+        rpm_limit=args.rpm_limit,
+        tpm_limit=args.tpm_limit,
+        models=tuple(model for model in args.models.split(",") if model),
+        key_alias=args.key_alias,
+        allow_mock_responses=args.allow_mock_responses,
+    )
 
     def say(message: str) -> None:
         if not args.quiet:
             print(message, file=sys.stderr)
 
-    team: dict[str, Any] = {
-        "team_id": team_id,
-        "team_alias": args.tenant,
-        "max_budget": args.max_budget,
-        "budget_duration": args.budget_duration,
-        "models": [model for model in args.models.split(",") if model],
-        "metadata": metadata,
-    }
-    if args.rpm_limit is not None:
-        team["rpm_limit"] = args.rpm_limit
-    if args.tpm_limit is not None:
-        team["tpm_limit"] = args.tpm_limit
-
-    try:
-        gateway.call("GET", f"/team/info?team_id={team_id}")
-        say(f"create-tenant: team {team_id} exists; kept as it is")
-    except urllib.error.HTTPError as error:
-        if error.code != 404:
-            raise SystemExit(
-                f"create-tenant: reading team {team_id}: {error_message(error)}"
-            ) from error
-        try:
-            gateway.call("POST", "/team/new", team)
-        except urllib.error.HTTPError as creating:
-            message = error_message(creating)
-            raise SystemExit(f"create-tenant: creating team {team_id}: {message}") from creating
-        say(f"create-tenant: created team {team_id}")
-
-    try:
-        created = gateway.call(
-            "POST",
-            "/key/generate",
-            {"team_id": team_id, "key_alias": key_alias, "metadata": {"tenant": args.tenant}},
-        )
-    except urllib.error.HTTPError as error:
-        message = error_message(error)
-        if "already exists" in message:
-            say(f"create-tenant: key {key_alias} exists; use --key-alias for another key")
-            return 0
-        raise SystemExit(f"create-tenant: creating key {key_alias}: {message}") from error
+    created = create_tenant(gateway, tenant, say)
+    if created is None:
+        return 0
+    key_alias = tenant.key_alias or f"{tenant.name}-default"
 
     if args.quiet:
-        print(created["key"])
+        print(created)
     else:
         print(f"create-tenant: created key {key_alias}; it is shown only once", file=sys.stderr)
         print(f"LITELLM_BASE_URL={base_url}")
-        print(f"LITELLM_API_KEY={created['key']}")
+        print(f"LITELLM_API_KEY={created}")
     return 0
 
 

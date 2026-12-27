@@ -1,0 +1,7 @@
+#!/bin/sh
+# `setup`, in the lattice image: writes compose.yaml, config/ and .env into the folder mounted at
+# /setup, and adds, removes, lists and checks the parts there. It reads stackr's files at
+# /opt/lattice, changes nothing else and starts nothing: the image has no Docker.
+#   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/setup" IMAGE setup [add PART... | check]
+exec /opt/setup/bin/python /opt/lattice/packages/stackr/scripts/setup \
+  --dir "${SETUP_DIR:-/setup}" --stackr /opt/lattice/packages/stackr "$@"

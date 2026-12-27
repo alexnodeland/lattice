@@ -137,6 +137,8 @@ celerybeat.pid
 
 # Environments
 .env
+# The published install's own settings, which hold its keys (stackr ADR-0056).
+app.env
 .venv
 env/
 venv/

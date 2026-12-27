@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Make lattice ready to start: the application's database role and its keys on the gateway.
+
+Usage: provision          (the settings are in the environment; it prints what it did, never a key)
+
+`setup` made every key and password and wrote them to the folder's `.env`; nothing here chooses
+one. This is the one-shot `provision` service of the published Compose file, which runs after the
+database and the gateway answer and before the application starts, and registers what `setup`
+made:
+
+- the database the application's tables are in, the role that owns them (no superuser, and no
+  other database's) and the role it works as, with the passwords `setup` made (`lattice-admin
+  db-owner` and `db-roles`, with the superuser's URL, which is given to this service alone);
+- the tenant's team on the gateway, and the application's key in it, which is the value `setup`
+  made (`create-tenant`'s code);
+- the key portalr's admin reads spend with, the value `setup` made (`create-portal-key`'s code).
+
+It is safe to run again, and every time the stack starts: the role's password is set again to the
+same value, a key the gateway knows is left as it is, and a team that is there is kept. A key the
+gateway holds under the alias but at another value is replaced by the prepared one.
+
+The gateway's master key is read here and never passed on: the application is given its own key and
+the portal's, and the commands that make the roles get the database URLs and nothing else.
+
+Settings: LITELLM_MASTER_KEY, LITELLM_API_KEY (the application's key), PORTAL_LITELLM_KEY,
+DATABASE_URL (the role it works as), DATABASE_ADMIN_URL (a superuser, which makes the roles),
+DATABASE_OWNER_URL (the role that owns the tables, and its database); LITELLM_BASE_URL
+(default http://litellm:4000); PROVISION_TENANT (the gateway tenant, default home);
+PROVISION_BUDGET (dollars per 30 days the application's team may spend; empty, the default, is no
+limit; applied again on every run, but only when it changed),
+PROVISION_ALLOW_MOCK_RESPONSES (`1`: the team's keys may send `mock_response`; smoke tests only).
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable, Mapping
+
+from sqlalchemy import make_url
+
+from _gateway import TENANT, Gateway, Tenant, create_tenant
+from _gateway import provision as portal_key
+
+REQUIRED = (
+    "LITELLM_MASTER_KEY",
+    "LITELLM_API_KEY",
+    "PORTAL_LITELLM_KEY",
+    "DATABASE_URL",
+    "DATABASE_ADMIN_URL",
+    "DATABASE_OWNER_URL",
+)
+SCRIPT = "provision"
+
+
+def say(message: str) -> None:
+    print(message, flush=True)
+
+
+STACK_DATABASES = ("auth", "litellm", "langfuse", "grafana", "umami")
+"""The databases of the stack's own services, which `db-init` makes in this server: the owner of
+lattice's tables has no business in them, and nothing else is closed, as another server's other
+databases are not ours."""
+
+
+def admin_command(admin: str, command: str, env: Mapping[str, str], *arguments: str) -> None:
+    """Run one of lattice-admin's commands with only the settings it is given."""
+    done = subprocess.run([admin, command, *arguments], env=env, capture_output=True, text=True)
+    if done.returncode != 0:
+        # lattice-admin says what the database said, never the statement or a password.
+        raise SystemExit(f"{SCRIPT}: {command}: {(done.stderr or done.stdout).strip()}")
+
+
+def database_roles(env: Mapping[str, str], admin: str) -> None:
+    """Make the role that owns the application's tables and its database, then the role it works
+    as, with the superuser's URL, which the application is never given.
+
+    Nothing else of the environment goes with them: not the gateway's master key, not the keys.
+    """
+    path = env.get("PATH", "")
+    admin_url = env["DATABASE_ADMIN_URL"]
+    owner = make_url(env["DATABASE_OWNER_URL"])
+    admin_command(
+        admin,
+        "db-owner",
+        {
+            "DATABASE_URL": env["DATABASE_URL"],
+            "DATABASE_ADMIN_URL": admin_url,
+            "DATABASE_OWNER_URL": env["DATABASE_OWNER_URL"],
+            "PATH": path,
+        },
+        *[argument for name in STACK_DATABASES for argument in ("--close", name)],
+    )
+    # The role is made in the application's own database, so as the same role, in that one.
+    inside = make_url(admin_url).set(database=owner.database).render_as_string(hide_password=False)
+    admin_command(
+        admin,
+        "db-roles",
+        {"DATABASE_URL": env["DATABASE_URL"], "DATABASE_ADMIN_URL": inside, "PATH": path},
+    )
+    say(f"{SCRIPT}: the database, its owner and the application's role are ready")
+
+
+def gateway_keys(env: Mapping[str, str], gateway: Gateway) -> None:
+    """Register the application's key and the portal's, at the values `setup` made."""
+    name = env.get("PROVISION_TENANT", "home")
+    if not TENANT.match(name):
+        raise SystemExit(
+            f"{SCRIPT}: LATTICE_TENANT in .env must be lowercase letters, digits and dashes:"
+            f" {name!r}"
+        )
+    budget = env.get("PROVISION_BUDGET", "").strip()
+    try:
+        limit = float(budget) if budget else None
+    except ValueError:
+        raise SystemExit(
+            f"{SCRIPT}: LATTICE_BUDGET is dollars for 30 days, or empty: {budget!r}"
+        ) from None
+    if limit is not None and limit < 0:
+        raise SystemExit(f"{SCRIPT}: LATTICE_BUDGET can't be less than 0")
+    tenant = Tenant(
+        name,
+        max_budget=limit,
+        allow_mock_responses=env.get("PROVISION_ALLOW_MOCK_RESPONSES") == "1",
+    )
+    made = create_tenant(gateway, tenant, say, key=env["LITELLM_API_KEY"], reapply_budget=True)
+    say(f"{SCRIPT}: the application's key is {'registered' if made else 'there'}")
+    made = portal_key(gateway, say, key=env["PORTAL_LITELLM_KEY"])
+    say(f"{SCRIPT}: the portal's key is {'registered' if made else 'there'}")
+
+
+def run(
+    env: Mapping[str, str], admin: str | None, make_gateway: Callable[[str, str], Gateway]
+) -> int:
+    missing = [name for name in REQUIRED if not env.get(name)]
+    if missing:
+        raise SystemExit(f"{SCRIPT}: {', '.join(missing)} isn't set: run `setup`, which makes it")
+    if admin is None:
+        raise SystemExit(f"{SCRIPT}: lattice-admin isn't on the PATH")
+    database_roles(env, admin)
+    base_url = env.get("LITELLM_BASE_URL", "http://litellm:4000")
+    gateway_keys(env, make_gateway(base_url, env["LITELLM_MASTER_KEY"]))
+    return 0
+
+
+def main() -> int:
+    return run(
+        os.environ, shutil.which("lattice-admin"), lambda url, key: Gateway(url, key, SCRIPT)
+    )
+
+
+if __name__ == "__main__":
+    sys.exit(main())

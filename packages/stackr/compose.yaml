@@ -127,6 +127,11 @@ services:
     profiles: [observability]
     restart: unless-stopped
     command: ["-config.file=/etc/tempo/tempo.yaml", "-config.expand-env=true"]
+    environment:
+      # Go's collector, told how much memory there is to use: without it Tempo grew to 1.2 GiB on
+      # a few hundred traces and was killed by a limit of 512 MB; with it, 446 MiB. A host that
+      # gives Tempo more may raise it.
+      GOMEMLIMIT: ${TEMPO_GOMEMLIMIT:-400MiB}
     volumes:
       - ./deploy/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
       - tempo-data:/var/tempo

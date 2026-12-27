@@ -42,6 +42,7 @@ export function peopleOf(entry: AuditEntry): string[] {
     case "connection_made":
     case "connection_toolsets_added":
     case "connection_revoked":
+    case "password_changed":
       named.push({ kind: "user", id: event.user });
       break;
     case "tenant_deleted":
@@ -109,6 +110,8 @@ export function said(event: AuditEvent, names: Names = shortId): string {
       return `added ${who(event.member, names)}`;
     case "member_removed":
       return `removed ${who(event.member, names)}`;
+    case "password_changed":
+      return `changed the password of ${who({ kind: "user", id: event.user }, names)}`;
     case "group_defined":
       return `set ${possessive(event.group)} members to ${listed(event.members.map((member) => who(member, names)))}`;
     case "group_deleted":
@@ -207,6 +210,7 @@ const unknown = (event: { readonly type: string }) =>
 const LABELS: Record<AuditType, string> = {
   member_added: "Members added",
   member_removed: "Members removed",
+  password_changed: "Passwords changed",
   group_defined: "Groups defined",
   group_deleted: "Groups deleted",
   role_defined: "Roles defined",

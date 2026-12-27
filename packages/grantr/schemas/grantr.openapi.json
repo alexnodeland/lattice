@@ -580,6 +580,7 @@
             "key_revoked": "#/components/schemas/KeyRevoked",
             "member_added": "#/components/schemas/MemberAdded",
             "member_removed": "#/components/schemas/MemberRemoved",
+            "password_changed": "#/components/schemas/PasswordChanged",
             "person_setting_set": "#/components/schemas/PersonSettingSet",
             "restricted": "#/components/schemas/Restricted",
             "revoked": "#/components/schemas/Revoked",
@@ -607,6 +608,9 @@
           },
           {
             "$ref": "#/components/schemas/MemberRemoved"
+          },
+          {
+            "$ref": "#/components/schemas/PasswordChanged"
           },
           {
             "$ref": "#/components/schemas/GroupDefined"
@@ -683,6 +687,7 @@
           "tenant_deleted",
           "member_added",
           "member_removed",
+          "password_changed",
           "group_defined",
           "group_deleted",
           "role_defined",
@@ -2187,6 +2192,25 @@
           "owner"
         ],
         "title": "NewTenant",
+        "type": "object"
+      },
+      "PasswordChanged": {
+        "description": "A person's password was changed by the deployment's own tools (ADR-0021).\n\nIt records that it happened and whose it is, never the password, and is made by no one.",
+        "properties": {
+          "type": {
+            "const": "password_changed",
+            "default": "password_changed",
+            "title": "Type",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserId"
+          }
+        },
+        "required": [
+          "user"
+        ],
+        "title": "PasswordChanged",
         "type": "object"
       },
       "PersonCaller": {

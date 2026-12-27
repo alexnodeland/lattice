@@ -425,6 +425,7 @@ UNFILTERED = {
     "post_message": "asks for its thread, as commit does",
     "save_cursor": "a consumer's own position in the log",
     "turn_requests": "a number a setting gives for a person, about no item",
+    "names_chats": "whether a setting names a person's chats, about no item",
 }
 """``Workspace`` methods with nothing to leave out, or that ask as one listed does, and why."""
 

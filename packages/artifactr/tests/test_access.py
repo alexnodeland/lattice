@@ -180,6 +180,7 @@ METHODS: dict[str, tuple[Call, str]] = {
         "artifactr:edit_artifact",
     ),
     "turn_requests": (lambda ws: ws.turn_requests(None), "artifactr:read_runs"),
+    "names_chats": (lambda ws: ws.names_chats(None), "artifactr:read_runs"),
     "may_set": (
         lambda ws: ws.may_set(SetThreadSetting(thread_id=THREAD, key="compact:auto", value=True)),
         "artifactr:set_thread_setting",

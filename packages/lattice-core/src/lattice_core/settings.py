@@ -38,6 +38,7 @@ from lattice_core.integrations import KEY
 __all__ = [
     "APPROVE_TIERS",
     "APPROVE_WITHIN",
+    "CHAT_NAME",
     "COMPACT_AT",
     "COMPACT_AUTO",
     "COMPACT_HOW",
@@ -721,6 +722,11 @@ _TAINT_ASK = _taint(
 _TAINT_NARROW = _taint(TAINT_NARROW, "narrowed", ())
 _TAINT_DENY = _taint(TAINT_DENY, "refused", ())
 
+CHAT_NAME: Final = "chat:name"
+"""The setting that says whether a new chat is named by itself, by a small model that reads what
+began it (artifactr ADR-0123): on by default, and a tenant, a workspace or a person may turn it
+off, never on again."""
+
 COMPACT_AUTO: Final = "compact:auto"
 """The setting that says whether a long chat is compacted by itself (lattice ADR-0051, RFC-0018's
 amendment)."""
@@ -745,6 +751,17 @@ person may only lower it."""
 CONTEXT_MAX: Final = "context-max"
 """The setting that says the most tokens a chat may use, for each model (lattice ADR-0051,
 RFC-0018's amendment). An application declares it over its models with :func:`context_max`."""
+
+_CHAT_NAME = Setting(
+    CHAT_NAME,
+    Switch(),
+    default=True,
+    lowest="person",
+    description=(
+        "Whether a new chat is named by itself, from what began it; a tenant, a workspace or a"
+        " person may turn it off, never on again."
+    ),
+)
 
 _COMPACT_AUTO = Setting(
     COMPACT_AUTO,
@@ -849,6 +866,7 @@ KNOWN_SETTINGS: Final = registry(
     _TAINT_ASK,
     _TAINT_NARROW,
     _TAINT_DENY,
+    _CHAT_NAME,
     _COMPACT_AUTO,
     _COMPACT_AT,
     _COMPACT_HOW,

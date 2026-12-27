@@ -26,6 +26,7 @@ from artifactr.core import (
 )
 from lattice_core.context import UNKNOWN_WINDOW, ContextWindow
 from lattice_core.settings import (
+    CHAT_NAME,
     COMPACT_AT,
     COMPACT_AUTO,
     COMPACT_HOW,
@@ -52,6 +53,7 @@ _DECLARED: Final = {key: KNOWN_SETTINGS[key] for key in _OURS}
 
 
 _TURN_REQUESTS: Final = KNOWN_SETTINGS[TURN_REQUESTS]
+_CHAT_NAME: Final = KNOWN_SETTINGS[CHAT_NAME]
 _KEYS: Final = (*_OURS, CONTEXT_MAX)
 _NO_MAXIMUM: Final = AmountMap()
 """What ``context-max`` is where no layer sets one, and where the application declares none."""
@@ -159,6 +161,24 @@ class Limits:
         if isinstance(limit, bool) or not isinstance(limit, int):
             raise TypeError(f"{TURN_REQUESTS} is a number")
         return limit
+
+    async def names_chats(
+        self, tenant_id: TenantId, workspace_id: WorkspaceId, person: str | None
+    ) -> bool:
+        """Whether a new chat is named by itself, for the person who started it (ADR-0123).
+
+        It is the setting ``chat:name``'s value for them: on unless their tenant, workspace or
+        they turned it off. With no person, the workspace's. A key the port doesn't know has what
+        lattice-core declares; one it can't read is off, the harmless answer.
+
+        Raises:
+            TypeError: If the settings' port answers with a value that isn't on or off.
+        """
+        found = await self._ask(tenant_id, workspace_id, person, (CHAT_NAME,))
+        on = found.get(CHAT_NAME, _CHAT_NAME.default)
+        if not isinstance(on, bool):
+            raise TypeError(f"{CHAT_NAME} is on or off")
+        return on
 
     async def ceiling(
         self, tenant_id: TenantId, workspace_id: WorkspaceId, command: SetThreadSetting

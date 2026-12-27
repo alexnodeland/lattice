@@ -7,6 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from lattice_core.settings import (
+    CHAT_NAME,
     COMPACT_AT,
     COMPACT_AUTO,
     COMPACT_HOW,
@@ -58,6 +59,7 @@ def test_no_person_sets_a_setting_that_exists_already(key: str) -> None:
 
 def test_exactly_the_chats_settings_are_a_persons() -> None:
     assert {k for k, s in SPREAD.items() if s.lowest == "person"} == {
+        CHAT_NAME,
         COMPACT_AUTO,
         COMPACT_AT,
         COMPACT_HOW,

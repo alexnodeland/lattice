@@ -16,6 +16,7 @@ export function RenameChat({
   open,
   onOpenChange,
   name,
+  standIn,
   onRename,
   finalFocus,
 }: {
@@ -23,6 +24,11 @@ export function RenameChat({
   onOpenChange: (open: boolean) => void;
   /** The chat's name now. */
   name: string;
+  /**
+   * Whether the name only stands in for one (artifactr ADR-0123): saving it as it is then still
+   * names the chat, so that the small model that may be asking meanwhile never replaces it.
+   */
+  standIn: boolean;
   /** Give the chat a name. */
   onRename: (title: string) => Sent;
   /** Where focus goes when it closes: the menu it was opened from. */
@@ -57,6 +63,7 @@ export function RenameChat({
         form && (
           <form.RenameForm
             name={name}
+            standIn={standIn}
             onRename={onRename}
             onDone={() => onOpenChange(false)}
             id={id}

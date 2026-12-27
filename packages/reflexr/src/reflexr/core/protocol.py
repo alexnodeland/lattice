@@ -297,6 +297,8 @@ class ErrorFrame(_Model):
 
     type: Literal["error"] = "error"
     message: str
+    command_id: str | None = None
+    """The command the failure is of, where the server could read its id; see artifactr's."""
 
 
 type ServerFrame = Annotated[

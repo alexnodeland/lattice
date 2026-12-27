@@ -26,6 +26,7 @@ from artifactr.agent.live import (
 )
 from artifactr.agent.liveness import Liveness, ModelStalled, ToolStalled
 from artifactr.agent.models import Respond, function_model
+from artifactr.agent.naming import NO_NAME, Naming, name_from
 from artifactr.agent.results import CommandKey, CommandResults, InMemoryCommandResults
 from artifactr.agent.runner import (
     USE_MODEL,
@@ -59,6 +60,7 @@ __all__ = [
     "ARTIFACT_TOOLS",
     "ASK_USER",
     "DEFAULT_REQUESTS",
+    "NO_NAME",
     "SEARCH_CAPABILITIES",
     "USE_MODEL",
     "ArtifactDraft",
@@ -72,6 +74,7 @@ __all__ = [
     "Liveness",
     "ModelFor",
     "ModelStalled",
+    "Naming",
     "NullChannel",
     "Respond",
     "RunFailure",
@@ -98,6 +101,7 @@ __all__ = [
     "last_seen",
     "list_artifacts_text",
     "load_history",
+    "name_from",
     "own_capability",
     "submit",
     "thread_caller",

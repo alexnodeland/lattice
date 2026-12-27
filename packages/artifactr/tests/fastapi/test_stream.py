@@ -201,6 +201,16 @@ def test_commands_invalid_frames_and_rejections(client: TestClient) -> None:
         error = ws.receive_json()
         assert error["type"] == "error"
         assert error["message"].startswith("not a command or presence frame: ")
+        assert error["command_id"] is None, "a frame with no id names no command"
+        ws.send_json({"type": "command", "command_id": "c9", "command": {"type": "nonsense"}})
+        error = ws.receive_json()
+        assert error["command_id"] == "c9", "a frame it could read the id of names it"
+        ws.send_text("not json at all")
+        assert ws.receive_json()["command_id"] is None
+        ws.send_json({"type": "command", "command_id": 7, "command": {"type": "nonsense"}})
+        assert ws.receive_json()["command_id"] is None, "an id that isn't text names nothing"
+        ws.send_json(["a", "list"])
+        assert ws.receive_json()["command_id"] is None
         ws.send_json(command("c2", type="watch_run", run_id="r9"))
         rejected = ws.receive_json()
         assert (rejected["ok"], rejected["rejection"]["type"]) == (False, "not_found")
@@ -245,7 +255,11 @@ def test_a_command_that_crashes_reports_an_error(
         ws.send_json(hello())
         _receive_until(ws, "replay_complete")
         ws.send_json(command("c1", type="create_thread", thread_id="t1"))
-        assert ws.receive_json() == {"type": "error", "message": "command c1 failed on the server"}
+        assert ws.receive_json() == {
+            "type": "error",
+            "message": "command c1 failed on the server",
+            "command_id": "c1",
+        }
 
 
 def test_live_frames_of_runs_in_followed_threads() -> None:

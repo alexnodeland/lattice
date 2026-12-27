@@ -63,10 +63,14 @@ model_list:
       model: lm_studio/local-model
       api_base: os.environ/LM_STUDIO_API_BASE
       api_key: lm-studio
+      # Left out, LiteLLM drops reasoning_effort, which the application sends to turn a model's
+      # thinking off where it names a chat (artifactr ADR-0123).
+      allowed_openai_params: [reasoning_effort]
   - model_name: omlx/*
     litellm_params:
       model: openai/*
       api_base: os.environ/OMLX_API_BASE
+      allowed_openai_params: [reasoning_effort]
       api_key: omlx-local
 
 router_settings:

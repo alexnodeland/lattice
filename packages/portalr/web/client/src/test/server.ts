@@ -18,7 +18,11 @@ export type Answer =
   | { readonly ok: true }
   | { readonly rejection: string; readonly reason?: string }
   | "drop"
-  | "silent";
+  | "silent"
+  /** An error frame that names no command, as a server older than the page sends: no result. */
+  | "error"
+  /** An error frame that names the command it is of, as a server now does: no result. */
+  | "error-named";
 
 interface Entry {
   readonly seq: number;
@@ -165,6 +169,16 @@ export class ScriptedServer {
     this.commands.push(commandId);
     const answer = this.#answers.shift() ?? { ok: true };
     if (answer === "silent") {
+      return;
+    }
+    if (answer === "error" || answer === "error-named") {
+      socket.send(
+        JSON.stringify({
+          type: "error",
+          message: "not a command or presence frame: Extra inputs are not permitted",
+          ...(answer === "error-named" && { command_id: commandId }),
+        }),
+      );
       return;
     }
     if (answer === "drop") {

@@ -37,3 +37,24 @@ export function moveDraft(from: string, to: string, otherwise: string): void {
   store(draftKey(to), [there, stored(draftKey(from)) || otherwise].filter(Boolean).join("\n\n"));
   store(draftKey(from), "");
 }
+
+/**
+ * Let go of the words kept for a chat's box, where they are these: a message that was posted
+ * need not come back from storage. `start` is the start of the draft's place, such as the tenant
+ * and a slash; the person's id is between it and the chat's.
+ */
+export function forgetWords(start: string, thread: string, words: string): void {
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (
+        key.startsWith(draftKey(start)) &&
+        key.endsWith(`/${thread}`) &&
+        sessionStorage.getItem(key)?.trim() === words.trim()
+      ) {
+        sessionStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // storage refused: nothing was kept
+  }
+}

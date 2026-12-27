@@ -623,6 +623,8 @@ export function Composer({
   commands = NO_COMMANDS,
   onFiles,
   keep = false,
+  known,
+  held,
   draft,
 }: {
   /**
@@ -651,6 +653,18 @@ export function Composer({
    */
   keep?: boolean;
   /**
+   * The ids of the messages known to be posted: what the box said of one that was not known to be
+   * sent ("we don't know whether that was sent") goes when it is, and what it said of another
+   * message does not.
+   */
+  known?: ReadonlySet<string>;
+  /**
+   * The words of messages the chat already shows, on their way or not known to be sent: where the
+   * kept draft is the same (as a phone's keyboard leaves it, with a space after), the box starts
+   * empty, and the chat has them, in one place.
+   */
+  held?: readonly string[];
+  /**
    * Where the unsent words are kept for this tab, such as the tenant, the person and the thread:
    * they come back after a reload, as the one a new version asks for, and go as the person signs
    * out (portalr ADR-0058).
@@ -658,10 +672,19 @@ export function Composer({
   draft?: string;
 }) {
   const kept = draft && draftKey(draft);
-  const [text, setText] = useState(() => (kept && stored(kept)) || "");
+  const [text, setText] = useState(() => {
+    const was = (kept && stored(kept)) || "";
+    return held?.some((words) => words.trim() === was.trim()) ? "" : was;
+  });
   const hint = useId();
   const box = useRef<HTMLTextAreaElement>(null);
-  const { pending, unsent, send: sending } = useSending();
+  const { pending, unsent, subject, send: sending, forget } = useSending();
+  const knownNow = subject !== undefined && known?.has(subject) === true;
+  useEffect(() => {
+    if (knownNow) {
+      forget();
+    }
+  }, [knownNow, forget]);
   // Whether the words have a row of their own: from when they first take more than their line, and
   // until they are shorter than they were then, as a row of their own is wider than that line.
   const [tall, setTall] = useState(false);
@@ -677,11 +700,14 @@ export function Composer({
   // A message on its way, or a command, is kept until it is answered: a reload meanwhile, or a
   // connection that closes, brings its words back.
   const [doing, setDoing] = useState(false);
+  // Where a message is unposted and the box is empty, its words are kept instead, in the person's
+  // own draft: a reload, or another workspace and back, doesn't lose them.
+  const unposted = held?.at(-1) ?? "";
   useEffect(() => {
     if (kept && (text || !(pending || doing))) {
-      store(kept, text);
+      store(kept, text || unposted);
     }
-  }, [kept, text, pending, doing]);
+  }, [kept, text, unposted, pending, doing]);
   // A draft not yet sent: leaving the page, or reloading it, asks first.
   const drafted = text.trim() !== "";
   useEffect(() => {

@@ -134,6 +134,7 @@ const LABELS: Readonly<Record<string, string>> = {
   "taint:narrow": "Calls that may then be made only narrowed",
   "taint:deny": "Calls that may then not be made",
   "admin-high:different-approver": "Admin actions a second person approves",
+  "chat:name": "Name a new chat by itself, from what began it",
   "compact:auto": "Compact a long chat by itself",
   "compact:at": "How full a chat gets, in percent, before it is compacted",
   "compact:how": "How a long chat is made shorter",
@@ -147,7 +148,7 @@ const LABELS: Readonly<Record<string, string>> = {
  * app's settings, or another of a chat's, joins its section without a change here.
  */
 const SECTIONS: readonly (readonly [title: string, starts: readonly string[]])[] = [
-  ["Chats", ["compact:", "context-max", "turn-requests"]],
+  ["Chats", ["chat:", "compact:", "context-max", "turn-requests"]],
   ["Approvals", ["approve", "admin-high:", "agent-writes:"]],
   ["Once an agent has read something from outside", ["taint:"]],
   ["Connected apps", ["connect-"]],

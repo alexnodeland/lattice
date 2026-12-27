@@ -51,6 +51,7 @@ async def _state(client: httpx.AsyncClient, key: str, headers: dict[str, str]) -
 async def test_a_member_reads_and_sets_their_own_by_version(client: httpx.AsyncClient) -> None:
     listed = await client.get(ME, headers=AS_BOB)
     assert [s["key"] for s in listed.json()["settings"]] == [
+        "chat:name",
         "compact:auto",
         "compact:at",
         "compact:how",

@@ -510,6 +510,18 @@
       "additionalProperties": false,
       "description": "A frame the server could not understand.",
       "properties": {
+        "command_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command Id"
+        },
         "message": {
           "title": "Message",
           "type": "string"

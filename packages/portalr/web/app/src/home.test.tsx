@@ -30,7 +30,12 @@ test("a chat starts from what is written to the agent: titled by its first line,
   await screen.getByRole("button", { name: "Send" }).click();
   await expect.poll(() => sent.length).toBe(2);
   const [created, posted] = sent;
-  expect(created).toMatchObject({ type: "create_thread", title: "Plan the launch" });
+  // The first line only stands in for a name, which a small model gives beside the answer.
+  expect(created).toMatchObject({
+    type: "create_thread",
+    title: "Plan the launch",
+    stand_in: true,
+  });
   expect(posted).toMatchObject({
     type: "post_message",
     thread_id: created?.thread_id,
@@ -104,6 +109,29 @@ test("a first message refused after its chat was made keeps the words, and sent 
   await expect
     .poll(() => router.state.location.pathname)
     .toBe(`/t/acme/w/notes/threads/${sent[0]?.thread_id}`);
+});
+
+test("an error that names no command leaves the start unsure, the words stay, and sent again goes under the same ids and command ids", async () => {
+  const sent: { command: Sent; id: string | undefined }[] = [];
+  const { screen, router } = await open("/t/acme/w/notes", serve, (command: Sent, id) => {
+    sent.push({ command, id });
+    return sent.length === 1 ? "error" : null;
+  });
+  const message = screen.getByRole("textbox", { name: "Message" });
+  await expect.element(message).toBeEnabled();
+  await message.fill("Plan the launch");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText(/We don't know whether that was sent/)).toBeVisible();
+  await expect.element(message).toHaveValue("Plan the launch");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => sent.length).toBe(3);
+  const [first, again, posted] = sent;
+  expect(again?.id).toBe(first?.id);
+  expect(again?.command.thread_id).toBe(first?.command.thread_id);
+  expect(posted?.command.type).toBe("post_message");
+  await expect
+    .poll(() => router.state.location.pathname)
+    .toBe(`/t/acme/w/notes/threads/${first?.command.thread_id}`);
 });
 
 test("beneath the words are the ways to carry on: the latest chat, what waits, and the files", async () => {

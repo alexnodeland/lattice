@@ -95,6 +95,16 @@ TURN_REASON: Final = "artifactr.turn.reason"
 """Why a turn that was stopped ended, where it has a typed reason: ``turn_requests``, a turn that
 reached its limit of requests to the model and kept its work (ADR-0119)."""
 
+NAMING_OUTCOME: Final = "artifactr.naming.outcome"
+"""How a job that names a new chat ended (ADR-0123): ``named``, ``kept`` (a person named the chat
+first), ``unnamed`` (the model gave no name fit to show), ``unfinished`` (its answer was cut off or
+filtered), ``off`` (the setting), ``skipped`` (nothing to go by, or more messages than it tries
+with), ``timeout``, ``refused`` (the model or the rename may not be used), or ``failed``."""
+
+NAMING_ANSWERED: Final = "artifactr.naming.answered"
+"""On a naming job's span: whether the model answered with a name fit to show, which is not
+whether it was saved."""
+
 RUN_STATUS: Final = "artifactr.run.status"
 """How a run segment ended: ``completed``, ``paused``, ``stopped`` or ``failed``."""
 

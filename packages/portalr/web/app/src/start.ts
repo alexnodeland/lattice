@@ -35,28 +35,59 @@ export function useToThread(tenant: string, workspace: string) {
 export function useStart(tenant: string, workspace: string) {
   const stream = useStream();
   const toThread = useToThread(tenant, workspace);
-  const attempt = useRef<{ content: string; thread: string; message: string } | null>(null);
+  const attempt = useRef<{
+    content: string;
+    thread: string;
+    message: string;
+    creating: string;
+    posting: string;
+  } | null>(null);
   return async (content: string) => {
     const ids =
       attempt.current?.content === content
         ? attempt.current
-        : { content, thread: newThreadId(), message: messageId() };
+        : {
+            content,
+            thread: newThreadId(),
+            message: messageId(),
+            // The commands' own ids too: a command the server did and didn't report is the same
+            // command when it is sent again.
+            creating: crypto.randomUUID(),
+            posting: crypto.randomUUID(),
+          };
     attempt.current = ids;
-    const created = await stream.send({
-      type: "create_thread",
-      thread_id: ids.thread,
-      title: firstLine(content),
-    });
+    const created = await stream.send(
+      {
+        type: "create_thread",
+        thread_id: ids.thread,
+        title: firstLine(content),
+        // The first line only stands in: a small model names the chat from what was written,
+        // beside the first answer (artifactr ADR-0123).
+        stand_in: true,
+      },
+      ids.creating,
+    );
     if (created.outcome !== "done" && !alreadyMade(created, "thread", ids.thread)) {
+      if (created.outcome === "refused") {
+        // An answer: the server remembers a refusal by its command's id, so the same words,
+        // sent again, need a new one to be asked.
+        ids.creating = crypto.randomUUID();
+      }
       return created;
     }
-    const posted = await stream.send({
-      type: "post_message",
-      thread_id: ids.thread,
-      message_id: ids.message,
-      content,
-    });
+    const posted = await stream.send(
+      {
+        type: "post_message",
+        thread_id: ids.thread,
+        message_id: ids.message,
+        content,
+      },
+      ids.posting,
+    );
     if (posted.outcome !== "done" && !alreadyMade(posted, "message", ids.message)) {
+      if (posted.outcome === "refused") {
+        ids.posting = crypto.randomUUID();
+      }
       return posted;
     }
     attempt.current = null;

@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import hmac
+import io
 import json
 import threading
 from collections.abc import Iterator
@@ -29,6 +30,7 @@ from {{ package_name }}.admin import (
     ask_password,
     create_role,
     main,
+    read_password,
     run,
     scram_verifier,
 )
@@ -212,6 +214,22 @@ def test_the_password_is_asked_twice(monkeypatch: pytest.MonkeyPatch) -> None:
     assert ask_password() == "a-password"
     with pytest.raises(Invalid, match="the passwords differ"):
         ask_password()
+
+
+async def test_the_password_can_come_from_standard_input_and_not_from_an_argument(
+    config: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(admin.sys, "stdin", io.StringIO("from-a-pipe\nignored\n"))
+    done = await run(["first-run", "frank@example.com", "--password-stdin"], config)
+    assert done.startswith("made an account for frank@example.com")
+    assert Admin.created[-1]["password"] == "from-a-pipe"
+    assert "from-a-pipe" not in done
+
+
+def test_no_password_on_standard_input_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(admin.sys, "stdin", io.StringIO(""))
+    with pytest.raises(Invalid, match="no password was given on standard input"):
+        read_password()
 
 
 async def test_the_admin_api_is_asked_where_admin_url_says(config: Settings, issuer: str) -> None:

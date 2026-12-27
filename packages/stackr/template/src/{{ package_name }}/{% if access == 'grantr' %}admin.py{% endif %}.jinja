@@ -12,6 +12,7 @@ with a workspace, so they sign in to a portal with somewhere to chat.
 before the application first starts with row-level security.
 
     {{ project_slug }}-admin first-run alice@example.com --tenant home --workspace main
+    {{ project_slug }}-admin first-run alice@example.com --password-stdin < file
     {{ project_slug }}-admin operator alice@example.com
     {{ project_slug }}-admin tenant acme alice@example.com
     {{ project_slug }}-admin migrate-tenants
@@ -182,6 +183,20 @@ def ask_password() -> str:
     return password
 
 
+def read_password() -> str:
+    """Read a new account's password from standard input.
+
+    One line, for a script: so that it is never an argument or in a log.
+
+    Raises:
+        Invalid: If there is none.
+    """
+    password = sys.stdin.readline().rstrip("\n")
+    if not password:
+        raise Invalid("no password was given on standard input")
+    return password
+
+
 async def first_run(
     grants: Grants, users: Users, who: str, *, name: str, workspace: str, password: Password
 ) -> str:
@@ -275,6 +290,11 @@ async def run(
     first.add_argument("email", help="their email, or an existing user's id")
     first.add_argument("--tenant", default="home")
     first.add_argument("--workspace", default="main")
+    first.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="read a new account's password from standard input (one line), not by asking",
+    )
     commands.add_parser("operator", help="make a user the first operator").add_argument("user")
     new = commands.add_parser("tenant", help="create a tenant, with its owner")
     new.add_argument("name")
@@ -326,7 +346,7 @@ async def run(
                     parsed.email,
                     name=parsed.tenant,
                     workspace=parsed.workspace,
-                    password=password,
+                    password=read_password if parsed.password_stdin else password,
                 )
             case "operator":
                 return await operator(grants, users, parsed.user)

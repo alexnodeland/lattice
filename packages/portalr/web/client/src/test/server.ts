@@ -36,7 +36,8 @@ export class ScriptedServer {
   /** How many events the next replay sends before the server drops the connection. */
   #cutReplayAfter: number | null = null;
 
-  constructor() {
+  /** `maxPayload`: the most bytes of a message the server reads, past which it closes with 1009. */
+  constructor(maxPayload?: number) {
     this.#server = Bun.serve({
       port: 0,
       fetch: (request, server) =>
@@ -49,6 +50,7 @@ export class ScriptedServer {
           ? undefined
           : new Response("a stream", { status: 426 }),
       websocket: {
+        ...(maxPayload === undefined ? {} : { maxPayloadLength: maxPayload }),
         open: (socket) => {
           this.#sockets.add(socket);
         },

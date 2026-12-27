@@ -16,6 +16,7 @@ import docplan.app
 from artifactr import new_id
 from docplan.app import create_app, open_database
 from docplan.controls import LOG_CONFIG
+from lattice_core.limits import BODY, MESSAGE
 
 BASE = "/v1/workspaces/main"
 
@@ -139,7 +140,12 @@ def test_main_serves_on_the_configured_address(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(uvicorn, "run", lambda app, **kwargs: served.update(kwargs))
     monkeypatch.setenv("DOCPLAN_PORT", "9000")
     docplan.app.main()
-    assert served == {"host": "127.0.0.1", "port": 9000, "log_config": LOG_CONFIG}
+    assert served == {
+        "host": "127.0.0.1",
+        "port": 9000,
+        "log_config": LOG_CONFIG,
+        "ws_max_size": MESSAGE,
+    }
 
 
 def test_main_sets_up_telemetry_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -210,3 +216,33 @@ def test_a_chats_limits_are_the_defaults_since_docplan_gives_no_settings(
     assert client.get(context).json()["limits"]["compact_auto"]["source"] == "chat"
     refused = command(client, **setting, key="context-max", model="default", value=9000)
     assert refused["rejection"]["type"] == "not_found", "docplan declares no context-max"
+
+
+def pieces(total: int, size: int = 64 * 1024) -> list[bytes]:
+    """``total`` bytes of body, in chunks."""
+    whole, rest = divmod(total, size)
+    return [b"x" * size] * whole + ([b"x" * rest] if rest else [])
+
+
+def test_a_body_is_read_up_to_the_limit_and_refused_past_it(client: TestClient) -> None:
+    commands = f"{BASE}/commands"
+    assert client.post(commands, content=b"x" * BODY).status_code == 422, "read, and not JSON"
+    assert client.post(commands, content=b"x" * (BODY + 1)).status_code == 413, "its length said"
+    assert client.post(commands, content=iter(pieces(BODY + 1))).status_code == 413, "counted"
+
+
+def test_a_mounted_surface_has_the_limit_too(client: TestClient) -> None:
+    assert client.post("/mcp/", content=b"x" * (BODY + 1)).status_code == 413
+
+
+def test_a_file_larger_than_a_body_may_be_read_by_the_files_router(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DOCPLAN_FILES", "fake")
+    params = {"kind": "word_document", "name": "a.docx"}
+    with TestClient(create_app(model="test"), headers={"x-user": "alice"}) as client:
+        # Past a body's limit, under a file's: no Word file is JSON, which is all the fake app
+        # reads, so the app refuses it (422) once the router has read it all, not as too large.
+        file = b"PK\x03\x04" + b"\x00" * (BODY + 1024 * 1024)
+        assert client.post(f"{BASE}/files", params=params, content=file).status_code == 422
+        assert client.post(f"{BASE}/commands", content=file).status_code == 413

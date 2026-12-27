@@ -5,6 +5,7 @@ import json
 import pytest
 {%- if use_tracker %}
 
+from lattice_core.limits import Limits
 from relayr.ledger import WorkspaceKey
 from relayr.trackers import TrackerBinding, TrackerCredentials
 
@@ -28,6 +29,8 @@ CREDENTIALS = {
 {%- endif %}
 }
 {%- else %}
+
+from lattice_core.limits import Limits
 
 from {{ package_name }}.settings import (
     ALWAYS,
@@ -132,6 +135,19 @@ def test_every_setting_comes_from_its_variable() -> None:
         telemetry=True,
         langfuse=True,
     )
+
+
+def test_the_limits_on_a_body_and_a_message_come_from_their_variables() -> None:
+    assert Settings.from_environ({}).limits == Limits(body=4 * 1024 * 1024, message=4 * 1024 * 1024)
+    settings = Settings.from_environ({"BODY_LIMIT_BYTES": "1000", "WS_MESSAGE_LIMIT_BYTES": "99"})
+    assert settings.limits == Limits(body=1000, message=99)
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "lots", "1.5", str(64 * 1024 * 1024 + 1)])
+@pytest.mark.parametrize("name", ["BODY_LIMIT_BYTES", "WS_MESSAGE_LIMIT_BYTES"])
+def test_a_limit_is_a_whole_number_of_bytes_up_to_the_largest(name: str, value: str) -> None:
+    with pytest.raises(ValueError, match="BODY_LIMIT_BYTES and WS_MESSAGE_LIMIT_BYTES"):
+        Settings.from_environ({name: value})
 
 
 def test_empty_variables_count_as_unset() -> None:

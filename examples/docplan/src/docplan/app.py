@@ -56,6 +56,7 @@ from docplan.artifacts import Doc, EditSize, Plan, Rating
 from docplan.controls import AGENT, LOG_CONFIG, enforced
 from docplan.evals import online_from_environment
 from evalr.langfuse import LangfuseScoreConfigStore, LangfuseScoreSink
+from lattice_core.limits import BODY, MESSAGE
 
 TENANT: TenantId = "demo"
 MIRRORED = "main"
@@ -148,14 +149,16 @@ def create_app(
             await stack.enter_async_context(mcp.lifespan())  # MCP stops first
             yield
 
-    app = FastAPI(title="docplan", lifespan=lifespan)
+    app = FastAPI(title="docplan", lifespan=lifespan, max_body_size=BODY)
     app.include_router(
         artifactr_router(workspaces, runner, resolve_actor=resolve_actor, **providers),
         prefix="/v1",
     )
     if files is not None:
         app.include_router(
-            files_router(workspaces, files, resolve_actor=resolve_actor), prefix="/v1"
+            files_router(workspaces, files, resolve_actor=resolve_actor),
+            prefix="/v1",
+            max_body_size=max(BODY, files.limit),  # a file's bytes, which the store limits
         )
     app.mount("/mcp", mcp.http_app(streamable_http_path="/"))
     if telemetry is not None:
@@ -221,7 +224,13 @@ def main() -> None:
     port = int(os.environ.get("DOCPLAN_PORT", "8000"))
     telemetry = telemetry_from_environment()
     try:
-        uvicorn.run(create_app(telemetry=telemetry), host=host, port=port, log_config=LOG_CONFIG)
+        uvicorn.run(
+            create_app(telemetry=telemetry),
+            host=host,
+            port=port,
+            log_config=LOG_CONFIG,
+            ws_max_size=MESSAGE,
+        )
     finally:
         if telemetry is not None:
             telemetry.shutdown()

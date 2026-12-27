@@ -1,10 +1,12 @@
 """The application's assembly: its surfaces, the database, telemetry, the gateway and ``main``."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, Self, cast
 
 import pytest
 import uvicorn
@@ -13,6 +15,10 @@ from pydantic_ai.capabilities import Instrumentation
 from pydantic_ai.models.instrumented import InstrumentationSettings
 from pydantic_ai.models.openai import OpenAIChatModel
 from sqlalchemy.ext.asyncio import AsyncEngine
+from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed
+
+from lattice_core.limits import BODY, MESSAGE, Limits
 
 import {{ package_name }}.app
 import {{ package_name }}.telemetry
@@ -23,7 +29,7 @@ from {{ package_name }}.redaction import LOG_CONFIG
 from {{ package_name }}.settings import ALWAYS, GatewaySettings, ModelInfo, Settings
 from {{ package_name }}.telemetry import configure
 
-from conftest import {% if use_reflexr %}TRIAGE, TRIAGED, {% endif %}Script, app, bearer, settings
+from conftest import {% if use_reflexr %}TRIAGE, TRIAGED, {% endif %}Script, app, bearer, serving, settings
 
 
 def test_the_root_describes_the_surfaces(client: TestClient) -> None:
@@ -245,6 +251,7 @@ def test_main_serves_with_telemetry(monkeypatch: pytest.MonkeyPatch, tmp_path: P
         "port": 9000,
         "timeout_graceful_shutdown": DRAIN,
         "log_config": LOG_CONFIG,
+        "ws_max_size": MESSAGE,
     }
     assert shut_down == [True]
 
@@ -261,4 +268,152 @@ def test_main_serves_without_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
         "port": {{ app_port }},
         "timeout_graceful_shutdown": DRAIN,
         "log_config": LOG_CONFIG,
+        "ws_max_size": MESSAGE,
     }
+
+
+def test_main_gives_the_server_the_websocket_limit_the_environment_sets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    served: dict[str, Any] = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: served.update(options))
+    monkeypatch.setenv("AUTH_JWT_SECRET", "secret")
+    monkeypatch.setenv("WS_MESSAGE_LIMIT_BYTES", "4096")
+    {{ package_name }}.app.main()
+    assert served["ws_max_size"] == 4096
+
+
+COMMANDS = "/{% if use_artifactr %}artifactr{% else %}reflexr{% endif %}/v1/workspaces/main/commands"
+"""A route that reads a JSON body."""
+
+
+class Wire:
+    """A request as an ASGI server hands it over, counting the chunks of body it is asked for."""
+
+    def __init__(self, chunks: list[bytes], length: int | None) -> None:
+        self.chunks = list(chunks)
+        self.headers = [(b"content-type", b"application/json")]
+        if length is not None:
+            self.headers.append((b"content-length", str(length).encode()))
+        self.pulled = 0
+        self.status = 0
+
+    async def receive(self) -> dict[str, Any]:
+        if not self.chunks:
+            return {"type": "http.disconnect"}
+        self.pulled += 1
+        chunk = self.chunks.pop(0)
+        return {"type": "http.request", "body": chunk, "more_body": bool(self.chunks)}
+
+    async def send(self, message: dict[str, Any]) -> None:
+        if message["type"] == "http.response.start":
+            self.status = message["status"]
+
+    async def asked(self, application: Any, path: str = COMMANDS) -> Self:
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": b"",
+            "root_path": "",
+            "headers": self.headers,
+            "client": ("127.0.0.1", 1),
+            "server": ("testserver", 80),
+        }
+        await application(scope, self.receive, self.send)
+        return self
+
+
+def pieces(total: int, size: int = 64 * 1024) -> list[bytes]:
+    """``total`` bytes of body, in chunks."""
+    whole, rest = divmod(total, size)
+    return [b"x" * size] * whole + ([b"x" * rest] if rest else [])
+
+
+def test_a_body_declared_larger_than_the_limit_is_refused_without_reading_any_of_it(
+    script: Script,
+) -> None:
+    application = app(script)
+    with TestClient(application):
+        wire = asyncio.run(Wire(pieces(BODY + 1), BODY + 1).asked(application))
+    assert (wire.status, wire.pulled) == (413, 0)
+
+
+def test_a_body_with_no_length_is_counted_as_it_arrives_and_read_no_further(
+    script: Script,
+) -> None:
+    application = app(script)
+    with TestClient(application):
+        wire = asyncio.run(Wire(pieces(BODY * 8), None).asked(application))
+    assert wire.status == 413
+    assert wire.pulled <= BODY // (64 * 1024) + 1, "the chunk that crossed the limit, and no more"
+
+
+def test_a_body_longer_than_its_length_says_is_counted_too(script: Script) -> None:
+    application = app(script)
+    with TestClient(application):
+        wire = asyncio.run(Wire(pieces(BODY * 8), 10).asked(application))
+    assert wire.status == 413
+    assert wire.pulled <= BODY // (64 * 1024) + 1
+
+
+def test_a_body_of_exactly_the_limit_is_read_and_one_byte_more_is_not(script: Script) -> None:
+    with TestClient(app(script), headers=bearer()) as client:
+        at = client.post(COMMANDS, content=b"x" * BODY)
+        over = client.post(COMMANDS, content=b"x" * (BODY + 1))
+        chunked = client.post(COMMANDS, content=iter(pieces(BODY + 1)))
+    assert at.status_code == 422, "read as far as its JSON, which it isn't"
+    assert over.status_code == chunked.status_code == 413
+
+
+def test_the_limit_is_the_environments(script: Script) -> None:
+    config = replace(settings(), limits=Limits(body=1000))
+    with TestClient(app(script, config), headers=bearer()) as client:
+        assert client.post(COMMANDS, content=b"x" * 1000).status_code == 422
+        assert client.post(COMMANDS, content=b"x" * 1001).status_code == 413
+
+
+@pytest.mark.parametrize("with_token", [False, True], ids=["without a token", "with a token"])
+def test_a_body_past_the_limit_is_refused(script: Script, with_token: bool) -> None:
+    with TestClient(app(script)) as client:
+        headers = bearer() if with_token else {}
+        assert client.post(COMMANDS, content=b"x" * (BODY + 1), headers=headers).status_code == 413
+        assert client.post(COMMANDS, content=b"x", headers=headers).status_code in (401, 422)
+
+
+def test_a_surface_mounted_beside_the_routes_has_the_limit_too(script: Script) -> None:
+    mounted = "/{% if use_artifactr %}artifactr{% else %}reflexr{% endif %}/mcp/"
+    with TestClient(app(script), headers=bearer()) as client:
+        assert client.post(mounted, content=b"x" * (BODY + 1)).status_code == 413
+
+
+STREAM = "/{% if use_artifactr %}artifactr{% else %}reflexr{% endif %}/v1/workspaces/main/stream"
+SMALL = Limits(message=1000)
+
+
+async def hear_after(script: Script, message: str) -> int | None:
+    """The code the server closes a connection with, after the message it was sent."""
+    config = replace(settings(), limits=SMALL)
+    async with (
+        serving(app(script, config), ws_max_size=config.limits.message) as url,
+        connect(url.replace("http", "ws") + STREAM, additional_headers=bearer()) as websocket,
+    ):
+        await websocket.send(message)
+        with pytest.raises(ConnectionClosed) as closed:
+            await websocket.recv()
+    assert closed.value.rcvd is not None
+    return closed.value.rcvd.code
+
+
+async def test_a_websocket_message_past_the_limit_closes_the_connection(script: Script) -> None:
+    assert await hear_after(script, "x" * (SMALL.message + 1)) == 1009
+
+
+async def test_a_websocket_message_at_the_limit_is_the_applications_to_answer(
+    script: Script,
+) -> None:
+    assert await hear_after(script, "x" * SMALL.message) != 1009

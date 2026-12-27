@@ -40,7 +40,7 @@ import { Markdown } from "./markdown";
 import { Menu, type MenuItem } from "./menu";
 import { useRetrying } from "./on-demand";
 import { Questions, type QuestionsAnswer } from "./questions";
-import { saidAt, useRevealed } from "./reveal";
+import { FOUND, saidAt, useRevealed } from "./reveal";
 import { SchemaForm } from "./schema-form";
 import { type Segment, SegmentedFilter } from "./segmented-filter";
 import { type Sent, Unsent, useSending } from "./sending";
@@ -345,7 +345,8 @@ export function Message({
       // Where a search takes the reader to, which it focuses for a screen reader.
       {...(!sending && { id: saidAt(message.seq), tabIndex: -1 })}
       className={cn(
-        "group flex flex-col gap-1 outline-none",
+        "group flex flex-col gap-1",
+        FOUND,
         // The reader's own sit at the end of the line, in at most 85% of it; the rest at its start
         // (portalr ADR-0081, as amended), in either direction of writing.
         mine

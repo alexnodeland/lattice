@@ -1,6 +1,6 @@
 import type { Artifactr } from "@portalr/client";
 import { expect, test } from "vitest";
-import { goOnOf, retryOf, threadLog } from "./thread-log";
+import { goOnOf, placeOf, retryOf, threadLog } from "./thread-log";
 
 const message = (id: string, by: string): Artifactr.Message => ({
   id,
@@ -236,4 +236,54 @@ test("Go on is for no other end, nor for a turn another has followed", () => {
   expect(goOnOf(thread(message("m1", "alice")), going)).toBeNull();
   const unended = { run_1: limited({ ended: null }) };
   expect(goOnOf(thread(message("m1", "alice")), unended)).toBeNull();
+});
+
+test("what a search found is where the log draws it, by the event's place in the log", () => {
+  const called = {
+    name: "read_artifact",
+    status: "ok",
+    args: "{}",
+    result: "The rate is 4.5%.",
+    argsCut: false,
+    resultCut: true,
+    seq: 5,
+    returnedAt: 6,
+  };
+  const { returnedAt: _, ...pending } = called;
+  const ask = { kind: "question", tool_call_id: "q1", tool_name: "ask_user", args: {} } as const;
+  const log = threadLog(
+    thread(
+      { ...message("m1", "alice"), seq: 4 },
+      { ...message("m2", "bot"), seq: 9, kind: "notice" },
+    ),
+    {
+      run_1: run({
+        status: "completed",
+        tools: { t1: called, t2: { ...pending, seq: 7, status: "called" } },
+        questions: [
+          {
+            request: ask,
+            seq: 10,
+            answer: { value: {}, actor: { kind: "user", id: "alice" }, seq: 11 },
+          },
+        ],
+      }),
+    },
+  );
+  const at = (seq: number, kind: "message" | "notice" | "result" | "answer", offset = 0) =>
+    placeOf(log, { seq, kind, offset });
+  expect(at(4, "message")).toEqual({ id: "said-4", past: false });
+  expect(at(9, "notice")).toEqual({ id: "said-9", past: false });
+  expect(at(11, "answer")).toEqual({ id: "request-q1", past: false });
+  // A result, and whether its words are past the part of it the chat keeps.
+  expect(at(6, "result")).toEqual({ id: "said-6", past: false });
+  expect(at(6, "result", 17)).toEqual({ id: "said-6", past: true });
+  // What the chat doesn't draw: a place of no entry, a kind that isn't that place's, a call
+  // that hasn't returned.
+  expect(at(99, "message")).toBeNull();
+  expect(at(4, "result")).toBeNull();
+  expect(at(4, "answer")).toBeNull();
+  expect(at(6, "message")).toBeNull();
+  expect(at(10, "answer")).toBeNull();
+  expect(at(7, "result")).toBeNull();
 });

@@ -211,13 +211,41 @@ test.for([
   await expect.element(words).toHaveValue(`/autocompact ${given}`);
 });
 
-test("who may neither compact nor set a limit is offered the size alone", async () => {
+test("who may neither compact nor set a limit is offered the size and the search alone", async () => {
   const { screen, sent, words, run } = await chat({
     may: (action) => !/compact_thread|set_thread_setting/.test(action),
   });
   await words.fill("/");
-  await expect.element(screen.getByRole("option")).toHaveLength(1);
+  await expect.element(screen.getByRole("option")).toHaveLength(2);
+  expect(
+    screen
+      .getByRole("option")
+      .elements()
+      .map((option) => option.textContent),
+  ).toEqual([expect.stringContaining("/search"), expect.stringContaining("/context")]);
   await run("/compact");
   await expect.element(screen.getByText("You can't use /compact in this chat.")).toBeVisible();
   expect(sent).toEqual([]);
+});
+
+test("/search opens the search of what was said in the chat, with the words after it", async () => {
+  const { screen, sent, run } = await chat();
+  await run("/search invoice rates");
+  const dialog = screen.getByRole("dialog", { name: "Search this chat" });
+  await expect.element(dialog).toBeVisible();
+  await expect.element(dialog.getByRole("searchbox")).toHaveValue("invoice rates");
+  expect(sent).toEqual([]);
+  // The message box is left empty, as the command is no message.
+  await userEvent.keyboard("{Escape}");
+  await run("/search");
+  await expect.element(dialog.getByRole("searchbox")).toHaveValue("invoice rates");
+});
+
+test("who may not read what was said in the chat can't use /search", async () => {
+  const { screen, run } = await chat({ may: (action) => action !== "artifactr:read_history" });
+  await run("/search invoice");
+  await expect.element(screen.getByText("You can't use /search in this chat.")).toBeVisible();
+  await expect
+    .element(screen.getByRole("dialog", { name: "Search this chat" }))
+    .not.toBeInTheDocument();
 });

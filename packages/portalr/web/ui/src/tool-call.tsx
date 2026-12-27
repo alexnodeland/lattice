@@ -18,7 +18,7 @@ import { Icon } from "./icon";
 import { IconButton } from "./icon-button";
 import { glyphs } from "./icons";
 import { useRetrying } from "./on-demand";
-import { saidAt, useRevealed } from "./reveal";
+import { FOUND, saidAt, useRevealed } from "./reveal";
 import { ScrollRegion } from "./scroll-region";
 import { SheetHandle, sheet, useSheet } from "./sheet";
 import { RING } from "./states";
@@ -175,7 +175,7 @@ export function ToolCall({ tool, open = false }: { tool: Artifactr.Tool; open?: 
   return (
     <li
       {...(tool.returnedAt !== undefined && { id: saidAt(tool.returnedAt), tabIndex: -1 })}
-      className="outline-none"
+      className={FOUND}
     >
       <Disclosure
         look="block"

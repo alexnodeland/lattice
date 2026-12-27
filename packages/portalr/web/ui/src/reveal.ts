@@ -25,3 +25,11 @@ export function useRevealed(...seqs: readonly (number | undefined)[]): number | 
 
 /** The id of the part of a chat at `seq`, which the page scrolls to, and its screen reader's focus. */
 export const saidAt = (seq: number) => `said-${seq}`;
+
+/**
+ * What the part a search took the reader to wears for a moment, where the page marks it (the
+ * `data-found` attribute): the focus ring's own line and the wash, so it is marked by more than a
+ * colour, and still after the colours go (forced colours draw the outline).
+ */
+export const FOUND =
+  "data-found:rounded-(--radius-3) data-found:bg-wash data-found:outline-(length:--focus-width) data-found:outline-focus data-found:outline-offset-(--focus-offset)";

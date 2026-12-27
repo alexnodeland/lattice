@@ -18,6 +18,8 @@ import {
   Composer,
   ComposerDock,
   firedOf,
+  glyphs,
+  Icon,
   Message,
   Messages,
   ModeSwitch,
@@ -31,6 +33,7 @@ import {
   proposedOn,
   Questions,
   Request,
+  Revealing,
   RunFailed,
   RunLimited,
   RunSteps,
@@ -64,12 +67,14 @@ import type { ChangesSummary } from "../../../../../../../on-demand/summary-chan
 import { fullOf, loadFull, usePosting } from "../../../../../../../posting";
 import { RENDERERS } from "../../../../../../../renderers";
 import { RuleProposal } from "../../../../../../../rule-proposal";
+import { opensSearch, SearchChat, useChatSearch, useGoing } from "../../../../../../../search-chat";
 import { markSeen } from "../../../../../../../seen";
 import { ThreadArtifact } from "../../../../../../../thread-artifact";
 import {
   type Asking,
   GO_ON,
   goOnOf,
+  placeOf,
   RETRY_TAKEN,
   retryOf,
   threadLog,
@@ -183,6 +188,20 @@ function Chat() {
   const { compacting, compact, forget } = useCompacting(id, (note) =>
     stream.send({ type: "compact_thread", thread_id: id, ...(note !== "" && { note }) }),
   );
+  // Searching what was said in the chat, where the reader may read its history (portalr ADR-0120).
+  const searching = useChatSearch(id);
+  useGoing(searching.visit);
+  const mayRead = allowed.has("artifactr:read_history");
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (mayRead && opensSearch(event)) {
+        event.preventDefault();
+        searching.show();
+      }
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  });
   const near = compacting !== null || (stands !== undefined && stands.near !== null);
   const sizing = useLoaded(loadSize, near).module;
   const toWords = () => composer.current?.querySelector("textarea")?.focus();
@@ -591,6 +610,7 @@ function Chat() {
               }
             : undefined
         }
+        search={mayRead ? () => searching.show() : undefined}
         file={latest}
         pane={
           wide
@@ -602,142 +622,168 @@ function Chat() {
             : undefined
         }
       />
+      {mayRead && (
+        <SearchChat
+          search={searching}
+          tenant={tenant}
+          workspace={workspace}
+          thread={id}
+          where={(hit) => placeOf(log, hit)}
+          compacting={compacting}
+          onDenied={() => void queryClient.invalidateQueries({ queryKey: checks.queryKey })}
+        />
+      )}
       <div className="mx-auto flex w-full max-w-190 flex-1 flex-col gap-6">
         <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the chat" />
-        <Messages>
-          {log.map((entry) => {
-            switch (entry.kind) {
-              case "message":
-                return (
-                  <Message
-                    key={entry.message.id}
-                    message={entry.message}
-                    author={author(entry.message.actor, me, names)}
-                    mine={entry.message.actor.kind === "user" && entry.message.actor.id === me}
-                    thumbs={thumbs(entry.message.feedback, me)}
-                    {...(entry.message.runId !== null && { onThumbs: give(entry.message) })}
-                  />
-                );
-              case "tools":
-                return (
-                  <RunSteps
-                    key={entry.tools[0]?.[0]}
-                    tools={entry.tools}
-                    running={entry.run.status === "running"}
-                  />
-                );
-              case "question":
-                // One that waits is in the tray, until it is answered.
-                return waitsFor(entry) ? null : (
-                  <li
-                    key={entry.question.request.tool_call_id}
-                    id={`request-${entry.question.request.tool_call_id}`}
-                    tabIndex={-1}
-                    className="outline-none"
-                  >
-                    {questions(entry)}
-                  </li>
-                );
-              case "compacted":
-                return (
-                  <CompactedLine
-                    key={`compacted-${entry.seq}`}
-                    compacted={entry}
-                    {...{ context, me, tenant, workspace, thread: id }}
-                    onChange={changes}
-                    mayStop={onLimit !== undefined}
-                  />
-                );
-              case "proposal":
-                return <ProposalLine key={entry.proposal.id} proposal={entry.proposal} />;
-              case "artifact":
-                return (
-                  <ThreadArtifact
-                    // The one that is live is the same card as it moves down to an update, so
-                    // beside the chat, or in full view, it stays there, and the focus with it.
-                    key={entry.superseded ? `was:${entry.seq}` : `art:${entry.artifact.id}`}
-                    context={context}
-                    me={me}
-                    tenant={tenant}
-                    workspace={workspace}
-                    artifact={entry.artifact}
-                    fired={firedOf(Object.values(proposals), entry.artifact.id)}
-                    waiting={waitingOn(entry.artifact.id)}
-                    {...(entry.superseded
-                      ? { superseded: entry.superseded }
-                      : { beside: besideFor(entry.artifact.id) })}
-                  />
-                );
-              case "partial":
-                return [
-                  (entry.run.text !== "" || entry.run.live.thinking !== "") && (
-                    <Streaming
-                      key={`${entry.run.id}-partial`}
-                      text={entry.run.text}
-                      live={entry.run.live}
-                      ended={entry.run.status}
-                      author="Assistant"
+        <Revealing value={searching.visit}>
+          <Messages>
+            {log.map((entry) => {
+              switch (entry.kind) {
+                case "message":
+                  return (
+                    <Message
+                      key={entry.message.id}
+                      message={entry.message}
+                      author={author(entry.message.actor, me, names)}
+                      mine={entry.message.actor.kind === "user" && entry.message.actor.id === me}
+                      thumbs={thumbs(entry.message.feedback, me)}
+                      {...(entry.message.runId !== null && { onThumbs: give(entry.message) })}
                     />
-                  ),
-                  // A line of the log, which announces it: the one end nothing else says, as the
-                  // status mark and word the Runs page shows (portalr ADR-0085).
-                  entry.run.status === "stopped" && entry.run.reason !== TURN_REQUESTS && (
-                    <li key={`${entry.run.id}-stopped`} className="self-start">
-                      <StatusBadge tone="stopped">Stopped</StatusBadge>
+                  );
+                case "tools":
+                  return (
+                    <RunSteps
+                      key={entry.tools[0]?.[0]}
+                      tools={entry.tools}
+                      running={entry.run.status === "running"}
+                    />
+                  );
+                case "question":
+                  // One that waits is in the tray, until it is answered.
+                  return waitsFor(entry) ? null : (
+                    <li
+                      key={entry.question.request.tool_call_id}
+                      id={`request-${entry.question.request.tool_call_id}`}
+                      tabIndex={-1}
+                      className="outline-none"
+                    >
+                      {questions(entry)}
                     </li>
-                  ),
-                  // A turn that reached its limit kept its work, and says so, in its own words.
-                  entry.run.status === "stopped" && entry.run.reason === TURN_REQUESTS && (
-                    <RunLimited
-                      key={`${entry.run.id}-limited`}
-                      limit={entry.run.limit}
-                      {...(goOn?.run === entry.run.id && { onGoOn: () => send(GO_ON, goOn.id) })}
+                  );
+                case "compacted":
+                  return (
+                    <CompactedLine
+                      key={`compacted-${entry.seq}`}
+                      compacted={entry}
+                      {...{ context, me, tenant, workspace, thread: id }}
+                      onChange={changes}
+                      mayStop={onLimit !== undefined}
                     />
-                  ),
-                ];
-              case "failed":
-                return (
-                  <RunFailed
-                    key={entry.run.id}
-                    reason={entry.run.reason}
-                    // What it failed with, which may name the reader's own words, is its author's.
-                    error={entry.run.actsFor === me ? entry.run.error : null}
-                    // One that failed while the page was open is announced, whoever started it.
-                    live={(atLoad?.id === id && (entry.run.ended ?? 0) > atLoad.seq) || undefined}
-                    {...(retry?.run === entry.run.id &&
-                      (retry.id === null
-                        ? { retryRefused: RETRY_TAKEN }
-                        : { onRetry: () => send(retry.content, retry.id) }))}
-                  />
-                );
-              default:
-                return entry satisfies never;
-            }
-          })}
-          {posting.map(({ id: posted, content, unsent }) => (
-            <Message
-              key={posted}
-              message={{
-                id: posted,
-                seq: snapshot.seq,
-                actor: { kind: "user", id: me },
-                content,
-                kind: "message",
-                runId: null,
-                feedback: [],
-              }}
-              author="You"
-              mine
-              sending
-              {...(unsent && { onSendAgain: () => send(content, posted) })}
-            />
-          ))}
-          {active
-            .filter((run) => run.status === "running")
-            .map((run) => (
-              <Streaming key={run.id} text={run.text} live={run.live} author="Assistant" />
+                  );
+                case "proposal":
+                  return <ProposalLine key={entry.proposal.id} proposal={entry.proposal} />;
+                case "artifact":
+                  return (
+                    <ThreadArtifact
+                      // The one that is live is the same card as it moves down to an update, so
+                      // beside the chat, or in full view, it stays there, and the focus with it.
+                      key={entry.superseded ? `was:${entry.seq}` : `art:${entry.artifact.id}`}
+                      context={context}
+                      me={me}
+                      tenant={tenant}
+                      workspace={workspace}
+                      artifact={entry.artifact}
+                      fired={firedOf(Object.values(proposals), entry.artifact.id)}
+                      waiting={waitingOn(entry.artifact.id)}
+                      {...(entry.superseded
+                        ? { superseded: entry.superseded }
+                        : { beside: besideFor(entry.artifact.id) })}
+                    />
+                  );
+                case "partial":
+                  return [
+                    (entry.run.text !== "" || entry.run.live.thinking !== "") && (
+                      <Streaming
+                        key={`${entry.run.id}-partial`}
+                        text={entry.run.text}
+                        live={entry.run.live}
+                        ended={entry.run.status}
+                        author="Assistant"
+                      />
+                    ),
+                    // A line of the log, which announces it: the one end nothing else says, as the
+                    // status mark and word the Runs page shows (portalr ADR-0085).
+                    entry.run.status === "stopped" && entry.run.reason !== TURN_REQUESTS && (
+                      <li key={`${entry.run.id}-stopped`} className="self-start">
+                        <StatusBadge tone="stopped">Stopped</StatusBadge>
+                      </li>
+                    ),
+                    // A turn that reached its limit kept its work, and says so, in its own words.
+                    entry.run.status === "stopped" && entry.run.reason === TURN_REQUESTS && (
+                      <RunLimited
+                        key={`${entry.run.id}-limited`}
+                        limit={entry.run.limit}
+                        {...(goOn?.run === entry.run.id && { onGoOn: () => send(GO_ON, goOn.id) })}
+                      />
+                    ),
+                  ];
+                case "failed":
+                  return (
+                    <RunFailed
+                      key={entry.run.id}
+                      reason={entry.run.reason}
+                      // What it failed with, which may name the reader's own words, is its author's.
+                      error={entry.run.actsFor === me ? entry.run.error : null}
+                      // One that failed while the page was open is announced, whoever started it.
+                      live={(atLoad?.id === id && (entry.run.ended ?? 0) > atLoad.seq) || undefined}
+                      {...(retry?.run === entry.run.id &&
+                        (retry.id === null
+                          ? { retryRefused: RETRY_TAKEN }
+                          : { onRetry: () => send(retry.content, retry.id) }))}
+                    />
+                  );
+                default:
+                  return entry satisfies never;
+              }
+            })}
+            {posting.map(({ id: posted, content, unsent }) => (
+              <Message
+                key={posted}
+                message={{
+                  id: posted,
+                  seq: snapshot.seq,
+                  actor: { kind: "user", id: me },
+                  content,
+                  kind: "message",
+                  runId: null,
+                  feedback: [],
+                }}
+                author="You"
+                mine
+                sending
+                {...(unsent && { onSendAgain: () => send(content, posted) })}
+              />
             ))}
-        </Messages>
+            {active
+              .filter((run) => run.status === "running")
+              .map((run) => (
+                <Streaming key={run.id} text={run.text} live={run.live} author="Assistant" />
+              ))}
+          </Messages>
+        </Revealing>
+        {searching.back && (
+          <div className="pointer-events-none sticky bottom-(--composer-clearance,0px) z-10 flex justify-center">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="as-afloat pointer-events-auto"
+              onClick={searching.returnTo}
+            >
+              <Icon icon={glyphs.search} className="size-3.5" />
+              Back to the search
+            </Button>
+          </div>
+        )}
         {active.map((run) => (
           // In the thread's own flow, so a waiting approval's card can hold the window's foot.
           <div key={run.id} className="contents">
@@ -816,6 +862,10 @@ function Chat() {
                   read: size.settled,
                   onLimit,
                   onShow: show,
+                  // With no words, what was typed before is left in the field.
+                  onSearch: mayRead
+                    ? (words) => searching.show(words === "" ? undefined : words)
+                    : undefined,
                 })}
                 // Each thread's words are its own: another thread's page starts with its draft.
                 key={id}

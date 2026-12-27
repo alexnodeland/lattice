@@ -39,7 +39,12 @@ test("a message is where a search names it by its place in the log, and the page
   expect(item.tagName).toBe("LI");
   item.focus();
   expect(document.activeElement).toBe(item);
-  expect(getComputedStyle(item).outlineStyle).toBe("none");
+  // Marked, it wears the focus ring's line and the wash, which are more than a colour.
+  item.dataset.found = "";
+  expect(getComputedStyle(item).outlineStyle).toBe("solid");
+  expect(getComputedStyle(item).outlineWidth).toBe("2px");
+  delete item.dataset.found;
+  expect(getComputedStyle(item).outlineStyle).not.toBe("solid");
   // A message being sent has no place yet, and is no one else's.
   await screen.rerender(
     <Messages>

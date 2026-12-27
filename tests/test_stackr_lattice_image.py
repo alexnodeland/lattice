@@ -5,6 +5,7 @@ import importlib
 import importlib.machinery
 import importlib.util
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -378,6 +379,69 @@ def test_an_image_that_is_not_stackrs_or_a_missing_prefix_is_refused(
     done = archive(*arguments)
     assert done.returncode == 2
     assert "takes one of stackr's images" in done.stderr
+
+
+BAD_GATEWAY = (
+    "ERROR: unexpected status from HEAD request to "
+    "https://registry-1.docker.io/v2/docker/dockerfile/manifests/sha256:572c: 502 Bad Gateway"
+)
+
+
+def built(tmp_path: Path, failures: int, says: str) -> tuple[int, int, list[str]]:
+    """Run deploy/image-archive for one image with a stand-in for docker whose build says this and
+    fails so many times, and one for sleep: its exit status, how many builds it asked for, and how
+    long it waited between them."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "docker").write_text(
+        f"""#!/bin/sh
+[ "$2" = build ] || exit 0
+echo build >> {tmp_path}/builds
+[ "$(wc -l < {tmp_path}/builds)" -le {failures} ] || exit 0
+echo '{says}' >&2
+exit 1
+"""
+    )
+    (bin_ / "sleep").write_text(f'#!/bin/sh\necho "$1" >> {tmp_path}/waits\n')
+    for tool in bin_.iterdir():
+        tool.chmod(0o755)
+    (tmp_path / "waits").touch()
+    arch = "amd64" if platform.machine() == "x86_64" else "arm64"
+    done = subprocess.run(
+        [
+            str(ROOT / "packages/stackr/deploy/image-archive"),
+            arch,
+            "1.2.3",
+            str(tmp_path / "out"),
+            "grafana",
+        ],
+        env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert failures == 0 or says in done.stderr, "what the build said is still read in the log"
+    builds = len((tmp_path / "builds").read_text().splitlines())
+    return done.returncode, builds, (tmp_path / "waits").read_text().splitlines()
+
+
+@pytest.mark.parametrize(
+    ("failures", "says", "ends"),
+    [
+        (0, "", (0, 1, [])),
+        (1, BAD_GATEWAY, (0, 2, ["15"])),
+        (2, "curl: (22) The requested URL returned error: 503", (0, 3, ["15", "60"])),
+        (2, "net/http: TLS handshake timeout", (0, 3, ["15", "60"])),
+        (3, BAD_GATEWAY, (1, 3, ["15", "60"])),
+        (1, "ERROR: process /bin/sh -c false did not complete: exit code: 1", (1, 1, [])),
+        (1, "ERROR: unexpected status from HEAD request: 404 Not Found", (1, 1, [])),
+    ],
+    ids=["at once", "a 502", "a 503 twice", "a timeout", "always", "its own", "not there"],
+)
+def test_a_build_that_a_registry_didnt_answer_is_tried_again_and_no_other(
+    tmp_path: Path, failures: int, says: str, ends: tuple[int, int, list[str]]
+) -> None:
+    assert built(tmp_path, failures, says) == ends
 
 
 def publish(tmp_path: Path, image: str, version: str) -> list[str]:

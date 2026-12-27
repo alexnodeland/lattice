@@ -936,17 +936,21 @@ def _events_statements(storage: Storage) -> list[str]:
 
 
 @pytest.mark.parametrize("sees", READERS)
-async def test_a_read_of_the_log_is_one_statement_whoever_reads(
+async def test_one_statement_decides_which_rows_a_read_of_the_log_gives_whoever_reads(
     storage: Storage, sees: Sees
 ) -> None:
-    """One snapshot: two statements would each see what is committed when they start."""
+    """One snapshot decides the page: two statements would each see what is committed.
+
+    A person's page is then read by the keys that statement found, which can miss no row of it.
+    """
     await _written(storage)
     sent = _events_statements(storage)
     sent.clear()
     await storage.read(SCOPE, reader=sees.reader, after_seq=1, limit=3)
     await storage.read(SCOPE, reader=sees.reader, last=3)
     if isinstance(storage, SqlStorage):
-        assert len(sent) == 2, "one for each read"
+        deciding = [statement for statement in sent if "seq IN" not in statement]
+        assert len(deciding) == 2, "one for each read"
 
 
 async def test_a_commit_between_the_ranges_of_a_read_cannot_lose_the_news_of_a_shared_row(

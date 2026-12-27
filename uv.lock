@@ -1166,7 +1166,7 @@ test = [
 requires-dist = [
     { name = "artifactr-ai", extras = ["fastapi", "mcp", "sqlite", "postgres", "otel", "langfuse", "litellm", "evals"], editable = "packages/artifactr" },
     { name = "evalr", extras = ["dspy"], marker = "extra == 'dspy'", editable = "packages/evalr" },
-    { name = "fastapi", specifier = ">=0.164" },
+    { name = "fastapi", specifier = ">=0.166" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "lattice-core-ai", editable = "packages/lattice-core" },
     { name = "prompt-toolkit", specifier = ">=3.0.53" },
@@ -3000,7 +3000,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi", specifier = ">=0.164" },
+    { name = "fastapi", specifier = ">=0.166" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "lattice-core-ai", editable = "packages/lattice-core" },
     { name = "pydantic-ai-slim", extras = ["anthropic", "openai"], specifier = ">=2.51" },

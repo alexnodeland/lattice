@@ -233,3 +233,16 @@ def test_a_body_is_read_up_to_the_limit_and_refused_past_it(client: TestClient) 
 
 def test_a_mounted_surface_has_the_limit_too(client: TestClient) -> None:
     assert client.post("/mcp/", content=b"x" * (BODY + 1)).status_code == 413
+
+
+def test_a_file_larger_than_a_body_may_be_read_by_the_files_router(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DOCPLAN_FILES", "fake")
+    params = {"kind": "word_document", "name": "a.docx"}
+    with TestClient(create_app(model="test"), headers={"x-user": "alice"}) as client:
+        # Past a body's limit, under a file's: no Word file is JSON, which is all the fake app
+        # reads, so the app refuses it (422) once the router has read it all, not as too large.
+        file = b"PK\x03\x04" + b"\x00" * (BODY + 1024 * 1024)
+        assert client.post(f"{BASE}/files", params=params, content=file).status_code == 422
+        assert client.post(f"{BASE}/commands", content=file).status_code == 413

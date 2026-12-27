@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { type ArtifactrStream, artifactr, type Workspace } from "./artifactr";
 import type * as v1 from "./generated/artifactr.v1";
-import { COMMAND_BYTES, Stream, type StreamOptions } from "./stream";
+import { COMMAND_BYTES, largestSent, Stream, type StreamOptions } from "./stream";
 import { ScriptedServer } from "./test/server";
 import { until } from "./test/until";
 
@@ -589,4 +589,16 @@ test("of the commands in flight when the server closes for size, the largest is 
   const big = stream.send(post(3000), "c_big");
   expect((await big).outcome).toBe("refused");
   expect((await small).outcome).toBe("done"); // sent again once the connection was back
+});
+
+test("of the commands unanswered, the largest of those sent is the one a close for size was for", () => {
+  const some = [
+    ["c_a", { sent: 1, bytes: 500 }],
+    ["c_b", { sent: 2, bytes: 3000 }],
+    ["c_c", { sent: 0, bytes: 9000 }], // waiting for a connection: never sent, never it
+    ["c_d", { sent: 1, bytes: 800 }],
+  ] as const;
+  expect(largestSent(some)).toBe("c_b");
+  expect(largestSent([["c_c", { sent: 0, bytes: 9000 }]])).toBeUndefined();
+  expect(largestSent([])).toBeUndefined();
 });

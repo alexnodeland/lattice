@@ -377,12 +377,10 @@ def test_the_limit_is_the_environments(script: Script) -> None:
         assert client.post(COMMANDS, content=b"x" * 1001).status_code == 413
 
 
-@pytest.mark.parametrize("sign_in", [False, True], ids=["no sign-in", "signed in"])
-def test_a_body_past_the_limit_is_refused_signed_in_or_not(
-    script: Script, sign_in: bool
-) -> None:
+@pytest.mark.parametrize("with_token", [False, True], ids=["without a token", "with a token"])
+def test_a_body_past_the_limit_is_refused(script: Script, with_token: bool) -> None:
     with TestClient(app(script)) as client:
-        headers = bearer() if sign_in else {}
+        headers = bearer() if with_token else {}
         assert client.post(COMMANDS, content=b"x" * (BODY + 1), headers=headers).status_code == 413
         assert client.post(COMMANDS, content=b"x", headers=headers).status_code in (401, 422)
 

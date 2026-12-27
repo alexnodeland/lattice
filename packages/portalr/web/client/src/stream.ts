@@ -127,6 +127,22 @@ interface Pending<Command, R extends Result> {
   settle(settled: Settled<R>): void;
 }
 
+/**
+ * Which of the commands still unanswered the server closed the connection for, as one past its
+ * message limit: the largest of those that were sent. One not sent yet is never it.
+ */
+export function largestSent(
+  pending: Iterable<readonly [string, { readonly sent: number; readonly bytes: number }]>,
+): string | undefined {
+  let largest: readonly [string, number] | undefined;
+  for (const [id, { sent, bytes }] of pending) {
+    if (sent > 0 && (largest === undefined || bytes > largest[1])) {
+      largest = [id, bytes];
+    }
+  }
+  return largest?.[0];
+}
+
 /** A command as the frame it is sent in. */
 const commandFrame = (commandId: string, command: unknown) =>
   JSON.stringify({ type: "command", command_id: commandId, command });
@@ -320,18 +336,11 @@ export class Stream<State, Frame, Command, R extends Result, Hello> {
    * the commands sent on it, the largest is the one it was, and is refused, not sent again.
    */
   #refuseLargest(): void {
-    let largest: [string, Pending<Command, R>] | null = null;
-    for (const entry of this.#pending) {
-      if (entry[1].sent > 0 && (largest === null || entry[1].bytes > largest[1].bytes)) {
-        largest = entry;
-      }
-    }
-    if (largest !== null) {
-      this.#pending.delete(largest[0]);
-      largest[1].settle({
-        outcome: "refused",
-        result: this.protocol.refusal(largest[0], "too_large"),
-      });
+    const id = largestSent(this.#pending);
+    const pending = id === undefined ? undefined : this.#pending.get(id);
+    if (id !== undefined && pending !== undefined) {
+      this.#pending.delete(id);
+      pending.settle({ outcome: "refused", result: this.protocol.refusal(id, "too_large") });
     }
   }
 

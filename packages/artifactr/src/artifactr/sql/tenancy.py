@@ -7,7 +7,7 @@ the transaction begins. The policies the migrations create on PostgreSQL then sh
 transaction only its tenant's rows. A pooled connection never carries a
 tenant into its next transaction, and a session that names no tenant can't begin one.
 
-The tables whose rows can be private to a person (:data:`~artifactr.sql.tables.PRIVATE_TABLES`)
+The tables whose rows can be private to a person (``artifactr.sql.tables.PRIVATE_TABLES``)
 have a second policy, a restrictive one, which every row must pass as well as the tenant's: it is
 private to nobody, or to the person :data:`READER` names, or the transaction is a keeper's
 (:data:`KEEPER`). The storage sets both, for the transaction only, once it knows what the handle

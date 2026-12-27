@@ -14,12 +14,11 @@ The template already asks first for the MCP mounts (`RequireToken`), and those t
 
 ## Decision
 
-- **A request that carries a body is asked who it is from before the body is read.** The template adds one ASGI middleware, `AskWho`, outside the routes. A request that says it has a body, by a `Content-Length` over 0 or by being chunked, is checked, and one that carries nothing valid is answered 401 with `WWW-Authenticate: Bearer`, the body unread, and its connection closed. Requests with no body (GETs, the static files and the pages) and WebSockets pass on as before; a WebSocket is closed with 4401 by the route's own check, before a message is read, and a test holds that.
+- **A request that carries a body is asked who it is from before the body is read.** The template adds one ASGI middleware, `AskWho`, outside the routes. A request that says it has a body, by a `Content-Length` over 0 or by being chunked, is checked, and one that carries nothing valid is answered 401 with `WWW-Authenticate: Bearer`, the body unread, and its connection closed. A request has no body only if it has no `Transfer-Encoding` and its length is absent or 0; any other form (a repeated or signed length, another coding) is asked. Requests with no body (GETs, the static files and the pages) and WebSockets pass on as before; a WebSocket is closed with 4401 by the route's own check, before a message is read, and a test holds that.
 - **By the code the routes use, once.** The middleware calls the application's own `identify` (grantr's `Access.identify`, which takes Supabase tokens and service principals' keys; or the verifier's `authenticate`, without grantr), and the answer is kept in the request's scope (`identified`). The route's `resolve_actor` and the MCP door ask the same function and get the kept answer: a credential is verified once per request. An error that is not a 401 (the key server unreachable) isn't kept and isn't answered by the middleware: it surfaces as it did, from the same code. Who may do what, the tenant a person names, and the membership check stay in the route, after the body, as they were.
 - **A public list, in code beside the routes it names.** Only routes that take a body from no one signed in are on it: the sign-in calls on the application's own origin (`portal.OPEN`, next to `sign_in`) and the task tracker's webhook (`tracking.WEBHOOK`, signed by the tracker and limited to 1 MiB by relayr). Each part that has such routes holds its own; `create_app` collects them once they are mounted.
 - **A test walks every route.** `tests/test_ask_who.py` goes through every route of the generated application that takes a body (the included routers' and the mounts), sends one without a sign-in, and fails if a byte of it was read, unless the route is on the list; and fails if an entry on the list names no such route, or one that doesn't read an unsigned body. A route added later is refused by default, and a stale entry is found.
 - **A body that stops arriving is given up on.** The middleware limits the wait between two pieces of a body (`BODY_IDLE`, 30 seconds), not the whole, so a slow honest upload is never cut; past it the request is answered 408 and the connection closed. The native files' uploads keep the `Meter`, which has its own.
-- **On a single host, Caddy gives up after ten minutes** (`timeouts { read_body 10m }`) as a backstop for a whole body; the application's limit is the one that counts.
 
 ## Options considered
 
@@ -36,10 +35,9 @@ The template already asks first for the MCP mounts (`RequireToken`), and those t
 - **A body from no one signed in is answered 401** where a route would have answered 404, 405 or 422 first. A body past the size limit is still answered 413 from its `Content-Length`, before this check.
 - **MCP's door no longer verifies twice.**
 - **The public list has to be kept**, and the walking test fails when it is not.
-- **Not covered:** how many signed-in bodies may be held at once, and how often a very large chat may be read. Those are limits of rate and of memory, and not of who is asking.
 
 ## Action items
 
 1. [x] `AskWho` and `identified` in the template's `auth.py`, the public lists in `portal.py` and `tracking.py`, and the walking test.
-2. [x] The idle limit between two pieces of a body, and Caddy's `read_body`.
+2. [x] The idle limit between two pieces of a body.
 3. [x] The template's check runs `test_app.py` and `test_ask_who.py` on the lowest versions.

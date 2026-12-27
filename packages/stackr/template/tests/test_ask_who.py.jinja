@@ -99,7 +99,8 @@ async def drive(
         "server": ("test", 80),
         "client": ("test", 1),
     }
-    await application(scope, receive, send)
+    # A request that is never given up on fails here, not by hanging the run.
+    await asyncio.wait_for(application(scope, receive, send), 5)
     return seen
 
 
@@ -169,6 +170,38 @@ async def test_no_body_and_other_connections_are_passed_on_unasked() -> None:
 
     await AskWho(note, door)(lifespan, None, None)  # type: ignore[arg-type]
     assert (passed, door.asked) == (["lifespan"], 0)
+
+
+ODD = [
+    pytest.param([(b"content-length", b"5, 5")], id="a repeated length"),
+    pytest.param([(b"content-length", b"+5")], id="a signed length"),
+    pytest.param([(b"content-length", b"abc")], id="a length that is no number"),
+    pytest.param([(b"content-length", b"0"), (b"content-length", b"5")], id="two lengths"),
+    pytest.param([(b"transfer-encoding", b"gzip")], id="another coding"),
+    pytest.param([(b"transfer-encoding", b"identity"), (b"content-length", b"0")], id="a coding"),
+    pytest.param([(b"content-length", b" 7 ")], id="a padded length"),
+]
+
+
+@pytest.mark.parametrize("headers", ODD)
+async def test_a_body_in_any_odd_form_is_asked_about_not_passed_on(
+    headers: list[tuple[bytes, bytes]],
+) -> None:
+    answer = await drive(AskWho(reading, Door()), "/", headers=headers, pieces=[b"a"])
+    assert (answer.status, answer.count) == (401, 0)
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [[], [(b"content-length", b"0")], [(b"content-length", b" 0 ")]],
+    ids=["no length", "a length of 0", "a padded 0"],
+)
+async def test_only_no_coding_and_no_or_zero_length_is_no_body(
+    headers: list[tuple[bytes, bytes]],
+) -> None:
+    answer = await drive(AskWho(reading, Door()), "/", headers=headers, pieces=[])
+    assert answer.status == 204
+
 
 
 async def test_a_public_route_takes_a_body_from_no_one_signed_in() -> None:

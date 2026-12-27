@@ -340,12 +340,15 @@ class AskWho:
 
 
 def _has_body(scope: Scope) -> bool:
-    """Whether a request says it has a body: a length over nothing, or chunks."""
-    headers = dict(scope["headers"])
-    length = headers.get(b"content-length", b"")
-    return (length.isdigit() and int(length) > 0) or b"chunked" in headers.get(
-        b"transfer-encoding", b""
-    ).lower()
+    """Whether a request may have a body.
+
+    Only one with no ``Transfer-Encoding`` and a length that is absent or 0 has none: whatever is
+    odd (``5, 5``, ``+5``, another coding) counts as one, and is asked.
+    """
+    names = [name for name, _ in scope["headers"]]
+    if b"transfer-encoding" in names:
+        return True
+    return any(value.strip() != b"0" for name, value in scope["headers"] if name == b"content-length")
 
 
 async def _refuse(

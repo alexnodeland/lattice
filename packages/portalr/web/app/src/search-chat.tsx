@@ -27,7 +27,7 @@ const loadSearch = () => import("./on-demand/search-chat");
 const PARTS = { Button, Dialog, FailureAlert, Minute, Reading, TextField, callWords };
 
 /** Where a search sent the reader: the place's `seq`, the part's id, and which visit it is. */
-export interface Visit {
+interface Visit {
   readonly seq: number;
   readonly id: string;
   readonly nonce: number;

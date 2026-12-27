@@ -15,9 +15,9 @@ const at = (seq: number, actor: unknown, event: unknown) => ({
   actor,
   event,
 });
-export const alice = { kind: "user", id: "alice" };
+const alice = { kind: "user", id: "alice" };
 export const agent = { kind: "agent", id: "agent", run_id: "run_1" };
-export const LONG = Array.from({ length: 80 }, (_, line) => `line ${line + 1}`).join("\n\n");
+const LONG = Array.from({ length: 80 }, (_, line) => `line ${line + 1}`).join("\n\n");
 export const LOG = [
   at(1, alice, { type: "thread_created", thread_id: "thr_1", title: "The invoices" }),
   at(2, alice, {

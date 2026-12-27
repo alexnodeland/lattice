@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.26.0...lattice-core-v0.27.0) (2026-12-27)
+
+
+### Features
+
+* **core:** a limit on the size of a request's body and a WebSocket's message ([#1929](https://github.com/alexnodeland/lattice/issues/1929)) ([cdd4c60](https://github.com/alexnodeland/lattice/commit/cdd4c60d81e6d7d4cf7c16db1726823a5658d934))
+
 ## [0.26.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.25.0...lattice-core-v0.26.0) (2026-12-26)
 
 

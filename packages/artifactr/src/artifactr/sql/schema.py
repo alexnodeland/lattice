@@ -10,8 +10,8 @@ from alembic.config import Config
 from sqlalchemy import Connection, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from artifactr.sql.tables import metadata
-from artifactr.sql.tenancy import grant, tenant_policy
+from artifactr.sql.tables import PRIVATE_TABLES, metadata
+from artifactr.sql.tenancy import grant, keeper_delete_policy, private_policy, tenant_policy
 
 
 async def migrate(engine: AsyncEngine, *, application_role: str | None = None) -> None:
@@ -57,10 +57,16 @@ def _upgrade(connection: Connection) -> None:
 def _row_level_security(connection: Connection) -> None:
     """Create the policies the migrations create, on PostgreSQL.
 
-    Each table keeps its rows to their tenant.
+    Each table keeps its rows to their tenant, and those that can hold a private row keep it to
+    its person; only a keeper deletes revisions.
     """
     if connection.dialect.name != "postgresql":
         return
     for table in metadata.tables:
         for statement in tenant_policy(table):
             connection.execute(text(statement))
+    for table in PRIVATE_TABLES:
+        for statement in private_policy(table):
+            connection.execute(text(statement))
+    for statement in keeper_delete_policy("artifactr_revisions"):
+        connection.execute(text(statement))

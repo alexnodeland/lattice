@@ -5,7 +5,7 @@ from collections import Counter
 from datetime import timedelta
 from typing import override
 
-from artifactr.workspace import InMemoryStorage, Scope
+from artifactr.workspace import InMemoryStorage, Reader, Scope
 
 
 class Partitioned(InMemoryStorage):
@@ -42,11 +42,15 @@ class Partitioned(InMemoryStorage):
             await self._healed.wait()
 
     @override
-    async def acquire_lease(self, scope: Scope, key: str, holder: str, ttl: timedelta) -> bool:
+    async def acquire_lease(
+        self, scope: Scope, key: str, holder: str, ttl: timedelta, *, reader: Reader
+    ) -> bool:
         await self._reach(key, holder)
-        return await super().acquire_lease(scope, key, holder, ttl)
+        return await super().acquire_lease(scope, key, holder, ttl, reader=reader)
 
     @override
-    async def renew_lease(self, scope: Scope, key: str, holder: str, ttl: timedelta) -> bool:
+    async def renew_lease(
+        self, scope: Scope, key: str, holder: str, ttl: timedelta, *, reader: Reader
+    ) -> bool:
         await self._reach(key, holder)
-        return await super().renew_lease(scope, key, holder, ttl)
+        return await super().renew_lease(scope, key, holder, ttl, reader=reader)

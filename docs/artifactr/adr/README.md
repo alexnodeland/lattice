@@ -126,5 +126,6 @@ Each record captures one decision: the context that forced it, the options consi
 | [0120](0120-a-request-its-provider-didnt-count-leaves-a-chats-size-unknown-and-the-chat-says-so.md) | A request its provider didn't count leaves a chat's size unknown, and the chat says so | Accepted |
 | [0121](0121-what-was-said-in-a-chat-is-kept-as-rows-searched-by-its-words-and-the-agent-looks-it-up-once-compacted.md) | What was said in a chat is kept as rows, searched by its words, and the agent looks it up once the chat is compacted | Accepted |
 | [0122](0122-a-handle-says-whose-private-chats-it-reads-apart-from-whom-it-acts-as.md) | A handle says whose private chats it reads, apart from whom it acts as | Accepted |
+| [0124](0124-storage-keeps-each-private-row-to-its-person-in-its-reads-and-in-a-policy-of-its-own.md) | Storage keeps each private row to its person, in its reads and in a policy of its own | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

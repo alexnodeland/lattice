@@ -16,7 +16,7 @@ from pydantic_ai import (
 from artifactr.agent import ArtifactWorkspace, Session, function_model
 from artifactr.core import AnswerDeferred
 from artifactr.sql import SqlStorage, create_schema
-from artifactr.workspace import Scope, Workspace, Workspaces
+from artifactr.workspace import Reader, Scope, Workspace, Workspaces
 from tests.agent.conftest import (
     ALICE,
     Gate,
@@ -48,17 +48,19 @@ class HeldSqlRelease(SqlStorage):
     claims = 0
 
     @override
-    async def release_lease(self, scope: Scope, key: str, holder: str) -> None:
+    async def release_lease(self, scope: Scope, key: str, holder: str, *, reader: Reader) -> None:
         if self.held is not None:
             await self.held.wait()
-        await super().release_lease(scope, key, holder)
+        await super().release_lease(scope, key, holder, reader=reader)
 
     @override
-    async def acquire_lease(self, scope: Scope, key: str, holder: str, ttl: timedelta) -> bool:
+    async def acquire_lease(
+        self, scope: Scope, key: str, holder: str, ttl: timedelta, *, reader: Reader
+    ) -> bool:
         self.claims += 1
         if self.claims > 50:
             raise RuntimeError(f"claimed {self.claims} times")
-        return await super().acquire_lease(scope, key, holder, ttl)
+        return await super().acquire_lease(scope, key, holder, ttl, reader=reader)
 
 
 @pytest.fixture

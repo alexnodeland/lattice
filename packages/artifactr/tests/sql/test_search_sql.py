@@ -6,6 +6,7 @@ from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from artifactr.sql.storage import SqlStorage, _postgres, _query, _sqlite, _sqlite_functions
+from artifactr.workspace.reader import Seen
 
 
 @pytest.mark.parametrize(
@@ -27,7 +28,7 @@ def test_a_query_is_its_words_quoted_with_the_last_as_a_beginning(
 def test_the_postgresql_page_is_ranked_in_the_thread_and_keyed_after_the_last_hit(
     *, after: bool
 ) -> None:
-    sql = str(_postgres(after).compile(dialect=postgresql.dialect()))
+    sql = str(_postgres(after, Seen()).compile(dialect=postgresql.dialect()))
     assert "ts_rank(words, to_tsquery('simple', %(query)s), 2)::float8" in sql
     assert "thread_id = %(thread)s" in sql
     assert "ORDER BY score DESC, seq DESC" in sql
@@ -38,8 +39,8 @@ def test_the_postgresql_page_is_ranked_in_the_thread_and_keyed_after_the_last_hi
 def test_the_sqlite_page_is_ranked_in_the_thread_and_keyed_after_the_last_hit(
     *, after: bool
 ) -> None:
-    sql = str(_sqlite(after).compile(dialect=sqlite.dialect()))
-    assert "artifactr_score(text, ?)" in sql
+    sql = str(_sqlite(after, Seen()).compile(dialect=sqlite.dialect()))
+    assert "artifactr_score(f.text, ?)" in sql
     assert "bm25" not in sql, "it depends on every row in the database"
     assert "ORDER BY score DESC, seq DESC" in sql
     assert ("score = ? AND seq < ?" in sql) is after
@@ -55,3 +56,22 @@ def test_only_sqlite_is_given_the_functions_it_scores_and_lowers_with(
     engine = create_async_engine(url)
     SqlStorage(engine)
     assert event.contains(engine.sync_engine.pool, "checkout", _sqlite_functions) is functions
+
+
+@pytest.mark.parametrize("dialect", ["postgresql", "sqlite"])
+@pytest.mark.parametrize("seen", [Seen(), Seen(person="alice"), Seen(everyone=True)])
+def test_the_ranked_page_is_kept_to_what_the_reader_reads_and_to_its_limit(
+    dialect: str, seen: Seen
+) -> None:
+    ranked = _postgres(False, seen) if dialect == "postgresql" else _sqlite(False, seen)
+    sql = str(ranked)
+    column = "private_to" if dialect == "postgresql" else "s.private_to"
+    assert sql.endswith("LIMIT :limit")
+    if seen.everyone:
+        assert "private_to" not in sql, "a keeper is shown every row"
+        assert ":reader" not in sql
+    elif seen.person is None:
+        assert f" AND {column} IS NULL" in sql
+        assert ":reader" not in sql
+    else:
+        assert f" AND ({column} IS NULL OR {column} = :reader)" in sql

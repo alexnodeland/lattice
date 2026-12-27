@@ -25,7 +25,7 @@ from typing import Final
 from artifactr.core import EditArtifact, Revision
 from artifactr.excalidraw.integrations import EXCALIDRAW
 from artifactr.excalidraw.types import Diagram
-from artifactr.workspace import Scope, Storage
+from artifactr.workspace import Reader, Scope, Storage
 from lattice_core.integrations import Integrations
 
 __all__ = ["CHUNK", "THIN_AFTER", "THIN_EVERY", "thin_revisions", "thinned"]
@@ -84,6 +84,11 @@ def thinned(
     return sorted(forgotten)
 
 
+_EVERYONE: Final = Reader(everyone=True)
+"""Thinning is the application's own maintenance of every diagram, a private one's too: what it
+leaves is decided from what it reads, and a diagram it couldn't read would keep every revision."""
+
+
 async def thin_revisions(
     storage: Storage,
     scope: Scope,
@@ -106,18 +111,22 @@ async def thin_revisions(
     ):
         return 0
     histories: dict[str, list[Revision]] = {}
-    for diagram in await storage.artifacts(scope, kind=Diagram.kind, include_archived=True):
-        revisions = await storage.revisions(scope, diagram.id)
+    for diagram in await storage.artifacts(
+        scope, reader=_EVERYONE, kind=Diagram.kind, include_archived=True
+    ):
+        revisions = await storage.revisions(scope, diagram.id, reader=_EVERYONE)
         histories[diagram.id] = [revision.model_copy(update={"data": {}}) for revision in revisions]
     # The revisions first, then the proposals: one made on a head after its diagram's revisions
     # were read is based on a revision this read didn't hold, which thinning never forgets.
     based_on: dict[str, set[int]] = defaultdict(set)
-    for proposal in await storage.proposals(scope, status="pending"):
+    for proposal in await storage.proposals(scope, reader=_EVERYONE, status="pending"):
         if isinstance(proposal.change, EditArtifact):
             based_on[proposal.artifact_id].add(proposal.change.base_version)
     forgotten = 0
     for artifact_id, revisions in histories.items():
         versions = thinned(revisions, now=now, based_on=frozenset(based_on[artifact_id]))
         for at in range(0, len(versions), CHUNK):
-            forgotten += await storage.drop_revisions(scope, artifact_id, versions[at : at + CHUNK])
+            forgotten += await storage.drop_revisions(
+                scope, artifact_id, versions[at : at + CHUNK], reader=_EVERYONE
+            )
     return forgotten

@@ -233,40 +233,43 @@ class HeldStorage(InMemoryStorage):
         self.claims = 0
 
     @override
-    async def release_lease(self, scope: Scope, key: str, holder: str) -> None:
+    async def release_lease(self, scope: Scope, key: str, holder: str, *, reader: Reader) -> None:
         if self.held is not None:
             await self.held.wait()
-        await super().release_lease(scope, key, holder)
+        await super().release_lease(scope, key, holder, reader=reader)
 
     @override
-    async def acquire_lease(self, scope: Scope, key: str, holder: str, ttl: timedelta) -> bool:
+    async def acquire_lease(
+        self, scope: Scope, key: str, holder: str, ttl: timedelta, *, reader: Reader
+    ) -> bool:
         self.claims += 1
         if self.claims > self.MAX_CLAIMS:
             raise RuntimeError(f"claimed {self.claims} times")
         if (gate := self.held_claim) is not None:
             self.held_claim = None
             await gate.wait()
-        return await super().acquire_lease(scope, key, holder, ttl)
+        return await super().acquire_lease(scope, key, holder, ttl, reader=reader)
 
     @override
-    async def cursor(self, scope: Scope, name: str) -> int:
+    async def cursor(self, scope: Scope, name: str, *, reader: Reader) -> int:
         if (gate := self.held_read) is not None:
             self.held_read = None
             await gate.wait()
-        return await super().cursor(scope, name)
+        return await super().cursor(scope, name, reader=reader)
 
     @override
-    async def head_seq(self, scope: Scope) -> int:
+    async def head_seq(self, scope: Scope, *, reader: Reader) -> int:
         if (gate := self.held_head) is not None:
             self.held_head = None
             await gate.wait()
-        return await super().head_seq(scope)
+        return await super().head_seq(scope, reader=reader)
 
     @override
     async def read(
         self,
         scope: Scope,
         *,
+        reader: Reader,
         after_seq: int = 0,
         before_seq: int | None = None,
         threads: Collection[ThreadId] | None = None,
@@ -280,6 +283,7 @@ class HeldStorage(InMemoryStorage):
             threads=threads,
             limit=limit,
             last=last,
+            reader=reader,
         )
         if threads and (gate := self.held_log) is not None:
             self.held_log = None
@@ -287,35 +291,46 @@ class HeldStorage(InMemoryStorage):
         return found
 
     @override
-    async def thread(self, scope: Scope, thread_id: ThreadId) -> Thread | None:
+    async def thread(self, scope: Scope, thread_id: ThreadId, *, reader: Reader) -> Thread | None:
         gate = self.held_thread
-        if gate is not None and await super().runs(scope, thread_id=thread_id, status="running"):
+        if gate is not None and await super().runs(
+            scope, thread_id=thread_id, status="running", reader=reader
+        ):
             self.held_thread = None
             await gate.wait()
-        return await super().thread(scope, thread_id)
+        return await super().thread(scope, thread_id, reader=reader)
 
     @override
     async def runs(
-        self, scope: Scope, *, thread_id: ThreadId | None = None, status: RunStatus | None = None
+        self,
+        scope: Scope,
+        *,
+        reader: Reader,
+        thread_id: ThreadId | None = None,
+        status: RunStatus | None = None,
     ) -> list[Run]:
         if status == "paused" and (gate := self.held_runs) is not None:
             self.held_runs = None
             await gate.wait()
-        return await super().runs(scope, thread_id=thread_id, status=status)
+        return await super().runs(scope, thread_id=thread_id, status=status, reader=reader)
 
     @override
-    async def history(self, scope: Scope, thread_id: ThreadId) -> Sequence[HistoryChunk]:
+    async def history(
+        self, scope: Scope, thread_id: ThreadId, *, reader: Reader
+    ) -> Sequence[HistoryChunk]:
         if (gate := self.held_history) is not None:
             self.held_history = None
             await gate.wait()
-        return await super().history(scope, thread_id)
+        return await super().history(scope, thread_id, reader=reader)
 
     @override
-    async def subscribe(self, scope: Scope, *, after_seq: int = 0) -> AsyncGenerator[Envelope]:
+    async def subscribe(
+        self, scope: Scope, *, reader: Reader, after_seq: int = 0
+    ) -> AsyncGenerator[Envelope]:
         if (gate := self.held_subscribe) is not None:
             self.held_subscribe = None
             await gate.wait()
-        async for envelope in super().subscribe(scope, after_seq=after_seq):
+        async for envelope in super().subscribe(scope, after_seq=after_seq, reader=reader):
             yield envelope
 
 

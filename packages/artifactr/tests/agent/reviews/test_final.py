@@ -14,7 +14,7 @@ from typing import override
 import pytest
 
 from artifactr.core import Run, RunStatus, Thread, ThreadId, UserActor
-from artifactr.workspace import Scope, Workspace
+from artifactr.workspace import Reader, Scope, Workspace
 from tests.agent.conftest import (
     Gate,
     HeldStorage,
@@ -39,9 +39,14 @@ class Failing(HeldStorage):
 
     @override
     async def runs(
-        self, scope: Scope, *, thread_id: ThreadId | None = None, status: RunStatus | None = None
+        self,
+        scope: Scope,
+        *,
+        reader: Reader,
+        thread_id: ThreadId | None = None,
+        status: RunStatus | None = None,
     ) -> list[Run]:
-        found = await super().runs(scope, thread_id=thread_id, status=status)
+        found = await super().runs(scope, thread_id=thread_id, status=status, reader=reader)
         if status == "paused":
             self.plans += 1
             if self.failing:

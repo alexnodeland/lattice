@@ -473,7 +473,9 @@ class Workspaces:
         found: list[WorkspaceId] = []
         while len(found) < limit:
             wanted = min(limit - len(found), _WORKSPACES_PAGE)
-            page = await context.storage.workspaces(tenant_id, after=after, limit=wanted)
+            page = await context.storage.workspaces(
+                tenant_id, reader=reader_of(actor), after=after, limit=wanted
+            )
             found += [w for w in page if await context.allows(tenant_id, w, actor, _OPEN)]
             if len(page) < wanted:
                 break
@@ -870,7 +872,7 @@ class Workspace:
         """Create a thread and return it."""
         command = CreateThread(title=title)
         await self.commit(command)
-        thread = await self._storage.thread(self._scope, command.thread_id)
+        thread = await self._storage.thread(self._scope, command.thread_id, reader=self._reader)
         assert thread is not None, "a thread is there once it is created"
         return thread
 
@@ -908,7 +910,7 @@ class Workspace:
         cursor: tuple[str, int] | None = None,
         claim: tuple[ThreadId, str] | None = None,
     ) -> Outcome:
-        async with self._storage.transaction(self._scope) as transaction:
+        async with self._storage.transaction(self._scope, reader=self._reader) as transaction:
             if claim is not None and not await transaction.holds_lease(
                 _thread_key(claim[0]), claim[1]
             ):
@@ -932,7 +934,9 @@ class Workspace:
     async def _answered(self, command: Command) -> Proposal | None:
         """The proposal a command answers, read without asking ``authorize``, or None."""
         if isinstance(command, RespondToProposal):
-            return await self._storage.proposal(self._scope, command.proposal_id)
+            return await self._storage.proposal(
+                self._scope, command.proposal_id, reader=self._reader
+            )
         return None
 
     async def _unhidden(
@@ -959,7 +963,7 @@ class Workspace:
                 | GiveFeedback(target=TurnTarget(run_id=run_id))
                 | GiveFeedback(target=MessageTarget(run_id=str() as run_id))
             ):
-                run = await self._storage.run(self._scope, run_id)
+                run = await self._storage.run(self._scope, run_id, reader=self._reader)
                 if run is not None:
                     about = Access(action=access.action, thread_id=run.thread_id)
                     asked.append(await self._unhidden_item(about, NotFound("run", run_id)))
@@ -967,7 +971,7 @@ class Workspace:
                 hidden = await self.hidden()
                 for artifact_id in artifact_ids:
                     _not_hidden(Access(action=access.action, artifact_id=artifact_id), hidden)
-                thread = await self._storage.thread(self._scope, thread_id)
+                thread = await self._storage.thread(self._scope, thread_id, reader=self._reader)
                 kept = (
                     ()
                     if thread is None
@@ -1003,13 +1007,15 @@ class Workspace:
             case CreateArtifact():
                 return command
             case EditArtifact(artifact_id=artifact_id):
-                return await self._storage.artifact(self._scope, artifact_id)
+                return await self._storage.artifact(self._scope, artifact_id, reader=self._reader)
             case ProposeChange(change=change):
                 return await self._changes(change, None)
             case RespondToProposal(decision="accept") if answered is not None:
                 if isinstance(answered.change, CreateArtifact):
                     return answered.change
-                return await self._storage.artifact(self._scope, answered.artifact_id)
+                return await self._storage.artifact(
+                    self._scope, answered.artifact_id, reader=self._reader
+                )
             case _:
                 return None
 
@@ -1030,7 +1036,7 @@ class Workspace:
         """
         if not isinstance(command, EditSummary):
             return
-        thread = await self._storage.thread(self._scope, command.thread_id)
+        thread = await self._storage.thread(self._scope, command.thread_id, reader=self._reader)
         if thread is None or thread.compaction is None:
             return
         if thread.compaction.compaction_id != command.of:
@@ -1051,7 +1057,7 @@ class Workspace:
         """
         if command.to is None:
             return None
-        saved = functools.partial(self._storage.read, self._scope)
+        saved = functools.partial(self._storage.read, self._scope, reader=self._reader)
         return await _version(saved, command.thread_id, command.to)
 
     # ─── reads ────────────────────────────────────────────────────────────────
@@ -1071,7 +1077,7 @@ class Workspace:
             hidden = await self._read(access)
         except NotFound:
             raise missing from None  # hidden, and named as a missing one of its type is
-        artifact = await self._storage.artifact(self._scope, artifact_id)
+        artifact = await self._storage.artifact(self._scope, artifact_id, reader=self._reader)
         if artifact is None or not isinstance(artifact.data, artifact_type):
             raise missing
         return seen_artifact(cast("Versioned[A]", artifact), hidden)
@@ -1126,7 +1132,7 @@ class Workspace:
         _check_text(kind)
         hidden = await self._read(Access(action="artifactr:read_artifacts"))
         artifacts = await self._storage.artifacts(
-            self._scope, kind=kind, include_archived=include_archived
+            self._scope, kind=kind, include_archived=include_archived, reader=self._reader
         )
         return [
             seen_artifact(cast("Versioned[A]", artifact), hidden)
@@ -1143,7 +1149,7 @@ class Workspace:
         _check_text(artifact_id)
         access = Access(action="artifactr:read_artifacts", artifact_id=artifact_id)
         hidden = await self._read(access)
-        revisions = await self._storage.revisions(self._scope, artifact_id)
+        revisions = await self._storage.revisions(self._scope, artifact_id, reader=self._reader)
         if not revisions:
             raise NotFound("artifact", artifact_id)
         return [seen_revision(revision, hidden) for revision in revisions]
@@ -1156,7 +1162,7 @@ class Workspace:
         """
         _check_text(thread_id)
         hidden = await self._read(Access(action="artifactr:read_threads", thread_id=thread_id))
-        thread = await self._storage.thread(self._scope, thread_id)
+        thread = await self._storage.thread(self._scope, thread_id, reader=self._reader)
         if thread is None:
             raise NotFound("thread", thread_id)
         return seen_thread(thread, hidden)
@@ -1166,7 +1172,7 @@ class Workspace:
         hidden = await self._read(Access(action="artifactr:read_threads"))
         return [
             seen_thread(thread, hidden)
-            for thread in await self._storage.threads(self._scope)
+            for thread in await self._storage.threads(self._scope, reader=self._reader)
             if thread.id not in hidden.threads
         ]
 
@@ -1178,7 +1184,7 @@ class Workspace:
         """
         _check_text(proposal_id)
         hidden = await self._read(Access(action="artifactr:read_proposals"))
-        proposal = await self._storage.proposal(self._scope, proposal_id)
+        proposal = await self._storage.proposal(self._scope, proposal_id, reader=self._reader)
         shown = None if proposal is None else seen_proposal(proposal, hidden)
         if shown is None:
             raise NotFound("proposal", proposal_id)
@@ -1189,7 +1195,7 @@ class Workspace:
     ) -> list[Proposal]:
         """Return proposals with a status (pending by default; None for all), oldest first."""
         hidden = await self._read(Access(action="artifactr:read_proposals"))
-        proposals = await self._storage.proposals(self._scope, status=status)
+        proposals = await self._storage.proposals(self._scope, status=status, reader=self._reader)
         return [shown for p in proposals if (shown := seen_proposal(p, hidden)) is not None]
 
     async def run(self, run_id: RunId) -> Run:
@@ -1200,7 +1206,7 @@ class Workspace:
         """
         _check_text(run_id)
         hidden = await self._read(Access(action="artifactr:read_runs"))
-        run = await self._storage.run(self._scope, run_id)
+        run = await self._storage.run(self._scope, run_id, reader=self._reader)
         if run is None or run.thread_id in hidden.threads:
             raise NotFound("run", run_id)
         return seen_run(run, hidden)
@@ -1216,7 +1222,9 @@ class Workspace:
         hidden = await self._read_of(Access(action="artifactr:read_runs", thread_id=thread_id))
         if hidden is None:
             return []
-        runs = await self._storage.runs(self._scope, thread_id=thread_id, status=status)
+        runs = await self._storage.runs(
+            self._scope, thread_id=thread_id, status=status, reader=self._reader
+        )
         return [seen_run(run, hidden) for run in runs if run.thread_id not in hidden.threads]
 
     async def history(self, thread_id: ThreadId) -> Sequence[HistoryChunk]:
@@ -1228,7 +1236,7 @@ class Workspace:
         access = Access(action="artifactr:read_history", thread_id=thread_id)
         if await self._read_of(access) is None:
             return []
-        return await self._storage.history(self._scope, thread_id)
+        return await self._storage.history(self._scope, thread_id, reader=self._reader)
 
     async def search(
         self, thread_id: ThreadId, query: str, *, limit: int = 10, before: str | None = None
@@ -1296,7 +1304,7 @@ class Workspace:
             # At least a page of rows a round, so what is hidden costs few reads (ADR-0121).
             size = max(limit + 1, _AT_LEAST)
             page = await self._storage.search(
-                self._scope, thread_id, search, limit=size, after=after
+                self._scope, thread_id, search, limit=size, after=after, reader=self._reader
             )
             found.extend(
                 [
@@ -1359,6 +1367,7 @@ class Workspace:
                 before_seq=before_seq,
                 limit=missing,
                 last=last,
+                reader=self._reader,
             )
             shown = [(e, h) for h in page if (e := await _shown(h, hidden)) is not None]
             found = shown + found if last else found + shown
@@ -1491,7 +1500,7 @@ class Workspace:
     async def head_seq(self) -> int:
         """Return the log's latest ``seq``, or 0 if it is empty."""
         await self.check(Access(action="artifactr:read_events"))
-        return await self._storage.head_seq(self._scope)
+        return await self._storage.head_seq(self._scope, reader=self._reader)
 
     async def read(
         self,
@@ -1521,7 +1530,9 @@ class Workspace:
         _check_text(threads)
         hidden = await self._read(Access(action="artifactr:read_events"))
         _check_page(after_seq=after_seq, before_seq=before_seq, limit=limit, last=last)
-        window = functools.partial(self._storage.read, self._scope, threads=threads)
+        window = functools.partial(
+            self._storage.read, self._scope, reader=self._reader, threads=threads
+        )
         if hides_nothing(hidden):
             return await window(after_seq=after_seq, before_seq=before_seq, limit=limit, last=last)
         if limit is None and last is None:
@@ -1560,7 +1571,7 @@ class Workspace:
         """
         _check_text(threads)
         hidden = await self._read(Access(action="artifactr:read_events"))
-        stream = self._storage.subscribe(self._scope, after_seq=after_seq)
+        stream = self._storage.subscribe(self._scope, after_seq=after_seq, reader=self._reader)
         async with contextlib.aclosing(stream) as envelopes:
             while True:
                 with untraced():
@@ -1594,7 +1605,7 @@ class Workspace:
         _check_text(focus, viewer)
         hidden = await self._read(Access(action="artifactr:read_events"))
         envelopes = await self._storage.read(
-            self._scope, after_seq=after_seq, before_seq=before_seq
+            self._scope, after_seq=after_seq, before_seq=before_seq, reader=self._reader
         )
         return change_notes(
             _seen(envelopes, hidden), viewer=viewer or self._actor, focus=focus, notices=notices
@@ -1608,7 +1619,7 @@ class Workspace:
         """
         _check_text(name)
         await self.check(Access(action="artifactr:read_cursors"))
-        return await self._storage.cursor(self._scope, name)
+        return await self._storage.cursor(self._scope, name, reader=self._reader)
 
     async def save_cursor(self, name: str, seq: int) -> None:
         """Save how far a named consumer of the log has got: it is done with ``seq``.
@@ -1618,7 +1629,7 @@ class Workspace:
         """
         _check_text(name)
         await self.check(Access(action="artifactr:save_cursor"))
-        await self._storage.save_cursor(self._scope, name, seq)
+        await self._storage.save_cursor(self._scope, name, seq, reader=self._reader)
 
     # ─── leases ───────────────────────────────────────────────────────────────
 
@@ -1645,7 +1656,9 @@ class Workspace:
         if ttl <= timedelta(0):
             raise ValidationFailed("a lease's ttl must be positive", [])
         key = await self._leasable("artifactr:edit_artifact", artifact_id)
-        if not await self._storage.acquire_lease(self._scope, key, holder, ttl):
+        if not await self._storage.acquire_lease(
+            self._scope, key, holder, ttl, reader=self._reader
+        ):
             raise ArtifactBusy(artifact_id, await self._artifact_lease(artifact_id, key))
         lease = await self._artifact_lease(artifact_id, key)
         if lease is None or lease.holder != holder:
@@ -1672,17 +1685,17 @@ class Workspace:
         """
         _check_text(artifact_id, holder)
         key = await self._leasable("artifactr:edit_artifact", artifact_id)
-        await self._storage.release_lease(self._scope, key, holder)
+        await self._storage.release_lease(self._scope, key, holder, reader=self._reader)
 
     async def _leasable(self, action: str, artifact_id: ArtifactId) -> str:
         """Ask about a lease on an artifact, which must exist; return the lease's key."""
         await self.check(Access(action=action, artifact_id=artifact_id))
-        if await self._storage.artifact(self._scope, artifact_id) is None:
+        if await self._storage.artifact(self._scope, artifact_id, reader=self._reader) is None:
             raise NotFound("artifact", artifact_id)
         return _artifact_key(artifact_id)
 
     async def _artifact_lease(self, artifact_id: ArtifactId, key: str) -> ArtifactLease | None:
-        found = await self._storage.lease(self._scope, key)
+        found = await self._storage.lease(self._scope, key, reader=self._reader)
         return None if found is None else ArtifactLease(artifact_id, *found)
 
     # ─── runs ─────────────────────────────────────────────────────────────────
@@ -1716,12 +1729,14 @@ class Workspace:
         key = _thread_key(thread_id)
         lapses = asyncio.get_running_loop().time() + ttl.total_seconds()
         try:
-            acquired = await self._storage.acquire_lease(self._scope, key, holder, ttl)
+            acquired = await self._storage.acquire_lease(
+                self._scope, key, holder, ttl, reader=self._reader
+            )
         except BaseException:
             # A call cut short may still have taken the lease (Storage): no task would release it.
             # A release that fails too leaves it to lapse; the caller hears the first error.
             with contextlib.suppress(Exception):
-                await self._storage.release_lease(self._scope, key, holder)
+                await self._storage.release_lease(self._scope, key, holder, reader=self._reader)
             raise
         if not acquired:
             raise ThreadBusy(f"thread {thread_id} is busy with another run")
@@ -1734,7 +1749,7 @@ class Workspace:
             try:
                 await asyncio.gather(renewal, return_exceptions=True)
             finally:
-                await self._storage.release_lease(self._scope, key, holder)
+                await self._storage.release_lease(self._scope, key, holder, reader=self._reader)
 
     async def _renew(
         self, key: str, holder: str, ttl: timedelta, lapses: float, lost: asyncio.Event
@@ -1766,9 +1781,13 @@ class Workspace:
                         timer = loop.call_at(renewing + ttl.total_seconds(), lapse)
                     try:
                         if late:
-                            kept = await self._storage.renew_lease(self._scope, key, holder, ttl)
+                            kept = await self._storage.renew_lease(
+                                self._scope, key, holder, ttl, reader=self._reader
+                            )
                         else:
-                            kept = await self._storage.acquire_lease(self._scope, key, holder, ttl)
+                            kept = await self._storage.acquire_lease(
+                                self._scope, key, holder, ttl, reader=self._reader
+                            )
                     except Exception:
                         if late:  # due to lapse, and storage can't say it is still this one's
                             logger.exception("renewing the claim %s late failed", key)

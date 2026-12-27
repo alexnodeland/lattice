@@ -19,7 +19,7 @@ from pydantic_ai.models.function import AgentInfo
 from artifactr.agent import function_model
 from artifactr.core import AnswerDeferred
 from artifactr.sql import SqlStorage, create_schema
-from artifactr.workspace import Scope, Workspace, Workspaces
+from artifactr.workspace import Reader, Scope, Workspace, Workspaces
 from tests.agent.conftest import (
     ALICE,
     Gate,
@@ -43,10 +43,10 @@ class Held(SqlStorage):
     held: Gate | None = None
 
     @override
-    async def release_lease(self, scope: Scope, key: str, holder: str) -> None:
+    async def release_lease(self, scope: Scope, key: str, holder: str, *, reader: Reader) -> None:
         if self.held is not None:
             await self.held.wait()
-        await super().release_lease(scope, key, holder)
+        await super().release_lease(scope, key, holder, reader=reader)
 
 
 @pytest.fixture

@@ -43,7 +43,7 @@ ALICE = UserActor(id="alice", name="Alice")
 @contextmanager
 def an_older_release() -> Iterator[None]:
     """Write as the release before did, which kept no rows of what was said."""
-    with patch("artifactr.sql.storage.said_rows", return_value=[]):
+    with patch("artifactr.sql.storage._said_rows", return_value=[]):
         yield
 
 
@@ -53,14 +53,9 @@ async def database(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncItera
         yield database
 
 
-async def _upgraded_to(engine: AsyncEngine, revision: str) -> None:
-    async with engine.begin() as connection:
-        await connection.run_sync(lambda c: command.upgrade(_alembic_config(c), revision))
-
-
 async def _written_before(engine: AsyncEngine, *, messages: int = 3) -> tuple[Workspace, str]:
     """A chat as the release before left it: messages, a notice, results, and one search's."""
-    await _upgraded_to(engine, "0007")
+    await migrate(engine)
     with an_older_release():
         ws = await Workspaces(SqlStorage(engine)).open("t", "w", actor=ALICE)
         thread = (await ws.create_thread("Launch")).id
@@ -93,6 +88,8 @@ async def _written_before(engine: AsyncEngine, *, messages: int = 3) -> tuple[Wo
         )
         for number in range(messages):
             await ws.post_message(thread, f"filler {number}")
+    async with engine.begin() as connection:  # the schema it left
+        await connection.run_sync(lambda c: command.downgrade(_alembic_config(c), "0007"))
     return ws, thread
 
 

@@ -230,7 +230,7 @@ def test_stackrs_text_that_differs_is_rewritten_everywhere(made: Any) -> None:
     assert "run make env" not in text
     assert "STACKR_DB_ADMIN_PASSWORD" not in text
     assert "${STACKR_DB_HOST:-postgres}" in text
-    assert "PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD:?run setup}" in text
+    assert f"PGPASSWORD: ${{POSTGRES_ADMIN_PASSWORD:?{published.NOT_SET_UP}}}" in text
 
 
 def test_every_setting_the_file_requires_is_one_the_env_example_makes_or_names(made: Any) -> None:

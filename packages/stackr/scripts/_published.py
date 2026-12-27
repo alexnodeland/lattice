@@ -155,6 +155,14 @@ TRACKER_NETWORKS = ("vikunja", "plane")
 """A task tracker's own `default` network is a network of its own here, named for it: Plane's
 proxy finds its web, API and admin servers by aliases that no other service may share."""
 
+NOT_SET_UP = "run setup from the lattice image, as the install guide shows"
+"""What a setting the file needs says when `setup` hasn't made it: Compose reads every `${X:?}` of
+the file, `docker compose run setup` too, so the way out is the image's own `setup`, with `docker
+run`, which doesn't."""
+
+COMPOSE_HEADER = "# lattice's Compose file, written by `setup`"
+"""How the file `setup` writes begins, which tells it from one that someone else wrote."""
+
 REWRITES: tuple[tuple[str, str, str], ...] = (
     (
         r"\$\{STACKR_DB_HOST:-supabase_db_stackr-supabase\}",
@@ -164,13 +172,13 @@ REWRITES: tuple[tuple[str, str, str], ...] = (
     ),
     (
         r"\$\{STACKR_DB_ADMIN_PASSWORD:-postgres\}",
-        "${POSTGRES_ADMIN_PASSWORD:?run setup}",
+        "${POSTGRES_ADMIN_PASSWORD:?" + NOT_SET_UP + "}",
         "`make up` copies POSTGRES_ADMIN_PASSWORD into STACKR_DB_ADMIN_PASSWORD; "
         "Compose can name it directly.",
     ),
     (
         r"run make env",
-        "run setup",
+        NOT_SET_UP,
         "The command that makes the secrets is `setup`.",
     ),
 )
@@ -213,6 +221,18 @@ COMPARED = (
 """What the drift test holds the published file and stackr's own to, service by service."""
 
 DIFFERENCES: dict[tuple[str, str], str] = {
+    **{
+        ("app", key): "the published file holds the application to APP_LIMITS (ADR-0056)"
+        for key in (
+            "read_only",
+            "tmpfs",
+            "cap_drop",
+            "security_opt",
+            "pids_limit",
+            "mem_limit",
+            "memswap_limit",
+        )
+    },
     ("grafana", "image"): (
         "stackr builds Grafana with its ClickHouse plugin on each machine (`build:`, tagged "
         "`stackr-grafana:local`); the published file pulls the image the release publishes "
@@ -308,7 +328,7 @@ class Published:
     def render(self) -> str:
         """The `compose.yaml` text."""
         header = (
-            "# lattice's Compose file, written by `setup` from stackr's own files: every service\n"
+            f"{COMPOSE_HEADER} from stackr's own files: every service\n"
             "# pinned as stackr pins it, each part behind its profile (COMPOSE_PROFILES in .env).\n"
             "# Don't edit it: `setup` writes it again on every update. Your changes belong in\n"
             "# compose.override.yaml, which setup never touches.\n\n"
@@ -529,6 +549,25 @@ SERVICE_LIMITS: dict[str, Any] = {
 """What each added service is held to: nothing to write to, no capability, no new privilege."""
 
 
+APP_LIMITS: dict[str, Any] = {
+    "read_only": True,
+    "tmpfs": ["/tmp:size=64m,mode=1777"],
+    "cap_drop": ["ALL"],
+    "security_opt": ["no-new-privileges:true"],
+    "pids_limit": 256,
+    "mem_limit": "768m",
+    "memswap_limit": "768m",
+}
+"""What the application is held to, which it serves requests under: a root file system it can't
+write (its `/tmp` is memory), no capability, no new privilege, and a bound on processes and
+memory. The measured memory of a turn is in ADR-0056."""
+
+
+APP_ENVIRONMENT = {"OTEL_SDK_DISABLED": "${STACKR_APP_OTEL_DISABLED:-true}"}
+"""Telemetry is the application's own only with monitoring on (`setup` writes the setting): with
+nothing to receive it, the SDK would retry on every stop, and the stop would end in a kill."""
+
+
 def added_services(image: str, app: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The services that are the published file's own, each running lattice's image.
 
@@ -549,11 +588,14 @@ def added_services(image: str, app: dict[str, Any]) -> dict[str, dict[str, Any]]
             **SERVICE_LIMITS,
             "entrypoint": ["provision"],
             "environment": {
-                "LITELLM_MASTER_KEY": "${LITELLM_MASTER_KEY:?run setup}",
-                "LITELLM_API_KEY": "${LATTICE_GATEWAY_KEY:?run setup}",
-                "PORTAL_LITELLM_KEY": "${LATTICE_PORTAL_KEY:?run setup}",
-                "DATABASE_URL": "${STACK_DATABASE_URL:?run setup}",
-                "DATABASE_ADMIN_URL": "${STACK_DATABASE_ADMIN_URL:?run setup}",
+                "LITELLM_MASTER_KEY": "${LITELLM_MASTER_KEY:?" + NOT_SET_UP + "}",
+                "LITELLM_API_KEY": "${LATTICE_GATEWAY_KEY:?" + NOT_SET_UP + "}",
+                "PORTAL_LITELLM_KEY": "${LATTICE_PORTAL_KEY:?" + NOT_SET_UP + "}",
+                "DATABASE_URL": "${STACK_DATABASE_URL:?" + NOT_SET_UP + "}",
+                # The superuser's, which no other service of lattice's is given.
+                "DATABASE_ADMIN_URL": "${STACK_DATABASE_SUPERUSER_URL:?" + NOT_SET_UP + "}",
+                "DATABASE_OWNER_URL": "${STACK_DATABASE_ADMIN_URL:?" + NOT_SET_UP + "}",
+                "PROVISION_TENANT": "${LATTICE_TENANT:-home}",
                 "LITELLM_BASE_URL": "http://litellm:4000",
                 "PROVISION_BUDGET": "${LATTICE_BUDGET:-}",
             },
@@ -569,7 +611,7 @@ def added_services(image: str, app: dict[str, Any]) -> dict[str, dict[str, Any]]
             "profiles": ["setup"],
             **SERVICE_LIMITS,
             "entrypoint": ["setup"],
-            "user": "${SETUP_USER:?run setup}",
+            "user": "${SETUP_USER:?" + NOT_SET_UP + "}",
             "network_mode": "none",
             "volumes": ["./:/setup"],
         },
@@ -579,6 +621,7 @@ def added_services(image: str, app: dict[str, Any]) -> dict[str, dict[str, Any]]
             **SERVICE_LIMITS,
             "entrypoint": ["lattice-admin"],
             "env_file": app["env_file"],
+            "environment": {"DEFAULT_TENANT": "${LATTICE_TENANT:-home}"},
             "networks": ["default"],
         },
     }
@@ -592,6 +635,8 @@ def generate(stackr: Path = ROOT) -> Published:
     image = lattice_image(version)
     found = sources(stackr)
     services = {source.name: _service(source, copies, grafana, image) for source in found}
+    services["app"] |= APP_LIMITS
+    services["app"]["environment"] = {**services["app"]["environment"], **APP_ENVIRONMENT}
     services |= added_services(image, services["app"])
     stack = _load(stackr / "compose.yaml")
     definitions: dict[str, Any] = {

@@ -43,11 +43,17 @@ def database(
     *,
     local: bool = True,
     password: str | None = None,
+    owner_password: str | None = None,
 ) -> dict[str, str]:
     """The database's URLs, by the stack's adapter: as the app profile reaches it, and on the
     postgres adapter as this machine does too, for the local commands (`make first-run`).
 
-    The role's password is PASSWORD, or the one CURRENT (its URL) has, or a new one."""
+    The role's password is PASSWORD, or the one CURRENT (its URL) has, or a new one.
+
+    With OWNER_PASSWORD (on the postgres adapter) the application is given a database of its own,
+    `<name>`, and a role that owns its tables and is no superuser (`<name>_owner`), as its
+    `STACK_DATABASE_ADMIN_URL`; the superuser's URL is `STACK_DATABASE_SUPERUSER_URL`, for the
+    one that makes them (`provision`) and no one else."""
     host, admin = ("postgres", stack["POSTGRES_ADMIN_PASSWORD"]) if postgres else SUPABASE_DB
     host = os.environ.get("STACKR_DB_HOST") or host
     admin = quote(os.environ.get("STACKR_DB_ADMIN_PASSWORD") or admin, safe="")
@@ -56,6 +62,17 @@ def database(
         "STACK_DATABASE_URL": f"postgresql+asyncpg://{role}:{password}@{host}:5432/postgres",
         "STACK_DATABASE_ADMIN_URL": f"postgresql+asyncpg://postgres:{admin}@{host}:5432/postgres",
     }
+    if postgres and owner_password:
+        name = role.removesuffix("_app")
+        urls = {
+            "STACK_DATABASE_URL": f"postgresql+asyncpg://{role}:{password}@{host}:5432/{name}",
+            "STACK_DATABASE_ADMIN_URL": (
+                f"postgresql+asyncpg://{name}_owner:{owner_password}@{host}:5432/{name}"
+            ),
+            "STACK_DATABASE_SUPERUSER_URL": (
+                f"postgresql+asyncpg://postgres:{admin}@{host}:5432/postgres"
+            ),
+        }
     if postgres and local:
         here = f"{published_host(dict(stack))}:{stack['POSTGRES_PORT']}"
         urls |= {
@@ -72,6 +89,7 @@ def values_of(
     flags: Flags,
     *,
     password: str | None = None,
+    owner_password: str | None = None,
 ) -> dict[str, str]:
     """What an application called NAME reads from the stack, by its adapter and what is on.
 
@@ -89,6 +107,7 @@ def values_of(
             current.get("STACK_DATABASE_URL", ""),
             local=flags.local,
             password=password,
+            owner_password=owner_password,
         ),
     }
     if flags.langfuse_project:

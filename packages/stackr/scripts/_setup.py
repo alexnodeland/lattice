@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from _env import LINE, ROOT, read_env
-from _published import APPS, PARTS, Part, Published, generate, required, write
+from _published import APPS, COMPOSE_HEADER, PARTS, Part, Published, generate, required, write
 from _setup_env import Resolved, resolve, write_private
 from _wiring import Flags, values_of
 
@@ -23,28 +23,41 @@ APPLICATION = "lattice"
 
 ENV_BLOCK = """
 # --- set by `setup`: the parts that are on, and what follows from them ---------
+# `setup` writes this file again on every run: values you set are kept, comments you add are not.
 # `setup add` and `setup remove` write these (STACKR_DATABASE is above). Don't edit them.
 COMPOSE_PROFILES=
 STACKR_TRACES_EXPORTERS=
 STACKR_GATEWAY_TELEMETRY=
 # Who ran `setup`: the `setup` service of compose.yaml runs as them, so its files stay theirs.
 SETUP_USER=
-# The image lattice, `provision` and `setup` run as, when it isn't this release's (a local build).
+# The image lattice, `provision` and `setup` run as, when it isn't this release's (a local build):
+# `setup` writes the name of the image it runs in, or nothing, which is this release's.
 LATTICE_IMAGE=
+STACKR_APP_OTEL_DISABLED=true
 
 # --- lattice's own keys, made by `setup` -----------------------------------------
 # The password of the database role it works as, and its key and the portal's on the model
 # gateway, which `provision` registers there. The gateway's master key stays with the gateway.
 LATTICE_DB_PASSWORD=generate:hex
+# The role that owns lattice's tables, in a database of its own: no superuser, and no other
+# database's. `provision` makes it with the PostgreSQL superuser's URL, which only it is given.
+LATTICE_OWNER_PASSWORD=generate:hex
 LATTICE_GATEWAY_KEY=generate:token:sk-
 LATTICE_PORTAL_KEY=generate:token:sk-
+# The key that hashes a person's id in lattice's product analytics: it must never change once
+# there are events, since a person's old events couldn't be found, or deleted, by another.
+LATTICE_ANALYTICS_KEY=generate:hex
 # What lattice may spend on models, in US dollars for 30 days, as the gateway counts it. Empty is
 # no limit. `provision` applies a change on the next `docker compose up`.
 LATTICE_BUDGET=
+# The tenant `docker compose run admin first-run` makes, and `provision` makes the gateway's team
+# for: one name for both.
+LATTICE_TENANT=home
 # What lattice reads from the stack, which Compose fills `app/stackr.env` from: made from the
 # settings above and the parts that are on.
 STACK_DATABASE_URL=
 STACK_DATABASE_ADMIN_URL=
+STACK_DATABASE_SUPERUSER_URL=
 STACK_AUTH_JWKS_URL=
 STACK_AUTH_ADMIN_URL=
 """
@@ -54,13 +67,17 @@ APP_ENV = "app.env"
 """lattice's own settings, beside `.env`: what it reads from the stack, and its keys, and nothing
 else of the stack's secrets."""
 
-KEYS = {"LITELLM_API_KEY": "LATTICE_GATEWAY_KEY", "PORTAL_LITELLM_KEY": "LATTICE_PORTAL_KEY"}
+KEYS = {
+    "LITELLM_API_KEY": "LATTICE_GATEWAY_KEY",
+    "PORTAL_LITELLM_KEY": "LATTICE_PORTAL_KEY",
+    "PORTAL_ANALYTICS_KEY": "LATTICE_ANALYTICS_KEY",
+}
 """Each key the application reads, and the setting of `.env` that holds the value `setup` made."""
 
 APP_SETTINGS_HEADER = """\
 # lattice's own settings, written by `setup`: what it reads from the stack, and its keys. Setting
-# these again is `setup`'s: it keeps any line it doesn't write, such as your own. Compose reads this
-# file for the application and `admin`, and no other service.
+# these again is `setup`'s: it keeps any line it doesn't write, such as your own, but not comments
+# you add. Compose reads this file for the application and `admin`, and no other service.
 """
 
 EXPORTERS = ("otlp_grpc/tempo", "otlp_http/langfuse")
@@ -137,11 +154,14 @@ def follows_from(profiles: list[str]) -> dict[str, str]:
         "STACKR_TRACES_EXPORTERS": f"[{', '.join(exporters)}]",
         "STACKR_GATEWAY_TELEMETRY": "true" if "monitoring" in profiles else "false",
         "SETUP_USER": f"{os.getuid()}:{os.getgid()}",
+        # The image `setup` runs in says what it is (a local build names itself), so a folder it
+        # writes starts that image; one that doesn't, a release's, empties it, so that an
+        # upgrade starts the release's and not the local build the folder was first made with.
+        "LATTICE_IMAGE": os.environ.get("LATTICE_IMAGE", ""),
+        # The application's own telemetry has nowhere to go without monitoring: off, so that it
+        # doesn't wait for a collector that isn't there as it stops.
+        "STACKR_APP_OTEL_DISABLED": "false" if "monitoring" in profiles else "true",
     }
-    if os.environ.get("LATTICE_IMAGE"):
-        # The image `setup` runs in says what it is (the build names it), so a folder it writes
-        # starts that image and no other.
-        follows["LATTICE_IMAGE"] = os.environ["LATTICE_IMAGE"]
     return follows
 
 
@@ -158,8 +178,30 @@ def wiring(stack: dict[str, str], current: dict[str, str], profiles: list[str]) 
         langfuse_project="model-traces" in profiles,
         local=False,
     )
-    return values_of(APPLICATION, current, stack, flags, password=stack["LATTICE_DB_PASSWORD"]) | {
-        name: stack[setting] for name, setting in KEYS.items()
+    return (
+        values_of(
+            APPLICATION,
+            current,
+            stack,
+            flags,
+            password=stack["LATTICE_DB_PASSWORD"],
+            owner_password=stack["LATTICE_OWNER_PASSWORD"],
+        )
+        | {name: stack[setting] for name, setting in KEYS.items()}
+        | origins(stack)
+    )
+
+
+def origins(stack: dict[str, str]) -> dict[str, str]:
+    """The portal's own origin and the one mini apps run on, which must agree with the ports the
+    application is published on (`APP_PORT`, and `APPS_PORT`); `PORTAL_URL` and `PORTAL_APPS_URL`
+    in `.env`, where a person serves it elsewhere, say otherwise."""
+    host = stack.get("APP_BIND") or "127.0.0.1"
+    port = int(stack.get("APP_PORT") or 8800)
+    apps = int(stack.get("APPS_PORT") or port + 1)
+    return {
+        "PORTAL_URL": stack.get("PORTAL_URL") or f"http://{host}:{port}",
+        "PORTAL_APPS_URL": stack.get("PORTAL_APPS_URL") or f"http://{host}:{apps}",
     }
 
 
@@ -210,9 +252,29 @@ def write_envs(folder: Path, stackr: Path, profiles: list[str]) -> Resolved:
     return result
 
 
+def not_ours(folder: Path) -> list[str]:
+    """What is in the folder that `setup` didn't write, which it would overwrite or merge into."""
+    found: list[str] = []
+    compose = folder / "compose.yaml"
+    if compose.is_file() and not compose.read_text().startswith(COMPOSE_HEADER):
+        found.append("compose.yaml")
+    env = folder / ".env"
+    if env.is_file() and env.read_text().strip() and "LATTICE_DB_PASSWORD" not in read_env(env):
+        found.append(".env")
+    return found
+
+
 def write_all(folder: Path, stackr: Path = ROOT) -> Report:
     """Write `compose.yaml` and `config/` again, and make `.env`, keeping what it has."""
     report = Report()
+    foreign = not_ours(folder)
+    if foreign:
+        raise SetupError(
+            f"{' and '.join(foreign)} in {folder} {'is' if len(foreign) == 1 else 'are'} not"
+            " what setup wrote, and it won't overwrite or merge into them: run it in an empty"
+            " folder, or move them away first. Your own changes to the file belong in"
+            " compose.override.yaml, which setup never touches"
+        )
     profiles = profiles_on(read_env(folder / ".env"))
     write(generate(stackr), folder)
     created = not (folder / ".env").exists()

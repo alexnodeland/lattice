@@ -99,6 +99,31 @@ def test_the_local_commands_get_the_addresses_of_this_machine_too() -> None:
     assert "PORTAL_SUPABASE_URL" not in values, "the application's own .env has it"
 
 
+def test_the_application_has_a_database_and_an_owner_of_its_own_and_the_superuser_is_apart() -> (
+    None
+):
+    values = _wiring.values_of(
+        "lattice",
+        {},
+        STACK,
+        _wiring.Flags(local=False),
+        password="role-pw",
+        owner_password="own-pw",
+    )
+    assert (
+        values["STACK_DATABASE_URL"]
+        == "postgresql+asyncpg://lattice_app:role-pw@postgres:5432/lattice"
+    )
+    assert (
+        values["STACK_DATABASE_ADMIN_URL"]
+        == "postgresql+asyncpg://lattice_owner:own-pw@postgres:5432/lattice"
+    )
+    assert (
+        values["STACK_DATABASE_SUPERUSER_URL"]
+        == "postgresql+asyncpg://postgres:admin-pw@postgres:5432/postgres"
+    )
+
+
 def test_the_role_keeps_its_password_unless_one_is_given() -> None:
     kept = {"STACK_DATABASE_URL": "postgresql+asyncpg://lattice_app:kept@postgres:5432/postgres"}
     assert (
@@ -146,6 +171,8 @@ class FakeGateway:
 
     def __init__(self) -> None:
         self.keys: dict[str, str] = {}
+        self.meta: dict[str, dict[str, Any]] = {}
+        self.archive: list[tuple[str, str, dict[str, Any]]] = []
         self.teams: set[str] = set()
         self.users: set[str] = set()
         self.calls: list[tuple[str, str]] = []
@@ -156,12 +183,18 @@ class FakeGateway:
     def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
         self.calls.append((method, path))
         if path.startswith("/key/info"):
-            key = path.split("key=", 1)[1]
-            if key not in {
-                hashlib.sha256(value.encode()).hexdigest() for value in self.keys.values()
-            }:
-                raise refused(404, "no such key")
-            return {"key": key}
+            wanted = path.split("key=", 1)[1]
+            for alias, value in self.keys.items():
+                if hashlib.sha256(value.encode()).hexdigest() == wanted:
+                    return {"key": wanted, "info": {**self.meta[alias], "status": "active"}}
+            for alias, value, meta in self.archive:
+                if hashlib.sha256(value.encode()).hexdigest() == wanted:
+                    # As LiteLLM 1.108.35 does: 200, from its archive of deleted keys.
+                    return {
+                        "key": wanted,
+                        "info": {**meta, "key_alias": alias, "status": "deleted"},
+                    }
+            raise refused(404, "no such key")
         if path.startswith("/team/info"):
             if path.split("=", 1)[1] not in self.teams:
                 raise refused(404, "no such team")
@@ -187,21 +220,27 @@ class FakeGateway:
         assert body is not None
         if path == "/key/delete":
             for alias in body["key_aliases"]:
-                self.keys.pop(alias, None)
+                if alias in self.keys:
+                    self.archive.append((alias, self.keys.pop(alias), self.meta.pop(alias)))
             return {}
         if body["key_alias"] in self.keys:
             raise refused(400, f"Key with alias '{body['key_alias']}' already exists.")
         key = body.get("key", "sk-made-by-the-proxy")
         self.keys[body["key_alias"]] = key
+        self.meta[body["key_alias"]] = {
+            "key_alias": body["key_alias"],
+            "team_id": body.get("team_id"),
+            "user_id": body.get("user_id"),
+        }
         return {"key": key}
 
 
 def test_a_prepared_key_is_registered_at_its_own_value_and_once() -> None:
     gateway = FakeGateway()
     said: list[str] = []
-    tenant = _gateway.Tenant("lattice")
+    tenant = _gateway.Tenant("home")
     assert _gateway.create_tenant(gateway, tenant, said.append, key="sk-prepared") == "sk-prepared"
-    assert gateway.keys == {"lattice-default": "sk-prepared"}
+    assert gateway.keys == {"home-default": "sk-prepared"}
     # Again: the proxy knows it, and nothing is asked of it but that.
     gateway.calls.clear()
     assert _gateway.create_tenant(gateway, tenant, said.append, key="sk-prepared") is None
@@ -212,20 +251,56 @@ def test_a_prepared_key_is_registered_at_its_own_value_and_once() -> None:
 def test_no_key_is_in_an_address_the_gateway_logs() -> None:
     gateway = FakeGateway()
     for _ in range(2):
-        _gateway.create_tenant(
-            gateway, _gateway.Tenant("lattice"), lambda _: None, key="sk-prepared"
-        )
+        _gateway.create_tenant(gateway, _gateway.Tenant("home"), lambda _: None, key="sk-prepared")
         _gateway.provision(gateway, lambda _: None, key="sk-portal")
     assert gateway.calls
     assert not [path for _, path in gateway.calls if "sk-" in path or "prepared" in path]
 
 
+def test_a_key_the_gateway_deleted_is_made_again_at_the_same_value() -> None:
+    gateway = FakeGateway()
+    tenant = _gateway.Tenant("home")
+    _gateway.create_tenant(gateway, tenant, lambda _: None, key="sk-prepared")
+    _gateway.provision(gateway, lambda _: None, key="sk-portal")
+    gateway.call("POST", "/key/delete", {"key_aliases": ["home-default", "portal-spend-read"]})
+    status = gateway.call("GET", "/key/info?key=" + hashlib.sha256(b"sk-prepared").hexdigest())
+    assert status["info"]["status"] == "deleted", "the fake answers as the real gateway does: 200"
+    assert (
+        _gateway.create_tenant(gateway, tenant, lambda _: None, key="sk-prepared") == "sk-prepared"
+    )
+    assert _gateway.provision(gateway, lambda _: None, key="sk-portal") == "sk-portal"
+    assert gateway.keys == {"home-default": "sk-prepared", "portal-spend-read": "sk-portal"}
+
+
+def test_a_live_key_under_another_alias_team_or_user_is_not_the_one_wanted() -> None:
+    gateway = FakeGateway()
+    value = "sk-somewhere"
+    gateway.keys["other"] = value
+    gateway.meta["other"] = {"key_alias": "other", "team_id": "tenant-other", "user_id": "someone"}
+    for alias, team, user in (
+        ("home-default", None, None),
+        ("other", "tenant-home", None),
+        ("other", None, "portalr"),
+    ):
+        assert not _gateway.registered(gateway, value, alias=alias, team=team, user=user)
+    assert _gateway.registered(gateway, value, alias="other", team="tenant-other", user="someone")
+    assert not _gateway.registered(FakeAnswer(), value, alias="other", team=None, user=None)
+
+
+class FakeAnswer(FakeGateway):
+    """A proxy that answers 200 with something that is not a key's information."""
+
+    def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        return ["not", "a", "key"]
+
+
 def test_a_key_under_the_alias_at_another_value_is_replaced_by_the_prepared_one() -> None:
     gateway = FakeGateway()
-    gateway.teams.add("tenant-lattice")
-    gateway.keys["lattice-default"] = "sk-old"
-    _gateway.create_tenant(gateway, _gateway.Tenant("lattice"), lambda _: None, key="sk-prepared")
-    assert gateway.keys == {"lattice-default": "sk-prepared"}
+    gateway.teams.add("tenant-home")
+    gateway.keys["home-default"] = "sk-old"
+    gateway.meta["home-default"] = {"key_alias": "home-default", "team_id": "tenant-home"}
+    _gateway.create_tenant(gateway, _gateway.Tenant("home"), lambda _: None, key="sk-prepared")
+    assert gateway.keys == {"home-default": "sk-prepared"}
 
 
 def test_the_gateway_failing_to_say_whether_it_knows_a_key_stops_it() -> None:
@@ -236,7 +311,7 @@ def test_the_gateway_failing_to_say_whether_it_knows_a_key_stops_it() -> None:
             return super().call(method, path, body)
 
     with pytest.raises(SystemExit, match="reading a key: unwell"):
-        _gateway.registered(Unwell(), "sk-x")
+        _gateway.registered(Unwell(), "sk-x", alias="a", team=None, user=None)
 
 
 def test_replacing_an_alias_that_cannot_be_deleted_stops_it() -> None:
@@ -246,8 +321,8 @@ def test_replacing_an_alias_that_cannot_be_deleted_stops_it() -> None:
                 raise refused(500, "stuck")
             return super().call(method, path, body)
 
-    with pytest.raises(SystemExit, match="replacing key lattice-default: stuck"):
-        _gateway.create_tenant(Stuck(), _gateway.Tenant("lattice"), lambda _: None, key="sk-p")
+    with pytest.raises(SystemExit, match="replacing key home-default: stuck"):
+        _gateway.create_tenant(Stuck(), _gateway.Tenant("home"), lambda _: None, key="sk-p")
 
 
 def test_a_key_that_is_not_in_the_proxy_yet_and_whose_alias_is_free_is_made() -> None:
@@ -258,7 +333,7 @@ def test_a_key_that_is_not_in_the_proxy_yet_and_whose_alias_is_free_is_made() ->
             return super().call(method, path, body)
 
     gateway = NoAlias()
-    assert _gateway.create_tenant(gateway, _gateway.Tenant("lattice"), lambda _: None, key="sk-p")
+    assert _gateway.create_tenant(gateway, _gateway.Tenant("home"), lambda _: None, key="sk-p")
 
 
 def test_the_portal_key_is_prepared_the_same_way() -> None:
@@ -267,6 +342,7 @@ def test_the_portal_key_is_prepared_the_same_way() -> None:
     assert gateway.keys == {"portal-spend-read": "sk-portal"}
     assert _gateway.provision(gateway, lambda _: None, key="sk-portal") is None
     gateway.keys["portal-spend-read"] = "sk-other"
+    gateway.meta["portal-spend-read"] = {"key_alias": "portal-spend-read", "user_id": "portalr"}
     assert _gateway.provision(gateway, lambda _: None, key="sk-portal") == "sk-portal"
     assert gateway.keys == {"portal-spend-read": "sk-portal"}
 
@@ -298,8 +374,9 @@ ENV = {
     "LITELLM_MASTER_KEY": "sk-master",
     "LITELLM_API_KEY": "sk-app",
     "PORTAL_LITELLM_KEY": "sk-portal",
-    "DATABASE_URL": "postgresql+asyncpg://lattice_app:pw@postgres:5432/postgres",
+    "DATABASE_URL": "postgresql+asyncpg://lattice_app:pw@postgres:5432/lattice",
     "DATABASE_ADMIN_URL": "postgresql+asyncpg://postgres:admin@postgres:5432/postgres",
+    "DATABASE_OWNER_URL": "postgresql+asyncpg://lattice_owner:owner-pw@postgres:5432/lattice",
     "PATH": os.environ.get("PATH", ""),
 }
 
@@ -309,8 +386,8 @@ def fake_admin(tmp_path: Path, *, fails: bool = False) -> str:
     path = tmp_path / "lattice-admin"
     path.write_text(
         "#!/bin/sh\n"
-        f'env > "{tmp_path}/seen"\n'
-        f'echo "$@" > "{tmp_path}/args"\n'
+        f'env > "{tmp_path}/seen-$1"\n'
+        f'echo "$@" >> "{tmp_path}/args"\n'
         + ('echo "the database refused: InvalidPasswordError" >&2\nexit 1\n' if fails else "")
     )
     path.chmod(0o755)
@@ -322,15 +399,20 @@ def test_provision_makes_the_role_and_registers_both_keys_and_leaves_the_master_
 ) -> None:
     gateway = FakeGateway()
     assert provision.run(ENV, fake_admin(tmp_path), lambda url, key: gateway) == 0
-    assert gateway.keys == {"lattice-default": "sk-app", "portal-spend-read": "sk-portal"}
-    assert (tmp_path / "args").read_text() == "db-roles\n"
-    seen = (tmp_path / "seen").read_text()
-    assert "DATABASE_ADMIN_URL=" in seen
-    assert "sk-master" not in seen
-    assert "sk-app" not in seen
+    assert gateway.keys == {"home-default": "sk-app", "portal-spend-read": "sk-portal"}
+    assert (tmp_path / "args").read_text() == "db-owner\ndb-roles\n"
+    for command in ("db-owner", "db-roles"):
+        seen = (tmp_path / f"seen-{command}").read_text()
+        assert "DATABASE_ADMIN_URL=" in seen
+        assert "sk-master" not in seen
+        assert "sk-app" not in seen
+    # The roles are made in the application's own database, by the superuser as that.
+    assert "DATABASE_ADMIN_URL=postgresql+asyncpg://postgres:admin@postgres:5432/lattice" in seen
+    assert "DATABASE_OWNER_URL=" in (tmp_path / "seen-db-owner").read_text()
+    assert "DATABASE_OWNER_URL" not in seen, "db-roles has no use for the owner's"
     said = capsys.readouterr().out
     assert "sk-" not in said
-    assert "database role is ready" in said
+    assert "owner and the application's role are ready" in said
 
 
 def test_provision_run_again_changes_nothing(tmp_path: Path) -> None:
@@ -364,7 +446,7 @@ def test_a_setting_that_setup_makes_and_is_missing_is_named(missing: str, tmp_pa
 def test_no_lattice_admin_or_a_refusing_database_or_a_bad_tenant_stops_it(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="lattice-admin isn't on the PATH"):
         provision.run(ENV, None, lambda url, key: FakeGateway())
-    with pytest.raises(SystemExit, match="the database role: the database refused"):
+    with pytest.raises(SystemExit, match="db-owner: the database refused"):
         provision.run(ENV, fake_admin(tmp_path, fails=True), lambda url, key: FakeGateway())
     with pytest.raises(SystemExit, match="PROVISION_TENANT must be"):
         provision.run(
@@ -463,10 +545,14 @@ def test_the_image_setup_runs_in_is_the_one_compose_starts(
     path = tmp_path / "lattice"
     assert run(path) == 0
     assert _env.read_env(path / ".env")["LATTICE_IMAGE"] == "lattice:local"
-    # `docker compose run setup` has no such variable, and must not forget it.
-    monkeypatch.delenv("LATTICE_IMAGE")
+    # The image names itself on every run (it is baked in), so `docker compose run setup` of the
+    # same image says the same; an image that doesn't, a release's, empties it, and an upgrade
+    # starts that release and not the build the folder was first made with.
     assert run(path, "add", "vikunja") == 0
     assert _env.read_env(path / ".env")["LATTICE_IMAGE"] == "lattice:local"
+    monkeypatch.delenv("LATTICE_IMAGE")
+    assert run(path) == 0
+    assert _env.read_env(path / ".env")["LATTICE_IMAGE"] == ""
 
 
 def test_a_value_compose_would_read_as_a_variable_is_refused(
@@ -509,7 +595,7 @@ def test_setup_has_a_service_that_runs_it_as_the_one_who_ran_it_and_never_gets_d
     service = _published.generate(STACKR).compose["services"]["setup"]
     assert service["profiles"] == ["setup"]
     assert service["entrypoint"] == ["setup"]
-    assert service["user"] == "${SETUP_USER:?run setup}"
+    assert service["user"] == "${SETUP_USER:?" + _published.NOT_SET_UP + "}"
     assert service["network_mode"] == "none"
     assert service["volumes"] == ["./:/setup"]
     assert service["read_only"] is True
@@ -539,7 +625,7 @@ def test_the_help_of_the_commands_names_what_they_are(tmp_path: Path) -> None:
 
 # --- who gets which secret ------------------------------------------------------------------
 
-SECRET = re.compile(r"KEY|PASSWORD|SECRET|SALT|TOKEN|DATABASE(_ADMIN)?_URL|REDIS_URL|PASS$")
+SECRET = re.compile(r"KEY|PASSWORD|SECRET|SALT|TOKEN|DATABASE(_ADMIN|_OWNER)?_URL|REDIS_URL|PASS$")
 """The names of settings that hold a secret, or a URL with one in it."""
 
 OWN_KEYS = [
@@ -549,6 +635,7 @@ OWN_KEYS = [
     "LANGFUSE_PUBLIC_KEY",
     "LANGFUSE_SECRET_KEY",
     "LITELLM_API_KEY",
+    "PORTAL_ANALYTICS_KEY",
     "PORTAL_LITELLM_KEY",
     "PORTAL_SUPABASE_KEY",
 ]
@@ -559,6 +646,7 @@ SECRETS_OF = {
     "admin": OWN_KEYS,
     "provision": [
         "DATABASE_ADMIN_URL",
+        "DATABASE_OWNER_URL",
         "DATABASE_URL",
         "LITELLM_API_KEY",
         "LITELLM_MASTER_KEY",
@@ -592,6 +680,13 @@ def test_only_these_get_the_gateways_master_key_and_the_databases_owner(folder: 
         "litellm",
         "provision",
     }
+    superuser = {
+        name
+        for name, service in services.items()
+        if "STACK_DATABASE_SUPERUSER_URL" in json.dumps(service)
+    }
+    assert superuser == {"provision"}, "no one else is given the PostgreSQL superuser's URL"
+    assert "SUPERUSER" not in (folder / "config" / "app" / "stackr.env").read_text()
     assert {n for n, names in given.items() if "DATABASE_ADMIN_URL" in names} == {
         "app",
         "admin",
@@ -625,10 +720,10 @@ def test_a_limit_is_made_with_the_team_and_changed_only_when_it_changes(tmp_path
     # Another amount, then none.
     provision.run(ENV | {"PROVISION_BUDGET": "40"}, admin, lambda u, k: gateway)
     assert gateway.updates == [
-        {"team_id": "tenant-lattice", "max_budget": 40.0, "budget_duration": "30d"}
+        {"team_id": "tenant-home", "max_budget": 40.0, "budget_duration": "30d"}
     ]
     provision.run(ENV | {"PROVISION_BUDGET": ""}, admin, lambda u, k: gateway)
-    assert gateway.updates[-1] == {"team_id": "tenant-lattice", "max_budget": None}
+    assert gateway.updates[-1] == {"team_id": "tenant-home", "max_budget": None}
     provision.run(ENV | {"PROVISION_BUDGET": ""}, admin, lambda u, k: gateway)
     assert len(gateway.updates) == 2
 
@@ -699,3 +794,21 @@ def test_every_setting_the_guide_has_a_person_write_is_one_the_written_env_has(
     for name in names:
         assert name in json.dumps(compose), f"{name}: the gateway reads it"
     assert "--network none" in text
+
+
+def test_one_setting_names_the_tenant_the_gateway_team_and_first_run_make(folder: Path) -> None:
+    services = yaml.safe_load((folder / "compose.yaml").read_text())["services"]
+    assert services["provision"]["environment"]["PROVISION_TENANT"] == "${LATTICE_TENANT:-home}"
+    assert services["admin"]["environment"]["DEFAULT_TENANT"] == "${LATTICE_TENANT:-home}"
+    assert _env.read_env(folder / ".env")["LATTICE_TENANT"] == "home"
+
+
+def test_the_application_runs_with_the_limits_the_record_says(folder: Path) -> None:
+    app = yaml.safe_load((folder / "compose.yaml").read_text())["services"]["app"]
+    assert app["read_only"] is True
+    assert app["cap_drop"] == ["ALL"]
+    assert app["security_opt"] == ["no-new-privileges:true"]
+    assert app["pids_limit"] == 256
+    assert app["mem_limit"] == app["memswap_limit"]
+    assert any(entry.startswith("/tmp") for entry in app["tmpfs"])
+    assert "privileged" not in app

@@ -60,20 +60,34 @@ def error_message(error: urllib.error.HTTPError) -> str:
             return f"HTTP {error.code}"
 
 
-def registered(gateway: Gateway, key: str) -> bool:
-    """Whether the proxy knows this key, which a key a person prepared is or isn't yet.
+def registered(
+    gateway: Gateway, key: str, *, alias: str, team: str | None, user: str | None
+) -> bool:
+    """Whether the proxy has this key, live, under this alias and for this team or user.
+
+    A key a person prepared is or isn't yet. The proxy answers 200 for a key it deleted too, with
+    the status `deleted`, and for one under another alias or team, which doesn't open what it
+    should: only an active key that is the one wanted counts.
 
     The proxy is asked by the key's SHA-256, which it stores keys by and accepts here, so the key
-    itself is in no address and so in no access log, which the monitoring part collects.
+    itself is in no address, and so in no access log or trace.
     """
     try:
-        gateway.call("GET", f"/key/info?key={hashlib.sha256(key.encode()).hexdigest()}")
+        answer = gateway.call("GET", f"/key/info?key={hashlib.sha256(key.encode()).hexdigest()}")
     except urllib.error.HTTPError as error:
         # An unknown key is a 404 or a 401, by the proxy's version; anything else is the proxy's.
         if error.code in {400, 401, 404}:
             return False
         raise SystemExit(f"{gateway.script}: reading a key: {error_message(error)}") from error
-    return True
+    info = answer.get("info") if isinstance(answer, dict) else None
+    if not isinstance(info, dict):
+        return False
+    return (
+        info.get("status") == "active"
+        and info.get("key_alias") == alias
+        and (team is None or info.get("team_id") == team)
+        and (user is None or info.get("user_id") == user)
+    )
 
 
 TENANT = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
@@ -171,7 +185,7 @@ def create_tenant(
         "metadata": {"tenant": tenant.name},
     }
     if key is not None:
-        if registered(gateway, key):
+        if registered(gateway, key, alias=key_alias, team=team_id, user=None):
             say(f"{script}: key {key_alias} is registered already")
             return None
         # The alias may be a key of another value: the prepared one is the one that counts.
@@ -225,7 +239,7 @@ def provision(
             raise SystemExit(f"create-portal-key: creating user {USER}: {message}") from creating
         say(f"create-portal-key: created user {USER}, the proxy's view-only admin")
     if key is not None:
-        if registered(gateway, key):
+        if registered(gateway, key, alias=KEY_ALIAS, team=None, user=USER):
             say(f"create-portal-key: key {KEY_ALIAS} is registered already")
             return None
         rotate = True

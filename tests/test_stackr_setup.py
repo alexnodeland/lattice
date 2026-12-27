@@ -88,7 +88,7 @@ def test_setup_again_keeps_every_secret_and_writes_the_file_anew(
     folder: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     before = (folder / ".env").read_text()
-    (folder / "compose.yaml").write_text("edited\n")
+    (folder / "compose.yaml").write_text(_published.COMPOSE_HEADER + "\nedited: true\n")
     assert run(folder) == 0
     assert (folder / ".env").read_text() == before
     assert (folder / "compose.yaml").read_text() == _published.generate(STACKR).render()
@@ -517,3 +517,110 @@ def test_every_crafting_app_the_template_pins_is_in_a_part_or_is_one() -> None:
     parts = {part.name for part in _published.PARTS}
     assert set(crafts) <= set(_published.APPS) | parts
     assert set(_published.APPS.values()) <= parts
+
+
+# --- a folder that holds someone else's files, and a user who isn't its owner ------------------
+
+
+@pytest.mark.parametrize("name", ["compose.yaml", ".env"])
+def test_setup_will_not_overwrite_or_merge_into_a_project_it_did_not_write(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    path = tmp_path / "other"
+    path.mkdir()
+    (path / name).write_text("services:\n  web: {}\n" if name == "compose.yaml" else "KEY=1\n")
+    before = (path / name).read_text()
+    assert run(path) == 2
+    error = capsys.readouterr().err
+    assert f"{name} in {path} is not what setup wrote" in error
+    assert "run it in an empty folder, or move them away" in error
+    assert (path / name).read_text() == before
+    assert not (path / "config").exists()
+
+
+def test_setup_names_both_files_when_neither_is_its_own(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "compose.yaml").write_text("services: {}\n")
+    (tmp_path / ".env").write_text("A=1\n")
+    assert run(tmp_path) == 2
+    assert "compose.yaml and .env in" in capsys.readouterr().err.replace("are not", "is not")
+
+
+def test_setup_runs_again_over_what_it_wrote_and_over_an_empty_env(folder: Path) -> None:
+    assert run(folder) == 0
+    (folder / ".env").write_text("")
+    (folder / ".env").chmod(0o600)
+    assert run(folder) == 0
+
+
+def test_a_folder_that_is_another_users_ends_in_one_line_that_says_which_user(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def refuse(*_: object, **__: object) -> None:
+        raise PermissionError(13, "Permission denied", str(folder / ".env"))
+
+    monkeypatch.setattr(setup, "run", refuse)
+    for args in (["check"], []):
+        assert run(folder, *args) == 2
+    lines = capsys.readouterr().err.strip().splitlines()
+    assert len(lines) == 2
+    assert f"setup: can't use {folder / '.env'}: the files in {folder} belong to" in lines[0]
+    assert f"{folder.stat().st_uid}:{folder.stat().st_gid}" in lines[0]
+    assert '--user "' in lines[0]
+
+
+def test_the_error_names_the_folder_when_the_error_names_no_file(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def refuse(*_: object, **__: object) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(setup, "run", refuse)
+    assert run(folder) == 2
+    assert f"can't use {folder}:" in capsys.readouterr().err
+
+
+# --- what follows from the parts, and what the portal needs -------------------------------------
+
+
+def test_the_application_exports_telemetry_only_with_monitoring_on(folder: Path) -> None:
+    app = yaml.safe_load((folder / "compose.yaml").read_text())["services"]["app"]
+    assert app["environment"]["OTEL_SDK_DISABLED"] == "${STACKR_APP_OTEL_DISABLED:-true}"
+    assert env_of(folder)["STACKR_APP_OTEL_DISABLED"] == "true"
+    assert run(folder, "add", "monitoring") == 0
+    assert env_of(folder)["STACKR_APP_OTEL_DISABLED"] == "false"
+    assert run(folder, "remove", "monitoring") == 0
+    assert env_of(folder)["STACKR_APP_OTEL_DISABLED"] == "true"
+
+
+def test_adding_analytics_makes_the_key_and_the_portal_knows_where_it_is(
+    folder: Path,
+) -> None:
+    assert run(folder, "add", "analytics") == 0
+    own = _env.read_env(folder / "app.env")
+    key = env_of(folder)["LATTICE_ANALYTICS_KEY"]
+    assert len(key) == 64
+    assert own["PORTAL_ANALYTICS_KEY"] == key
+    assert own["PORTAL_ANALYTICS_WRITER_PASSWORD"]
+    assert own["PORTAL_ANALYTICS_PASSWORD"]
+    assert own["PORTAL_URL"] == "http://127.0.0.1:8800"
+    assert own["PORTAL_APPS_URL"] == "http://127.0.0.1:8801"
+    # The key may never change once there are events: another run keeps it.
+    assert run(folder) == 0
+    assert _env.read_env(folder / "app.env")["PORTAL_ANALYTICS_KEY"] == key
+
+
+def test_the_portals_origins_follow_the_published_ports_and_one_set_in_env_stays(
+    folder: Path,
+) -> None:
+    (folder / ".env").write_text((folder / ".env").read_text() + "APP_PORT=9000\n")
+    assert run(folder) == 0
+    own = _env.read_env(folder / "app.env")
+    assert (own["PORTAL_URL"], own["PORTAL_APPS_URL"]) == (
+        "http://127.0.0.1:9000",
+        "http://127.0.0.1:9001",
+    )
+    (folder / ".env").write_text((folder / ".env").read_text() + "PORTAL_URL=https://x.y\n")
+    assert run(folder) == 0
+    assert _env.read_env(folder / "app.env")["PORTAL_URL"] == "https://x.y"

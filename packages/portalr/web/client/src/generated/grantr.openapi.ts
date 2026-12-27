@@ -1189,9 +1189,9 @@ export interface components {
             seq: number;
             tenant: components["schemas"]["TenantId"] | null;
         };
-        AuditEvent: components["schemas"]["TenantCreated"] | components["schemas"]["DeploymentTenantCreated"] | components["schemas"]["TenantDeleted"] | components["schemas"]["MemberAdded"] | components["schemas"]["MemberRemoved"] | components["schemas"]["GroupDefined"] | components["schemas"]["GroupDeleted"] | components["schemas"]["RoleDefined"] | components["schemas"]["RoleDeleted"] | components["schemas"]["Granted"] | components["schemas"]["Revoked"] | components["schemas"]["KeyIssued"] | components["schemas"]["KeyRevoked"] | components["schemas"]["ConnectionMade"] | components["schemas"]["ConnectionToolsetsAdded"] | components["schemas"]["ConnectionRevoked"] | components["schemas"]["Restricted"] | components["schemas"]["Unrestricted"] | components["schemas"]["IntegrationSet"] | components["schemas"]["SettingSet"] | components["schemas"]["PersonSettingSet"] | components["schemas"]["BindingAdded"] | components["schemas"]["BindingRemoved"] | components["schemas"]["ApprovalAsked"] | components["schemas"]["ApprovalAnswered"] | components["schemas"]["ApprovalClosed"] | components["schemas"]["CapabilityCalled"];
+        AuditEvent: components["schemas"]["TenantCreated"] | components["schemas"]["DeploymentTenantCreated"] | components["schemas"]["TenantDeleted"] | components["schemas"]["MemberAdded"] | components["schemas"]["MemberRemoved"] | components["schemas"]["PasswordChanged"] | components["schemas"]["GroupDefined"] | components["schemas"]["GroupDeleted"] | components["schemas"]["RoleDefined"] | components["schemas"]["RoleDeleted"] | components["schemas"]["Granted"] | components["schemas"]["Revoked"] | components["schemas"]["KeyIssued"] | components["schemas"]["KeyRevoked"] | components["schemas"]["ConnectionMade"] | components["schemas"]["ConnectionToolsetsAdded"] | components["schemas"]["ConnectionRevoked"] | components["schemas"]["Restricted"] | components["schemas"]["Unrestricted"] | components["schemas"]["IntegrationSet"] | components["schemas"]["SettingSet"] | components["schemas"]["PersonSettingSet"] | components["schemas"]["BindingAdded"] | components["schemas"]["BindingRemoved"] | components["schemas"]["ApprovalAsked"] | components["schemas"]["ApprovalAnswered"] | components["schemas"]["ApprovalClosed"] | components["schemas"]["CapabilityCalled"];
         /** @enum {string} */
-        AuditType: "tenant_created" | "deployment_tenant_created" | "tenant_deleted" | "member_added" | "member_removed" | "group_defined" | "group_deleted" | "role_defined" | "role_deleted" | "granted" | "revoked" | "key_issued" | "key_revoked" | "connection_made" | "connection_toolsets_added" | "connection_revoked" | "restricted" | "unrestricted" | "integration_set" | "setting_set" | "person_setting_set" | "binding_added" | "binding_removed" | "approval_asked" | "approval_answered" | "approval_closed" | "capability_called";
+        AuditType: "tenant_created" | "deployment_tenant_created" | "tenant_deleted" | "member_added" | "member_removed" | "password_changed" | "group_defined" | "group_deleted" | "role_defined" | "role_deleted" | "granted" | "revoked" | "key_issued" | "key_revoked" | "connection_made" | "connection_toolsets_added" | "connection_revoked" | "restricted" | "unrestricted" | "integration_set" | "setting_set" | "person_setting_set" | "binding_added" | "binding_removed" | "approval_asked" | "approval_answered" | "approval_closed" | "capability_called";
         /**
          * Binding
          * @description Which of a source's events, on one of its connections, reach one workspace of a tenant.
@@ -1894,6 +1894,20 @@ export interface components {
         NewTenant: {
             owner: components["schemas"]["UserId"];
             tenant: components["schemas"]["TenantId"];
+        };
+        /**
+         * PasswordChanged
+         * @description A person's password was changed by the deployment's own tools (ADR-0021).
+         *
+         *     It records that it happened and whose it is, never the password, and is made by no one.
+         */
+        PasswordChanged: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "password_changed";
+            user: components["schemas"]["UserId"];
         };
         /**
          * PersonCaller

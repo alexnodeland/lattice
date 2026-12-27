@@ -71,6 +71,18 @@ class MemberRemoved(BaseModel):
     member: Member
 
 
+class PasswordChanged(BaseModel):
+    """A person's password was changed by the deployment's own tools (ADR-0021).
+
+    It records that it happened and whose it is, never the password, and is made by no one.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["password_changed"] = "password_changed"
+    user: UserId
+
+
 class GroupDefined(BaseModel):
     """A group was created, or its members replaced."""
 
@@ -409,6 +421,7 @@ type AuditEvent = Annotated[
     | TenantDeleted
     | MemberAdded
     | MemberRemoved
+    | PasswordChanged
     | GroupDefined
     | GroupDeleted
     | RoleDefined
@@ -461,6 +474,7 @@ type AuditType = Literal[
     "tenant_deleted",
     "member_added",
     "member_removed",
+    "password_changed",
     "group_defined",
     "group_deleted",
     "role_defined",

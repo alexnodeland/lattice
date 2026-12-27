@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import hmac
+import io
 import json
 import threading
 from collections.abc import Iterator
@@ -19,7 +20,9 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from grantr import Invalid, User
+from grantr import DEPLOYMENT, TENANT, Invalid, Resource, User
+from grantr.core import MemberAdded, PasswordChanged, Revoked
+from grantr.grants import Grants
 from grantr.sql import SqlStorage
 
 import {{ package_name }}.admin as admin
@@ -27,8 +30,10 @@ from {{ package_name }}.access import build_grants
 from {{ package_name }}.admin import (
     Users,
     ask_password,
+    create_owner,
     create_role,
     main,
+    read_password,
     run,
     scram_verifier,
 )
@@ -66,6 +71,7 @@ class Admin(BaseHTTPRequestHandler):
 
     users: list[dict[str, Any]] = USERS
     created: ClassVar[list[dict[str, Any]]] = []
+    changed: ClassVar[list[tuple[str, str]]] = []
 
     def do_GET(self) -> None:
         url = urlparse(self.path)
@@ -92,6 +98,23 @@ class Admin(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(json.dumps(answer).encode())
 
+    def do_PUT(self) -> None:
+        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        assert self.headers["apikey"] == "service"
+        user = self.path.rsplit("/", 1)[1]
+        assert self.path == f"/auth/v1/admin/users/{user}"
+        if user == "u-dave":
+            self.send_response(500)
+            self.end_headers()
+            return
+        short = len(body["password"]) < 6
+        if not short:
+            self.changed.append((user, body["password"]))
+        self.send_response(422 if short else 200)
+        self.end_headers()
+        answer = {"msg": "Password should be at least 6 characters."} if short else {}
+        self.wfile.write(json.dumps(answer).encode())
+
     def log_message(self, format: str, *args: Any) -> None:
         pass
 
@@ -99,6 +122,7 @@ class Admin(BaseHTTPRequestHandler):
 @pytest.fixture
 def issuer(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     monkeypatch.setattr(Admin, "created", [])
+    monkeypatch.setattr(Admin, "changed", [])
     server = ThreadingHTTPServer(("127.0.0.1", 0), Admin)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -116,7 +140,10 @@ def config(tmp_path: Path, issuer: str) -> Settings:
 async def test_a_user_is_found_by_their_email_or_named_by_their_id(issuer: str) -> None:
     users = Users(issuer, "service")
     assert await users.find("ALICE@example.com") == "u-alice"
-    assert await users.find("u-someone") == "u-someone"
+    assert await users.find("u-bob") == "u-bob"
+    assert await Users(None, None).find("u-whoever") == "u-whoever", "nothing to ask: unchecked"
+    with pytest.raises(LookupError, match="no user has the id u-someone: give their email"):
+        await users.find("u-someone")
     with pytest.raises(LookupError, match="no user has the email"):
         await users.find("erin@example.com")
     with pytest.raises(LookupError, match="AUTH_SERVICE_ROLE_KEY"):
@@ -214,6 +241,31 @@ def test_the_password_is_asked_twice(monkeypatch: pytest.MonkeyPatch) -> None:
         ask_password()
 
 
+async def test_the_password_can_come_from_standard_input_and_not_from_an_argument(
+    config: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(admin.sys, "stdin", io.StringIO("from-a-pipe\nignored\n"))
+    done = await run(["first-run", "frank@example.com", "--password-stdin"], config)
+    assert done.startswith("made an account for frank@example.com")
+    assert Admin.created[-1]["password"] == "from-a-pipe"
+    assert "from-a-pipe" not in done
+
+
+def test_reading_the_password_from_standard_input_prints_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(admin.sys, "stdin", io.StringIO("from-a-pipe\n"))
+    assert read_password() == "from-a-pipe"
+    shown = capsys.readouterr()
+    assert (shown.out, shown.err) == ("", ""), "no prompt, no echo: a pipe has no one to ask"
+
+
+def test_no_password_on_standard_input_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(admin.sys, "stdin", io.StringIO(""))
+    with pytest.raises(Invalid, match="no password was given on standard input"):
+        read_password()
+
+
 async def test_the_admin_api_is_asked_where_admin_url_says(config: Settings, issuer: str) -> None:
     auth = replace(config.auth, issuer="https://auth.example.com", admin_url=issuer)
     assert await run(["operator", "alice@example.com"], replace(config, auth=auth)) == (
@@ -289,7 +341,7 @@ async def test_db_roles_creates_the_role_as_the_owner(
 ) -> None:
     created: list[tuple[str, str, str]] = []
     sqlite = f"sqlite+aiosqlite:///{tmp_path / 'app.db'}"
-    monkeypatch.setattr(admin, "create_async_engine", lambda url: create_async_engine(sqlite))
+    monkeypatch.setattr(admin, "create_async_engine", lambda url, **_: create_async_engine(sqlite))
     monkeypatch.setattr(admin, "create_role", lambda _, *arguments: created.append(arguments))
     done = await run(["db-roles"], Settings(database_url=APP, database_admin_url=OWNER))
     assert done == "my_app can connect: start the application to grant it the tables"
@@ -308,7 +360,7 @@ async def test_db_roles_says_what_postgresql_refused(monkeypatch: pytest.MonkeyP
         raise DBAPIError("ALTER ROLE my_app PASSWORD 'SCRAM-SHA-256$...'", None, ValueError("no"))
 
     sqlite = "sqlite+aiosqlite://"
-    monkeypatch.setattr(admin, "create_async_engine", lambda url: create_async_engine(sqlite))
+    monkeypatch.setattr(admin, "create_async_engine", lambda url, **_: create_async_engine(sqlite))
     monkeypatch.setattr(admin, "create_role", refuse)
     with pytest.raises(Invalid, match="PostgreSQL refused the role: ValueError") as refused:
         await run(["db-roles"], Settings(database_url=APP, database_admin_url=OWNER))
@@ -354,7 +406,8 @@ class Recorder:
 def test_the_role_is_created_or_its_password_set(found: bool, verb: str) -> None:
     recorder = Recorder(found=found)
     create_role(cast(Connection, recorder), "my app", "it's secret", "app")
-    statement, search_path = recorder.executed
+    statement, search_path, connect = recorder.executed
+    assert connect == 'GRANT CONNECT ON DATABASE "the app" TO "my app"'
     assert statement.startswith(f'{verb} ROLE "my app" LOGIN PASSWORD \'SCRAM-SHA-256$4096:')
     assert "secret" not in statement, "only the password's verifier is sent"
     assert search_path == 'ALTER ROLE "my app" IN DATABASE "the app" SET search_path TO app'
@@ -365,6 +418,123 @@ def test_a_role_that_row_level_security_doesnt_hold_is_refused() -> None:
     with pytest.raises(Invalid, match="bypasses row-level security"):
         create_role(cast(Connection, recorder), "my app", "secret", "app")
     assert len(recorder.executed) == 1, "a refused role is given no search_path"
+
+
+class OwnerRecorder(Recorder):
+    """A connection that says whether the owner's role and its database exist."""
+
+    def __init__(self, *, role: bool, database: bool, others: str | None = None) -> None:
+        super().__init__()
+        self.answers = iter([1 if role else None, 1 if database else None, others])
+
+    def scalar(self, statement: object, parameters: dict[str, str] | None = None) -> object:
+        assert parameters is not None
+        return next(self.answers)
+
+
+@pytest.mark.parametrize(
+    ("role", "database", "verb", "making"),
+    [
+        (False, False, "CREATE", "CREATE DATABASE"),
+        (True, True, "ALTER", "ALTER DATABASE"),
+    ],
+)
+def test_the_owner_is_no_more_than_the_owner_of_one_database_closed_to_the_rest(
+    role: bool, database: bool, verb: str, making: str
+) -> None:
+    recorder = OwnerRecorder(role=role, database=database, others='auth,"lite llm"')
+    create_owner(
+        cast(Connection, recorder), "my owner", "it's secret", "the app", ("auth", "lite llm")
+    )
+    statement, owning, closing, *others = recorder.executed
+    assert statement.startswith(f'{verb} ROLE "my owner" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE')
+    assert "NOREPLICATION NOBYPASSRLS PASSWORD 'SCRAM-SHA-256$4096:" in statement
+    assert "secret" not in statement, "only the password's verifier is sent"
+    assert owning.startswith(making)
+    assert owning.endswith('"the app" OWNER "my owner"' if not database else 'OWNER TO "my owner"')
+    assert closing == 'REVOKE ALL ON DATABASE "the app" FROM PUBLIC'
+    assert others == [
+        "REVOKE CONNECT ON DATABASE auth FROM PUBLIC",
+        'REVOKE CONNECT ON DATABASE "lite llm" FROM PUBLIC',
+    ]
+
+
+def test_with_no_other_database_named_there_is_nothing_more_to_close() -> None:
+    recorder = OwnerRecorder(role=False, database=False, others="auth")
+    create_owner(cast(Connection, recorder), "my owner", "secret", "the app")
+    assert len(recorder.executed) == 3, "a shared server's other databases are not ours to close"
+
+
+def test_a_database_that_is_named_and_not_there_is_not_closed() -> None:
+    recorder = OwnerRecorder(role=False, database=False, others=None)
+    create_owner(cast(Connection, recorder), "my owner", "secret", "the app", ("auth",))
+    assert len(recorder.executed) == 3
+
+
+SUPER = "postgresql+asyncpg://postgres:postgres@db/postgres"
+OWNS = "postgresql+asyncpg://my_owner:secret@db/lattice"
+
+
+@pytest.mark.parametrize(
+    ("owner", "admin_url"),
+    [
+        (None, SUPER),
+        ("postgresql+asyncpg://db/lattice", SUPER),
+        (OWNS, "sqlite+aiosqlite:///app.db"),
+        ("postgresql+asyncpg://my_owner:secret@db/postgres", SUPER),
+        ("postgresql+asyncpg://postgres:secret@db/lattice", SUPER),
+    ],
+    ids=["unset", "no role", "not postgresql", "the same database", "the same role"],
+)
+async def test_db_owner_needs_a_role_and_a_database_of_its_own(
+    owner: str | None, admin_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DATABASE_OWNER_URL", raising=False)
+    if owner:
+        monkeypatch.setenv("DATABASE_OWNER_URL", owner)
+    with pytest.raises(SystemExit):
+        await run(["db-owner"], Settings(database_url=APP, database_admin_url=admin_url))
+
+
+async def test_db_owner_makes_the_owner_as_the_one_who_may_and_says_what_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made: list[tuple[str, str, str]] = []
+    sqlite = f"sqlite+aiosqlite:///{tmp_path / 'app.db'}"
+    kept: dict[str, Any] = {}
+
+    def engine(url: object, **arguments: Any) -> Any:
+        kept.update(arguments)
+        return create_async_engine(sqlite)
+
+    monkeypatch.setattr(admin, "create_async_engine", engine)
+    monkeypatch.setattr(admin, "create_owner", lambda _, *arguments: made.append(arguments))
+    monkeypatch.setenv("DATABASE_OWNER_URL", OWNS)
+    settings = Settings(database_url=APP, database_admin_url=SUPER)
+    assert await run(["db-owner"], settings) == "my_owner owns lattice, and nothing else"
+    assert made == [("my_owner", "secret", "lattice", ())]
+    made.clear()
+    await run(["db-owner", "--close", "auth", "--close", "litellm"], settings)
+    assert made == [("my_owner", "secret", "lattice", ("auth", "litellm"))]
+    assert kept == {"isolation_level": "AUTOCOMMIT"}, "CREATE DATABASE can't be in a transaction"
+
+    def refuse(*arguments: object) -> None:
+        raise DBAPIError(
+            "CREATE ROLE my_owner PASSWORD 'SCRAM-SHA-256$...'", None, ValueError("no")
+        )
+
+    monkeypatch.setattr(admin, "create_owner", refuse)
+    with pytest.raises(Invalid, match="PostgreSQL refused the owner: ValueError") as refused:
+        await run(["db-owner"], settings)
+    assert "SCRAM" not in str(refused.value)
+
+
+async def test_db_owner_says_when_postgresql_is_not_there(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_OWNER_URL", OWNS)
+    nowhere = "postgresql+asyncpg://postgres:postgres@127.0.0.1:1/postgres"
+    with pytest.raises(Invalid, match="PostgreSQL couldn't be reached") as refused:
+        await run(["db-owner"], Settings(database_url=APP, database_admin_url=nowhere))
+    assert "secret" not in str(refused.value)
 
 
 RFC_7677 = SimpleNamespace(
@@ -411,3 +581,332 @@ def test_main_says_what_the_database_refused(
     with pytest.raises(SystemExit, match="the database refused: ValueError") as exited:
         main()
     assert "secret" not in str(exited.value)
+
+
+def test_main_says_in_a_line_that_the_stack_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def down(arguments: object, settings: object) -> str:
+        raise ConnectionRefusedError(111, "Connect call failed ('172.1.0.2', 5432)")
+
+    monkeypatch.setattr(admin, "run", down)
+    monkeypatch.setattr("sys.argv", ["admin", "first-run", "a@b.co"])
+    with pytest.raises(SystemExit, match="can't reach the database or the sign-in service"):
+        main()
+
+
+async def test_an_id_that_is_no_ones_is_no_first_operator_nor_an_account(config: Settings) -> None:
+    for command in (["first-run", "admin"], ["operator", "admin"], ["tenant", "acme", "admin"]):
+        with pytest.raises(Invalid if command[0] == "first-run" else LookupError, match="admin"):
+            await run(command, config, password=never)
+    assert Admin.created == [], "no account named admin was made"
+    # Nothing was made operator for good: a real person still can be.
+    assert (await run(["first-run", "alice@example.com"], config)).count(
+        "is the deployment's operator"
+    )
+
+
+async def test_the_first_run_makes_the_tenant_the_deployment_names(
+    config: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DEFAULT_TENANT", "family")
+    assert "created family, owned by alice@example.com" in await run(
+        ["first-run", "alice@example.com"], config
+    )
+    monkeypatch.delenv("DEFAULT_TENANT")
+    assert "created home, owned by bob@example.com" in await run(
+        ["first-run", "bob@example.com"], config
+    )
+
+
+async def operators(config: Settings) -> list[str]:
+    engine = create_async_engine(str(config.database_url))
+    try:
+        storage = SqlStorage(engine)
+        return sorted(
+            grant.to.id
+            for grant in await storage.granted(None, DEPLOYMENT, role="operator")
+            if isinstance(grant.to, User)
+        )
+    finally:
+        await engine.dispose()
+
+
+async def storage_of(config: Settings) -> tuple[Any, SqlStorage]:
+    engine = create_async_engine(str(config.database_url))
+    return engine, SqlStorage(engine)
+
+
+async def owners_of(config: Settings, tenant: str) -> list[str]:
+    engine, storage = await storage_of(config)
+    try:
+        return sorted(
+            grant.to.id
+            for grant in await storage.granted(tenant, TENANT, role="owner")
+            if isinstance(grant.to, User)
+        )
+    finally:
+        await engine.dispose()
+
+
+async def entries_of(config: Settings, tenant: str | None, by: str) -> list[Any]:
+    engine, storage = await storage_of(config)
+    try:
+        grants = build_grants(storage, name=config.service_name)
+        return list(await grants.audit(tenant, by=User(id=by)))
+    finally:
+        await engine.dispose()
+
+
+async def test_a_mistyped_first_administrator_hands_the_role_and_the_tenant_to_the_right_one(
+    config: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The account the right address has is made, as `first-run` makes one: the mistyped one is
+    kept as a member, and no longer operator nor owner."""
+    assert await run(["first-run", "alice@example.com"], config)
+    monkeypatch.setattr(admin.sys, "stdin", io.StringIO("a-password\n"))
+    done = await run(["replace-operator", "right@example.com", "--password-stdin"], config)
+    assert done.splitlines() == [
+        "made an account for right@example.com",
+        "right@example.com is the deployment's operator, and no one else",
+        "right@example.com owns home and administers its workspaces in place of the operator"
+        " who did; they stay a member",
+    ]
+    assert Admin.created[-1]["email"] == "right@example.com"
+    assert "a-password" not in done
+    assert await operators(config) == ["u-new"]
+    assert await owners_of(config, "home") == ["u-new"]
+    engine, storage = await storage_of(config)
+    try:
+        grants = build_grants(storage, name=config.service_name)
+        assert await grants.workspaces("home", User(id="u-new")) == ["main"]
+        assert await grants.workspaces("home", User(id="u-alice")) == [], "no admin of it now"
+        assert [
+            grant.role
+            for grant in await storage.grants("home", User(id="u-alice"))
+            if grant.to == User(id="u-alice")
+        ] == ["member"], "only a member still"
+    finally:
+        await engine.dispose()
+
+
+async def test_a_replacement_cut_off_before_the_role_moves_is_finished_by_running_it_again(
+    config: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert await run(["first-run", "alice@example.com"], config)
+
+    async def cut_off(self: object, user: str) -> None:
+        raise RuntimeError("cut off")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Grants, "tool_grant_operator", cut_off)
+        with pytest.raises(RuntimeError, match="cut off"):
+            await run(
+                ["replace-operator", "right@example.com"], config, password=lambda: "a-password"
+            )
+    assert await operators(config) == ["u-alice"], "the role is last"
+    assert await owners_of(config, "home") == ["u-new"], "the tenants first"
+    done = await run(
+        ["replace-operator", "right@example.com"], config, password=lambda: "a-password"
+    )
+    assert "right@example.com is the deployment's operator, and no one else" in done
+    assert await operators(config) == ["u-new"]
+    assert await owners_of(config, "home") == ["u-new"]
+
+
+async def test_what_the_tools_change_is_in_the_audit_log_made_by_no_one(config: Settings) -> None:
+    assert await run(["first-run", "alice@example.com"], config)
+    await run(["replace-operator", "bob@example.com"], config)
+    await run(["add-person", "carol@example.com"], config)
+    deployment = await entries_of(config, None, "u-bob")
+    assert [type(entry.event).__name__ for entry in deployment][-2:] == ["Granted", "Revoked"]
+    assert [entry.by for entry in deployment][-2:] == [None, None]
+    tenant = await entries_of(config, "home", "u-bob")
+    by_no_one = [entry.event for entry in tenant if entry.by is None]
+    added = {event.member.id for event in by_no_one if isinstance(event, MemberAdded)}
+    assert {"u-bob", "u-carol"} <= added
+    revoked = [event.grant for event in by_no_one if isinstance(event, Revoked)]
+    assert [(grant.to.id, grant.role) for grant in revoked if isinstance(grant.to, User)] == [
+        ("u-alice", "admin"),
+        ("u-alice", "owner"),
+    ]
+    assert all(entry.by is None for entry in tenant[-4:]), "no account did the last of it"
+    await run(["set-password", "bob@example.com"], config, password=lambda: "a-new-password")
+    deployment = await entries_of(config, None, "u-bob")
+    assert deployment[-1].by is None
+    assert deployment[-1].event == PasswordChanged(user="u-bob")
+    assert "a-new-password" not in deployment[-1].model_dump_json()
+
+
+async def test_replacing_the_operators_when_there_is_none_or_when_the_account_is_one_of_them(
+    config: Settings,
+) -> None:
+    assert (await run(["replace-operator", "alice@example.com"], config)).splitlines() == [
+        "alice@example.com has an account",
+        "alice@example.com is the deployment's operator",
+    ], "none yet: the first"
+    engine, storage = await storage_of(config)
+    try:
+        grants = build_grants(storage, name=config.service_name)
+        await grants.provision_tenant("acme", owner="u-alice")
+        await grants.provision_tenant("other", owner="u-carol")
+        await grants.provision_tenant("third", owner="u-carol")
+        workspace = Resource(kind="workspace", workspace="w1")
+        for person in ("u-alice", "u-bob"):
+            await grants.tool_add_member("third", User(id=person))
+            await grants.tool_grant("third", "admin", on=workspace, to=User(id=person))
+        await grants.tool_add_member("acme", User(id="u-bob"))
+        await grants.tool_grant("acme", "owner", on=TENANT, to=User(id="u-bob"))
+        await grants.tool_grant_operator("u-bob")
+    finally:
+        await engine.dispose()
+    assert await operators(config) == ["u-alice", "u-bob"]
+    done = await run(["replace-operator", "bob@example.com"], config)
+    assert await operators(config) == ["u-bob"]
+    assert await owners_of(config, "acme") == ["u-bob"], "one who already owned it keeps it alone"
+    assert "bob@example.com owns acme" in done
+    with pytest.raises(Invalid, match="the only operator already"):
+        await run(["replace-operator", "bob@example.com"], config)
+    assert await owners_of(config, "other") == ["u-carol"], "a tenant no operator owned is left"
+    assert "other" not in done
+    assert "bob@example.com administers its workspaces in place of the operator who did" in done
+    assert await owners_of(config, "third") == ["u-carol"], "an admin only is not made an owner"
+
+
+async def make_home(config: Settings) -> None:
+    assert await run(["first-run", "alice@example.com"], config)
+
+
+async def test_a_person_is_added_to_a_tenant_and_a_workspace(config: Settings) -> None:
+    with pytest.raises(Invalid, match="acme has no owner"):
+        await run(["add-person", "bob@example.com", "--tenant", "acme"], config)
+    await make_home(config)
+    added = ["add-person", "bob@example.com"]
+    assert await run(added, config) == (
+        "bob@example.com has an account\n"
+        "bob@example.com is a member of home\n"
+        "bob@example.com is editor of the workspace main"
+    )
+    assert await run(added, config) == (
+        "bob@example.com has an account\n"
+        "bob@example.com is a member of home already\n"
+        "bob@example.com is editor of the workspace main already"
+    )
+    engine, storage = await storage_of(config)
+    try:
+        grants = build_grants(storage, name=config.service_name)
+        assert await grants.workspaces("home", User(id="u-bob")) == ["main"]
+    finally:
+        await engine.dispose()
+
+
+async def test_a_tenants_owner_given_a_smaller_role_is_told_they_still_own_it(
+    config: Settings,
+) -> None:
+    await make_home(config)
+    done = await run(["add-person", "alice@example.com", "--role", "viewer"], config)
+    assert done.splitlines()[-1] == (
+        "alice@example.com still owns home: a role in a workspace doesn't take that away"
+    )
+
+
+async def test_a_new_role_replaces_the_old_one_and_the_output_says_so(config: Settings) -> None:
+    await make_home(config)
+    await run(["add-person", "bob@example.com", "--role", "admin"], config)
+    done = await run(["add-person", "bob@example.com", "--role", "viewer"], config)
+    assert done.splitlines()[-2:] == [
+        "bob@example.com is viewer of the workspace main",
+        "bob@example.com was admin of the workspace main: now viewer only",
+    ]
+    engine, storage = await storage_of(config)
+    try:
+        roles = sorted(
+            grant.role
+            for grant in await storage.grants("home", User(id="u-bob"))
+            if grant.on.kind == "workspace"
+        )
+    finally:
+        await engine.dispose()
+    assert roles == ["viewer"]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "said"),
+    [
+        (["--role", "member"], "member isn't a role of a workspace: admin, "),
+        (["--role", "nonesuch"], "nonesuch isn't a role of a workspace"),
+        (["--workspace", "nowhere"], "home has no workspace nowhere: main"),
+        (["--tenant", "nowhere"], "nowhere has no owner"),
+    ],
+)
+async def test_the_role_the_workspace_and_the_tenant_are_checked_before_anything_is_made(
+    config: Settings, arguments: list[str], said: str
+) -> None:
+    await make_home(config)
+    made = len(Admin.created)
+    with pytest.raises(Invalid, match=said):
+        await run(["add-person", "new@example.com", *arguments], config, password=never)
+    assert len(Admin.created) == made, "no account"
+    engine, storage = await storage_of(config)
+    try:
+        assert not await storage.grants("home", User(id="u-new"))
+    finally:
+        await engine.dispose()
+
+
+async def test_a_person_without_an_account_is_made_one_with_the_password_from_standard_input(
+    config: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await make_home(config)
+    monkeypatch.setattr(admin.sys, "stdin", io.StringIO("a-password\n"))
+    done = await run(
+        ["add-person", "gina@example.com", "--password-stdin", "--role", "viewer"], config
+    )
+    assert done.startswith("made an account for gina@example.com")
+    assert Admin.created[-1]["password"] == "a-password"
+    assert "a-password" not in done
+
+
+async def test_a_person_is_taken_out_of_a_tenant_and_the_last_owner_cannot_be(
+    config: Settings,
+) -> None:
+    await make_home(config)
+    await run(["add-person", "bob@example.com"], config)
+    assert await run(["remove-person", "bob@example.com"], config) == (
+        "bob@example.com is no longer a member of home; their account stays"
+    )
+    engine, storage = await storage_of(config)
+    try:
+        grants = build_grants(storage, name=config.service_name)
+        assert await grants.workspaces("home", User(id="u-bob")) == []
+    finally:
+        await engine.dispose()
+    with pytest.raises(Invalid, match="isn't a member of home: add them with `add-person") as typed:
+        await run(["remove-person", "bob@example.com"], config)
+    assert "u-bob" not in str(typed.value), "the email that was typed, not an id"
+    with pytest.raises(Invalid, match="the deployment's operator: hand the role on first") as no:
+        await run(["remove-person", "alice@example.com"], config)
+    assert "replace-operator" in str(no.value)
+    assert "u-alice" not in str(no.value)
+    await run(["tenant", "acme", "carol@example.com"], config)
+    with pytest.raises(Invalid, match=r"carol@example\.com is the only owner of acme"):
+        await run(["remove-person", "carol@example.com", "--tenant", "acme"], config)
+
+
+async def test_a_password_is_changed_from_standard_input_and_nothing_says_what_it_was(
+    config: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(admin.sys, "stdin", io.StringIO("a-new-password\n"))
+    done = await run(["set-password", "bob@example.com", "--password-stdin"], config)
+    assert done == "changed the password of bob@example.com"
+    assert Admin.changed == [("u-bob", "a-new-password")]
+    monkeypatch.setattr(admin.sys, "stdin", io.StringIO("short\n"))
+    with pytest.raises(Invalid, match="refused the password: Password should be") as refused:
+        await run(["set-password", "bob@example.com", "--password-stdin"], config)
+    assert "short" not in str(refused.value)
+    monkeypatch.setattr(admin.sys, "stdin", io.StringIO("500500500\n"))
+    with pytest.raises(Invalid, match="refused the password: 500"):
+        await run(["set-password", "u-dave", "--password-stdin"], config)
+
+
+async def test_a_password_needs_the_admin_api() -> None:
+    with pytest.raises(LookupError, match="to change a password"):
+        await Users(None, None).set_password("u-bob", "a-password")

@@ -26,6 +26,7 @@ FULL = {
     "images",
     "thin-images",
     "files",
+    "install",
     "umami-retention",
     "release-images",
     "acceptance",

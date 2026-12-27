@@ -101,12 +101,12 @@ first-run: ## The first person in, with a tenant and a workspace: make first-run
 	@if [ -z "$(EMAIL)" ]; then echo "usage: make first-run EMAIL=<email> [TENANT=home] [WORKSPACE=main]"; exit 2; fi
 	$(UV) run $(ENV_FILE) {{ project_slug }}-admin first-run $(EMAIL) --tenant $(or $(TENANT),home) --workspace $(or $(WORKSPACE),main)
 
-tenant: ## Create a tenant, with its owner: make tenant NAME=acme OWNER=alice@example.com (or a user id)
-	@if [ -z "$(NAME)" ] || [ -z "$(OWNER)" ]; then echo "usage: make tenant NAME=<tenant> OWNER=<email or user id>"; exit 2; fi
+tenant: ## Create a tenant, with its owner: make tenant NAME=acme OWNER=alice@example.com (or the id of a user who has an account)
+	@if [ -z "$(NAME)" ] || [ -z "$(OWNER)" ]; then echo "usage: make tenant NAME=<tenant> OWNER=<email, or the id of a user who has an account>"; exit 2; fi
 	$(UV) run $(ENV_FILE) {{ project_slug }}-admin tenant $(NAME) $(OWNER)
 
 operator: ## Make a user the deployment's first operator: make operator EMAIL=alice@example.com
-	@if [ -z "$(EMAIL)" ]; then echo "usage: make operator EMAIL=<email or user id>"; exit 2; fi
+	@if [ -z "$(EMAIL)" ]; then echo "usage: make operator EMAIL=<email, or the id of a user who has an account>"; exit 2; fi
 	$(UV) run $(ENV_FILE) {{ project_slug }}-admin operator $(EMAIL)
 
 migrate-tenants: ## Move each user's tenant from their token's claim into grantr; it can run again

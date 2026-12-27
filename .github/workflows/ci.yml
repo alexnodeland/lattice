@@ -432,6 +432,27 @@ jobs:
       - uses: ./.github/actions/disk # zizmor: ignore[self-repository] actionlint rejects `$/`
       - run: uv run --no-project python scripts/affected.py files
 
+  # Lattice from an empty folder, as a person installs it (stackr ADR-0056): the image built from
+  # this checkout, `setup` run from it as a user that isn't root, `up`, the first administrator
+  # signed in, the portal's page, a chat message answered by a scripted model, and `down` and `up`
+  # again with the chat still there. One architecture: the other's image is built by `images`.
+  install:
+    name: Install from an empty folder
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.full == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository] actionlint rejects `$/`
+      - uses: ./.github/actions/disk # zizmor: ignore[self-repository] actionlint rejects `$/`
+      - run: uv run --no-project python scripts/affected.py install
+
   # Umami's replay retention (portalr ADR-0077), against the pinned Umami and PostgreSQL: old
   # recordings are deleted and nothing else, it is bounded and idempotent, and it fails loudly.
   umami-retention:
@@ -534,7 +555,8 @@ jobs:
           mapfile -t images < <(jq --raw-output '.[]' <<<"$list")
           verified=0
           for image in "${images[@]}"; do
-            reference=$(packages/stackr/deploy/publish-image "$image" 0.0.0-ci "localhost:5000/stackr-$image" archives)
+            repository=$(packages/stackr/deploy/image-archive --repository "$image" localhost:5000)
+            reference=$(packages/stackr/deploy/publish-image "$image" 0.0.0-ci "$repository" archives)
             index=$(docker buildx imagetools inspect "$reference" --format '{{json .Manifest}}')
             jq --exit-status '([.manifests[].platform | "\(.os)/\(.architecture)"] | sort) == ["linux/amd64", "linux/arm64"]
               and .annotations["org.opencontainers.image.licenses"] == "MIT"' <<<"$index" >/dev/null ||
@@ -543,8 +565,8 @@ jobs:
             verified=$((verified + 1))
           done
           # Every image the release publishes, and none missed.
-          [[ ${#images[@]} -eq 8 && $verified -eq ${#images[@]} ]] ||
-            { echo "FAIL: $verified of ${#images[@]} images verified, of 8" >&2; exit 1; }
+          [[ ${#images[@]} -eq 9 && $verified -eq ${#images[@]} ]] ||
+            { echo "FAIL: $verified of ${#images[@]} images verified, of 9" >&2; exit 1; }
 
   # Each library's acceptance tests, against its reference application (stackr RFC-0003's phase 5,
   # lattice ADR-0015): its `api` task starts docplan or oncall from the package's compose.yaml,
@@ -930,7 +952,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [release-pr, affected, check, check-web, tests, images, specs, floors, thin-images, files, umami-retention, gotrue, release-images, release-images-publish, acceptance, aws, aws-tier2, template, smoke, dependency-review, osv]
+    needs: [release-pr, affected, check, check-web, tests, images, specs, floors, thin-images, files, install, umami-retention, gotrue, release-images, release-images-publish, acceptance, aws, aws-tier2, template, smoke, dependency-review, osv]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -950,7 +972,7 @@ jobs:
             ${{ needs.affected.outputs.packages != 'true'
             && ', specs, floors, aws' || '' }}
             ${{ needs.affected.outputs.full != 'true'
-            && ', images, thin-images, files, umami-retention, release-images, acceptance, template, smoke' || '' }}
+            && ', images, thin-images, files, install, umami-retention, release-images, acceptance, template, smoke' || '' }}
             ${{ needs.affected.outputs.tier2 != 'true'
             && ', aws-tier2' || '' }}
             ${{ needs.release-images.outputs.built != 'true'

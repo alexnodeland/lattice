@@ -29,3 +29,7 @@ stackr's template gains `make tenant`, `make operator` and `make migrate-tenants
 
 - Easier: a new deployment is set up with three commands, and an existing one moves without locking anyone out.
 - Harder: a migrated tenant starts with broad access, which its owner reviews.
+
+## Amendment (2026-12-27): more of the tools
+
+The deployment's tools gain seven methods, for lattice's installer ([stackr ADR-0056](../../stackr/adr/0056-lattice-s-image-setup-from-it-the-application-in-the-core-and-the-first-administrator.md)): `tool_grant_operator`, `tool_revoke_operator`, `tool_add_member`, `tool_remove_member`, `tool_grant`, `tool_revoke` and `tool_record_password_changed`, which records the audit event `password_changed` (a user's id, never the password, which is Supabase Auth's) when the installer changes one. Like `provision_tenant` they run in process, no surface reaches them, and each audit entry is **made by no one**: what a person with the server and its database does at a command line isn't done as any account, and an entry that named one would say a person did what they didn't. They check what the same method of a surface would (that the role can be granted there, that the grantee is a member, that a tenant keeps an owner) and not who asks. The first user to run `admin replace-operator` or `add-person` is the person who can run it on the server, which is the one thing the deployment's tools ask.

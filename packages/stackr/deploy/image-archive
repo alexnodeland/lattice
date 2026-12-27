@@ -6,6 +6,8 @@
 #
 # Usage: deploy/image-archive ARCH VERSION OUT [IMAGE...]   (every image by default)
 #        deploy/image-archive --list                        (the images, as a JSON list)
+#        deploy/image-archive --repository IMAGE PREFIX     (where it is published: PREFIX/NAME)
+#        deploy/image-archive --describe IMAGE              (its description)
 #   ARCH is amd64 or arm64, built where it runs, never emulated; each archive is
 #   OUT/stackr-<image>-<arch>.tar. NO_CACHE=1 builds without BuildKit's cache.
 #
@@ -14,9 +16,23 @@
 # pinned, in a builder of this run's own, which goes when it ends.
 
 set -euo pipefail
-images=(otel-collector tempo loki pyroscope grafana litellm db-init auth-keys)
+images=(otel-collector tempo loki pyroscope grafana litellm db-init auth-keys lattice)
 if [[ ${1:-} == --list ]]; then
   printf '%s\n' "${images[@]}" | jq --raw-input --slurp --compact-output 'split("\n") | map(select(. != ""))'
+  exit 0
+fi
+# What each image is called and described as: stackr's thin images are `stackr-<image>`, for the
+# AWS recipe; lattice's own, the application and `setup`, is `lattice`. This is the one place that
+# says so: the release, CI and publish-image ask it.
+if [[ ${1:-} == --repository || ${1:-} == --describe ]]; then
+  [[ $# -eq $([[ $1 == --repository ]] && echo 3 || echo 2) && " ${images[*]} " == *" $2 "* ]] ||
+    { echo "image-archive: $1 takes one of stackr's images${3+ and a registry prefix}" >&2; exit 2; }
+  if [[ $2 == lattice ]]; then
+    name=lattice description="lattice: the application and its setup command (RFC-0019)"
+  else
+    name=stackr-$2 description="stackr's $2, for its AWS recipe"
+  fi
+  [[ $1 == --repository ]] && echo "$3/$name" || echo "$description"
   exit 0
 fi
 if [[ $# -lt 3 ]]; then
@@ -53,13 +69,14 @@ cache=()
 [[ ${NO_CACHE:-} == 1 ]] && cache=(--no-cache)
 
 for image in "${images[@]}"; do
+  description=$("$0" --describe "$image")
   docker buildx build --builder "$builder" ${cache[@]+"${cache[@]}"} --platform "linux/$arch" \
     --file "packages/stackr/deploy/$image/Dockerfile" --provenance=false --sbom=false \
     --build-arg "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" \
     --label "org.opencontainers.image.version=$version" \
     --label "org.opencontainers.image.revision=$revision" \
     --label "org.opencontainers.image.created=$created" \
-    --label "org.opencontainers.image.description=stackr's $image, for its AWS recipe" \
+    --label "org.opencontainers.image.description=$description" \
     --output "type=oci,dest=$out/stackr-$image-$arch.tar,rewrite-timestamp=true" .
   echo "image-archive: $out/stackr-$image-$arch.tar"
 done

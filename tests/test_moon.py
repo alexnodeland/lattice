@@ -122,3 +122,43 @@ def test_a_ui_build_is_invalidated_by_the_lockfile(project: str) -> None:
     assert "/packages/portalr/web/notices/src/**/*" in build["inputs"]
     # Editing a test of the plugin doesn't rebuild the UIs.
     assert "!/packages/portalr/web/notices/src/**/*.test.ts" in build["inputs"]
+
+
+SHARED = {
+    language: yaml.safe_load((ROOT / ".moon" / "tasks" / f"{language}.yml").read_text())["tasks"]
+    for language in ("python", "typescript")
+}
+"""The tasks every project of a language has."""
+
+
+@pytest.mark.parametrize("task", ["typecheck", "test", "sources"])
+@pytest.mark.parametrize("language", sorted(SHARED))
+def test_a_check_runs_again_when_a_package_it_depends_on_changes(language: str, task: str) -> None:
+    # Without `cacheStrategy` moon ignores a dependency that has no outputs, and a check answers
+    # with its last result whatever its library has become.
+    assert {"target": "^:sources", "cacheStrategy": "hash"} in SHARED[language][task]["deps"]
+
+
+@pytest.mark.parametrize("language", sorted(SHARED))
+def test_what_a_project_gives_its_dependants_is_its_source(language: str) -> None:
+    assert "src/**/*" in SHARED[language]["sources"]["inputs"]
+
+
+def _inputs(project: str, task: str) -> list[Any]:
+    """The inputs a project's task names, with the ones its language's shared task names."""
+    config = yaml.safe_load((ROOT / WORKSPACE[project] / "moon.yml").read_text())
+    own = config.get("tasks", {}).get(task, {})
+    shared = SHARED.get(config["language"], {}).get(task, {})  # stackr is bash: it shares none
+    if own.get("options", {}).get("mergeInputs", "append") == "replace":
+        shared = {}
+    return [*shared.get("inputs", []), *own.get("inputs", [])]
+
+
+@pytest.mark.parametrize("task", ["lint", "typecheck", "test"])
+@pytest.mark.parametrize("project", sorted(WORKSPACE))
+def test_a_check_that_names_its_inputs_names_its_own_files(project: str, task: str) -> None:
+    # A task that names any input has those alone. One that names only files elsewhere (they start
+    # at the root, with `/`) answers with its last result however its own project changes.
+    inputs = _inputs(project, task)
+    own = [path for path in inputs if not str(path).startswith(("/", "!"))]
+    assert own or not inputs

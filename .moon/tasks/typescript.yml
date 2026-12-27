@@ -18,10 +18,33 @@ tasks:
   typecheck:
     description: 'Type-check with TypeScript 7'
     command: 'bun x --bun --no-install tsc'
+    deps:
+      - target: '^:sources'
+        cacheStrategy: 'hash'
 
   test:
     description: 'Run the tests with Vitest'
     command: 'bun x --bun --no-install vitest run'
+    # Named, so that a package that names more has these too: a task with any input named has those
+    # alone, and app's tests answered with their last result whatever its source had become.
+    inputs:
+      - '**/*'
+      # Not the instructions for coding agents, which no task reads.
+      - '!**/AGENTS.md'
+    deps:
+      - target: '^:sources'
+        cacheStrategy: 'hash'
+
+  # What a package gives those that depend on it, as in python.yml.
+  sources:
+    description: 'What the checks of the packages that depend on this one read of it'
+    command: 'noop'
+    inputs:
+      - 'src/**/*'
+      - 'package.json'
+    deps:
+      - target: '^:sources'
+        cacheStrategy: 'hash'
 
   build:
     description: 'Build the app with Vite'

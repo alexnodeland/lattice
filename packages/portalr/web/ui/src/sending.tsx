@@ -18,6 +18,8 @@ export type Sent = Promise<{
   readonly result?: { readonly rejection?: unknown };
   /** The caller says why it wasn't done, in a place of its own: the part says nothing more. */
   readonly said?: boolean;
+  /** What the command was about, such as the message's id, which an alert is tied to. */
+  readonly subject?: string;
 }>;
 
 const UNSENT = {
@@ -69,9 +71,11 @@ type Settled = Awaited<Sent>;
 export function useSending() {
   const [pending, setPending] = useState(false);
   const [unsent, setUnsent] = useState<string | null>(null);
+  const [subject, setSubject] = useState<string | undefined>(undefined);
   async function send(command: () => Sent, told?: (settled: Settled) => boolean): Promise<boolean> {
     setPending(true);
     setUnsent(null);
+    setSubject(undefined);
     const settled = await command();
     setPending(false);
     if (settled.outcome === "done") {
@@ -79,12 +83,16 @@ export function useSending() {
     }
     if (!told?.(settled) && !settled.said) {
       setUnsent(unsentSaid(settled.outcome, settled.result?.rejection, settled.unsure));
+      setSubject(settled.subject);
     }
     return false;
   }
   /** Forget why the last one wasn't done, as a form does once it is changed and checked again. */
-  const forget = () => setUnsent(null);
-  return { pending, unsent, send, forget };
+  const forget = () => {
+    setUnsent(null);
+    setSubject(undefined);
+  };
+  return { pending, unsent, subject, send, forget };
 }
 
 /** Why a command wasn't done, announced. */

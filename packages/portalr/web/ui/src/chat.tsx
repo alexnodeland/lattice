@@ -623,7 +623,7 @@ export function Composer({
   commands = NO_COMMANDS,
   onFiles,
   keep = false,
-  seen = 0,
+  known,
   draft,
 }: {
   /**
@@ -652,10 +652,11 @@ export function Composer({
    */
   keep?: boolean;
   /**
-   * A count that rises as a message that was not known to be sent is seen in the chat: what the
-   * box said of it ("we don't know whether that was sent") goes.
+   * The ids of the messages known to be posted: what the box said of one that was not known to be
+   * sent ("we don't know whether that was sent") goes when it is, and what it said of another
+   * message does not.
    */
-  seen?: number;
+  known?: ReadonlySet<string>;
   /**
    * Where the unsent words are kept for this tab, such as the tenant, the person and the thread:
    * they come back after a reload, as the one a new version asks for, and go as the person signs
@@ -667,14 +668,13 @@ export function Composer({
   const [text, setText] = useState(() => (kept && stored(kept)) || "");
   const hint = useId();
   const box = useRef<HTMLTextAreaElement>(null);
-  const { pending, unsent, send: sending, forget } = useSending();
-  const seenBefore = useRef(seen);
+  const { pending, unsent, subject, send: sending, forget } = useSending();
+  const knownNow = subject !== undefined && known?.has(subject) === true;
   useEffect(() => {
-    if (seen !== seenBefore.current) {
-      seenBefore.current = seen;
+    if (knownNow) {
       forget();
     }
-  }, [seen, forget]);
+  }, [knownNow, forget]);
   // Whether the words have a row of their own: from when they first take more than their line, and
   // until they are shorter than they were then, as a row of their own is wider than that line.
   const [tall, setTall] = useState(false);

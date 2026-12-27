@@ -116,8 +116,8 @@ function socketAnswering(
         return;
       }
       const refused = answer(frame.command ?? { type: "" }, frame.command_id);
-      // As the server does, a refusal is remembered by its command's id: the same id sent again
-      // gets the same answer, whatever `answer` would say now.
+      // As the server does, every result is remembered by its command's id: the same id sent
+      // again gets the same answer, a refusal or not, whatever `answer` would say now.
       const remembered = frame.command_id === undefined ? undefined : results.get(frame.command_id);
       if (remembered !== undefined) {
         this.#emit(remembered);
@@ -180,8 +180,8 @@ function socketAnswering(
         ok: rejection === null,
         ...(rejection !== null && { rejection }),
       };
-      if (frame.command_id !== undefined && rejection !== null) {
-        results.set(frame.command_id, result); // as the server does, a refusal alone
+      if (frame.command_id !== undefined) {
+        results.set(frame.command_id, result); // as the server does, every result
       }
       if (rejection === null && message !== undefined && refused === null) {
         event();

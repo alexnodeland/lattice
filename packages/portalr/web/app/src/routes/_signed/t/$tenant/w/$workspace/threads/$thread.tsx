@@ -139,7 +139,7 @@ function Chat() {
   }, [snapshot.status, queryClient, checks.queryKey]);
   const { threads, runs, proposals, artifacts } = snapshot.state;
   const thread = threads[id];
-  const { posting, post, known } = usePosting(thread?.messages, id);
+  const { posting, post, known } = usePosting(id);
   const wide = useSyncExternalStore(splitChanges, () => matchMedia(SPLIT).matches);
   const [paneOpen, setPaneOpen] = useStoredSetting(PANE);
   // The file someone put in the pane, and in which chat: another chat starts at its latest.
@@ -845,7 +845,7 @@ function Chat() {
             <div className="contents" ref={composer}>
               <Composer
                 onSend={send}
-                seen={known}
+                known={known}
                 onFiles={setDropped}
                 commands={chatCommands({
                   compacting,

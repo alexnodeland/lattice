@@ -87,7 +87,7 @@ export { type FormOf, PANELS, type PanelProps, type PanelRenderers } from "./das
 export { DashboardView } from "./dashboard-view";
 export { Dialog, WholeDialog } from "./dialog";
 export { Disclosure } from "./disclosure";
-export { moveDraft } from "./drafts";
+export { forgetWords, moveDraft } from "./drafts";
 export { DropAnywhere } from "./drop-anywhere";
 export { EmptyState } from "./empty-state";
 export { ErrorState } from "./error-state";

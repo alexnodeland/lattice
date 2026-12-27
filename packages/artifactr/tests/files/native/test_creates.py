@@ -13,10 +13,12 @@ from artifactr.core import (
     AgentActor,
     AlreadyExists,
     Applied,
+    Command,
     ExternalAgentActor,
     Forbidden,
     NotEnabled,
     Proposed,
+    SystemActor,
     UserActor,
     ValidationFailed,
     Visibility,
@@ -27,7 +29,14 @@ from artifactr.files.blobs import InMemoryBlobs, OverQuota, Quota, TooLarge
 from artifactr.files.checkouts import InMemoryCheckouts
 from artifactr.files.manifest import DOCX, DWG, DXF, Drawing, NativeFile, WordDocument
 from artifactr.files.native import FORMATS, Busy, Format, Gauge, NativeFiles, Pace, Paced
-from artifactr.workspace import Access, Authorize, InMemoryStorage, Workspace, Workspaces
+from artifactr.workspace import (
+    Access,
+    Authorize,
+    InMemoryStorage,
+    Reader,
+    Workspace,
+    Workspaces,
+)
 from tests.files.conftest import Stores, Switch
 from tests.files.naming import Naming
 
@@ -67,6 +76,26 @@ async def test_an_agents_file_is_applied_for_its_person_and_its_edit_proposed(
     edit = [AppCommand(name="add_paragraph", args={"text": "Day one"})]
     edited = await files.edit(ws, made.artifact_id, base_version=1, commands=edit, summary="Day")
     assert isinstance(edited, Proposed)
+
+
+@pytest.mark.parametrize("opened", ["by the person", "by a keeper"])
+async def test_an_agents_file_is_committed_by_its_person_inside_the_chat(opened: str) -> None:
+    """A keeper's too, whose turn is one it took up: a private chat's file is private (ADR-0122)."""
+    committed: list[tuple[Actor, Reader]] = []
+
+    async def check(ws: Workspace, _command: Command) -> None:
+        committed.append((ws.actor, ws.reader))
+
+    workspaces = Workspaces(InMemoryStorage(), checks={"create_artifact": check})
+    if opened == "by the person":
+        ws, reads = await workspaces.open("acme", "w1", actor=ALICE), Reader(person="alice")
+    else:
+        ws = await workspaces.keeper("acme", "w1", actor=SystemActor())
+        reads = Reader(everyone=True)
+    files = NativeFiles(InMemoryBlobs(), InMemoryCheckouts(), Naming())
+    made = await files.create(ws.acting_in(AGENT, "t1"), WordDocument, "Trip", thread_id="t1")
+    assert isinstance(made, Applied)
+    assert committed == [(ALICE, reads.inside("t1"))]
 
 
 async def test_a_person_creates_one_directly_too() -> None:

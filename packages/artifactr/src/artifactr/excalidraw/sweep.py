@@ -38,12 +38,12 @@ SWEEPER: Final = SystemActor(name="excalidraw-sweep")
 async def sweep_tombstones(ws: Workspace, *, now: datetime, keep: timedelta = KEEP) -> int:
     """Remove the workspace's diagrams' tombstones older than `keep`; how many were removed.
 
-    The handle is the sweep's own, as `SWEEPER`, and must see every artifact, as an application's
-    own actor does. An archived diagram keeps its tombstones: it isn't edited. A diagram changed
-    between the read and the sweep's commit is skipped, for the next sweep. Where diagrams are off
-    in the workspace, nothing is swept, and the workspace's tombstones wait until they are on
-    again: the sweep is a change to a diagram, which the workspace's gate refuses while they're
-    off.
+    The handle is the sweep's own, a keeper's (:meth:`~artifactr.workspace.Workspaces.keeper`) as
+    `SWEEPER`, and must see every artifact, as an application's own actor does. An archived diagram
+    keeps its tombstones: it isn't edited. A diagram changed between the read and the sweep's
+    commit is skipped, for the next sweep. Where diagrams are off in the workspace, nothing is
+    swept, and the workspace's tombstones wait until they are on again: the sweep is a change to a
+    diagram, which the workspace's gate refuses while they're off.
 
     It reads every revision of a diagram that holds tombstones, to date them: a cost that grows
     with the diagram's history, until revisions are thinned (artifactr ADR-0091).

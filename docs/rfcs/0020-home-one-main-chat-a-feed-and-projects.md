@@ -1,6 +1,6 @@
 # RFC-0020: Home: one main chat, a feed, and projects
 
-**Status:** Accepted
+**Status:** Accepted, amended on 2026-12-26 ([sharing a chat with all it used](#amendment-2026-12-26-sharing-a-chat-with-all-it-used))
 **Author:** Alex Nodeland
 **Created:** 2026-12-25
 **Discussion:** [#1753](https://github.com/alexnodeland/lattice/pull/1753)
@@ -225,6 +225,7 @@ Each step is of use on its own, and the settings that keep a chat private and a 
 | May a person allow what their workspace doesn't? | No. They can only be stricter |
 | Who may change a project's instructions? | Anyone who may edit in the workspace. An agent may only propose |
 | Do a person's connected apps read their private chats? | Not at first |
+| Does a shared chat keep its private context? (2026-12-26) | Its person chooses, with one switch as they share it ([Amendment](#amendment-2026-12-26-sharing-a-chat-with-all-it-used)) |
 
 ## Unresolved questions
 
@@ -234,10 +235,10 @@ Each step is of use on its own, and the settings that keep a chat private and a 
 
 ## Tracking
 
-- [ ] `turn-requests`: a turn has a limit, and keeps its work when it reaches it ([#1752](https://github.com/alexnodeland/lattice/issues/1752)).
+- [x] `turn-requests`: a turn has a limit, and keeps its work when it reaches it ([#1752](https://github.com/alexnodeland/lattice/issues/1752); [#1883](https://github.com/alexnodeland/lattice/pull/1883), artifactr ADR-0119).
 - [ ] An ADR in artifactr's series, and one in grantr's amending ADR-0003: a chat or a file can be private to one person. Who is asking, and how far a read looked, in storage's port; `private_to`; the policy; keepers; the test that reads as somebody else.
 - [ ] Traces, evaluation, feedback and approvals of a private chat.
-- [ ] Sharing a private file or side chat.
+- [ ] Sharing a private file or side chat, with the switch for all that the chat used.
 - [ ] The main chat's command, and reading a chat from its newest messages.
 - [ ] Start fresh.
 - [ ] Marks on the server, in place of the browser's.
@@ -249,3 +250,15 @@ Each step is of use on its own, and the settings that keep a chat private and a 
 - [ ] Undo for a file's changes, from the feed ([#956](https://github.com/alexnodeland/lattice/issues/956)).
 - [ ] A kind on each capability, `act:ask` and `act:never`, and the page for them.
 - [ ] Erasing a private chat.
+
+## Amendment (2026-12-26): sharing a chat with all it used
+
+A chat that is shared stops reading what is private to its person, since others now read what its agent says. If the files it used stay private, the agent loses them halfway through the work, and others see a chat with parts left out. So the dialog that shares a chat has a switch, **Share everything it used as well**, above the names of what that is: the private files the chat made, and those it read.
+
+- **On,** those files are shared with the chat, in the same step. Everyone who can read the chat reads them, nothing in the chat is left out, and its agent goes on with all it had.
+- **Off,** they stay private. The chat's messages are shared all the same. A tool's result about a file that stays private is left out of what others read and of what the agent is sent, and the dialog says so. A file can be shared later, on its own.
+- **It never shares another chat.** What this one quoted from another private chat is in this one, and is shared as part of it. The other chat stays private, the main chat above all.
+- **A chat can't be shared while its agent is working in it,** so nothing changes under a turn. The dialog offers to share it when the turn ends.
+- **It can't be taken back,** like all sharing, so the dialog names each file before it is pressed. An earlier draft of a file stays its person's, as with any file that is shared.
+
+Whether the switch starts on or off is decided with the ADR for sharing.

@@ -77,6 +77,7 @@ from artifactr.core import (
     SetThreadSetting,
     State,
     SummaryUnchanged,
+    SystemActor,
     TenantId,
     Thread,
     ThreadCompacted,
@@ -141,6 +142,7 @@ from artifactr.telemetry.attributes import (
 from artifactr.telemetry.metrics import COMMANDS, COMMIT_DURATION
 from artifactr.telemetry.traces import untraced
 from artifactr.workspace.limits import Limits, WindowOf
+from artifactr.workspace.reader import EVERYONE, NOBODY, Reader, reader_of
 from artifactr.workspace.storage import HistoryChunk, Scope, Storage
 from lattice_core.text import holds_nul
 
@@ -395,14 +397,37 @@ class Workspaces:
     ) -> "Workspace":
         """Return a handle on a tenant's workspace, acting as ``actor``.
 
-        This is the only place a tenant id enters; nothing on the handle can reach another
-        tenant. Opening asks ``authorize`` for ``artifactr:open``, then calls ``on_open``.
+        This and :meth:`keeper` are the only places a tenant id enters; nothing on the handle can
+        reach another tenant. Opening asks ``authorize`` for ``artifactr:open``, then calls
+        ``on_open``.
 
         Raises:
             Forbidden: If ``authorize`` refuses the actor this workspace.
         """
+        return await self._opened(tenant_id, workspace_id, actor, reader_of(actor))
+
+    async def keeper(
+        self, tenant_id: TenantId, workspace_id: WorkspaceId, *, actor: SystemActor
+    ) -> "Workspace":
+        """Return a handle for the application's own jobs, which reads what is private too.
+
+        It is opened as :meth:`open` opens one, and acts as ``actor``. What differs is what it
+        reads: everybody's private chats and files (ADR-0122). A job that works on a whole
+        workspace needs it: taking up the turns a dead process left
+        (:meth:`~artifactr.agent.Runner.recover`), and deleting what nothing names any more, which
+        would otherwise take what only a private chat names for unused. Never give it to a person,
+        an agent or a client: a handle for one comes from :meth:`open`.
+
+        Raises:
+            Forbidden: If ``authorize`` refuses the actor this workspace.
+        """
+        return await self._opened(tenant_id, workspace_id, actor, EVERYONE)
+
+    async def _opened(
+        self, tenant_id: TenantId, workspace_id: WorkspaceId, actor: Actor, reader: Reader
+    ) -> "Workspace":
         _check_text(tenant_id, workspace_id, actor)
-        workspace = Workspace(self._context, Scope(tenant_id, workspace_id), actor)
+        workspace = Workspace(self._context, Scope(tenant_id, workspace_id), actor, reader)
         await workspace.check(_OPEN)
         if self._on_open is not None:
             await self._on_open(tenant_id, workspace_id)
@@ -485,16 +510,19 @@ class Workspace:
     """A handle on one tenant's workspace, bound to the actor it acts as.
 
     Create handles with :meth:`Workspaces.open`, and derive handles for other actors (such as
-    the agent) with :meth:`as_actor`. Each method asks the ``authorize`` hook first, as the
-    handle's actor, with the action it takes; a refusal raises
+    the agent) with :meth:`acting_in`, for work in a thread, or :meth:`as_actor`. Each method asks
+    the ``authorize`` hook first, as the handle's actor, with the action it takes; a refusal raises
     :class:`~artifactr.core.Forbidden`.
     """
 
-    def __init__(self, context: _Context, scope: Scope, actor: Actor) -> None:
+    def __init__(
+        self, context: _Context, scope: Scope, actor: Actor, reader: Reader = NOBODY
+    ) -> None:
         self._context = context
         self._storage = context.storage
         self._scope = scope
         self._actor = actor
+        self._reader = reader
         self._kinds = context.kinds
         self._telemetry = context.telemetry
         self._tenancy = {TENANT_ID: scope.tenant_id, WORKSPACE_ID: scope.workspace_id}
@@ -515,10 +543,48 @@ class Workspace:
         """Who this handle acts as."""
         return self._actor
 
+    @property
+    def reader(self) -> Reader:
+        """Whose private chats and files this handle reads, apart from whom it acts as (ADR-0122).
+
+        Nothing can be made private yet, so it changes nothing that a handle reads.
+        """
+        return self._reader
+
     def as_actor(self, actor: Actor) -> "Workspace":
-        """Return a handle on the same workspace that acts as ``actor``, checked as it."""
+        """Return a handle on the same workspace that acts as ``actor``, checked as it.
+
+        It reads nothing private, unless ``actor`` is the person whose private chats and files this
+        handle reads, and it stays within the threads this one is narrowed to. For an agent, or
+        anyone else at work in a thread, use :meth:`acting_in`.
+        """
+        return self._with(actor, self._reader.by(actor))
+
+    def acting_in(self, actor: Actor, thread_id: ThreadId) -> "Workspace":
+        """Return a handle that acts as ``actor`` for work in a thread, checked as it.
+
+        In a private chat of the person this handle reads for, it reads that person's private chats
+        and files, whoever acts: the chat's agent, the Runner, or someone answering an approval. In
+        any other thread it reads nothing private, so what a shared chat's agent says is never from
+        what only one of its people may see.
+        """
+        _check_text(thread_id)
+        return self._with(actor, self._reader.inside(thread_id))
+
+    def lend(self, actor: SystemActor) -> "Workspace":
+        """Return a handle that acts as ``actor`` and reads all that this one does.
+
+        For the application's own look-ups before it knows the thread, such as a run by its id.
+        Never for an agent: it would carry a person's private chats into any other.
+        """
+        return self._with(actor, self._reader)
+
+    def _with(self, actor: Actor, reader: Reader) -> "Workspace":
         _check_text(actor)
-        return Workspace(self._context, self._scope, actor)
+        made = Workspace(self._context, self._scope, actor, reader)
+        if actor == self._actor:
+            made._hides = self._hides  # what is hidden is asked of who acts, not of who reads
+        return made
 
     async def check(self, access: Access) -> None:
         """Ask ``authorize`` whether this handle's actor may take an action here.
@@ -563,7 +629,7 @@ class Workspace:
         """What this handle's actor may not see here: nothing without a ``hidden`` hook.
 
         The handle asks the hook once every ``hidden_refresh`` at most, so a request asks it
-        once; a handle from :meth:`as_actor` asks afresh.
+        once; a handle derived from it for another actor, as by :meth:`as_actor`, asks afresh.
         """
         hook = self._context.hidden
         if hook is None:

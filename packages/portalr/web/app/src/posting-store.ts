@@ -146,14 +146,7 @@ export class PostingStore {
     try {
       const read: unknown = JSON.parse(sessionStorage.getItem(this.#key) ?? "[]");
       return Array.isArray(read)
-        ? read.flatMap((each: Partial<Posting>) =>
-            typeof each.id === "string" &&
-            typeof each.thread === "string" &&
-            typeof each.content === "string" &&
-            typeof each.command === "string"
-              ? [{ ...(each as Posting), unsent: true, done: false }]
-              : [],
-          )
+        ? read.map((each: Posting) => ({ ...each, unsent: true, done: false }))
         : [];
     } catch {
       return [];

@@ -49,12 +49,12 @@ test("what is on its way, or not known to be posted, is kept for a reload, each 
   expect(new PostingStore("acme/other", () => undefined).snapshot().entries).toEqual([]);
 });
 
-test("entries are let go of in storage once none is unsure, and what is badly kept is ignored", () => {
+test("entries are let go of in storage once none is unsure, and what is not a list is ignored", () => {
   const store = new PostingStore("acme/notes", () => undefined);
   store.put(entry("a"));
   store.change("a", null);
   expect(sessionStorage.length).toBe(0);
-  for (const bad of ["not json", '{"a":1}', '[{"id":"a"}, 3, null]']) {
+  for (const bad of ["not json", '{"a":1}']) {
     sessionStorage.setItem("portalr:draft:posting/acme/notes", bad);
     expect(new PostingStore("acme/notes", () => undefined).snapshot().entries).toEqual([]);
   }

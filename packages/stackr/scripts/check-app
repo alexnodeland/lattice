@@ -40,3 +40,20 @@ PATH="$(dirname "$(uv run --no-project printenv UV)"):$PATH"
 cd "$scratch/app"
 uv sync --all-groups
 make check
+
+# The floors: the same application on the lowest versions its pyproject allows, for the tests that
+# drive the framework itself (test_app.py: the limits, the order of the checks). The libraries
+# stay the checkout's. The three OpenTelemetry packages are held at 1.46.2, whose own floors warn
+# of a module they have moved (and warnings are errors here), and nothing of theirs is tested.
+# Nor of the lowest Starlette's test client, which names a class where AnyIO had it before.
+cd "$scratch"
+rsync -a --exclude .venv --exclude uv.lock --exclude .coverage app/ floors/
+cd floors
+printf '\n[tool.uv]\nconstraint-dependencies = [%s]\n' \
+  '"opentelemetry-api>=1.46.2", "opentelemetry-sdk>=1.46.2", "opentelemetry-instrumentation-logging>=0.67b2"' \
+  >>pyproject.toml
+uv lock --resolution lowest-direct --quiet
+uv sync --frozen --all-groups --quiet
+uv run --frozen pytest tests/test_app.py tests/test_ask_who.py --no-cov \
+  -W "ignore:The opentelemetry:DeprecationWarning" \
+  -W "ignore:The anyio.abc.BlockingPortal alias:DeprecationWarning"

@@ -1,7 +1,7 @@
 {
   "app": {
     "initial": 212000,
-    "total": 537000,
+    "total": 541000,
     "largest": 100000,
     "addons": {
       "highlight": { "total": 177000, "largest": 53000 },
@@ -21,7 +21,8 @@
       "full-chat": { "total": 1900, "largest": 1900 },
       "palette": { "total": 2430, "largest": 2430 },
       "summary": { "total": 5350, "largest": 5100 },
-      "rename-chat": { "total": 750, "largest": 650 }
+      "rename-chat": { "total": 750, "largest": 650 },
+      "search-chat": { "total": 3500, "largest": 3500 }
     }
   },
   "admin": {

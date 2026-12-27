@@ -32,4 +32,4 @@ export const saidAt = (seq: number) => `said-${seq}`;
  * colour, and still after the colours go (forced colours draw the outline).
  */
 export const FOUND =
-  "data-found:bg-wash data-found:outline-(length:--focus-width) data-found:outline-focus data-found:outline-offset-(--space-1-5) data-found:shadow-[0_0_0_var(--space-1-5)_var(--color-wash)]";
+  "data-found:bg-wash data-found:outline-(length:--focus-width) data-found:outline-focus data-found:rounded-(--radius-3) data-found:outline-offset-(--space-2) data-found:shadow-[0_0_0_var(--space-2)_var(--color-wash)]";

@@ -211,6 +211,23 @@ def in_osv(package: str, tag: str, fetch: Fetch) -> list[Flaw]:
     return flaws
 
 
+def names_a_line(tag: str, flaws: Iterable[Flaw]) -> bool:
+    """Whether a tag names a line of versions, as ``3.12-slim`` does, and not one of them.
+
+    It is read as the line's first version, which has every flaw fixed since. A fix in a longer
+    version of the same line gives it away: 3.12.6 for 3.12, but not 17.12 for 17.11.
+    """
+    match = re.match(r"^\D{0,3}(\d+(?:\.\d+)*)", tag)
+    assert match, tag
+    numbers = tuple(int(part) for part in match[1].split("."))
+    return any(
+        len(found[0]) > len(numbers) and found[0][: len(numbers)] == numbers
+        for flaw in flaws
+        for part in re.split(r"[,;\s]+", flaw.fixed)
+        if (found := version(part))
+    )
+
+
 def pinned(directory: Path) -> dict[tuple[str, str], list[str]]:
     """Every image pinned by digest under a directory, by name and tag, and the files it is in."""
     images: dict[tuple[str, str], list[str]] = {}
@@ -305,6 +322,10 @@ def check(
         if isinstance(flaws, OSError):
             passes = False
             lines.append(f"FAIL {shown}: its advisories couldn't be read: {flaws}")
+            continue
+        if names_a_line(tag, flaws):
+            passes = False
+            lines.append(f"FAIL {shown}: its tag names a line of versions: name the one it is")
             continue
         grave: list[str] = []
         for flaw in sorted(flaws, key=lambda flaw: (flaw.severity != "critical", flaw.id)):

@@ -123,7 +123,7 @@ def test_every_base_image_and_tool_is_pinned_by_digest() -> None:
         if reference.startswith(("${", "render", "build", "setup-venv", "portal-ui", "/")):
             continue
         assert "@sha256:" in reference, reference
-    assert "ARG PYTHON=python:3.12-slim-trixie@sha256:" in DOCKERFILE
+    assert re.search(r"ARG PYTHON=python:3\.12\.\d+-slim-trixie@sha256:", DOCKERFILE)
 
 
 def test_the_image_runs_as_a_user_that_is_not_root() -> None:

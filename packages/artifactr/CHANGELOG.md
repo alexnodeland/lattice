@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.30.0...artifactr-v0.31.0) (2026-12-27)
+
+
+### Features
+
+* **agent:** an agent looks up what was said in its chat once it has been compacted ([#1913](https://github.com/alexnodeland/lattice/issues/1913)) ([def8918](https://github.com/alexnodeland/lattice/commit/def89182c5e6e4f2409d9f5c54b6dd900f8b7759))
+
 ## [0.30.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.29.0...artifactr-v0.30.0) (2026-12-27)
 
 

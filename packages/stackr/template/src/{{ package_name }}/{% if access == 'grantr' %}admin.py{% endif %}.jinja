@@ -49,7 +49,7 @@ from dataclasses import dataclass
 from itertools import groupby
 from typing import Any, cast
 
-from sqlalchemy import URL, Connection, make_url, text
+from sqlalchemy import URL, Connection, bindparam, make_url, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -351,29 +351,60 @@ async def replace_operator(
     if current == [user]:
         raise Invalid(f"{who} is the only operator already")
     lines = [f"made an account for {who}" if made else f"{who} has an account"]
-    if user not in current:
-        await grants.tool_grant_operator(user)
-    for old in current:
-        if old != user:
-            await grants.tool_revoke_operator(old)
-    lines.append(f"{who} is the deployment's operator" + (", and no one else" if current else ""))
     me = User(id=user)
+    leaving_all = set(current) - {user}
+    # The tenants first, and the role last, so that a run cut off half way is finished by
+    # running it again: while the role is the old operators', they are still the ones to replace.
     for name in await grants.served_tenants():
         owners = {
             grant.to.id
             for grant in await storage.granted(name, TENANT, role="owner")
             if isinstance(grant.to, User)
         }
-        leaving = sorted(owners & set(current) - {user})
+        administered: dict[str, list[Resource]] = {}
+        for old in sorted(leaving_all):
+            administered[old] = [
+                grant.on
+                for grant in await storage.grants(name, User(id=old))
+                if grant.to == User(id=old)
+                and grant.on.kind == "workspace"
+                and grant.role == "admin"
+            ]
+        leaving = sorted(old for old in leaving_all if old in owners or administered[old])
         if not leaving:
             continue
         with suppress(Invalid):  # a member already
             await grants.tool_add_member(name, me)
-        if user not in owners:
+        if user not in owners and owners & leaving_all:
             await grants.tool_grant(name, "owner", on=TENANT, to=me)
+        mine = [
+            grant.on
+            for grant in await storage.grants(name, me)
+            if grant.to == me and grant.role == "admin"
+        ]
         for old in leaving:
-            await grants.tool_revoke(name, "owner", on=TENANT, to=User(id=old))
-        lines.append(f"{who} owns {name} in place of the operator who did; they stay a member")
+            for on in administered[old]:
+                if on not in mine:
+                    await grants.tool_grant(name, "admin", on=on, to=me)
+                    mine.append(on)
+                await grants.tool_revoke(name, "admin", on=on, to=User(id=old))
+            if old in owners:
+                await grants.tool_revoke(name, "owner", on=TENANT, to=User(id=old))
+        handed: list[str] = []
+        if owners & leaving_all:
+            handed.append(f"owns {name}")
+        if any(administered.values()):
+            handed.append("administers its workspaces")
+        lines.append(
+            f"{who} {' and '.join(handed)} in place of the operator who did; they stay a member"
+        )
+    if user not in current:
+        await grants.tool_grant_operator(user)
+    for old in sorted(leaving_all):
+        await grants.tool_revoke_operator(old)
+    lines.insert(
+        1, f"{who} is the deployment's operator" + (", and no one else" if current else "")
+    )
     return "\n".join(lines)
 
 
@@ -436,24 +467,45 @@ async def add_person(
         if old != role:
             await grants.tool_revoke(name, old, on=on, to=person)
             lines.append(f"{who} was {old} of the workspace {workspace}: now {role} only")
+    if any(g.to == person for g in await storage.granted(name, TENANT, role="owner")):
+        lines.append(f"{who} still owns {name}: a role in a workspace doesn't take that away")
     return "\n".join(lines)
 
 
-async def remove_person(grants: Grants, users: Users, who: str, *, name: str) -> str:
+async def remove_person(
+    grants: Grants, storage: SqlStorage, users: Users, who: str, *, name: str
+) -> str:
     """Take a person out of a tenant, with every role they hold in it; their account stays.
 
     Raises:
-        Invalid: If they aren't a member, or are the tenant's last owner.
+        Invalid: If they aren't a member, are the deployment's operator, or are the tenant's last
+            owner; each says what to do instead.
     """
     user = await users.find(who)
-    await grants.tool_remove_member(name, User(id=user))
+    person = User(id=user)
+    if not any(g.to == person for g in await storage.granted(name, TENANT, role="member")):
+        raise Invalid(f"{who} isn't a member of {name}: add them with `add-person {who}`")
+    operators = [g.to for g in await storage.granted(None, DEPLOYMENT, role="operator")]
+    if person in operators:
+        raise Invalid(
+            f"{who} is the deployment's operator: hand the role on first, with"
+            " `replace-operator EMAIL`"
+        )
+    owners = [g.to for g in await storage.granted(name, TENANT, role="owner")]
+    if owners == [person]:
+        raise Invalid(f"{who} is the only owner of {name}, which must keep one")
+    await grants.tool_remove_member(name, person)
     return f"{who} is no longer a member of {name}; their account stays"
 
 
-async def set_password(users: Users, who: str, *, password: Password) -> str:
-    """Change a person's password; the way back for one who has lost it."""
+async def set_password(grants: Grants, users: Users, who: str, *, password: Password) -> str:
+    """Change a person's password, the way back for one who has lost it.
+
+    The change is an entry in the audit log, made by no one, which holds no password.
+    """
     user = await users.find(who)
     await users.set_password(user, password())
+    await grants.tool_record_password_changed(user)
     return f"changed the password of {who}"
 
 
@@ -513,7 +565,16 @@ async def run(
         action="store_true",
         help="read the password from standard input (one line), not by asking",
     )
-    commands.add_parser("db-owner", help="make the role that owns the tables, and its database")
+    owned = commands.add_parser(
+        "db-owner", help="make the role that owns the tables, and its database"
+    )
+    owned.add_argument(
+        "--close",
+        action="append",
+        default=[],
+        metavar="DATABASE",
+        help="a database of this server to close to the public (it may be given again)",
+    )
     new = commands.add_parser("tenant", help="create a tenant, with its owner")
     new.add_argument("name")
     new.add_argument("owner")
@@ -549,7 +610,7 @@ async def run(
             or owner.username == admin.username
         ):
             parser.error("DATABASE_OWNER_URL must name a role and a database of their own")
-        return await db_owner(admin, owner)
+        return await db_owner(admin, owner, parsed.close)
     database = open_database(
         settings.database_url,
         schema=settings.database_schema,
@@ -603,9 +664,10 @@ async def run(
                     password=read_password if parsed.password_stdin else password,
                 )
             case "remove-person":
-                return await remove_person(grants, users, parsed.email, name=parsed.tenant)
+                return await remove_person(grants, storage, users, parsed.email, name=parsed.tenant)
             case "set-password":
                 return await set_password(
+                    grants,
                     users,
                     parsed.email,
                     password=read_password if parsed.password_stdin else password,
@@ -638,8 +700,11 @@ async def db_roles(admin_url: URL, role: str, password: str, schema: str) -> str
     return f"{role} can connect: start the application to grant it the tables"
 
 
-async def db_owner(admin_url: URL, owner: URL) -> str:
+async def db_owner(admin_url: URL, owner: URL, close: Sequence[str] = ()) -> str:
     """Make the role that owns the application's tables, and the database they are in.
+
+    ``close`` names other databases of the server, which the caller made, to close to the public.
+    A database the caller didn't name is left as it is: the server may be shared.
 
     Raises:
         Invalid: If PostgreSQL refuses.
@@ -648,7 +713,11 @@ async def db_owner(admin_url: URL, owner: URL) -> str:
     try:
         async with engine.connect() as connection:
             await connection.run_sync(
-                create_owner, str(owner.username), str(owner.password), str(owner.database)
+                create_owner,
+                str(owner.username),
+                str(owner.password),
+                str(owner.database),
+                tuple(close),
             )
     except DBAPIError as error:
         raise Invalid(f"PostgreSQL refused the owner: {type(error.orig).__name__}") from None
@@ -659,14 +728,16 @@ async def db_owner(admin_url: URL, owner: URL) -> str:
     return f"{owner.username} owns {owner.database}, and nothing else"
 
 
-def create_owner(connection: Connection, role: str, password: str, database: str) -> None:
+def create_owner(
+    connection: Connection, role: str, password: str, database: str, close: Sequence[str] = ()
+) -> None:
     """Make a role that owns one database's tables, and the database.
 
     The role is no more: not a superuser, and unable to create roles or databases, to bypass
     row-level security or to replicate. The database is closed to every role that isn't granted
-    it, and so is every other database but PostgreSQL's own (`CONNECT` is revoked from everyone but
-    the roles granted it). Running it again sets the password. It runs as a role that may create
-    roles and databases, and not inside a transaction.
+    it, and so is each database ``close`` names, the ones the caller made (``CONNECT`` is revoked
+    from everyone but the roles granted it). Running it again sets the password. It runs as a
+    role that may create roles and databases, and not inside a transaction.
     """
     preparer = connection.dialect.identifier_preparer
     quoted = preparer.quote(role)
@@ -686,18 +757,19 @@ def create_owner(connection: Connection, role: str, password: str, database: str
         connection.exec_driver_sql(f"CREATE DATABASE {name} OWNER {quoted}")
     connection.exec_driver_sql(f"REVOKE ALL ON DATABASE {name} FROM PUBLIC")
     # Every database is open to every role until it is closed: the owner could connect to the
-    # others (GoTrue's, the gateway's), where it has no rights, but could look. Their own roles
-    # keep the access they have as their owners.
-    others = connection.scalar(
-        text(
-            "SELECT string_agg(quote_ident(datname), ',') FROM pg_database"
-            " WHERE datallowconn AND NOT datistemplate AND datname NOT IN ('postgres', :own)"
-        ),
-        {"own": database},
-    )
-    for other in str(others or "").split(","):
-        if other:
-            connection.exec_driver_sql(f"REVOKE CONNECT ON DATABASE {other} FROM PUBLIC")
+    # ones the caller made (GoTrue's, the gateway's), where it has no rights, but could look.
+    # Only the ones it names are closed: on a shared server the others are not its to close.
+    if close:
+        found = connection.scalar(
+            text(
+                "SELECT string_agg(quote_ident(datname), ',') FROM pg_database"
+                " WHERE datname IN :names"
+            ).bindparams(bindparam("names", expanding=True)),
+            {"names": list(close)},
+        )
+        for other in str(found or "").split(","):
+            if other:
+                connection.exec_driver_sql(f"REVOKE CONNECT ON DATABASE {other} FROM PUBLIC")
 
 
 def create_role(connection: Connection, role: str, password: str, schema: str) -> None:

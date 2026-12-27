@@ -20,8 +20,9 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from grantr import DEPLOYMENT, TENANT, Invalid, User
-from grantr.core import MemberAdded, Revoked
+from grantr import DEPLOYMENT, TENANT, Invalid, Resource, User
+from grantr.core import MemberAdded, PasswordChanged, Revoked
+from grantr.grants import Grants
 from grantr.sql import SqlStorage
 
 import {{ package_name }}.admin as admin
@@ -442,7 +443,9 @@ def test_the_owner_is_no_more_than_the_owner_of_one_database_closed_to_the_rest(
     role: bool, database: bool, verb: str, making: str
 ) -> None:
     recorder = OwnerRecorder(role=role, database=database, others='auth,"lite llm"')
-    create_owner(cast(Connection, recorder), "my owner", "it's secret", "the app")
+    create_owner(
+        cast(Connection, recorder), "my owner", "it's secret", "the app", ("auth", "lite llm")
+    )
     statement, owning, closing, *others = recorder.executed
     assert statement.startswith(f'{verb} ROLE "my owner" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE')
     assert "NOREPLICATION NOBYPASSRLS PASSWORD 'SCRAM-SHA-256$4096:" in statement
@@ -456,9 +459,15 @@ def test_the_owner_is_no_more_than_the_owner_of_one_database_closed_to_the_rest(
     ]
 
 
-def test_with_no_other_database_there_is_nothing_more_to_close() -> None:
-    recorder = OwnerRecorder(role=False, database=False, others=None)
+def test_with_no_other_database_named_there_is_nothing_more_to_close() -> None:
+    recorder = OwnerRecorder(role=False, database=False, others="auth")
     create_owner(cast(Connection, recorder), "my owner", "secret", "the app")
+    assert len(recorder.executed) == 3, "a shared server's other databases are not ours to close"
+
+
+def test_a_database_that_is_named_and_not_there_is_not_closed() -> None:
+    recorder = OwnerRecorder(role=False, database=False, others=None)
+    create_owner(cast(Connection, recorder), "my owner", "secret", "the app", ("auth",))
     assert len(recorder.executed) == 3
 
 
@@ -503,7 +512,10 @@ async def test_db_owner_makes_the_owner_as_the_one_who_may_and_says_what_failed(
     monkeypatch.setenv("DATABASE_OWNER_URL", OWNS)
     settings = Settings(database_url=APP, database_admin_url=SUPER)
     assert await run(["db-owner"], settings) == "my_owner owns lattice, and nothing else"
-    assert made == [("my_owner", "secret", "lattice")]
+    assert made == [("my_owner", "secret", "lattice", ())]
+    made.clear()
+    await run(["db-owner", "--close", "auth", "--close", "litellm"], settings)
+    assert made == [("my_owner", "secret", "lattice", ("auth", "litellm"))]
     assert kept == {"isolation_level": "AUTOCOMMIT"}, "CREATE DATABASE can't be in a transaction"
 
     def refuse(*arguments: object) -> None:
@@ -655,7 +667,8 @@ async def test_a_mistyped_first_administrator_hands_the_role_and_the_tenant_to_t
     assert done.splitlines() == [
         "made an account for right@example.com",
         "right@example.com is the deployment's operator, and no one else",
-        "right@example.com owns home in place of the operator who did; they stay a member",
+        "right@example.com owns home and administers its workspaces in place of the operator"
+        " who did; they stay a member",
     ]
     assert Admin.created[-1]["email"] == "right@example.com"
     assert "a-password" not in done
@@ -664,9 +677,39 @@ async def test_a_mistyped_first_administrator_hands_the_role_and_the_tenant_to_t
     engine, storage = await storage_of(config)
     try:
         grants = build_grants(storage, name=config.service_name)
-        assert await grants.workspaces("home", User(id="u-alice")) == ["main"], "still a member"
+        assert await grants.workspaces("home", User(id="u-new")) == ["main"]
+        assert await grants.workspaces("home", User(id="u-alice")) == [], "no admin of it now"
+        assert [
+            grant.role
+            for grant in await storage.grants("home", User(id="u-alice"))
+            if grant.to == User(id="u-alice")
+        ] == ["member"], "only a member still"
     finally:
         await engine.dispose()
+
+
+async def test_a_replacement_cut_off_before_the_role_moves_is_finished_by_running_it_again(
+    config: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert await run(["first-run", "alice@example.com"], config)
+
+    async def cut_off(self: object, user: str) -> None:
+        raise RuntimeError("cut off")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Grants, "tool_grant_operator", cut_off)
+        with pytest.raises(RuntimeError, match="cut off"):
+            await run(
+                ["replace-operator", "right@example.com"], config, password=lambda: "a-password"
+            )
+    assert await operators(config) == ["u-alice"], "the role is last"
+    assert await owners_of(config, "home") == ["u-new"], "the tenants first"
+    done = await run(
+        ["replace-operator", "right@example.com"], config, password=lambda: "a-password"
+    )
+    assert "right@example.com is the deployment's operator, and no one else" in done
+    assert await operators(config) == ["u-new"]
+    assert await owners_of(config, "home") == ["u-new"]
 
 
 async def test_what_the_tools_change_is_in_the_audit_log_made_by_no_one(config: Settings) -> None:
@@ -682,9 +725,15 @@ async def test_what_the_tools_change_is_in_the_audit_log_made_by_no_one(config: 
     assert {"u-bob", "u-carol"} <= added
     revoked = [event.grant for event in by_no_one if isinstance(event, Revoked)]
     assert [(grant.to.id, grant.role) for grant in revoked if isinstance(grant.to, User)] == [
-        ("u-alice", "owner")
+        ("u-alice", "admin"),
+        ("u-alice", "owner"),
     ]
     assert all(entry.by is None for entry in tenant[-4:]), "no account did the last of it"
+    await run(["set-password", "bob@example.com"], config, password=lambda: "a-new-password")
+    deployment = await entries_of(config, None, "u-bob")
+    assert deployment[-1].by is None
+    assert deployment[-1].event == PasswordChanged(user="u-bob")
+    assert "a-new-password" not in deployment[-1].model_dump_json()
 
 
 async def test_replacing_the_operators_when_there_is_none_or_when_the_account_is_one_of_them(
@@ -699,6 +748,11 @@ async def test_replacing_the_operators_when_there_is_none_or_when_the_account_is
         grants = build_grants(storage, name=config.service_name)
         await grants.provision_tenant("acme", owner="u-alice")
         await grants.provision_tenant("other", owner="u-carol")
+        await grants.provision_tenant("third", owner="u-carol")
+        workspace = Resource(kind="workspace", workspace="w1")
+        for person in ("u-alice", "u-bob"):
+            await grants.tool_add_member("third", User(id=person))
+            await grants.tool_grant("third", "admin", on=workspace, to=User(id=person))
         await grants.tool_add_member("acme", User(id="u-bob"))
         await grants.tool_grant("acme", "owner", on=TENANT, to=User(id="u-bob"))
         await grants.tool_grant_operator("u-bob")
@@ -713,6 +767,8 @@ async def test_replacing_the_operators_when_there_is_none_or_when_the_account_is
         await run(["replace-operator", "bob@example.com"], config)
     assert await owners_of(config, "other") == ["u-carol"], "a tenant no operator owned is left"
     assert "other" not in done
+    assert "bob@example.com administers its workspaces in place of the operator who did" in done
+    assert await owners_of(config, "third") == ["u-carol"], "an admin only is not made an owner"
 
 
 async def make_home(config: Settings) -> None:
@@ -740,6 +796,16 @@ async def test_a_person_is_added_to_a_tenant_and_a_workspace(config: Settings) -
         assert await grants.workspaces("home", User(id="u-bob")) == ["main"]
     finally:
         await engine.dispose()
+
+
+async def test_a_tenants_owner_given_a_smaller_role_is_told_they_still_own_it(
+    config: Settings,
+) -> None:
+    await make_home(config)
+    done = await run(["add-person", "alice@example.com", "--role", "viewer"], config)
+    assert done.splitlines()[-1] == (
+        "alice@example.com still owns home: a role in a workspace doesn't take that away"
+    )
 
 
 async def test_a_new_role_replaces_the_old_one_and_the_output_says_so(config: Settings) -> None:
@@ -813,10 +879,16 @@ async def test_a_person_is_taken_out_of_a_tenant_and_the_last_owner_cannot_be(
         assert await grants.workspaces("home", User(id="u-bob")) == []
     finally:
         await engine.dispose()
-    with pytest.raises(Invalid, match="isn't a member"):
+    with pytest.raises(Invalid, match="isn't a member of home: add them with `add-person") as typed:
         await run(["remove-person", "bob@example.com"], config)
-    with pytest.raises(Invalid, match="owner"):
+    assert "u-bob" not in str(typed.value), "the email that was typed, not an id"
+    with pytest.raises(Invalid, match="the deployment's operator: hand the role on first") as no:
         await run(["remove-person", "alice@example.com"], config)
+    assert "replace-operator" in str(no.value)
+    assert "u-alice" not in str(no.value)
+    await run(["tenant", "acme", "carol@example.com"], config)
+    with pytest.raises(Invalid, match=r"carol@example\.com is the only owner of acme"):
+        await run(["remove-person", "carol@example.com", "--tenant", "acme"], config)
 
 
 async def test_a_password_is_changed_from_standard_input_and_nothing_says_what_it_was(

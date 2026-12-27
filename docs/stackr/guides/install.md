@@ -142,7 +142,7 @@ The parts keep their own data in volumes (monitoring's graphs, Vikunja's boards,
 
 Compose names the volumes and containers of a folder's project `lattice`, whatever the folder is called, so a second folder would share the first one's database, and a new folder made while the old one's volumes are still there would find a database that holds the old passwords: `docker compose up` stops at `db-init`, which says `password authentication failed for user "postgres"`. Give each install a name of its own and its own ports in `.env`, **before the first `up`**:
 
-```env
+```ini
 COMPOSE_PROJECT_NAME=lattice-work
 APP_PORT=8810
 APPS_PORT=8811

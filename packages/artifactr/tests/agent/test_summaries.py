@@ -1232,7 +1232,9 @@ async def test_what_an_open_item_and_a_part_are_about_goes_by_every_id_that_name
     ids = await known(ws)
     assert ids == {"n1": {"n1"}, "n2": {"n2"}, "n3": {"n3", proposal.id}}
 
-    agent = ws.as_actor(AgentActor(thread_id=thread.id, run_id="run_1", on_behalf_of=ALICE))
+    agent = ws.acting_in(
+        AgentActor(thread_id=thread.id, run_id="run_1", on_behalf_of=ALICE), thread.id
+    )
     await agent.record(RunStarted(run_id="run_1", thread_id=thread.id))
     waits = (
         DeferredRequest(

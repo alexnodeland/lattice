@@ -1,7 +1,15 @@
 """A scripted model and fixtures for agent tests: no test calls a model API."""
 
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Collection, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Callable,
+    Collection,
+    Iterator,
+    Sequence,
+)
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, override
 
@@ -23,11 +31,23 @@ from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from artifactr.agent import ArtifactWorkspace, RunHandle, Runner, Sent, Session, function_model
-from artifactr.core import Envelope, Run, RunStatus, Thread, ThreadId, UserActor
+from artifactr.core import (
+    Actor,
+    AgentActor,
+    Envelope,
+    Run,
+    RunStatus,
+    SystemActor,
+    Thread,
+    ThreadId,
+    UserActor,
+)
 from artifactr.workspace import (
+    Access,
     HistoryChunk,
     InMemoryStorage,
     Limits,
+    Reader,
     Scope,
     Workspace,
     Workspaces,
@@ -303,6 +323,57 @@ async def settle() -> None:
     """Let the tasks that are ready run, such as a run's watcher delivering what was posted."""
     for _ in range(5):
         await asyncio.sleep(0)
+
+
+@dataclass(frozen=True)
+class Asked:
+    """What a handle asked to do, whom it acted as, and whose private chats and files it reads."""
+
+    actor: Actor
+    access: Access
+    reader: Reader
+
+    @property
+    def at_work(self) -> bool:
+        """Whether the Runner or a thread's agent asked it."""
+        return isinstance(self.actor, AgentActor) or self.actor == SystemActor(name="runner")
+
+    @property
+    def narrowed(self) -> bool:
+        """Whether its handle is narrowed to the thread it works in, and no other, as each must be.
+
+        An agent's thread is its actor's. The Runner's is the one it asks about; it alone may ask
+        without one, which threads there are and which thread a run is in, before it knows one to
+        be narrowed to.
+        """
+        within = self.reader.within
+        if isinstance(self.actor, AgentActor):
+            return within == {self.actor.thread_id}
+        if self.access.thread_id is not None:
+            return within == {self.access.thread_id}
+        looking = self.access.action in {"artifactr:read_threads", "artifactr:read_runs"}
+        return len(within) == 1 or (looking and not within)
+
+
+@pytest.fixture(autouse=True)
+def asked(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[Asked]]:
+    """All that the test's handles ask to do, in order; whatever is at work in a thread is narrowed.
+
+    A handle that isn't would read nothing in a private chat, or read one from a shared chat
+    (ADR-0122). Nothing can be made private yet, so nothing else would tell. It is looked at once
+    the test is over: the Runner logs what goes wrong in the background, and goes on.
+    """
+    asks: list[Asked] = []
+    check = Workspace.__dict__["_authorize"]
+
+    async def authorize(workspace: Workspace, access: Access) -> None:
+        asks.append(Asked(workspace.actor, access, workspace.reader))
+        await check(workspace, access)
+
+    monkeypatch.setattr(Workspace, "_authorize", authorize)
+    yield asks
+    loose = [each for each in asks if each.at_work and not each.narrowed]
+    assert not loose, "work in a thread by a handle that isn't narrowed to it: use acting_in()"
 
 
 @pytest.fixture

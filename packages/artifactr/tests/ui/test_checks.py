@@ -8,6 +8,7 @@ from pydantic_ai.models.test import TestModel
 
 from artifactr.agent import Runner, Session
 from artifactr.core import (
+    Actor,
     Applied,
     ArchiveArtifact,
     CreateArtifact,
@@ -30,7 +31,7 @@ from artifactr.core import (
 )
 from artifactr.ui import UI_TYPES, Submission, submission_id, ui_checks, ui_key_of
 from artifactr.ui.integrations import DASHBOARDS, FORMS, MINI_APPS
-from artifactr.workspace import Storage, Workspace, Workspaces, integration_gate
+from artifactr.workspace import Reader, Storage, Workspace, Workspaces, integration_gate
 from lattice_core.integrations import KNOWN, Defaults
 from tests.ui.people import ADMIN, ALICE, BOB, agent
 from tests.ui.refusals import locs
@@ -383,6 +384,34 @@ async def test_an_accepted_change_is_checked_again_as_its_proposer_on_the_head(
     assert rejected.decision == "reject"
     with pytest.raises(InvalidState):
         await ws.commit(RespondToProposal(proposal_id=closing, decision="accept"))
+
+
+async def test_an_accepted_change_of_an_agents_is_checked_reading_as_its_chat(
+    storage: Storage,
+) -> None:
+    """What an agent proposes in a private chat may be about something as private (ADR-0122)."""
+    checked: list[tuple[Actor, Reader]] = []
+
+    async def is_admin(workspace: Workspace) -> bool:
+        checked.append((workspace.actor, workspace.reader))
+        return True
+
+    workspaces = Workspaces(storage, types=UI_TYPES, checks=ui_checks(is_admin=is_admin))
+    ws = await _open(workspaces)
+    thread = await ws.create_thread("Poll")
+    data = {"title": "Lunch?", "schema": SCHEMA, "submissions": "once"}
+    made = await ws.as_actor(ADMIN).commit(CreateArtifact(kind="form", data=data))
+    assert isinstance(made, Applied)
+    proposers = (
+        (agent(thread.id), Reader(person="alice", within=frozenset({thread.id}))),
+        (BOB, Reader()),
+    )
+    for version, (by, reader) in enumerate(proposers, start=1):
+        change = _set(made.artifact_id, "/closed", version % 2 == 1, version)
+        proposal_id = await _proposal(storage, change, by=by)
+        await ws.commit(RespondToProposal(proposal_id=proposal_id, decision="accept"))
+        assert checked == [(by, reader)]
+        checked.clear()
 
 
 async def test_a_reviewer_takes_no_changes_of_their_own_on_a_form(

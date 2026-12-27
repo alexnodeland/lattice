@@ -9,6 +9,10 @@ On PostgreSQL a second policy on each table, a restrictive one, shows a transact
 only if it names that person as its reader, or is a keeper's; and the revisions can be deleted
 by a keeper alone, so that a process of the release before, which is none, forgets nothing.
 
+Two indexes on the log serve a read of what is shared, and of a person's own, each for as many
+rows as it wants and then merged: a partial one over the rows no one has made private, and one over
+each person's.
+
 The downgrade refuses while any row is private or has an origin, which would show to everyone
 without it. It looks with row-level security off for its own transaction, as 0008 does: a role
 the policies hold is refused, and the downgrade fails rather than seeing no private row.
@@ -64,6 +68,19 @@ def upgrade() -> None:
         op.add_column(table, sa.Column("private_to", sa.String(), nullable=True))
     for table in ORIGIN:
         op.add_column(table, sa.Column("origin_private_to", sa.String(), nullable=True))
+    where = sa.text("private_to IS NULL")
+    op.create_index(
+        "ix_artifactr_events_shared",
+        "artifactr_events",
+        ["tenant_id", "workspace_id", "seq"],
+        postgresql_where=where,
+        sqlite_where=where,
+    )
+    op.create_index(
+        "ix_artifactr_events_private",
+        "artifactr_events",
+        ["tenant_id", "workspace_id", "private_to", "seq"],
+    )
     if op.get_bind().dialect.name != "postgresql":
         return
     for table in PRIVATE:
@@ -98,6 +115,8 @@ def downgrade() -> None:
             op.execute(f"DROP POLICY {table}_keeper ON {table}")
         for table in PRIVATE:
             op.execute(f"DROP POLICY {table}_private ON {table}")
+    op.drop_index("ix_artifactr_events_private", "artifactr_events")
+    op.drop_index("ix_artifactr_events_shared", "artifactr_events")
     for table in ORIGIN:
         op.drop_column(table, "origin_private_to")
     for table in PRIVATE:

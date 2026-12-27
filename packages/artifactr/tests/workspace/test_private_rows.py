@@ -901,3 +901,21 @@ async def test_a_private_proposal_that_is_accepted_does_not_hide_that_the_file_c
         assert file_changed in seen, "everyone hears that the file changed"
         assert resolved not in seen, "that the proposal was answered is hers"
         assert seqs["proposal"][0] not in seen, "and so is the proposal"
+
+
+@pytest.mark.parametrize("sees", READERS)
+@pytest.mark.parametrize(
+    ("limit", "last"), [(1, None), (3, None), (None, 1), (None, 3), (50, None)]
+)
+async def test_the_first_or_last_of_the_log_a_reader_reads_are_the_first_or_last_of_those(
+    storage: Storage, sees: Sees, limit: int | None, last: int | None
+) -> None:
+    """A person's are two reads merged, each for as many as are wanted: the same as one."""
+    await _written(storage)
+    readable = await storage.read(SCOPE, reader=sees.reader)
+    assert len(readable) >= 4
+    got = await storage.read(SCOPE, reader=sees.reader, limit=limit, last=last)
+    assert got == (readable[-last:] if last is not None else readable[:limit])
+    window = await storage.read(SCOPE, reader=sees.reader, after_seq=2, before_seq=9, last=last)
+    inside = [e for e in readable if 2 < e.seq < 9]
+    assert window == (inside[-last:] if last is not None else inside)

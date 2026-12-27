@@ -67,6 +67,12 @@ def _migration(
             (f"ADD {table}.{column.name}", None)
         ),
         drop_column=lambda table, column: recorder.calls.append((f"DROP {table}.{column}", None)),
+        create_index=lambda name, table, *_, **__: recorder.calls.append(
+            (f"CREATE INDEX {name} ON {table}", None)
+        ),
+        drop_index=lambda name, table: recorder.calls.append(
+            (f"DROP INDEX {name} ON {table}", None)
+        ),
     )
     monkeypatch.setattr(module, "op", op)
     return module

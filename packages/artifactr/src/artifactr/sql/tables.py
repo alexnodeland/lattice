@@ -11,7 +11,18 @@ application's own tables.
 from datetime import datetime
 from typing import Any, override
 
-from sqlalchemy import DDL, JSON, BigInteger, DateTime, Index, LargeBinary, MetaData, Table, event
+from sqlalchemy import (
+    DDL,
+    JSON,
+    BigInteger,
+    DateTime,
+    Index,
+    LargeBinary,
+    MetaData,
+    Table,
+    event,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 from artifactr.sql.words import FTS_CREATE, FTS_DROP, FTS_TRIGGER, postgres_words
@@ -164,6 +175,19 @@ class EventRow(PrivateRow):
     """One envelope in a workspace's log, with the columns reads of some threads filter on."""
 
     __tablename__ = "artifactr_events"
+    __table_args__ = (
+        # What a reader of nobody's reads, and what a person's own are, are two ranges of two
+        # indexes: the log's end is found without walking what others keep private (ADR-0124).
+        Index(
+            "ix_artifactr_events_shared",
+            "tenant_id",
+            "workspace_id",
+            "seq",
+            postgresql_where=text("private_to IS NULL"),
+            sqlite_where=text("private_to IS NULL"),
+        ),
+        Index("ix_artifactr_events_private", "tenant_id", "workspace_id", "private_to", "seq"),
+    )
 
     seq: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     event_type: Mapped[str]

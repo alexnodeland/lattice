@@ -782,10 +782,8 @@ class SqlStorage:
         count towards either.
         """
 
-        def query(seen: Seen) -> Select[EventRow]:
-            found = _scoped(EventRow, scope).where(
-                EventRow.seq > after_seq, *_readable(EventRow, seen)
-            )
+        def window(*readable: ColumnElement[bool]) -> Select[EventRow]:
+            found = _scoped(EventRow, scope).where(EventRow.seq > after_seq, *readable)
             if before_seq is not None:
                 found = found.where(EventRow.seq < before_seq)
             if threads is not None:
@@ -794,9 +792,22 @@ class SqlStorage:
                 return found.order_by(EventRow.seq.desc()).limit(last)
             return found.order_by(EventRow.seq).limit(limit)
 
-        envelopes = [
-            Envelope.model_validate(row.envelope) for row in await self._all(scope, reader, query)
-        ]
+        async with self._reading(scope, reader) as (session, seen):
+            if seen.person is None or seen.everyone or (limit is None and last is None):
+                rows = (await session.scalars(window(*_readable(EventRow, seen)))).all()
+            else:
+                # Two ranges of two indexes, each read for as many as are wanted and then merged,
+                # not one read of "shared or hers", which walks the log for as long as most of it
+                # is somebody else's.
+                rows = sorted(
+                    [
+                        *(await session.scalars(window(EventRow.private_to.is_(None)))),
+                        *(await session.scalars(window(EventRow.private_to == seen.person))),
+                    ],
+                    key=lambda row: row.seq,
+                    reverse=last is not None,
+                )[: last if last is not None else limit]
+        envelopes = [Envelope.model_validate(row.envelope) for row in rows]
         return envelopes if last is None else envelopes[::-1]
 
     async def subscribe(

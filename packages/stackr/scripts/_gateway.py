@@ -75,10 +75,11 @@ def registered(
     try:
         answer = gateway.call("GET", f"/key/info?key={hashlib.sha256(key.encode()).hexdigest()}")
     except urllib.error.HTTPError as error:
-        # An unknown key is a 404 or a 401, by the proxy's version; anything else is the proxy's.
-        if error.code in {400, 401, 404}:
-            return False
-        raise SystemExit(f"{gateway.script}: reading a key: {error_message(error)}") from error
+        with error:
+            # An unknown key is a 404 or a 401, by the proxy's version; else it is the proxy's.
+            if error.code in {400, 401, 404}:
+                return False
+            raise SystemExit(f"{gateway.script}: reading a key: {error_message(error)}") from error
     info = answer.get("info") if isinstance(answer, dict) else None
     if not isinstance(info, dict):
         return False
@@ -123,8 +124,9 @@ def apply_budget(gateway: Gateway, tenant: Tenant, info: Any, say: Callable[[str
     try:
         gateway.call("POST", "/team/update", body)
     except urllib.error.HTTPError as error:
-        message = error_message(error)
-        raise SystemExit(f"{gateway.script}: updating the budget: {message}") from error
+        with error:
+            message = error_message(error)
+            raise SystemExit(f"{gateway.script}: updating the budget: {message}") from error
     limit = (
         "none" if tenant.max_budget is None else f"{tenant.max_budget} a {tenant.budget_duration}"
     )
@@ -170,14 +172,17 @@ def create_tenant(
         if reapply_budget:
             apply_budget(gateway, tenant, info, say)
     except urllib.error.HTTPError as error:
-        if error.code != 404:
-            raise SystemExit(f"{script}: reading team {team_id}: {error_message(error)}") from error
-        try:
-            gateway.call("POST", "/team/new", team)
-        except urllib.error.HTTPError as creating:
-            message = error_message(creating)
-            raise SystemExit(f"{script}: creating team {team_id}: {message}") from creating
-        say(f"{script}: created team {team_id}")
+        with error:
+            if error.code != 404:
+                raise SystemExit(
+                    f"{script}: reading team {team_id}: {error_message(error)}"
+                ) from error
+            try:
+                gateway.call("POST", "/team/new", team)
+            except urllib.error.HTTPError as creating:
+                message = error_message(creating)
+                raise SystemExit(f"{script}: creating team {team_id}: {message}") from creating
+            say(f"{script}: created team {team_id}")
 
     body: dict[str, Any] = {
         "team_id": team_id,
@@ -192,18 +197,20 @@ def create_tenant(
         try:
             gateway.call("POST", "/key/delete", {"key_aliases": [key_alias]})
         except urllib.error.HTTPError as error:
-            if error.code != 404:
-                message = error_message(error)
-                raise SystemExit(f"{script}: replacing key {key_alias}: {message}") from error
+            with error:
+                if error.code != 404:
+                    message = error_message(error)
+                    raise SystemExit(f"{script}: replacing key {key_alias}: {message}") from error
         body["key"] = key
     try:
         created = gateway.call("POST", "/key/generate", body)
     except urllib.error.HTTPError as error:
-        message = error_message(error)
-        if "already exists" in message:
-            say(f"{script}: key {key_alias} exists; use --key-alias for another key")
-            return None
-        raise SystemExit(f"{script}: creating key {key_alias}: {message}") from error
+        with error:
+            message = error_message(error)
+            if "already exists" in message:
+                say(f"{script}: key {key_alias} exists; use --key-alias for another key")
+                return None
+            raise SystemExit(f"{script}: creating key {key_alias}: {message}") from error
     return str(created["key"])
 
 
@@ -225,19 +232,20 @@ def provision(
         gateway.call("GET", f"/user/info?user_id={USER}")
         say(f"{gateway.script}: user {USER} exists; kept as it is")
     except urllib.error.HTTPError as error:
-        message = error_message(error)
-        if error.code not in {400, 404}:
-            raise SystemExit(f"{gateway.script}: reading user {USER}: {message}") from error
-        try:
-            gateway.call(
-                "POST",
-                "/user/new",
-                {"user_id": USER, "user_role": "proxy_admin_viewer", "auto_create_key": False},
-            )
-        except urllib.error.HTTPError as creating:
-            message = error_message(creating)
-            raise SystemExit(f"{gateway.script}: creating user {USER}: {message}") from creating
-        say(f"{gateway.script}: created user {USER}, the proxy's view-only admin")
+        with error:
+            message = error_message(error)
+            if error.code not in {400, 404}:
+                raise SystemExit(f"{gateway.script}: reading user {USER}: {message}") from error
+            try:
+                gateway.call(
+                    "POST",
+                    "/user/new",
+                    {"user_id": USER, "user_role": "proxy_admin_viewer", "auto_create_key": False},
+                )
+            except urllib.error.HTTPError as creating:
+                message = error_message(creating)
+                raise SystemExit(f"{gateway.script}: creating user {USER}: {message}") from creating
+            say(f"{gateway.script}: created user {USER}, the proxy's view-only admin")
     if key is not None:
         if registered(gateway, key, alias=KEY_ALIAS, team=None, user=USER):
             say(f"{gateway.script}: key {KEY_ALIAS} is registered already")
@@ -247,11 +255,12 @@ def provision(
         try:
             gateway.call("POST", "/key/delete", {"key_aliases": [KEY_ALIAS]})
         except urllib.error.HTTPError as error:
-            message = error_message(error)
-            if error.code != 404:
-                raise SystemExit(
-                    f"{gateway.script}: deleting key {KEY_ALIAS}: {message}"
-                ) from error
+            with error:
+                message = error_message(error)
+                if error.code != 404:
+                    raise SystemExit(
+                        f"{gateway.script}: deleting key {KEY_ALIAS}: {message}"
+                    ) from error
         else:
             say(f"{gateway.script}: deleted key {KEY_ALIAS}; the one it was stops working")
     body = {"key_alias": KEY_ALIAS, "user_id": USER, "allowed_routes": ROUTES}
@@ -260,9 +269,11 @@ def provision(
     try:
         created = gateway.call("POST", "/key/generate", body)
     except urllib.error.HTTPError as error:
-        message = error_message(error)
-        if error.code == 400 and "already exists" in message:
-            say(f"{gateway.script}: key {KEY_ALIAS} exists; its value can't be read back: --rotate")
-            return None
-        raise SystemExit(f"{gateway.script}: creating key {KEY_ALIAS}: {message}") from error
+        with error:
+            message = error_message(error)
+            if error.code == 400 and "already exists" in message:
+                exists = f"key {KEY_ALIAS} exists; its value can't be read back: --rotate"
+                say(f"{gateway.script}: {exists}")
+                return None
+            raise SystemExit(f"{gateway.script}: creating key {KEY_ALIAS}: {message}") from error
     return str(created["key"])

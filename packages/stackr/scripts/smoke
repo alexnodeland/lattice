@@ -1339,10 +1339,19 @@ ENV
   # grantr holds the tenants: one the user owns, and one they aren't in.
   # With GoTrue, the owner is named by email: the admin command finds them through its private
   # admin API, which the edge refuses on a single host.
-  local owner=$app_user
-  [[ $auth == gotrue ]] && owner=$run_id@stackr.local
+  # The other tenant's owner is a real account: the command refuses an id no one has.
+  local owner=$app_user other_user other
+  if ! other_user=$(auth_create_user "{\"email\": \"$run_id-other@stackr.local\", \"password\": \"$password\"}"); then
+    log "FAIL: app: $auth didn't make the other tenant's owner"
+    return 1
+  fi
+  other=$other_user
+  if [[ $auth == gotrue ]]; then
+    owner=$run_id@stackr.local
+    other=$run_id-other@stackr.local
+  fi
   if ! app_admin tenant stackr-smoke "$owner" ||
-    ! app_admin tenant stackr-smoke-other "$run_id-someone-else"; then
+    ! app_admin tenant stackr-smoke-other "$other"; then
     log "FAIL: app: creating its tenants in grantr"
     return 1
   fi

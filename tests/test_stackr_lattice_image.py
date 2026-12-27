@@ -466,3 +466,11 @@ def test_the_build_itself_reads_every_file_as_the_user_the_image_runs_as() -> No
         assert path in command
     assert "! -readable" in command
     assert "-type d ! -executable" in command
+
+
+def test_the_smoke_test_makes_no_tenant_for_an_id_no_one_has() -> None:
+    """`admin tenant` refuses an owner id that Supabase Auth doesn't know: a typo made a tenant
+    that no one could open. The smoke test gives its other tenant a real account."""
+    smoke = (ROOT / "packages/stackr/scripts/smoke").read_text()
+    assert "someone-else" not in smoke
+    assert "-other@stackr.local" in smoke

@@ -36,9 +36,14 @@ script = load()
 _gateway = importlib.import_module("_gateway")
 
 
+RAISED: list[tuple[urllib.error.HTTPError, io.BytesIO]] = []
+
+
 def refused(code: int, message: str) -> urllib.error.HTTPError:
     body = io.BytesIO(json.dumps({"error": {"message": message}}).encode())
-    return urllib.error.HTTPError("http://gateway", code, message, Message(), body)
+    error = urllib.error.HTTPError("http://gateway", code, message, Message(), body)
+    RAISED.append((error, body))
+    return error
 
 
 class FakeGateway:
@@ -237,3 +242,28 @@ def test_what_it_says_begins_with_the_name_of_the_script_that_runs_it() -> None:
     script.provision(gateway, said.append)
     assert said
     assert all(line.startswith("provision: ") for line in said)
+
+
+class NoTeamNoKey:
+    """A proxy with no team and no key, which answers each of its questions with a 404."""
+
+    script = "create-tenant"
+
+    def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        if path.startswith(("/team/info", "/key/info", "/user/info")):
+            raise refused(404, "not found")
+        if path == "/key/delete":
+            raise refused(404, "not found")
+        return {"key": "sk-new"}
+
+
+def test_every_error_the_proxy_answers_is_closed_by_the_code_that_reads_it() -> None:
+    """An `HTTPError` holds a file, which Python 3.14 reports when it is never closed."""
+    RAISED.clear()
+    gateway = NoTeamNoKey()
+    assert not _gateway.registered(gateway, "sk-x", alias="a", team=None, user=None)
+    _gateway.create_tenant(gateway, _gateway.Tenant(name="acme"), lambda _: None, key="sk-key")
+    script.provision(gateway, lambda _: None, key="sk-prepared")
+    script.provision(gateway, lambda _: None, rotate=True)
+    assert len(RAISED) >= 5
+    assert all(body.closed for _, body in RAISED)

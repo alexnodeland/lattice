@@ -857,7 +857,7 @@ function Chat() {
               <Composer
                 onSend={send}
                 known={known}
-                held={posting.map((each) => each.content)}
+                held={posting.filter((each) => !each.done).map((each) => each.content)}
                 onFiles={setDropped}
                 commands={chatCommands({
                   compacting,

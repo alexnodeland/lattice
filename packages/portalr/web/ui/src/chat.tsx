@@ -700,11 +700,14 @@ export function Composer({
   // A message on its way, or a command, is kept until it is answered: a reload meanwhile, or a
   // connection that closes, brings its words back.
   const [doing, setDoing] = useState(false);
+  // Where a message is unposted and the box is empty, its words are kept instead, in the person's
+  // own draft: a reload, or another workspace and back, doesn't lose them.
+  const unposted = held?.at(-1) ?? "";
   useEffect(() => {
     if (kept && (text || !(pending || doing))) {
-      store(kept, text);
+      store(kept, text || unposted);
     }
-  }, [kept, text, pending, doing]);
+  }, [kept, text, unposted, pending, doing]);
   // A draft not yet sent: leaving the page, or reloading it, asks first.
   const drafted = text.trim() !== "";
   useEffect(() => {

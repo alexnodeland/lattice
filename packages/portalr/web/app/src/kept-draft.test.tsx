@@ -568,3 +568,100 @@ test("words the server did, whose message the chat doesn't show yet, are done: t
   expect(posts[1]?.message).not.toEqual(posts[0]?.message);
   expect(posts[1]?.id).not.toEqual(posts[0]?.id);
 });
+
+/** Open the chat again as a reload does: the page's memory gone, the tab's storage as it was. */
+async function reloaded(screen: { unmount: () => unknown }) {
+  await screen.unmount();
+  return open(ONE, serve, () => null, { artifactrLog: LOG });
+}
+
+const MINE = "portalr:draft:acme/alice/thr_1";
+
+test.each([
+  ["an unknown outcome", "error"],
+  ["a message on its way", "wait"],
+] as const)("words of %s come back to the box after a reload", async (_, how) => {
+  const { posts, answer } = posting(how);
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("keep me");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await expect.poll(() => sessionStorage.getItem(MINE)).toBe("keep me");
+  const again = await reloaded(screen);
+  await expect.element(BOX(again.screen)).toHaveValue("keep me");
+});
+
+test("the words of a message refused while its page was away come back after a reload", async () => {
+  const { posts, answer } = posting("slow-forbidden");
+  const { screen, router } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("away words");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await router.navigate(GO("thr_2"));
+  await new Promise((done) => setTimeout(done, 700));
+  expect(sessionStorage.getItem(MINE)).toBe("away words");
+  const again = await reloaded(screen);
+  await expect.element(BOX(again.screen)).toHaveValue("away words");
+});
+
+test.each([
+  ["an unknown outcome", "error"],
+  ["a message on its way", "wait"],
+] as const)("words of %s come back after the workspace is left and returned to", async (_, how) => {
+  const { posts, answer } = posting(how);
+  const { screen, router } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("round trip");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await router.navigate({ to: "/t/$tenant", params: { tenant: "acme" } });
+  await router.navigate(GO("thr_1"));
+  // The workspace's memory went with it: the words are in the box again, from the draft.
+  await expect.element(BOX(screen)).toHaveValue("round trip");
+});
+
+test("the words of a message the server did are not kept: the box comes back empty", async () => {
+  const { posts, answer } = posting("quiet");
+  const { screen, router } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("done words");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await router.navigate(GO("thr_2"));
+  await router.navigate(GO("thr_1"));
+  await expect.element(BOX(screen)).toHaveValue("");
+  expect(sessionStorage.getItem(MINE)).toBeNull();
+});
+
+test("newer words in the box as the session ends are not written back to storage", async () => {
+  const { posts, answer } = posting("wait");
+  const { screen, signOut } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("on its way");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await BOX(screen).fill("newer words");
+  await expect.poll(() => sessionStorage.getItem(MINE)).toBe("newer words");
+  signOut();
+  await expect.poll(() => screen.getByText("on its way").elements().length).toBe(0);
+  await new Promise((done) => setTimeout(done, 200));
+  expect(draftKeys()).toEqual([]);
+});
+
+test("a message that arrives while the person is on another page forgets its words, and the box is empty on return", async () => {
+  const { posts, answer } = posting("error");
+  const { screen, router } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("arrives");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await router.navigate(GO("thr_2"));
+  expect(sessionStorage.getItem(MINE)).toBe("arrives");
+  deliver(
+    at(5, {
+      type: "message_posted",
+      thread_id: "thr_1",
+      message_id: posts[0]?.message,
+      content: "arrives",
+    }),
+  );
+  await expect.poll(() => sessionStorage.getItem(MINE)).toBeNull();
+  await router.navigate(GO("thr_1"));
+  await expect.element(BOX(screen)).toHaveValue("");
+});

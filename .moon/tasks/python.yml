@@ -16,6 +16,9 @@ tasks:
   typecheck:
     description: 'Type-check with pyright'
     command: 'uv run pyright'
+    deps:
+      - target: '^:sources'
+        cacheStrategy: 'hash'
 
   test:
     description: 'Run the tests with the 100% branch-coverage gate'
@@ -25,6 +28,22 @@ tasks:
       - '**/*'
       # Not the instructions for coding agents, which no task reads.
       - '!**/AGENTS.md'
+    deps:
+      - target: '^:sources'
+        cacheStrategy: 'hash'
+
+  # What a project gives those that depend on it: their checks run again when it changes. moon
+  # doesn't look at a dependency that has no outputs unless `cacheStrategy` says to (since 2.3), and
+  # without it a check answered with its last result, whatever its library had become.
+  sources:
+    description: 'What the checks of the projects that depend on this one read of it'
+    command: 'noop'
+    inputs:
+      - 'src/**/*'
+      - 'pyproject.toml'
+    deps:
+      - target: '^:sources'
+        cacheStrategy: 'hash'
 
   check:
     description: "Run the project's checks, as CI does"

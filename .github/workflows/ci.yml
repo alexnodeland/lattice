@@ -534,7 +534,8 @@ jobs:
           mapfile -t images < <(jq --raw-output '.[]' <<<"$list")
           verified=0
           for image in "${images[@]}"; do
-            reference=$(packages/stackr/deploy/publish-image "$image" 0.0.0-ci "localhost:5000/stackr-$image" archives)
+            repository=$(packages/stackr/deploy/image-archive --repository "$image" localhost:5000)
+            reference=$(packages/stackr/deploy/publish-image "$image" 0.0.0-ci "$repository" archives)
             index=$(docker buildx imagetools inspect "$reference" --format '{{json .Manifest}}')
             jq --exit-status '([.manifests[].platform | "\(.os)/\(.architecture)"] | sort) == ["linux/amd64", "linux/arm64"]
               and .annotations["org.opencontainers.image.licenses"] == "MIT"' <<<"$index" >/dev/null ||
@@ -543,8 +544,8 @@ jobs:
             verified=$((verified + 1))
           done
           # Every image the release publishes, and none missed.
-          [[ ${#images[@]} -eq 8 && $verified -eq ${#images[@]} ]] ||
-            { echo "FAIL: $verified of ${#images[@]} images verified, of 8" >&2; exit 1; }
+          [[ ${#images[@]} -eq 9 && $verified -eq ${#images[@]} ]] ||
+            { echo "FAIL: $verified of ${#images[@]} images verified, of 9" >&2; exit 1; }
 
   # Each library's acceptance tests, against its reference application (stackr RFC-0003's phase 5,
   # lattice ADR-0015): its `api` task starts docplan or oncall from the package's compose.yaml,

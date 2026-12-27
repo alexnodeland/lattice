@@ -419,7 +419,6 @@ jobs:
       matrix:
         image: ${{ fromJSON(needs.image.outputs.images) }}
     env:
-      REPOSITORY: ghcr.io/alexnodeland/stackr-${{ matrix.image }}
       STACKR_TAG: ${{ fromJSON(needs.plan.outputs.releases)['packages/stackr--tag_name'] }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -440,12 +439,16 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: |
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
-          reference=$(packages/stackr/deploy/publish-image "$IMAGE" "${STACKR_TAG#stackr-v}" "$REPOSITORY" archives)
+          # stackr's thin images are ghcr.io/alexnodeland/stackr-<image>, and lattice's own is
+          # ghcr.io/alexnodeland/lattice: image-archive says which.
+          repository=$(packages/stackr/deploy/image-archive --repository "$IMAGE" ghcr.io/alexnodeland)
+          reference=$(packages/stackr/deploy/publish-image "$IMAGE" "${STACKR_TAG#stackr-v}" "$repository" archives)
+          echo "repository=$repository" >>"$GITHUB_OUTPUT"
           echo "digest=${reference##*@}" >>"$GITHUB_OUTPUT"
           echo "- \`$reference\`" | tee "$IMAGE.md" >>"$GITHUB_STEP_SUMMARY"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-name: ${{ env.REPOSITORY }}
+          subject-name: ${{ steps.push.outputs.repository }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

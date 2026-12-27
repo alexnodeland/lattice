@@ -5294,6 +5294,15 @@ dev = [
     { name = "shellcheck-py" },
     { name = "yamllint" },
 ]
+render = [
+    { name = "copier" },
+]
+setup = [
+    { name = "cryptography" },
+    { name = "jinja2" },
+    { name = "pyjwt" },
+    { name = "pyyaml" },
+]
 
 [package.metadata]
 
@@ -5312,6 +5321,13 @@ dev = [
     { name = "ruff", specifier = ">=0.16.9" },
     { name = "shellcheck-py", specifier = ">=0.11.0.1" },
     { name = "yamllint", specifier = ">=1.38.0" },
+]
+render = [{ name = "copier", specifier = ">=9.18" }]
+setup = [
+    { name = "cryptography", specifier = ">=50.0.2" },
+    { name = "jinja2", specifier = ">=3.1" },
+    { name = "pyjwt", specifier = ">=2.15.1" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
 ]
 
 [[package]]

@@ -1,0 +1,42 @@
+# What lattice's image is built from, out of lattice's root: the manifests uv and Bun check their
+# locks against, the libraries, the web packages' sources, and the files of stackr that `setup`
+# and the template read.
+*
+!pyproject.toml
+!uv.lock
+!package.json
+!bun.lock
+!tsconfig.base.json
+!packages/*/pyproject.toml
+!examples/*/pyproject.toml
+!packages/artifactr
+!packages/reflexr
+!packages/evalr
+!packages/grantr
+!packages/relayr
+!packages/portalr
+!packages/lattice-core
+!packages/stackr
+!copier.yml
+# The last pattern that matches wins: no .env, whatever a machine has made, and the examples.
+**/.env
+**/.env.*
+!packages/stackr/.env.example
+!packages/stackr/template/.env.example.jinja
+**/node_modules
+**/__pycache__
+**/.venv
+**/dist
+**/htmlcov
+**/.pytest_cache
+**/.ruff_cache
+**/.coverage
+packages/*/tests
+packages/*/docs
+packages/portalr/web/*/bdd
+# Built output, which a checkout that has built the UIs holds, and which the image builds itself.
+packages/portalr/src/portalr/static
+packages/stackr/deploy/aws
+packages/stackr/supabase
+packages/stackr/workers
+!packages/stackr/workers/diagrams/package.json

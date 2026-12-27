@@ -244,6 +244,28 @@ APP_CONTEXT: dict[str, Any] = {
 """The answers the template's `app` service is drawn with: lattice's own application, with no
 native files (their workers are the crafting apps' images, which aren't published yet)."""
 
+APP_ANSWERS: dict[str, Any] = {
+    "project_name": "lattice",
+    "libraries": "both",
+    "evals": True,
+    "bridge": True,
+    "tracker": "none",
+    "ui": True,
+    "native_files": False,
+    "access": "grantr",
+    "portal": True,
+    "hosting": "none",
+    "app_port": 8800,
+}
+"""The questions of the template's `copier.yml` that lattice's own application is rendered with,
+which `scripts/render-app` answers and the image is built from. `APP_CONTEXT` is the same
+application as the template's `compose.yaml.jinja` reads it; a test renders the template with
+these answers and holds the two to one another.
+
+The template takes one `tracker`, and its adapters' dependencies come with it: neither task
+board's is in the image until the template can hold both (#1625). Native files (and so diagrams)
+are off, since their workers are the crafting apps' images (#1624)."""
+
 VARIABLE = re.compile(r"\$\{[^}]*\}")
 REQUIRED = re.compile(r"\$\{(?P<name>[A-Za-z_][A-Za-z0-9_]*):\?")
 

@@ -83,6 +83,22 @@ tasks:
       - 'deploy/postgres/init.sql'
       - 'scripts/auth-keys'
       - 'scripts/_auth_keys.py'
+      # The `lattice` image (deploy/lattice): its Dockerfile and what it runs, and what `setup` is
+      # made of. The libraries' own sources are not listed: a change to one of them is checked by
+      # `published`, which builds the image, and a release builds it from the tag.
+      - 'deploy/lattice/**/*'
+      - 'scripts/render-app'
+      - 'scripts/setup'
+      - 'scripts/_published.py'
+      - 'scripts/_setup.py'
+      - 'scripts/_setup_env.py'
+      - 'scripts/_env.py'
+      - 'template/**/*'
+      - 'trackers/**/*'
+      - 'copier.yml'
+      - '/bun.lock'
+      - '/package.json'
+      - '/packages/portalr/web/**/*'
       - 'pyproject.toml'
       - '/pyproject.toml'
       - '/uv.lock'

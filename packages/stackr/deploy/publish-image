@@ -29,7 +29,7 @@ for arch in amd64 arm64; do
     "oci-archive:$archives/stackr-$image-$arch.tar" "docker://$repository:$version-$arch" >&2
 done
 docker buildx imagetools create --tag "$repository:$version" \
-  --annotation "index:org.opencontainers.image.description=stackr's $image, for its AWS recipe" \
+  --annotation "index:org.opencontainers.image.description=$("$(dirname "$0")/image-archive" --describe "$image")" \
   --annotation "index:org.opencontainers.image.source=https://github.com/alexnodeland/lattice" \
   --annotation "index:org.opencontainers.image.licenses=MIT" \
   --annotation "index:org.opencontainers.image.version=$version" \

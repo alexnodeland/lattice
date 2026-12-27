@@ -57,6 +57,7 @@ export function ChatTop({
   file,
   pane,
   rename,
+  search,
 }: {
   tenant: string;
   workspace: string;
@@ -77,6 +78,8 @@ export function ChatTop({
    * and the name it has: `title` says "Untitled" where it has none, and the field mustn't.
    */
   rename: { readonly name: string; readonly send: (title: string) => Sent } | undefined;
+  /** Open the search of what was said in the chat, where the reader may read its history. */
+  search: (() => void) | undefined;
 }) {
   const { commands, queryClient, queries, config } = useRouteContext({ from: "/_signed" });
   const phone = usePhone();
@@ -112,6 +115,7 @@ export function ChatTop({
     return answer.outcome === "done" ? null : refusal("That wasn't done", answer);
   }, null);
   const items: MenuItem[] = [
+    ...(search ? [{ label: "Search this chat", onSelect: search }] : []),
     ...(rename ? [{ label: "Rename…", onSelect: () => setRenaming(true) }] : []),
     ...(canShare ? [{ label: "Share…", onSelect: shareFrom(menu) }] : []),
     ...(restricted === null

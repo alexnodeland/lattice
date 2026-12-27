@@ -281,6 +281,8 @@ test("a run streams its text until its message is posted, and keeps its status",
         argsCut: false,
         resultCut: false,
         seq: 2,
+        // Where a search names its result, which isn't where it was called.
+        returnedAt: 3,
       },
     },
     text: "",
@@ -541,6 +543,7 @@ test("a tool call keeps its arguments, what it returned and where it was called"
       argsCut: true,
       resultCut: true,
       seq: 2,
+      returnedAt: 3,
     },
     t2: {
       name: "draft_rule",
@@ -550,6 +553,7 @@ test("a tool call keeps its arguments, what it returned and where it was called"
       argsCut: false,
       resultCut: false,
       seq: 4,
+      returnedAt: 4,
     },
   });
 });
@@ -627,7 +631,7 @@ test("what a run asks through ask_user stays, with its answer, after the run end
   );
   const alice = { kind: "user", id: "alice" };
   expect(state.runs.run_1?.questions).toEqual([
-    { request: ask, seq: 2, answer: { value: chosen, actor: alice } },
+    { request: ask, seq: 2, answer: { value: chosen, actor: alice, seq: 3 } },
     { request: { ...ask, tool_call_id: "q2" }, seq: 5, answer: null },
   ]);
 });

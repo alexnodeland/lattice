@@ -4,7 +4,7 @@ import { commands, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { axeViolations } from "./test/axe";
 import { RunSteps } from "./tool-call";
-import { doneLabel, doneLabels, foldSummary } from "./tool-fold";
+import { callWords, doneLabel, doneLabels, foldSummary } from "./tool-fold";
 
 const tool = (name: string, status = "ok", args = "{}", result = "Done."): Artifactr.Tool => ({
   name,
@@ -22,6 +22,12 @@ const calls = (...tools: Artifactr.Tool[]) => {
   group += 1;
   return tools.map((each, at) => [`fold${group}_${at}`, each] as const);
 };
+
+test("a tool is named in plain words by what it does, and one no table names is a tool", () => {
+  expect(callWords("read_artifact")).toBe("Read a file");
+  expect(callWords("post_notice")).toBe("Posted a notice");
+  expect(callWords("mcp_thing")).toBe("Used a tool");
+});
 
 test("the calls are said in plain words, counted, in the order first called", () => {
   expect(doneLabel([tool("create_app")])).toBe("Made an app");

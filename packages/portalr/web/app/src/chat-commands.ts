@@ -16,6 +16,7 @@ export function chatCommands({
   read,
   onLimit,
   onShow,
+  onSearch,
 }: {
   /** Whether the chat is being compacted as someone here asked. */
   compacting: Compacting | null;
@@ -26,6 +27,8 @@ export function chatCommands({
   /** Change one of the chat's limits, where the reader may. */
   onLimit: ((command: SetsLimit) => Sent) | undefined;
   onShow: (showing: Showing) => void;
+  /** Open the search of what was said in the chat, with these words, where the reader may. */
+  onSearch: ((words: string) => void) | undefined;
 }): readonly ComposerCommand[] {
   return [
     {
@@ -39,6 +42,17 @@ export function chatCommands({
             ? { kept: true, said: "This chat is being compacted already." }
             : // The line over the box says how it went; its note is kept to try again.
               { kept: (await compact(note)) !== "done" }),
+    },
+    {
+      name: "search",
+      takes: "words",
+      line: "Find what was said in this chat",
+      run:
+        onSearch &&
+        (async (words) => {
+          onSearch(words);
+          return {};
+        }),
     },
     {
       name: "context",

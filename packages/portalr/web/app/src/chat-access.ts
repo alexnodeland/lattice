@@ -23,6 +23,7 @@ const TENANT = { kind: "tenant" } as const;
  */
 export const CHAT_ACTIONS = [
   "artifactr:read_threads",
+  "artifactr:read_history",
   "artifactr:post_message",
   "artifactr:stop_run",
   "artifactr:set_thread_mode",

@@ -8,6 +8,7 @@
   "artifactr.read_events",
   "artifactr.read_file",
   "artifactr.read_thread",
+  "artifactr.search_thread",
   "grantr.add_member",
   "grantr.answer_approval",
   "grantr.define_group",

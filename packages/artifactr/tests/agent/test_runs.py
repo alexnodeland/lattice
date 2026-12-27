@@ -691,9 +691,9 @@ def test_what_looks_like_a_secret_is_redacted(text: str, kept: str) -> None:
     ],
 )
 def test_redaction_takes_time_in_line_with_the_text(text: str) -> None:
-    started = time.perf_counter()
+    started = time.process_time()  # this process's own, whatever else the machine is doing
     redacted(text)
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
 
 
 async def test_a_tools_own_refusal_is_recorded_without_its_secrets(

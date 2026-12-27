@@ -124,7 +124,7 @@ Each record captures one decision: the context that forced it, the options consi
 | [0118](0118-a-chat-is-renamed-by-whoever-may-write-in-it-and-its-log-keeps-the-name-it-had.md) | A chat is renamed by whoever may write in it, and its log keeps the name it had | Accepted |
 | [0119](0119-a-turn-that-reaches-its-limit-of-requests-stops-keeps-its-work-and-says-so.md) | A turn that reaches its limit of requests stops, keeps its work and says so | Accepted |
 | [0120](0120-a-request-its-provider-didnt-count-leaves-a-chats-size-unknown-and-the-chat-says-so.md) | A request its provider didn't count leaves a chat's size unknown, and the chat says so | Accepted |
-| [0121](0121-what-was-said-in-a-chat-is-kept-as-rows-searched-by-its-words-and-the-agent-looks-it-up-once-compacted.md) | What was said in a chat is kept as rows, searched by its words, and the agent looks it up once the chat is compacted | Proposed |
+| [0121](0121-what-was-said-in-a-chat-is-kept-as-rows-searched-by-its-words-and-the-agent-looks-it-up-once-compacted.md) | What was said in a chat is kept as rows, searched by its words, and the agent looks it up once the chat is compacted | Accepted |
 | [0122](0122-a-handle-says-whose-private-chats-it-reads-apart-from-whom-it-acts-as.md) | A handle says whose private chats it reads, apart from whom it acts as | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

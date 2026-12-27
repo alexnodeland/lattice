@@ -1,6 +1,6 @@
 # ADR-0121: What was said in a chat is kept as rows, searched by its words, and the agent looks it up once the chat is compacted
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 

@@ -555,6 +555,7 @@ def added_services(image: str, app: dict[str, Any]) -> dict[str, dict[str, Any]]
                 "DATABASE_URL": "${STACK_DATABASE_URL:?run setup}",
                 "DATABASE_ADMIN_URL": "${STACK_DATABASE_ADMIN_URL:?run setup}",
                 "LITELLM_BASE_URL": "http://litellm:4000",
+                "PROVISION_BUDGET": "${LATTICE_BUDGET:-}",
             },
             "networks": ["default"],
             "depends_on": {

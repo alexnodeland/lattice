@@ -59,7 +59,7 @@ from typing import Any
 
 import yaml
 
-from _env import ROOT
+from _env import ROOT, read_env
 from _published import ADDED, generate
 
 
@@ -445,6 +445,28 @@ def eventually(label: str, test: Any, seconds: int = 90) -> bool:
     return check(label, False, f"not within {seconds} s")
 
 
+def budget_of(project: Project, keys: dict[str, str]) -> float | None:
+    """The application's team's budget, from the gateway (None: no limit, or no answer)."""
+    status, answer = call(
+        project.ports["LITELLM_PORT"],
+        "/team/info?team_id=tenant-lattice",
+        token=keys["LITELLM_MASTER_KEY"],
+    )
+    info = answer.get("team_info", answer) if isinstance(answer, dict) else {}
+    value = info.get("max_budget") if status == 200 else "no answer"
+    return None if value is None else value
+
+
+def set_budget(project: Project, value: str) -> None:
+    """Write LATTICE_BUDGET in the project's `.env`, as a person would."""
+    path = project.folder / ".env"
+    lines = [
+        f"LATTICE_BUDGET={value}" if line.startswith("LATTICE_BUDGET=") else line
+        for line in path.read_text().splitlines()
+    ]
+    path.write_text("\n".join(lines) + "\n")
+
+
 def application(project: Project) -> None:
     """lattice itself, as a person with the folder and nothing else would use it."""
     check("provision made the role and the keys, and finished", project.exited_zero("provision"))
@@ -508,6 +530,33 @@ def application(project: Project) -> None:
         },
     )
     check("the key still works after provision ran again", status in {200, 201, 202}, f"{status}")
+    keys = read_env(project.folder / ".env")
+    logs = project.compose("logs", "--no-color", "litellm").stdout
+    check("the gateway's access log shows the lookups of keys", "GET /key/info" in logs)
+    check(
+        "and neither the application's key nor the portal's is anywhere in it",
+        not any(keys[name] in logs for name in ("LATTICE_GATEWAY_KEY", "LATTICE_PORTAL_KEY")),
+    )
+    check(
+        "nor in what provision printed",
+        not any(
+            keys[name] in again.stdout + again.stderr
+            for name in ("LATTICE_GATEWAY_KEY", "LATTICE_PORTAL_KEY", "LITELLM_MASTER_KEY")
+        ),
+    )
+    check("the application's team has no limit on spending", budget_of(project, keys) is None)
+    for wanted in ("5", ""):
+        set_budget(project, wanted)
+        changed = project.compose("run", "--rm", "-T", "provision")
+        check(
+            f"provision applies LATTICE_BUDGET={wanted!r}",
+            changed.returncode == 0,
+            changed.stderr[-600:],
+        )
+        check(
+            f"and the team's budget is {wanted or 'none'}",
+            budget_of(project, keys) == (float(wanted) if wanted else None),
+        )
     down = project.compose("down")
     check("down", down.returncode == 0, down.stderr[-800:])
     if project.up("core, started again"):
@@ -678,6 +727,8 @@ def linux_files(image: str) -> None:
             "--user",
             f"{OWNER}:{OWNER}",
             "--read-only",
+            "--network",
+            "none",
             "-v",
             f"{volume}:/setup",
             "--entrypoint",

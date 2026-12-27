@@ -3,12 +3,14 @@ registers them. The settings the application reads from the stack are one defini
 (`_wiring.py`), which `wire-app` writes on this machine and `setup` writes for the published
 file."""
 
+import hashlib
 import importlib
 import importlib.machinery
 import importlib.util
 import io
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -19,6 +21,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+import yaml
 
 STACKR = Path(__file__).parent.parent / "packages" / "stackr"
 SCRIPTS = STACKR / "scripts"
@@ -147,22 +150,32 @@ class FakeGateway:
         self.users: set[str] = set()
         self.calls: list[tuple[str, str]] = []
         self.team_bodies: list[dict[str, Any]] = []
+        self.updates: list[dict[str, Any]] = []
+        self.limits: dict[str, Any] = {}
 
     def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
         self.calls.append((method, path))
         if path.startswith("/key/info"):
             key = path.split("key=", 1)[1]
-            if key not in self.keys.values():
+            if key not in {
+                hashlib.sha256(value.encode()).hexdigest() for value in self.keys.values()
+            }:
                 raise refused(404, "no such key")
             return {"key": key}
         if path.startswith("/team/info"):
             if path.split("=", 1)[1] not in self.teams:
                 raise refused(404, "no such team")
-            return {}
+            return {"team_info": self.limits}
         if path == "/team/new":
             assert body is not None
             self.teams.add(body["team_id"])
             self.team_bodies.append(body)
+            self.limits = {k: body.get(k) for k in ("max_budget", "budget_duration")}
+            return {}
+        if path == "/team/update":
+            assert body is not None
+            self.updates.append(body)
+            self.limits = {k: v for k, v in body.items() if k != "team_id"}
             return {}
         if path.startswith("/user/info"):
             if "portalr" not in self.users:
@@ -194,6 +207,17 @@ def test_a_prepared_key_is_registered_at_its_own_value_and_once() -> None:
     assert _gateway.create_tenant(gateway, tenant, said.append, key="sk-prepared") is None
     assert all(method == "GET" for method, _ in gateway.calls)
     assert any("registered already" in line for line in said)
+
+
+def test_no_key_is_in_an_address_the_gateway_logs() -> None:
+    gateway = FakeGateway()
+    for _ in range(2):
+        _gateway.create_tenant(
+            gateway, _gateway.Tenant("lattice"), lambda _: None, key="sk-prepared"
+        )
+        _gateway.provision(gateway, lambda _: None, key="sk-portal")
+    assert gateway.calls
+    assert not [path for _, path in gateway.calls if "sk-" in path or "prepared" in path]
 
 
 def test_a_key_under_the_alias_at_another_value_is_replaced_by_the_prepared_one() -> None:
@@ -511,3 +535,167 @@ def test_the_help_of_the_commands_names_what_they_are(tmp_path: Path) -> None:
     )
     assert done.returncode != 0
     assert "isn't set: run `setup`" in done.stderr
+
+
+# --- who gets which secret ------------------------------------------------------------------
+
+SECRET = re.compile(r"KEY|PASSWORD|SECRET|SALT|TOKEN|DATABASE(_ADMIN)?_URL|REDIS_URL|PASS$")
+"""The names of settings that hold a secret, or a URL with one in it."""
+
+OWN_KEYS = [
+    "AUTH_SERVICE_ROLE_KEY",
+    "DATABASE_ADMIN_URL",
+    "DATABASE_URL",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
+    "LITELLM_API_KEY",
+    "PORTAL_LITELLM_KEY",
+    "PORTAL_SUPABASE_KEY",
+]
+"""What the application, and `admin` (its own command, with the same files), are given."""
+
+SECRETS_OF = {
+    "app": OWN_KEYS,
+    "admin": OWN_KEYS,
+    "provision": [
+        "DATABASE_ADMIN_URL",
+        "DATABASE_URL",
+        "LITELLM_API_KEY",
+        "LITELLM_MASTER_KEY",
+        "PORTAL_LITELLM_KEY",
+    ],
+    "setup": [],
+}
+"""The secrets each of lattice's own services gets in the written file, by name. A change here is
+a change of who can read what: ADR-0056 says it, so it is written there when this changes."""
+
+
+def secrets_given(folder: Path, service: dict[str, Any]) -> list[str]:
+    """The names of the secrets a service is given, by its `environment` and its `env_file`s."""
+    environment = service.get("environment") or {}
+    names = set(environment)
+    given = service.get("env_file") or []
+    for entry in [given] if isinstance(given, str) else given:
+        names |= set(_env.read_env(folder / (entry["path"] if isinstance(entry, dict) else entry)))
+    return sorted(name for name in names if SECRET.search(name))
+
+
+def test_each_of_lattices_services_gets_the_secrets_the_record_says(folder: Path) -> None:
+    services = yaml.safe_load((folder / "compose.yaml").read_text())["services"]
+    assert {name: secrets_given(folder, services[name]) for name in SECRETS_OF} == SECRETS_OF
+
+
+def test_only_these_get_the_gateways_master_key_and_the_databases_owner(folder: Path) -> None:
+    services = yaml.safe_load((folder / "compose.yaml").read_text())["services"]
+    given = {name: secrets_given(folder, service) for name, service in services.items()}
+    assert {n for n, names in given.items() if "LITELLM_MASTER_KEY" in names} == {
+        "litellm",
+        "provision",
+    }
+    assert {n for n, names in given.items() if "DATABASE_ADMIN_URL" in names} == {
+        "app",
+        "admin",
+        "provision",
+    }
+
+
+# --- the budget -----------------------------------------------------------------------------
+
+
+def test_the_application_has_no_limit_on_what_it_may_spend_unless_one_is_set(
+    tmp_path: Path,
+) -> None:
+    gateway = FakeGateway()
+    provision.run(ENV, fake_admin(tmp_path), lambda url, key: gateway)
+    assert "max_budget" not in gateway.team_bodies[0]
+    assert "budget_duration" not in gateway.team_bodies[0]
+
+
+def test_a_limit_is_made_with_the_team_and_changed_only_when_it_changes(tmp_path: Path) -> None:
+    gateway = FakeGateway()
+    admin = fake_admin(tmp_path)
+    provision.run(
+        ENV | {"LATTICE_BUDGET": "", "PROVISION_BUDGET": "25"}, admin, lambda u, k: gateway
+    )
+    assert gateway.team_bodies[0]["max_budget"] == 25.0
+    assert gateway.team_bodies[0]["budget_duration"] == "30d"
+    # Again, the same: nothing is set, since setting restarts the period.
+    provision.run(ENV | {"PROVISION_BUDGET": "25"}, admin, lambda u, k: gateway)
+    assert gateway.updates == []
+    # Another amount, then none.
+    provision.run(ENV | {"PROVISION_BUDGET": "40"}, admin, lambda u, k: gateway)
+    assert gateway.updates == [
+        {"team_id": "tenant-lattice", "max_budget": 40.0, "budget_duration": "30d"}
+    ]
+    provision.run(ENV | {"PROVISION_BUDGET": ""}, admin, lambda u, k: gateway)
+    assert gateway.updates[-1] == {"team_id": "tenant-lattice", "max_budget": None}
+    provision.run(ENV | {"PROVISION_BUDGET": ""}, admin, lambda u, k: gateway)
+    assert len(gateway.updates) == 2
+
+
+def test_a_budget_that_is_not_a_sum_of_dollars_is_refused(tmp_path: Path) -> None:
+    for bad, said in (("ten", "dollars for 30 days"), ("-1", "less than 0")):
+        with pytest.raises(SystemExit, match=said):
+            provision.run(
+                ENV | {"PROVISION_BUDGET": bad}, fake_admin(tmp_path), lambda u, k: FakeGateway()
+            )
+
+
+def test_the_budget_is_a_line_setup_writes_and_keeps(folder: Path) -> None:
+    assert _env.read_env(folder / ".env")["LATTICE_BUDGET"] == ""
+    text = (folder / ".env").read_text().replace("LATTICE_BUDGET=\n", "LATTICE_BUDGET=5\n")
+    (folder / ".env").write_text(text)
+    assert run(folder) == 0
+    assert _env.read_env(folder / ".env")["LATTICE_BUDGET"] == "5"
+    service = _published.generate(STACKR).compose["services"]["provision"]
+    assert service["environment"]["PROVISION_BUDGET"] == "${LATTICE_BUDGET:-}"
+
+
+def test_a_failing_budget_update_is_the_gateways_message(tmp_path: Path) -> None:
+    class Refusing(FakeGateway):
+        def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+            if path == "/team/update":
+                raise refused(500, "no way")
+            return super().call(method, path, body)
+
+    gateway = Refusing()
+    admin = fake_admin(tmp_path)
+    provision.run(ENV, admin, lambda u, k: gateway)
+    with pytest.raises(SystemExit, match="updating the budget: no way"):
+        provision.run(ENV | {"PROVISION_BUDGET": "3"}, admin, lambda u, k: gateway)
+
+
+def test_setup_says_where_the_portal_is_and_how_to_be_the_first_person_in(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "lattice"
+    assert run(path) == 0
+    said = capsys.readouterr().out
+    assert "docker compose run --rm admin first-run YOU@EXAMPLE.COM" in said
+    assert "sign in at http://127.0.0.1:8800/portalr/app/" in said
+    (path / ".env").write_text((path / ".env").read_text() + "APP_PORT=9000\nAPP_BIND=0.0.0.0\n")
+    assert run(path) == 0
+    assert "http://0.0.0.0:9000/portalr/app/" in capsys.readouterr().out
+
+
+GUIDE = Path(__file__).parent.parent / "docs" / "stackr" / "guides" / "install.md"
+
+
+def test_every_setting_the_guide_has_a_person_write_is_one_the_written_env_has(
+    folder: Path,
+) -> None:
+    text = GUIDE.read_text()
+    written = _env.read_env(folder / ".env")
+    lines = [
+        line for block in re.findall(r"```env\n(.*?)```", text, re.S) for line in block.splitlines()
+    ]
+    assert len(lines) >= 8
+    names = {line.split("=", 1)[0] for line in lines}
+    assert names <= set(written), names - set(written)
+    assert "LATTICE_BUDGET" in text
+    assert "LATTICE_BUDGET" in written
+    compose = _published.generate(STACKR).compose["services"]["litellm"]
+    assert "host.docker.internal:host-gateway" in compose["extra_hosts"]
+    for name in names:
+        assert name in json.dumps(compose), f"{name}: the gateway reads it"
+    assert "--network none" in text

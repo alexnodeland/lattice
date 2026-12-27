@@ -38,6 +38,9 @@ LATTICE_IMAGE=
 LATTICE_DB_PASSWORD=generate:hex
 LATTICE_GATEWAY_KEY=generate:token:sk-
 LATTICE_PORTAL_KEY=generate:token:sk-
+# What lattice may spend on models, in US dollars for 30 days, as the gateway counts it. Empty is
+# no limit. `provision` applies a change on the next `docker compose up`.
+LATTICE_BUDGET=
 # What lattice reads from the stack, which Compose fills `app/stackr.env` from: made from the
 # settings above and the parts that are on.
 STACK_DATABASE_URL=
@@ -219,7 +222,11 @@ def write_all(folder: Path, stackr: Path = ROOT) -> Report:
     if result.generated:
         report.said.append(f"made {len(result.generated)} secrets")
     report.said.append(f"parts on: {', '.join(profiles) or 'none'}")
+    env = read_env(folder / ".env")
+    address = f"http://{env.get('APP_BIND') or '127.0.0.1'}:{env.get('APP_PORT') or 8800}"
     report.said.append("next: docker compose up --detach --wait")
+    report.said.append("then: docker compose run --rm admin first-run YOU@EXAMPLE.COM")
+    report.said.append(f"and sign in at {address}/portalr/app/")
     return report
 
 

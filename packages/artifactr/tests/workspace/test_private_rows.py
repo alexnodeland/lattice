@@ -13,7 +13,7 @@ from typing import Any, cast
 
 import pytest
 from sqlalchemy import event, select, text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from artifactr.core import (
     Actor,
@@ -919,3 +919,64 @@ async def test_the_first_or_last_of_the_log_a_reader_reads_are_the_first_or_last
     window = await storage.read(SCOPE, reader=sees.reader, after_seq=2, before_seq=9, last=last)
     inside = [e for e in readable if 2 < e.seq < 9]
     assert window == (inside[-last:] if last is not None else inside)
+
+
+def _events_statements(storage: Storage) -> list[str]:
+    """The statements that read the log, as they are sent to a SQL storage."""
+    seen: list[str] = []
+    if isinstance(storage, SqlStorage):
+        bind = storage._sessions.kw["bind"]
+
+        @event.listens_for(bind.sync_engine, "before_cursor_execute")
+        def _grab(*args: object) -> None:
+            if "FROM artifactr_events" in str(args[2]):
+                seen.append(str(args[2]))
+
+    return seen
+
+
+@pytest.mark.parametrize("sees", READERS)
+async def test_a_read_of_the_log_is_one_statement_whoever_reads(
+    storage: Storage, sees: Sees
+) -> None:
+    """One snapshot: two statements would each see what is committed when they start."""
+    await _written(storage)
+    sent = _events_statements(storage)
+    sent.clear()
+    await storage.read(SCOPE, reader=sees.reader, after_seq=1, limit=3)
+    await storage.read(SCOPE, reader=sees.reader, last=3)
+    if isinstance(storage, SqlStorage):
+        assert len(sent) == 2, "one for each read"
+
+
+async def test_a_commit_between_the_ranges_of_a_read_cannot_lose_the_news_of_a_shared_row(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stream pages by ``seq``: given private 102 and not shared 101, it never hears 101."""
+    if not (isinstance(storage, SqlStorage) and storage._dialect == "postgresql"):
+        pytest.skip("only a database that gives each statement its own snapshot can lose it")
+    await _written(storage)
+    head = await storage.head_seq(SCOPE, reader=KEEPER)
+    done = False
+    scalars = AsyncSession.scalars
+
+    async def commits_meanwhile(
+        session: AsyncSession, statement: Any, *rest: Any, **more: Any
+    ) -> Any:
+        nonlocal done
+        found = await scalars(session, statement, *rest, **more)
+        if not done and "artifactr_events" in str(statement):
+            done = True
+            ours = PostMessage(thread_id=THE_THREAD, message_id="m_new_ours", content="shared")
+            await _do(storage, ours)
+            hers = PostMessage(thread_id=HER_THREAD, message_id="m_new_hers", content="private")
+            await _do(storage, hers, Privately(threads={HER_THREAD: "alice"}))
+        return found
+
+    monkeypatch.setattr(AsyncSession, "scalars", commits_meanwhile)
+    page = [e.seq for e in await storage.read(SCOPE, reader=ALICES, after_seq=head, limit=10)]
+    monkeypatch.undo()
+    assert done
+    assert (head + 2 in page) <= (head + 1 in page), "hers is never given without ours"
+    later = [e.seq for e in await storage.read(SCOPE, reader=ALICES, after_seq=max([*page, head]))]
+    assert sorted({*page, *later}) == [head + 1, head + 2], "and each is heard in the end"

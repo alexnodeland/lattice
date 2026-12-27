@@ -782,8 +782,13 @@ class SqlStorage:
         count towards either.
         """
 
-        def window(*readable: ColumnElement[bool]) -> Select[EventRow]:
-            found = _scoped(EventRow, scope).where(EventRow.seq > after_seq, *readable)
+        def window(entity: Any, *readable: ColumnElement[bool]) -> Select[Any]:
+            found = select(entity).where(
+                EventRow.tenant_id == scope.tenant_id,
+                EventRow.workspace_id == scope.workspace_id,
+                EventRow.seq > after_seq,
+                *readable,
+            )
             if before_seq is not None:
                 found = found.where(EventRow.seq < before_seq)
             if threads is not None:
@@ -794,19 +799,26 @@ class SqlStorage:
 
         async with self._reading(scope, reader) as (session, seen):
             if seen.person is None or seen.everyone or (limit is None and last is None):
-                rows = (await session.scalars(window(*_readable(EventRow, seen)))).all()
+                found = window(EventRow, *_readable(EventRow, seen))
             else:
-                # Two ranges of two indexes, each read for as many as are wanted and then merged,
-                # not one read of "shared or hers", which walks the log for as long as most of it
-                # is somebody else's.
-                rows = sorted(
-                    [
-                        *(await session.scalars(window(EventRow.private_to.is_(None)))),
-                        *(await session.scalars(window(EventRow.private_to == seen.person))),
-                    ],
-                    key=lambda row: row.seq,
-                    reverse=last is not None,
-                )[: last if last is not None else limit]
+                # ONE statement, so one snapshot. A person reads two ranges of two indexes, the
+                # shared rows and their own, each for as many as are wanted, and the rows of both
+                # are found and cut again outside. Two statements would each see what is committed
+                # when it starts (PostgreSQL's READ COMMITTED), and a stream that pages by ``seq``
+                # could be given 102 (private to them) without 101 (shared) which committed
+                # between the two, and never be given 101. One read of "shared or theirs" is one
+                # statement, but walks the log for as long as most of it is others'.
+                halves = (
+                    window(EventRow.seq, EventRow.private_to.is_(None)).subquery(),
+                    window(EventRow.seq, EventRow.private_to == seen.person).subquery(),
+                )
+                keys = union_all(*(select(half.c.seq) for half in halves)).subquery()
+                found = _scoped(EventRow, scope).where(EventRow.seq.in_(select(keys.c.seq)))
+                if last is not None:
+                    found = found.order_by(EventRow.seq.desc()).limit(last)
+                else:
+                    found = found.order_by(EventRow.seq).limit(limit)
+            rows = (await session.scalars(found)).all()
         envelopes = [Envelope.model_validate(row.envelope) for row in rows]
         return envelopes if last is None else envelopes[::-1]
 

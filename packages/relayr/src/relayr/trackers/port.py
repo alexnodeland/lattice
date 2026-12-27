@@ -255,7 +255,9 @@ class Tracker(Protocol):
     def nudge(self, headers: Mapping[str, str], body: bytes) -> Nudge | None:
         """Verify a webhook against the tenant's secret, and say which project to poll.
 
-        Returns None for anything it can't verify.
+        Returns None for anything it can't verify. The header the signature is in has ``signature``
+        in its name, in any case, as Plane's, Vikunja's and GitHub's have: a request with no such
+        header is refused before its body is read, and never gets here.
         """
         ...
 

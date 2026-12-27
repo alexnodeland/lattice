@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { type ArtifactrStream, artifactr, type Workspace } from "./artifactr";
 import type * as v1 from "./generated/artifactr.v1";
-import { Stream, type StreamOptions } from "./stream";
+import { COMMAND_BYTES, largestSent, Stream, type StreamOptions } from "./stream";
 import { ScriptedServer } from "./test/server";
 import { until } from "./test/until";
 
@@ -518,4 +518,87 @@ test("a hidden tab, which draws no frames, still hears a run's frames a moment l
   server.send(delta("Hi"));
   await new Promise((resolve) => setTimeout(resolve, 250));
   expect(heard).toBe(1);
+});
+
+/** A post of `size` bytes of text, which goes as a frame of a little more. */
+const post = (size: number) => ({
+  type: "post_message" as const,
+  thread_id: "thr_1",
+  content: "x".repeat(size),
+});
+
+test("a command past the limit is refused as too large, and never sent", async () => {
+  open();
+  await until(stream, (s) => s.status === "live");
+  const frame = JSON.stringify({ type: "command", command_id: "c_1", command: post(0) });
+  const over = await stream.send(post(COMMAND_BYTES - frame.length + 1), "c_1");
+  expect(over).toEqual({
+    outcome: "refused",
+    result: {
+      type: "command_result",
+      command_id: "c_1",
+      ok: false,
+      rejection: { type: "too_large" },
+    },
+  });
+  expect(server.commands).toEqual([]);
+});
+
+test("a command of exactly the limit is sent", async () => {
+  open();
+  await until(stream, (s) => s.status === "live");
+  const frame = JSON.stringify({ type: "command", command_id: "c_1", command: post(0) });
+  const settled = await stream.send(post(COMMAND_BYTES - frame.length), "c_1");
+  expect(settled.outcome).toBe("done");
+  expect(server.commands).toEqual(["c_1"]);
+});
+
+test("a size is counted in bytes, not characters", async () => {
+  open();
+  await until(stream, (s) => s.status === "live");
+  const frame = JSON.stringify({ type: "command", command_id: "c_1", command: post(0) });
+  const euros = Math.floor((COMMAND_BYTES - frame.length) / 3) + 1;
+  const settled = await stream.send({ ...post(0), content: "€".repeat(euros) }, "c_1");
+  expect(settled.outcome).toBe("refused");
+  expect(server.commands).toEqual([]);
+});
+
+test("a command the server closes the connection for is refused as too large, not sent again", async () => {
+  server.stop();
+  server = new ScriptedServer(1000);
+  open();
+  await until(stream, (s) => s.status === "live");
+  const settled = await stream.send(post(3000), "c_big");
+  expect(settled).toEqual({
+    outcome: "refused",
+    result: expect.objectContaining({ command_id: "c_big", rejection: { type: "too_large" } }),
+  });
+  await server.hello(2); // the connection came back, and the command did not go with it
+  await until(stream, (s) => s.status === "live");
+  expect((await stream.send(post(10), "c_small")).outcome).toBe("done");
+  expect(server.commands).toEqual(["c_small"]);
+});
+
+test("of the commands in flight when the server closes for size, the largest is the one refused", async () => {
+  server.stop();
+  server = new ScriptedServer(1000);
+  open();
+  await until(stream, (s) => s.status === "live");
+  server.answer("silent");
+  const small = stream.send(post(10), "c_small");
+  const big = stream.send(post(3000), "c_big");
+  expect((await big).outcome).toBe("refused");
+  expect((await small).outcome).toBe("done"); // sent again once the connection was back
+});
+
+test("of the commands unanswered, the largest of those sent is the one a close for size was for", () => {
+  const some = [
+    ["c_a", { sent: 1, bytes: 500 }],
+    ["c_b", { sent: 2, bytes: 3000 }],
+    ["c_c", { sent: 0, bytes: 9000 }], // waiting for a connection: never sent, never it
+    ["c_d", { sent: 1, bytes: 800 }],
+  ] as const;
+  expect(largestSent(some)).toBe("c_b");
+  expect(largestSent([["c_c", { sent: 0, bytes: 9000 }]])).toBeUndefined();
+  expect(largestSent([])).toBeUndefined();
 });

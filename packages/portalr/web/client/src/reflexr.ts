@@ -277,6 +277,14 @@ function classify(frame: v1.ServerFrame): Classified<v1.ServerFrame, v1.CommandR
   }
 }
 
+/** The result of a command too large to send: refused here, never sent (see `COMMAND_BYTES`). */
+const refusedAsTooLarge = (commandId: string): v1.CommandResult => ({
+  type: "command_result",
+  command_id: commandId,
+  ok: false,
+  rejection: { type: "too_large" },
+});
+
 /** reflexr's workspace protocol, for a `Stream`. A publish with an `id` is idempotent itself. */
 export const reflexr: Protocol<Workspace, v1.ServerFrame, v1.Command, v1.CommandResult> = {
   name: "reflexr.v1",
@@ -285,6 +293,7 @@ export const reflexr: Protocol<Workspace, v1.ServerFrame, v1.Command, v1.Command
   apply,
   other: (state) => state,
   creates: () => false,
+  refusal: refusedAsTooLarge,
 };
 
 /** A store over a reflexr workspace's stream. */

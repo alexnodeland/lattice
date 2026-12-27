@@ -284,3 +284,12 @@ test("the events a stream of runs asks for are the ones that make a run, and are
     expect(state.runs.r, type).toBeDefined();
   }
 });
+
+test("a command too large to send is refused as reflexr's result for it", () => {
+  expect(reflexr.refusal("c_1", "too_large")).toEqual({
+    type: "command_result",
+    command_id: "c_1",
+    ok: false,
+    rejection: { type: "too_large" },
+  });
+});

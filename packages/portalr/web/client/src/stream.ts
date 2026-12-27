@@ -24,6 +24,17 @@ export interface Result {
   readonly rejection?: { readonly [key: string]: unknown } | null;
 }
 
+/**
+ * The most bytes of one command the server reads, as the application's default limit on a
+ * WebSocket message and a request's body has it (lattice-core's `MESSAGE`). A command past it is
+ * refused here, as `too_large`, and never sent: the server would close the connection for it, and
+ * the command would go again, for ever, as one still unanswered.
+ */
+export const COMMAND_BYTES = 4 * 1024 * 1024;
+
+/** The close code of a WebSocket whose message was past the server's limit (RFC 6455's 1009). */
+const TOO_BIG = 1009;
+
 /** A frame, as the store acts on it. */
 export type Classified<Frame, R extends Result> =
   | { readonly kind: "welcome"; readonly headSeq: number; readonly reset: boolean }
@@ -65,6 +76,8 @@ export interface Protocol<State, Frame, Command, R extends Result> {
   welcome?(state: State, frame: Frame): State;
   /** Whether the command creates something under an id the client chose. */
   creates(command: Command): boolean;
+  /** The result of a command refused here, before it was sent, for the reason `reason`. */
+  refusal(commandId: string, reason: "too_large"): R;
 }
 
 /** Where the store is in its connection's life. */
@@ -108,9 +121,35 @@ export interface StreamOptions<Hello> {
 
 interface Pending<Command, R extends Result> {
   readonly command: Command;
+  /** The bytes of the frame it goes as. */
+  readonly bytes: number;
   sent: number;
   settle(settled: Settled<R>): void;
 }
+
+/**
+ * Which of the commands still unanswered the server closed the connection for, as one past its
+ * message limit: the largest of those that were sent. One not sent yet is never it.
+ */
+export function largestSent(
+  pending: Iterable<readonly [string, { readonly sent: number; readonly bytes: number }]>,
+): string | undefined {
+  let largest: readonly [string, number] | undefined;
+  for (const [id, { sent, bytes }] of pending) {
+    if (sent > 0 && (largest === undefined || bytes > largest[1])) {
+      largest = [id, bytes];
+    }
+  }
+  return largest?.[0];
+}
+
+/** A command as the frame it is sent in. */
+const commandFrame = (commandId: string, command: unknown) =>
+  JSON.stringify({ type: "command", command_id: commandId, command });
+
+/** How many bytes a command's frame is. */
+const frameBytes = (commandId: string, command: unknown) =>
+  new TextEncoder().encode(commandFrame(commandId, command)).length;
 
 export class Stream<State, Frame, Command, R extends Result, Hello> {
   readonly protocol: Protocol<State, Frame, Command, R>;
@@ -213,8 +252,15 @@ export class Stream<State, Frame, Command, R extends Result, Hello> {
     if (this.#stopped || this.#current.status === "closed") {
       return Promise.resolve({ outcome: "closed" });
     }
+    const bytes = frameBytes(commandId, command);
+    if (bytes > COMMAND_BYTES) {
+      return Promise.resolve({
+        outcome: "refused",
+        result: this.protocol.refusal(commandId, "too_large"),
+      });
+    }
     return new Promise((settle) => {
-      this.#pending.set(commandId, { command, sent: 0, settle });
+      this.#pending.set(commandId, { command, bytes, sent: 0, settle });
       if (this.#current.status === "replaying" || this.#current.status === "live") {
         this.#transmit(commandId);
       }
@@ -263,6 +309,9 @@ export class Stream<State, Frame, Command, R extends Result, Hello> {
       }
       this.#socket = null;
       clearTimeout(this.#stable ?? undefined);
+      if (closed.code === TOO_BIG) {
+        this.#refuseLargest();
+      }
       if (this.#stopped || FINAL.has(closed.code)) {
         // Nothing will answer what is still unanswered: no one waits for it for ever.
         this.#settleAll();
@@ -280,6 +329,19 @@ export class Stream<State, Frame, Command, R extends Result, Hello> {
         ceiling / 2 + (Math.random() * ceiling) / 2,
       );
     };
+  }
+
+  /**
+   * The server closed the connection for a message past its limit, lower than `COMMAND_BYTES`: of
+   * the commands sent on it, the largest is the one it was, and is refused, not sent again.
+   */
+  #refuseLargest(): void {
+    const id = largestSent(this.#pending);
+    const pending = id === undefined ? undefined : this.#pending.get(id);
+    if (id !== undefined && pending !== undefined) {
+      this.#pending.delete(id);
+      pending.settle({ outcome: "refused", result: this.protocol.refusal(id, "too_large") });
+    }
   }
 
   #receive(frame: Frame): void {
@@ -345,9 +407,7 @@ export class Stream<State, Frame, Command, R extends Result, Hello> {
       return;
     }
     pending.sent += 1;
-    this.#socket.send(
-      JSON.stringify({ type: "command", command_id: commandId, command: pending.command }),
-    );
+    this.#socket.send(commandFrame(commandId, pending.command));
   }
 
   #settle(result: R): void {

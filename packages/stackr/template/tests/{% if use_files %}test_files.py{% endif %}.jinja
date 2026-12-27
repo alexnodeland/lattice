@@ -457,6 +457,58 @@ async def test_a_file_past_its_places_is_refused_as_the_settings_say(
     assert busy.json()["detail"]["type"] == "busy"
 
 
+@contextlib.asynccontextmanager
+async def limited(body: int) -> AsyncIterator[httpx.AsyncClient]:
+    """The files' routes mounted as the application does, in an application limiting bodies."""
+    files = Files(WORDCRAFT, integrations=Defaults(), transport=workers(app=Reads()))
+    application = FastAPI(max_body_size=body)
+    workspaces = Workspaces(InMemoryStorage(), types=files.types)
+    files.mount(application, workspaces, resolve_actor=resolve_actor, prefix="/artifactr/v1")
+
+    @application.post("/json")
+    async def json_route(payload: dict[str, str]) -> dict[str, str]:
+        return payload
+
+    transport = httpx.ASGITransport(app=application)
+    async with (
+        files.lifespan(),
+        httpx.AsyncClient(transport=transport, base_url="http://a") as client,
+    ):
+        yield client
+
+
+async def test_the_routes_that_take_files_take_more_than_a_body_may_be() -> None:
+    """An upload and a check-in are streamed to the store, which has a limit of its own."""
+    big = SMALL + b"\x00" * 5000
+    async with limited(1000) as client:
+        assert (await client.post("/json", content=b"x" * 1001)).status_code == 413, "a body"
+        uploaded = await client.post(UPLOAD, params=PARAMS, content=big)
+        assert uploaded.status_code == 201, "an upload"
+        artifact = uploaded.json()["artifact_id"]
+        checkout = await client.post(f"{UPLOAD}/{artifact}/checkouts")
+        back = await client.put(
+            f"/artifactr/v1/workspaces/main/checkouts/{checkout.json()['id']}/file",
+            content=big + b"\x00",
+            headers={"content-type": DOCX},
+        )
+        assert back.status_code == 200, "a check-in"
+
+
+async def test_a_file_past_the_stores_limit_is_still_refused_by_its_route() -> None:
+    async with limited(1000) as client:
+        native = Files(WORDCRAFT, integrations=Defaults()).native
+        assert native is not None
+        over = await client.post(UPLOAD, params=PARAMS, content=b"x" * (native.limit + 1))
+
+        async def body() -> AsyncIterator[bytes]:
+            for _ in range(3):
+                yield b"x" * (native.limit // 2)
+
+        chunked = await client.post(UPLOAD, params=PARAMS, content=body())
+    assert over.status_code == 413, "its length said"
+    assert chunked.status_code in (413, 422), "the store's own limit, not the application's"
+
+
 async def test_a_persons_pace_is_the_settings() -> None:
     async with served(replace(WORDCRAFT, uploads=Uploads(per_minute=1)), Reads()) as client:
         assert (await client.post(UPLOAD, params=PARAMS, content=SMALL)).status_code == 201

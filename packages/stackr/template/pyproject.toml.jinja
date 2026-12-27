@@ -27,6 +27,10 @@ dependencies = [
     "portalr[sql]",
 {%- endif %}
     "lattice-core-ai",
+    # max_body_size, the limit on a request's body, is FastAPI's from 0.164, on Starlette 1.6; but
+    # 0.164 and 0.165 fail every request with opentelemetry-api 1.46.0, which lattice-core's floor
+    # allows (fastapi/telemetry/_asgi.py calls get_logger as 1.46.2 has it). 0.166 works with both.
+    "fastapi>=0.166",
     "pyjwt[crypto]>=2.10",
     "uvicorn[standard]>=0.54",
 ]

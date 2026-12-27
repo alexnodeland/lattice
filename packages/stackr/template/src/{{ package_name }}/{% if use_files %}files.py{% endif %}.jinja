@@ -411,7 +411,13 @@ class Files:
                 uploads_per_tenant=uploads.per_tenant,
                 uploads_each=uploads.each,
             )
-            app.include_router(router, prefix=prefix)
+            # A file's bytes are the body, streamed to the store, which refuses what it holds no
+            # more of: the router's limit is the store's, and never less than the application's.
+            app.include_router(
+                router,
+                prefix=prefix,
+                max_body_size=max(app.max_body_size or 0, self.native.limit),
+            )
 {%- if use_diagrams %}
         app.include_router(
             diagrams_router(

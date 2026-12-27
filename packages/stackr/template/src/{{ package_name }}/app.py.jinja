@@ -334,7 +334,13 @@ def create_app(
                 await stack.enter_async_context(part.lifespan())
             yield
 
-    app = FastAPI(title=TITLE, description=metadata(DISTRIBUTION)["Summary"], lifespan=lifespan)
+    app = FastAPI(
+        title=TITLE,
+        description=metadata(DISTRIBUTION)["Summary"],
+        lifespan=lifespan,
+        # A body past this is refused from its Content-Length, or as it arrives, before it is held.
+        max_body_size=settings.limits.body,
+    )
     for part in parts:
         part.mount(app)
 
@@ -383,6 +389,7 @@ def main() -> None:
             port=settings.port,
             timeout_graceful_shutdown=DRAIN,
             log_config=LOG_CONFIG,
+            ws_max_size=settings.limits.message,
         )
     finally:
         if telemetry is not None:

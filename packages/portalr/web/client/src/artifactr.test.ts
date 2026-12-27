@@ -1379,3 +1379,12 @@ test("a resumed run is judged by the reply that resumed it, not its first messag
   );
   expect(refused.runs.run_1 && fellBack(refused.runs.run_1)).toBe("here");
 });
+
+test("a command too large to send is refused as artifactr's result for it", () => {
+  expect(artifactr.refusal("c_1", "too_large")).toEqual({
+    type: "command_result",
+    command_id: "c_1",
+    ok: false,
+    rejection: { type: "too_large" },
+  });
+});

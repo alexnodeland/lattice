@@ -936,6 +936,14 @@ function createdId(command: v1.Command): string | null | undefined {
   }
 }
 
+/** The result of a command too large to send: refused here, never sent (see `COMMAND_BYTES`). */
+const refusedAsTooLarge = (commandId: string): v1.CommandResult => ({
+  type: "command_result",
+  command_id: commandId,
+  ok: false,
+  rejection: { type: "too_large" },
+});
+
 /** artifactr's thread protocol, for a `Stream`. */
 export const artifactr: Protocol<Workspace, v1.Server, v1.Command, v1.CommandResult> = {
   name: "artifactr.v1",
@@ -945,6 +953,7 @@ export const artifactr: Protocol<Workspace, v1.Server, v1.Command, v1.CommandRes
   other: (state, frame) => applyLive(state, frame, Date.now()),
   welcome: (state, frame) => applyWelcome(state, frame),
   creates: (command) => createdId(command) != null,
+  refusal: refusedAsTooLarge,
 };
 
 /** A store over an artifactr workspace's stream. */

@@ -184,6 +184,7 @@ Forms, dashboards and mini apps are switched on and off per workspace by an inte
 | `AccountMenu` | Who is signed in, their scheme, and signing out |
 | `PageHeader` | A page's way back, its one heading, a line about it, and its actions, set in the kit's type scale (`type.ts`: weights stop at 600), under a page width that centres a wide screen's content |
 | `PageBar`, `BarTitle` | In place of a header, where what a page holds comes first: the title, floating at the top over what scrolls, which may open a menu, and what is done with the page at the row's end; the frame hands it what it floats there itself ([ADR-0108](adr/0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md)) |
+| `RowMenu` | A row's own menu, a “…” button named for what it is the menu of, in a `Row`'s `corner` or a `SideItem`'s `menu`: shown to a mouse as the row is hovered or holds the focus, and while its menu is open, to a finger always, and taking its room at all times; the app's `useChatMenus` draws it on each chat, with the one dialog that renames ([ADR-0108](adr/0108-a-chats-title-floats-over-it-and-opens-what-can-be-done-with-it.md)) |
 | `Card`, `EmptyState`, `Table` | What asks something of the reader; nothing yet, and what to do; rows, named by a caption or by a heading beside them, a row's header in the row's own type |
 | `Rows`, `Row`, `RowLink`, `SectionTitle` | A lined list, each row's link stretched over it; a section's heading |
 | `Plain` | A page outside the frame: the lockup as a link home, the account if signed in, and one column |

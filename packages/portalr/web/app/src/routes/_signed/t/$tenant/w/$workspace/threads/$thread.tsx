@@ -49,7 +49,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { author, unnamedPeople } from "../../../../../../../author";
-import { prefetchAccess } from "../../../../../../../chat-access";
+import { CHAT_ACTIONS, prefetchAccess, threadOf } from "../../../../../../../chat-access";
 import { chatCommands } from "../../../../../../../chat-commands";
 import { useChatModel } from "../../../../../../../chat-model";
 import { AnsweredBy, ChatOptions, loadSize, type Showing } from "../../../../../../../chat-options";
@@ -76,25 +76,6 @@ import {
 } from "../../../../../../../thread-log";
 import { Uploader } from "../../../../../../../upload";
 import { Connection, useStream, useWorkspace } from "../../../../../../../workspace";
-
-/**
- * What a person may do with a thread, asked of grantr on the thread itself: reading it, which a
- * restriction takes away while it's open, posting in it, and changing who sees it.
- */
-const ACTIONS = [
-  "artifactr:read_threads",
-  "artifactr:post_message",
-  "artifactr:stop_run",
-  "artifactr:set_thread_mode",
-  "artifactr:compact_thread",
-  "artifactr:set_thread_setting",
-  "grantr:grant",
-  "grantr:revoke",
-  "grantr:restrict",
-] as const;
-
-const threadOf = (workspace: string, thread: string) =>
-  ({ kind: "thread", workspace, id: thread }) as const;
 
 /** From this width a chat has a pane beside it, for one of its files (portalr ADR-0109). */
 const SPLIT = "(min-width: 1100px)";
@@ -125,7 +106,7 @@ export const Route = createFileRoute("/_signed/t/$tenant/w/$workspace/threads/$t
   loader: async ({ context, params }) => {
     const { tenant, workspace, thread } = params;
     const { queries, queryClient } = context;
-    const checks = allowedIn(queries, tenant, threadOf(workspace, thread), ACTIONS);
+    const checks = allowedIn(queries, tenant, threadOf(workspace, thread), CHAT_ACTIONS);
     const allowed = checks.select(await queryClient.ensureQueryData(checks));
     await prefetchAccess(context, tenant, workspace, allowed);
   },
@@ -138,7 +119,7 @@ function Chat() {
   const { queries, queryClient, user, config } = context;
   const me = useMe(queries, user, tenant);
   const checks = useMemo(
-    () => allowedIn(queries, tenant, threadOf(workspace, id), ACTIONS),
+    () => allowedIn(queries, tenant, threadOf(workspace, id), CHAT_ACTIONS),
     [queries, tenant, workspace, id],
   );
   const { data: allowed } = useSuspenseQuery(checks);

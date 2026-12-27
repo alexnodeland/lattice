@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.21.0...stackr-v0.22.0) (2026-12-27)
+
+
+### Features
+
+* **stackr:** install lattice from its own image, in an empty folder, with the first administrator ([#1936](https://github.com/alexnodeland/lattice/issues/1936)) ([1c31ce1](https://github.com/alexnodeland/lattice/commit/1c31ce1d89430020729f2407d918ae3512822c6a))
+
+
+### Bug Fixes
+
+* **trackers:** a limit on how many deliveries are read at once ([#1942](https://github.com/alexnodeland/lattice/issues/1942)) ([4fcce2b](https://github.com/alexnodeland/lattice/commit/4fcce2b407ab8497b75ec74296f1fcb6342b0b78))
+
 ## [0.21.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.20.0...stackr-v0.21.0) (2026-12-27)
 
 

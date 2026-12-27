@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.22.0...grantr-v0.23.0) (2026-12-27)
+
+
+### Features
+
+* **stackr:** install lattice from its own image, in an empty folder, with the first administrator ([#1936](https://github.com/alexnodeland/lattice/issues/1936)) ([1c31ce1](https://github.com/alexnodeland/lattice/commit/1c31ce1d89430020729f2407d918ae3512822c6a))
+
 ## [0.22.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.21.1...grantr-v0.22.0) (2026-12-26)
 
 

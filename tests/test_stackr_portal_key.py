@@ -33,6 +33,7 @@ def load() -> ModuleType:
 
 
 script = load()
+_gateway = importlib.import_module("_gateway")
 
 
 def refused(code: int, message: str) -> urllib.error.HTTPError:
@@ -223,4 +224,4 @@ def litellm_paths() -> set[str]:
 
 
 def test_the_keys_routes_are_the_paths_portalrs_readers_call() -> None:
-    assert litellm_paths() == set(script.ROUTES)
+    assert litellm_paths() == set(_gateway.ROUTES)

@@ -2,8 +2,11 @@
 provision it: create-tenant and create-portal-key."""
 
 import json
+import re
 import urllib.error
 import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -54,3 +57,164 @@ def error_message(error: urllib.error.HTTPError) -> str:
             return str(json.loads(error.read())["error"]["message"])
         except (ValueError, KeyError, TypeError):
             return f"HTTP {error.code}"
+
+
+def registered(gateway: Gateway, key: str) -> bool:
+    """Whether the proxy knows this key, which a key a person prepared is or isn't yet."""
+    try:
+        gateway.call("GET", f"/key/info?key={key}")
+    except urllib.error.HTTPError as error:
+        # An unknown key is a 404 or a 401, by the proxy's version; anything else is the proxy's.
+        if error.code in {400, 401, 404}:
+            return False
+        raise SystemExit(f"{gateway.script}: reading a key: {error_message(error)}") from error
+    return True
+
+
+TENANT = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+"""What a tenant's name may be: its team is `tenant-<name>`."""
+
+
+@dataclass(frozen=True)
+class Tenant:
+    """A tenant's team on the gateway, and the key that acts for it."""
+
+    name: str
+    max_budget: float = 10.0
+    budget_duration: str = "30d"
+    rpm_limit: int | None = None
+    tpm_limit: int | None = None
+    models: tuple[str, ...] = field(default_factory=tuple)
+    key_alias: str | None = None
+    allow_mock_responses: bool = False
+
+
+def create_tenant(
+    gateway: Gateway, tenant: Tenant, say: Callable[[str], None], *, key: str | None = None
+) -> str | None:
+    """Make the tenant's team and a key for it, where they aren't; return the new key.
+
+    An existing team is kept as it is, and a key is made only when its alias is new, since a key's
+    secret can't be read back: then the result is None. With KEY, a key a person prepared, that
+    value is the key's, and one the proxy already knows leaves everything as it is."""
+    script = gateway.script
+    team_id = f"tenant-{tenant.name}"
+    key_alias = tenant.key_alias or f"{tenant.name}-default"
+    metadata: dict[str, Any] = {"tenant": tenant.name}
+    if tenant.allow_mock_responses:
+        metadata["allow_client_mock_response"] = True
+    team: dict[str, Any] = {
+        "team_id": team_id,
+        "team_alias": tenant.name,
+        "max_budget": tenant.max_budget,
+        "budget_duration": tenant.budget_duration,
+        "models": list(tenant.models),
+        "metadata": metadata,
+    }
+    if tenant.rpm_limit is not None:
+        team["rpm_limit"] = tenant.rpm_limit
+    if tenant.tpm_limit is not None:
+        team["tpm_limit"] = tenant.tpm_limit
+
+    try:
+        gateway.call("GET", f"/team/info?team_id={team_id}")
+        say(f"{script}: team {team_id} exists; kept as it is")
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise SystemExit(f"{script}: reading team {team_id}: {error_message(error)}") from error
+        try:
+            gateway.call("POST", "/team/new", team)
+        except urllib.error.HTTPError as creating:
+            message = error_message(creating)
+            raise SystemExit(f"{script}: creating team {team_id}: {message}") from creating
+        say(f"{script}: created team {team_id}")
+
+    body: dict[str, Any] = {
+        "team_id": team_id,
+        "key_alias": key_alias,
+        "metadata": {"tenant": tenant.name},
+    }
+    if key is not None:
+        if registered(gateway, key):
+            say(f"{script}: key {key_alias} is registered already")
+            return None
+        # The alias may be a key of another value: the prepared one is the one that counts.
+        try:
+            gateway.call("POST", "/key/delete", {"key_aliases": [key_alias]})
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                message = error_message(error)
+                raise SystemExit(f"{script}: replacing key {key_alias}: {message}") from error
+        body["key"] = key
+    try:
+        created = gateway.call("POST", "/key/generate", body)
+    except urllib.error.HTTPError as error:
+        message = error_message(error)
+        if "already exists" in message:
+            say(f"{script}: key {key_alias} exists; use --key-alias for another key")
+            return None
+        raise SystemExit(f"{script}: creating key {key_alias}: {message}") from error
+    return str(created["key"])
+
+
+USER = "portalr"
+KEY_ALIAS = "portal-spend-read"
+ROUTES = ["/team/info", "/team/list", "/team/daily/activity", "/tag/daily/activity"]
+"""The routes portalr's readers call (portalr.readers.litellm and usage)."""
+
+
+def provision(
+    gateway: Gateway, say: Callable[[str], None], *, rotate: bool = False, key: str | None = None
+) -> str | None:
+    """Make the user and the key, where they aren't; return the new key, or None if one was there.
+
+    With `rotate`, a key that is there is deleted by its alias first, and another is made. With
+    `key`, a key a person prepared, that value is the key's; one the proxy already knows leaves
+    everything as it is, and one it doesn't replaces whatever the alias was."""
+    try:
+        gateway.call("GET", f"/user/info?user_id={USER}")
+        say(f"create-portal-key: user {USER} exists; kept as it is")
+    except urllib.error.HTTPError as error:
+        message = error_message(error)
+        if error.code not in {400, 404}:
+            raise SystemExit(f"create-portal-key: reading user {USER}: {message}") from error
+        try:
+            gateway.call(
+                "POST",
+                "/user/new",
+                {"user_id": USER, "user_role": "proxy_admin_viewer", "auto_create_key": False},
+            )
+        except urllib.error.HTTPError as creating:
+            message = error_message(creating)
+            raise SystemExit(f"create-portal-key: creating user {USER}: {message}") from creating
+        say(f"create-portal-key: created user {USER}, the proxy's view-only admin")
+    if key is not None:
+        if registered(gateway, key):
+            say(f"create-portal-key: key {KEY_ALIAS} is registered already")
+            return None
+        rotate = True
+    if rotate:
+        try:
+            gateway.call("POST", "/key/delete", {"key_aliases": [KEY_ALIAS]})
+        except urllib.error.HTTPError as error:
+            message = error_message(error)
+            if error.code != 404:
+                raise SystemExit(
+                    f"create-portal-key: deleting key {KEY_ALIAS}: {message}"
+                ) from error
+        else:
+            say(f"create-portal-key: deleted key {KEY_ALIAS}; the one it was stops working")
+    body = {"key_alias": KEY_ALIAS, "user_id": USER, "allowed_routes": ROUTES}
+    if key is not None:
+        body["key"] = key
+    try:
+        created = gateway.call("POST", "/key/generate", body)
+    except urllib.error.HTTPError as error:
+        message = error_message(error)
+        if error.code == 400 and "already exists" in message:
+            say(
+                f"create-portal-key: key {KEY_ALIAS} exists; its value can't be read back: --rotate"
+            )
+            return None
+        raise SystemExit(f"create-portal-key: creating key {KEY_ALIAS}: {message}") from error
+    return str(created["key"])

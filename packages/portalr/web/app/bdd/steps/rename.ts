@@ -58,10 +58,10 @@ Then("the chat has its new name", async ({ page, scenario }) => {
 });
 
 /** What they may do with a chat they write in and don't manage: rename it, and nothing else. */
-Then("they may only rename it", async ({ page, scenario }) => {
+Then("they may only search and rename it", async ({ page, scenario }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(started(scenario.thread));
   await title(page).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["Rename…"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Search this chat", "Rename…"]);
   await page.keyboard.press("Escape");
 });
 

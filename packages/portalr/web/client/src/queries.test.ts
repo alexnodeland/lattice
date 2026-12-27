@@ -70,6 +70,14 @@ beforeAll(() => {
           type ? [{ seq, ts: "2026-10-20T09:30:00Z", actor, event: { type } }] : [],
         );
       }
+      if (url.pathname.endsWith("/search")) {
+        // Two pages: the first says where the next starts, the next says it is the last.
+        return Response.json(
+          url.searchParams.get("before") === null
+            ? { hits: [{ seq: 9 }], next: "cursor-1" }
+            : { hits: [{ seq: 4 }], next: null },
+        );
+      }
       if (url.pathname.endsWith("/audit")) {
         // Sixty entries, the last of them before before_seq: a full page, and then ten.
         const before = Number(url.searchParams.get("before_seq") ?? 61);
@@ -200,6 +208,37 @@ test("a compaction is one event of its thread's log, read afresh each time, or i
   // Another event there, or none that the reader may read.
   await expect(client.fetchQuery(at(8))).rejects.toMatchObject({ status: 404 });
   await expect(client.fetchQuery(at(9))).rejects.toMatchObject({ status: 404 });
+});
+
+test("a search reads what was said by its words, a page at a time, keyed by the words", async () => {
+  const client = new QueryClient();
+  const options = queries.artifactr.search("acme", "ws_1", "thr_1", "dvořák invoice");
+  const first = await client.fetchInfiniteQuery(options);
+  expect(seen.at(-1)?.url.pathname).toBe("/artifactr/v1/workspaces/ws_1/threads/thr_1/search");
+  expect(Object.fromEntries(seen.at(-1)?.url.searchParams ?? [])).toEqual({
+    q: "dvořák invoice",
+  });
+  type Page = (typeof first.pages)[number];
+  expect(
+    options.getNextPageParam(first.pages[0] as Page, first.pages, null, first.pageParams),
+  ).toBe("cursor-1");
+  const both = await new QueryClient().fetchInfiniteQuery({ ...options, pages: 2 });
+  expect(seen.at(-1)?.url.searchParams.get("before")).toBe("cursor-1");
+  expect(
+    options.getNextPageParam(both.pages[1] as Page, both.pages, "cursor-1", both.pageParams),
+  ).toBe(undefined);
+  // An answer is of its words alone.
+  expect(options.queryKey).not.toEqual(
+    queries.artifactr.search("acme", "ws_1", "thr_1", "dvořák").queryKey,
+  );
+  // Two chats never share what was found in them, nor two workspaces or tenants.
+  const key = (tenant: string, ws: string, thread: string) =>
+    JSON.stringify(queries.artifactr.search(tenant, ws, thread, "invoice").queryKey);
+  expect(key("acme", "ws_1", "thr_2")).not.toBe(key("acme", "ws_1", "thr_1"));
+  expect(key("acme", "ws_2", "thr_1")).not.toBe(key("acme", "ws_1", "thr_1"));
+  expect(key("other", "ws_1", "thr_1")).not.toBe(key("acme", "ws_1", "thr_1"));
+  // More is said all the time: what was found is old at once, and a refusal gets one more try.
+  expect(options).toMatchObject({ staleTime: 0, retry: 1 });
 });
 
 test("grantr says who the caller is in the tenant a read names, or lists them all", async () => {

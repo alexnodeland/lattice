@@ -127,6 +127,8 @@ export interface Tool {
   readonly resultCut: boolean;
   /** The `seq` it was called at: where its thread shows it. */
   readonly seq: number;
+  /** The `seq` it returned at, which a search names a result by; none while it hasn't. */
+  readonly returnedAt?: number;
 }
 
 /** The deferred tool that asks questions with options (artifactr ADR-0083). */
@@ -141,7 +143,12 @@ export interface Question {
   /** The `seq` of the pause that asked it. */
   readonly seq: number;
   /** The answer, as sent, and who sent it; null until it is answered. */
-  readonly answer: { readonly value: v1.JsonValue; readonly actor: v1.Actor } | null;
+  readonly answer: {
+    readonly value: v1.JsonValue;
+    readonly actor: v1.Actor;
+    /** The `seq` it was given at, which a search names it by. */
+    readonly seq?: number;
+  } | null;
 }
 
 /** A request a paused run asked, answered, and who answered it. */
@@ -590,6 +597,7 @@ const handlers: Handlers = {
           argsCut: called?.argsCut ?? false,
           resultCut: event.truncated ?? false,
           seq: called?.seq ?? envelope.seq,
+          returnedAt: envelope.seq,
         },
       },
     });
@@ -614,7 +622,7 @@ const handlers: Handlers = {
       .map((request) => ({ request, actor: envelope.actor }));
     // A paused run resumes once every request it paused on has its answer.
     const resumes = run?.status === "paused" && requests.length === 0;
-    const answer = { value: event.answer ?? null, actor: envelope.actor };
+    const answer = { value: event.answer ?? null, actor: envelope.actor, seq: envelope.seq };
     return withRun(state, event.run_id, {
       requests,
       answered: [...(run?.answered ?? []), ...answered],

@@ -8,6 +8,7 @@
  */
 
 import { type Artifactr, TURN_REQUESTS } from "@portalr/client";
+import { saidAt } from "@portalr/ui";
 
 /** A question a run asked: the entry of the log that holds it, answered or not. */
 export type Asking = Extract<Entry, { kind: "question" }>;
@@ -290,4 +291,43 @@ export function goOnOf(
   return thread.messages.some((message) => message.seq > ended)
     ? null
     : { run: latest.id, id: `msg_go_on_${latest.id}` };
+}
+
+/** What a search found, as far as the log is concerned: its place, and what kind of thing it was. */
+export interface Found {
+  readonly seq: number;
+  readonly kind: "message" | "notice" | "result" | "answer";
+  /** Where in the whole text of a result the extract begins. */
+  readonly offset: number;
+}
+
+/**
+ * Where the chat draws what a search found, by the `seq` of the event it was said at (portalr
+ * ADR-0120): the id of the part that holds it, and, for a result, whether the words are past what
+ * the chat keeps of it, so it is there to open and holds none of them. Null for what the chat
+ * doesn't draw: a call whose run the reader may not see, a notice that isn't a line of the log.
+ */
+export function placeOf(
+  log: readonly Entry[],
+  { seq, kind, offset }: Found,
+): { readonly id: string; readonly past: boolean } | null {
+  for (const entry of log) {
+    if (kind === "result" && entry.kind === "tools") {
+      const tool = entry.tools.find(([, each]) => each.returnedAt === seq)?.[1];
+      if (tool !== undefined) {
+        return { id: saidAt(seq), past: offset >= tool.result.length };
+      }
+    } else if (kind === "answer" && entry.kind === "question") {
+      if (entry.question.answer?.seq === seq) {
+        return { id: `request-${entry.question.request.tool_call_id}`, past: false };
+      }
+    } else if (
+      (kind === "message" || kind === "notice") &&
+      entry.kind === "message" &&
+      entry.message.seq === seq
+    ) {
+      return { id: saidAt(seq), past: false };
+    }
+  }
+  return null;
 }

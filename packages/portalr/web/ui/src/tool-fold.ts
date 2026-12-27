@@ -73,6 +73,9 @@ const object = ([, one]: Phrase, n: number) =>
 /** Whether a call failed, or was refused. */
 const failed = (tool: Artifactr.Tool) => tool.status === "error" || tool.status === "retry";
 
+/** A tool, by its name, in plain words: what it does and what it acts on, as "Read a file". */
+export const callWords = (name: string): string => phrase(name).join(" ");
+
 /** One call, as its row says it: "Made an app", or "Making an app" while it runs. */
 export function callLabel(tool: Artifactr.Tool): string {
   const said = phrase(tool.name);

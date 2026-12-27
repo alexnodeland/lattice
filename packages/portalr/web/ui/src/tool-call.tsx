@@ -18,6 +18,7 @@ import { Icon } from "./icon";
 import { IconButton } from "./icon-button";
 import { glyphs } from "./icons";
 import { useRetrying } from "./on-demand";
+import { FOUND, saidAt, useRevealed } from "./reveal";
 import { ScrollRegion } from "./scroll-region";
 import { SheetHandle, sheet, useSheet } from "./sheet";
 import { RING } from "./states";
@@ -164,8 +165,18 @@ export function ToolCall({ tool, open = false }: { tool: Artifactr.Tool; open?: 
   // that failed to load, as offline, is tried again as the call is opened again.
   const [opened, setOpened] = useState(open);
   const view = useRetrying(loadJsonView, opened, opened);
+  // A search that found its result sends the reader here: it opens, and the page focuses it.
+  const sought = useRevealed(tool.returnedAt);
+  useEffect(() => {
+    if (sought !== null) {
+      setOpened(true);
+    }
+  }, [sought]);
   return (
-    <li>
+    <li
+      {...(tool.returnedAt !== undefined && { id: saidAt(tool.returnedAt), tabIndex: -1 })}
+      className={FOUND}
+    >
       <Disclosure
         look="block"
         open={opened}
@@ -362,6 +373,14 @@ export function RunSteps({
     setShown(next);
   };
   const open = shown !== null;
+  // A search that found a result of one of its calls unfurls it, beneath, as it is, never a sheet
+  // that would cover the call it takes the reader to.
+  const sought = useRevealed(...tools.map(([, tool]) => tool.returnedAt));
+  useEffect(() => {
+    if (sought !== null) {
+      show("list");
+    }
+  }, [sought]);
   // The sheet is mounted once first opened, so a thread of many groups mounts none until then.
   const [sheeted, setSheeted] = useState(false);
   if (shown === "sheet" && !sheeted) {

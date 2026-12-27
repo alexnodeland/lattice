@@ -9,10 +9,10 @@ From an empty folder, with Docker and nothing else: no clone, no `make`.
 
 ```bash
 mkdir lattice && cd lattice
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/setup" ghcr.io/alexnodeland/lattice setup
+docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/setup" ghcr.io/alexnodeland/lattice setup
 ```
 
-`setup` writes `compose.yaml`, `config/`, `.env` and `app.env`, and makes every key and password. The two env files are yours alone (mode 600): keep them out of Git and backups you share. The image has no network and your files belong to you, not to root.
+`setup` writes `compose.yaml`, `config/`, `.env` and `app.env`, and makes every key and password. The two env files are yours alone (mode 600): keep them out of Git and backups you share. It runs with no network, and the files it writes belong to you, not to root.
 
 From a clone, build the image first, and name it so that `setup` writes the name in:
 
@@ -36,7 +36,7 @@ docker compose run --rm admin first-run you@example.com
 
 It asks for a password twice, without echo. For a script, `--password-stdin` reads one line from standard input. It makes your account, a tenant and a workspace, and makes you the deployment's operator. Run again, it changes nothing.
 
-Open the portal at `http://127.0.0.1:<port>/portalr/app/` (`docker compose port app 8000`) and sign in.
+Open the portal at <http://127.0.0.1:8800/portalr/app/> and sign in with that email and password. (`setup` prints the address too. It is `APP_PORT` in `.env`, 8800 unless you set another, and on your machine alone unless you set `APP_BIND`.)
 
 ## Add and remove parts
 
@@ -47,7 +47,35 @@ docker compose run --rm setup check
 docker compose up --detach --wait
 ```
 
-`setup` has no network and no access to Docker; it only writes the folder. Without a model key, the gateway answers nothing real: add your provider's key to `.env` for LiteLLM, or point it at a local model.
+`setup` has no network and no access to Docker; it only writes the folder.
+
+## Give it a model
+
+Until you do, the portal signs you in and the gateway has nothing to answer with. Put the lines in `.env`, then apply them: `docker compose up --detach --wait` restarts the gateway with them. Your keys stay in `.env`, which only you can read.
+
+A hosted provider: the key of the one you use, as `default` and `fast` ask for Anthropic's models first and OpenAI's and Gemini's after:
+
+```env
+ANTHROPIC_API_KEY=sk-ant-...
+OPENAI_API_KEY=sk-...
+GEMINI_API_KEY=...
+```
+
+A model server on the same machine, LM Studio or Ollama. The gateway reaches your machine as `host.docker.internal` (the written `compose.yaml` maps it on Linux too). Name the model as the server does (`curl http://127.0.0.1:1234/v1/models` for LM Studio, `ollama list` for Ollama), and load it first:
+
+```env
+STACKR_GATEWAY_MODELS=upstream
+STACKR_UPSTREAM_URL=http://host.docker.internal:1234/v1
+STACKR_UPSTREAM_API_KEY=lm-studio
+STACKR_UPSTREAM_DEFAULT_MODEL=the-model-id
+STACKR_UPSTREAM_FAST_MODEL=the-model-id
+```
+
+For Ollama the address is `http://host.docker.internal:11434/v1`, the key `ollama` and the model one of `ollama list`. On Linux the server must listen beyond loopback (Ollama: `OLLAMA_HOST=0.0.0.0`; LM Studio: serve on the local network), since the gateway reaches it from Docker's network.
+
+## What lattice may spend
+
+`LATTICE_BUDGET` in `.env` is what the application's gateway team may spend on hosted models, in US dollars for 30 days. It is empty, which is no limit, so a person's own install never stops answering for want of a budget. Set a number, then `docker compose up --detach --wait`: `provision` applies it, and again only when it changes. The gateway counts the cost of the models it prices; a local model costs nothing.
 
 ## What is not here yet
 

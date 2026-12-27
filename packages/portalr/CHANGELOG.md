@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.55.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.54.0...portalr-v0.55.0) (2026-12-27)
+
+
+### Features
+
+* **portal:** people search what was said in a chat ([#1921](https://github.com/alexnodeland/lattice/issues/1921)) ([3e54bb0](https://github.com/alexnodeland/lattice/commit/3e54bb014b1cde42011a69ab46bb1618d409a26a))
+
 ## [0.54.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.53.0...portalr-v0.54.0) (2026-12-27)
 
 

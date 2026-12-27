@@ -7,14 +7,15 @@ isn't for, in a read, an insert, an update, a delete and a RETURNING. They also 
 on a database that holds rows, and its downgrade, which refuses while a row is private.
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-from artifactr.core import CreateArtifact, CreateThread, UserActor, commit, needs
+from artifactr.core import CreateArtifact, CreateThread, Needs, UserActor, commit, needs
 from artifactr.sql import SqlStorage
 from artifactr.workspace import Privately, Reader, Scope
 from tests.databases import row_level_security
@@ -92,6 +93,55 @@ async def test_the_policy_shows_each_table_only_the_rows_a_reader_may_read(
         ), table
     events = await _as(application, "SELECT count(*) FROM artifactr_events", who)
     assert events == [(2 * len(expected),)]
+
+
+async def _settings(engine: AsyncEngine) -> tuple[object, object]:
+    """What a fresh transaction on the connection finds the reader's settings to be."""
+    async with engine.connect() as connection:
+        row = await connection.execute(
+            text(
+                "SELECT nullif(current_setting('lattice.reader', true), ''),"
+                " nullif(current_setting('lattice.keeper', true), '')"
+            )
+        )
+        first, second = row.one()
+        return first, second
+
+
+@pytest.mark.parametrize("ending", ["commit", "error", "cancel"])
+async def test_a_readers_settings_do_not_reach_the_next_transaction_on_a_connection(
+    application: AsyncEngine, ending: str
+) -> None:
+    async with application.connect() as connection:
+        schema = await connection.scalar(text("SELECT current_schema()"))
+    one = create_async_engine(
+        application.url,
+        pool_size=1,
+        max_overflow=0,
+        connect_args={"server_settings": {"search_path": schema}},
+    )
+    try:
+        storage = SqlStorage(one, row_level_security=True)
+        mine = Reader(everyone=True)
+
+        async def work() -> None:
+            async with storage.transaction(SCOPE, reader=mine) as tx:
+                await tx.load(Needs(threads=frozenset({"her"})))
+                if ending == "error":
+                    raise RuntimeError("the host failed")
+                if ending == "cancel":
+                    await asyncio.sleep(30)
+
+        task = asyncio.create_task(work())
+        if ending == "cancel":
+            await asyncio.sleep(0.3)
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert await _settings(one) == (None, None), "the one connection the pool has"
+        assert [t.id for t in await storage.threads(SCOPE, reader=Reader())] == ["pub"]
+        assert await storage.thread(SCOPE, "her", reader=Reader(person="bob")) is None
+    finally:
+        await one.dispose()
 
 
 async def test_an_update_or_delete_of_a_row_hidden_from_the_reader_changes_none(

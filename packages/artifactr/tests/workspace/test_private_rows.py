@@ -37,7 +37,7 @@ from artifactr.core import (
 from artifactr.core.said import search_of
 from artifactr.sql import SqlStorage
 from artifactr.sql import storage as sql_storage
-from artifactr.sql.tables import ArtifactRow, EventRow
+from artifactr.sql.tables import ArtifactRow, EventRow, ProposalRow, RevisionRow
 from artifactr.workspace import (
     NOTHING_PRIVATE,
     InMemoryStorage,
@@ -403,6 +403,66 @@ async def test_what_a_private_chat_makes_of_a_shared_file_is_shared_and_says_whe
     assert [a.id for a in await storage.artifacts(SCOPE, reader=BOBS)] == ["made"]
 
 
+async def _origins(storage: Storage) -> dict[str, object]:
+    """Where each kind of stored row says it came from, as a keeper reads the raw rows."""
+    if isinstance(storage, InMemoryStorage):
+        data = storage._data(SCOPE)
+        return {
+            "revision": list(data.revision_marks["made"]),
+            "proposal": data.origins["proposal:p"],
+            "proposal_owner": data.owners.proposals["p"],
+            "events": list(data.log_marks),
+        }
+    assert isinstance(storage, SqlStorage)
+    async with storage._sessions() as session:
+        session.info[TENANT_KEY] = SCOPE.tenant_id
+        await session.execute(text("SELECT 1"))
+        if session.get_bind().dialect.name == "postgresql":
+            await session.execute(text("SELECT set_config('lattice.keeper', 'on', true)"))
+        revisions = (
+            await session.execute(
+                select(RevisionRow.private_to, RevisionRow.origin_private_to).where(
+                    RevisionRow.tenant_id == SCOPE.tenant_id, RevisionRow.artifact_id == "made"
+                )
+            )
+        ).all()
+        proposal = (
+            await session.execute(
+                select(ProposalRow.private_to, ProposalRow.origin_private_to).where(
+                    ProposalRow.tenant_id == SCOPE.tenant_id, ProposalRow.id == "p"
+                )
+            )
+        ).one()
+        events = (
+            await session.execute(
+                select(EventRow.private_to, EventRow.origin_private_to)
+                .where(EventRow.tenant_id == SCOPE.tenant_id)
+                .order_by(EventRow.seq)
+            )
+        ).all()
+        return {
+            "revision": [(r[0], r[1]) for r in revisions],
+            "proposal": proposal[1],
+            "proposal_owner": proposal[0],
+            "events": [(e[0], e[1]) for e in events],
+        }
+
+
+async def test_a_revision_a_proposal_and_an_event_of_a_private_chat_say_where_from(
+    storage: Storage,
+) -> None:
+    await _do(storage, CreateThread(thread_id=HER_THREAD), Privately(threads={HER_THREAD: "alice"}))
+    made = CreateArtifact(artifact_id="made", kind="note", data={}, thread_id=HER_THREAD)
+    await _do(storage, made)
+    agent = AgentActor(thread_id=HER_THREAD, run_id=HER_RUN, on_behalf_of=ALICE)
+    await _do(storage, ProposeChange(proposal_id="p", change=_edit("made")), actor=agent)
+    found = await _origins(storage)
+    assert found["revision"] == [(None, "alice")], "shared, from her chat"
+    assert found["proposal_owner"] is None
+    assert found["proposal"] == "alice"
+    assert found["events"] == [("alice", None), (None, "alice"), (None, "alice")]
+
+
 async def test_only_a_keeper_forgets_revisions(storage: Storage) -> None:
     await _written(storage)
     with pytest.raises(ValueError, match="keeper"):
@@ -584,3 +644,28 @@ async def test_a_transaction_on_postgresql_tells_it_whose_rows_it_reads(
     [(statement, parameters)] = session.asked
     assert parameters == expected
     assert statement.count(", true)") == 2, "both settings last a transaction"
+
+
+@pytest.mark.parametrize("private_first", [True, False])
+async def test_two_creates_of_one_id_at_once_leave_one_and_refuse_the_other(
+    storage: Storage, private_first: bool
+) -> None:
+    """One is private to Alice, the other Bob's, public. Whichever comes second is refused."""
+
+    async def alice() -> object:
+        mark = Privately(threads={"race": "alice"})
+        return await _do(storage, CreateThread(thread_id="race"), mark, reader=ALICES, actor=ALICE)
+
+    async def bob() -> object:
+        return await _do(storage, CreateThread(thread_id="race"), reader=BOBS, actor=BOB)
+
+    first, second = (alice, bob) if private_first else (bob, alice)
+    done = await asyncio.gather(first(), second(), return_exceptions=True)
+    refused = [d for d in done if isinstance(d, AlreadyExists)]
+    assert len(refused) == 1, done
+    assert sum(isinstance(d, list) for d in done) == 1, done
+    stored = await storage.thread(SCOPE, "race", reader=KEEPER)
+    assert stored is not None
+    alice_won = isinstance(done[0 if private_first else 1], list)
+    assert (await storage.thread(SCOPE, "race", reader=BOBS) is None) is alice_won
+    assert await storage.thread(SCOPE, "race", reader=ALICES) is not None

@@ -145,7 +145,10 @@ async def test_feedback_on_a_version_thinning_forgot_has_nowhere_to_go(
         await ws.commit(note.edit_text(note.data.text, text))
     target = ArtifactTarget(artifact_id="n1", version=2)
     await ws.commit(GiveFeedback(feedback_type="accuracy", target=target, value={"correct": 1}))
-    assert await storage.drop_revisions(Scope("t1", "w1"), "n1", [2], reader=Reader()) == 1
+    assert (
+        await storage.drop_revisions(Scope("t1", "w1"), "n1", [2], reader=Reader(everyone=True))
+        == 1
+    )
     assert await mirrored(ws, InMemoryScoreSink()) == []
 
 

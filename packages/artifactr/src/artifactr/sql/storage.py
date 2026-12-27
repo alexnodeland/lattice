@@ -88,7 +88,7 @@ from artifactr.sql.tables import (
     WorkspaceRow,
 )
 from artifactr.sql.tenancy import KEEPER, READER
-from artifactr.workspace import Heard, HistoryChunk, Match, Scope, dated, seal
+from artifactr.workspace import Heard, HistoryChunk, Match, Scope, dated, said_rows, seal
 from artifactr.workspace.marks import (
     NOTHING_PRIVATE,
     Marks,
@@ -401,13 +401,13 @@ def _said_rows(
     return [
         SaidRow(
             **key,
-            thread_id=envelopes[said.event].thread_id,
-            seq=envelopes[said.event].seq,
+            thread_id=envelope.thread_id,
+            seq=envelope.seq,
             kind=said.kind,
             text=said.text,
             private_to=private,
         )
-        for said, private in zip(result.said, marks.said, strict=True)
+        for (envelope, said), private in zip(said_rows(result, envelopes), marks.said, strict=True)
     ]
 
 

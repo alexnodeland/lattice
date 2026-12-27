@@ -8,9 +8,11 @@ and without row-level security, and reads as somebody else over each surface of 
 import asyncio
 import inspect
 from dataclasses import dataclass
+from typing import Any, cast
 
 import pytest
 from sqlalchemy import event, select, text
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from artifactr.core import (
     Actor,
@@ -34,6 +36,7 @@ from artifactr.core import (
 )
 from artifactr.core.said import search_of
 from artifactr.sql import SqlStorage
+from artifactr.sql import storage as sql_storage
 from artifactr.sql.tables import ArtifactRow, EventRow
 from artifactr.workspace import (
     NOTHING_PRIVATE,
@@ -514,3 +517,69 @@ async def test_a_private_tail_makes_a_subscription_wait_and_not_spin(storage: St
     if isinstance(storage, SqlStorage):
         reads = [q for q in asked if "artifactr_events" in q]
         assert len(reads) <= 12, f"{len(reads)} reads of the log in 1.2 s: it spins"
+
+
+async def test_a_person_cannot_make_a_file_or_a_proposal_private_to_someone_else(
+    storage: Storage,
+) -> None:
+    thread = Privately(threads={"mine": "bob"})
+    await _do(storage, CreateThread(thread_id="mine"), thread, reader=BOBS, actor=BOB)
+    created = CreateArtifact(artifact_id="f", kind="note", data={}, thread_id="mine")
+    with pytest.raises(ValueError, match="own reader"):
+        await _do(storage, created, Privately(artifacts={"f": "alice"}), reader=BOBS, actor=BOB)
+    propose = ProposeChange(proposal_id="p", change=_edit(THE_FILE))
+    with pytest.raises(ValueError, match="own reader"):
+        await _do(storage, propose, Privately(proposals={"p": "alice"}), reader=BOBS, actor=BOB)
+    assert await storage.artifacts(SCOPE, reader=KEEPER) == []
+
+
+async def test_a_subscription_reads_a_log_longer_than_a_page_in_pages(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sql_storage, "_PAGE", 2)
+    seqs = await _written(storage)
+    shared = sorted(seq for name in ("ours", "b", "d", "file") for seq in seqs[name])
+    heard: list[int] = []
+
+    async def listen() -> None:
+        async for envelope in storage.subscribe(SCOPE, reader=BOBS):
+            heard[:] = [*heard, envelope.seq]
+
+    task = asyncio.create_task(listen())
+    await asyncio.sleep(0.3)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    assert heard == shared
+
+
+class _Session:
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, dict[str, str]]] = []
+
+    async def execute(self, statement: object, parameters: dict[str, str]) -> None:
+        self.asked.append((str(statement), parameters))
+
+
+@pytest.mark.parametrize(
+    ("seen", "expected"),
+    [
+        (Seen(), {"reader": "", "keeper": ""}),
+        (Seen(person="alice"), {"reader": "alice", "keeper": ""}),
+        (Seen(everyone=True), {"reader": "", "keeper": "on"}),
+    ],
+)
+async def test_a_transaction_on_postgresql_tells_it_whose_rows_it_reads(
+    seen: Seen, expected: dict[str, str]
+) -> None:
+    """Told for the transaction only (``true``), so a pooled connection carries none on."""
+    engine = create_async_engine("sqlite+aiosqlite://")
+    try:
+        storage = SqlStorage(engine, row_level_security=True)
+        storage._rls = True
+        session = _Session()
+        await storage._set(cast(Any, session), seen)
+    finally:
+        await engine.dispose()
+    [(statement, parameters)] = session.asked
+    assert parameters == expected
+    assert statement.count(", true)") == 2, "both settings last a transaction"

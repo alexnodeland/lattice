@@ -191,7 +191,10 @@ async def test_a_version_thinning_forgot_is_followed_as_the_one_kept_before_it(
     asked = (await ws.read())[-1].seq
     note = await ws.get(Note, note.id)
     await ws.commit(note.edit_text("Tuesday", "Friday"))  # 3
-    assert await storage.drop_revisions(Scope("t", "w"), note.id, [2], reader=Reader()) == 1
+    assert (
+        await storage.drop_revisions(Scope("t", "w"), note.id, [2], reader=Reader(everyone=True))
+        == 1
+    )
     log = await ws.read()
     then = await read_context(ws, ThreadTarget(thread_id=done.thread.id), log, limit=asked)
     [followed] = then.artifacts

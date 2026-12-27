@@ -322,7 +322,12 @@ async def test_a_version_thinning_forgot_is_not_found(world: World) -> None:
     checkout = world.check_out()
     assert world.check_in(checkout, FakeApp.file("Terms", "Fees")).json()["version"] == 2
     assert world.check_in(world.check_out(), FakeApp.file("Fees")).json()["version"] == 3
-    assert await world.storage.drop_revisions(Scope("acme", "w1"), "a1", [2], reader=Reader()) == 1
+    assert (
+        await world.storage.drop_revisions(
+            Scope("acme", "w1"), "a1", [2], reader=Reader(everyone=True)
+        )
+        == 1
+    )
     for read in ("content", "text", "pages/1"):
         assert world.client.get(f"{FILE}/versions/2/{read}").status_code == 404, read
     assert world.client.get(f"{FILE}/versions/1/content").status_code == 200

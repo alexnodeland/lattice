@@ -88,7 +88,12 @@ async def test_a_comment_on_an_element_the_version_doesnt_hold_live_is_refused(
 async def test_a_version_thinned_away_is_read_as_the_head(
     ws: Workspace, storage: InMemoryStorage
 ) -> None:
-    assert await storage.drop_revisions(Scope("tenant_a", "ws_1"), "d1", [1], reader=Reader()) == 1
+    assert (
+        await storage.drop_revisions(
+            Scope("tenant_a", "ws_1"), "d1", [1], reader=Reader(everyone=True)
+        )
+        == 1
+    )
     await ws.commit(_comment("b", 1))
     with pytest.raises(ValidationFailed, match="version 1 is no longer kept, and the head"):
         await ws.commit(_comment("a", 1))

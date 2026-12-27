@@ -1,6 +1,6 @@
 # ADR-0057: Who is asking is known before the body is read
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-27
 **Deciders:** Alex Nodeland
 
@@ -8,7 +8,7 @@ Builds on [lattice ADR-0053](../../adr/0053-a-limit-on-the-size-of-a-requests-bo
 
 ## Context
 
-The libraries authenticate in the routes: each route asks `resolve_actor`, and `resolve_actor` is the template's `authenticate`. FastAPI reads and parses a JSON body before the route's dependencies run, so a route learns who is asking after its body is held. The size limit of ADR-0053 bounds that body; it doesn't say whether the person had the right to send one.
+The libraries authenticate in the routes: each route asks `resolve_actor`, and `resolve_actor` is the template's `authenticate`. When that happens relative to the rest of a request is each route's and the framework's to say, and nothing in the application says it in one place, or tests it. The size limit of ADR-0053 is about the body alone.
 
 The template already asks first for the MCP mounts (`RequireToken`), and those then verify the credentials a second time inside.
 
@@ -25,7 +25,7 @@ The template already asks first for the MCP mounts (`RequireToken`), and those t
 | Option | For | Against |
 |---|---|---|
 | **One middleware, default refusal, an explicit public list (chosen)** | A new route is covered without anyone remembering; one place; the credentials are verified once | A check that reads storage (a service principal's key) now runs before the body; the public list must be kept |
-| Each route declares a dependency that runs before its body | No middleware | FastAPI reads the body first; every route must remember |
+| Each route declares a dependency that runs before its body | No middleware | Every route must remember, and the order stays the framework's |
 | Only the edge proxy | No code | Not every deployment has one, and it can't tell a valid token |
 | A signed token's check alone, in the middleware, and the key check later | Cheaper for keys | Two ways in, two places to keep equal |
 

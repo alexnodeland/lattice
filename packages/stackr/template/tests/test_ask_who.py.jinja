@@ -260,6 +260,18 @@ def test_an_app_with_it_answers_401_to_a_body_and_reads_none() -> None:
         }
 
 
+async def test_a_route_that_parses_the_body_is_answered_408_too_when_it_stops_arriving() -> None:
+    inner = FastAPI()
+
+    @inner.post("/things")
+    async def make(thing: dict[str, int]) -> dict[str, int]:
+        return thing
+
+    inner.add_middleware(AskWho, identify=Door(), idle=0.05)
+    answer = await drive(inner, "/things", headers=SIGNED, pieces=[b'{"a":'], stall=True)
+    assert answer.status == 408
+
+
 def routes(application: FastAPI) -> Iterator[tuple[str, str]]:
     """The path and method of each route that takes a body, as routers included in the
     application put it; a mounted app, as ``POST`` to its path."""

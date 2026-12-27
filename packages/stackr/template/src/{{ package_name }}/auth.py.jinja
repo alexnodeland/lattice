@@ -308,33 +308,35 @@ class AskWho:
                 await _refuse(scope, receive, send, 401, str(error), {"WWW-Authenticate": "Bearer"})
                 return
         started = False
+        stalled = False
         more = True
 
         async def waited() -> Any:
-            nonlocal more
+            nonlocal more, stalled
+            if stalled:
+                return {"type": "http.disconnect"}
             if not more:
                 return await receive()  # the body is whole: the server's disconnect, no limit
             try:
                 message = await asyncio.wait_for(receive(), self._idle)
             except TimeoutError:
-                raise _Stalled from None
+                # Answered here, since a route that reads the body would turn an error into its
+                # own 400; the app is told the client went.
+                stalled = True
+                if not started:
+                    await _refuse(scope, receive, send, 408, "the body stopped arriving", {})
+                return {"type": "http.disconnect"}
             more = message["type"] == "http.request" and bool(message.get("more_body"))
             return message
 
         async def sent(message: Any) -> None:
             nonlocal started
+            if stalled:
+                return
             started = started or message["type"] == "http.response.start"
             await send(message)
 
-        try:
-            await self._app(scope, waited, sent)
-        except _Stalled:
-            if not started:
-                await _refuse(scope, receive, send, 408, "the body stopped arriving", {})
-
-
-class _Stalled(Exception):
-    """A body stopped arriving."""
+        await self._app(scope, waited, sent)
 
 
 def _has_body(scope: Scope) -> bool:

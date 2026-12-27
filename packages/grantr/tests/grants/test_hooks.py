@@ -4,14 +4,24 @@ The access and actor types here have the shapes lattice RFC-0001 gives artifactr
 reflexr's; grantr reads them by their fields' names.
 """
 
-from collections.abc import Collection
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import override
 
 import pytest
 
-from grantr.core import TENANT, Agent, Grant, Grantee, Resource, Subject, User
+from grantr.core import (
+    TENANT,
+    Agent,
+    Grant,
+    Grantee,
+    Key,
+    Resource,
+    StoreUnreadable,
+    Subject,
+    User,
+)
 from grantr.grants import Grants, InMemoryStorage
 from tests.catalogs import ARTIFACTR, REFLEXR
 from tests.grants.conftest import ALICE, ROOT
@@ -130,3 +140,74 @@ async def test_the_storage_stamps_entries_with_the_time() -> None:
     entry = await grants.first_operator(ROOT.id)
     assert entry.at.tzinfo is not None
     assert entry.at <= datetime.now(entry.at.tzinfo)
+
+
+async def test_the_authorize_hook_says_the_store_is_unreadable_where_a_check_says_no() -> None:
+    grants = Grants(Unreadable(), catalogs=[ARTIFACTR])
+    authorize = grants.hooks(subject_of).authorize
+    with pytest.raises(StoreUnreadable):
+        await authorize("acme", "w1", UserActor("alice"), ArtifactrAccess("artifactr:open"))
+
+
+class Down(InMemoryStorage):
+    """A store that can't be read for who is asking: their grants, their tenants, a key."""
+
+    @override
+    async def grants(
+        self, tenant: str | None, to: Grantee, *, on: Collection[Resource] | None = None
+    ) -> list[Grant]:
+        raise ConnectionError("the store is down")
+
+    @override
+    async def tenant_grants(self, user: str) -> list[Grant]:
+        raise ConnectionError("the store is down")
+
+    @override
+    async def key(self, key_id: str) -> Key | None:
+        raise ConnectionError("the store is down")
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        lambda grants: grants.member("acme", "alice"),
+        lambda grants: grants.memberships("alice"),
+        lambda grants: grants.tenant_roles("acme", ALICE),
+        lambda grants: grants.workspaces("acme", ALICE),
+        lambda grants: grants.authenticate("grantr_sk_" + "a" * 16 + "_" + "b" * 64),
+    ],
+    ids=["member", "memberships", "tenant_roles", "workspaces", "authenticate"],
+)
+async def test_what_an_application_asks_to_know_who_is_asking_says_the_store_is_unreadable(
+    ask: Callable[[Grants], Awaitable[object]],
+) -> None:
+    grants = Grants(Down(), catalogs=[ARTIFACTR])
+    with pytest.raises(StoreUnreadable) as unreadable:
+        await ask(grants)
+    assert isinstance(unreadable.value.__cause__, ConnectionError)
+    assert "down" not in str(unreadable.value), "what the store said is not repeated"
+
+
+SAID = "what the " + "fault said"
+
+
+class Faulty(InMemoryStorage):
+    """A store whose read fails with a fault in code, not an outage."""
+
+    @override
+    async def tenant_grants(self, user: str) -> list[Grant]:
+        raise TypeError(SAID)
+
+
+async def test_an_outage_is_a_line_with_its_type_and_a_fault_is_an_error_with_its_frames(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level("DEBUG", logger="grantr.grants.grants"):
+        with pytest.raises(StoreUnreadable):
+            await Grants(Down(), catalogs=[ARTIFACTR]).memberships("alice")
+        with pytest.raises(StoreUnreadable):
+            await Grants(Faulty(), catalogs=[ARTIFACTR]).memberships("alice")
+    assert [r.levelname for r in caplog.records] == ["WARNING", "ERROR"]
+    assert "ConnectionError" in caplog.records[0].getMessage()
+    assert "TypeError" in caplog.records[1].getMessage()
+    assert SAID not in caplog.text

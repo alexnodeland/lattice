@@ -12,7 +12,7 @@ grantr decides who may do what in a tenant. artifactr and reflexr ask it, throug
 |---|---|---|
 | `grantr.core` | The model and its types, grantr's catalog, the built-in roles, the rule every check follows, the rule that says whether an integration is on, the audit events, and service principal keys. No I/O and no async | pydantic |
 | `grantr.telemetry` | The check counter, slow checks' spans and the audit log's copy, through the OpenTelemetry API | `grantr.core`, the OpenTelemetry API |
-| `grantr.grants` | `Grants`, with its checks, the hooks, the commands that change access, the integrations' switches and the lists an admin reads; `GrantrApprovals`, the store of approvals; the storage port, `Storage`; and `InMemoryStorage` | `grantr.core`, `grantr.telemetry`, the OpenTelemetry API, and lattice-core's registry of integrations, `lattice_core.integrations`, its settings, the approvals contract the store implements, `lattice_core.approvals` and `lattice_core.capabilities`, and the enforcer's entry it records, `lattice_core.enforcement` |
+| `grantr.grants` | `Grants`, with its checks, the hooks, the commands that change access, the integrations' switches and the lists an admin reads; `GrantrApprovals`, the store of approvals; the storage port, `Storage`; and `InMemoryStorage` | `grantr.core`, `grantr.telemetry`, the OpenTelemetry API, and lattice-core's registry of integrations, `lattice_core.integrations`, its settings, the approvals contract the store implements, `lattice_core.approvals` and `lattice_core.capabilities`, the enforcer's entry it records, `lattice_core.enforcement`, and how a failed read is logged, `lattice_core.outage` |
 | `grantr.sql` | `SqlStorage`, its tables and Alembic migrations, and `create_sqlite_engine`. The `sql`, `sqlite` and `postgres` extras | `grantr.core`, pydantic, SQLAlchemy, Alembic, lattice-core's `approvals`, whose approvals it stores, and its `sql`, which holds the SQLite engine, the tenant session and the session helpers the libraries share ([lattice ADR-0018](../adr/0018-lattice-core-what-the-libraries-share.md)) |
 | `grantr.testing` | `matrix`, every role against every action, as a table to commit | `grantr.core` |
 | `grantr.fastapi` | `grantr_router`, the admin API, and its OpenAPI document. The `fastapi` extra | `grantr.core`, `grantr.grants`, FastAPI |
@@ -34,7 +34,7 @@ grantr decides who may do what in a tenant. artifactr and reflexr ask it, throug
 
 ### The check
 
-A subject holds an action on a resource when a grant to it, or to a group it is in, names a role with that action on the resource or on one it is in. An item is in its workspace and a workspace in the tenant; a tenant is not in the deployment, so an operator holds nothing inside a tenant until they grant themselves a role there. Everything else is refused: an action in no catalog, the agent acting for no one, a principal with no grant that applies, and a store that can't be read.
+A subject holds an action on a resource when a grant to it, or to a group it is in, names a role with that action on the resource or on one it is in. An item is in its workspace and a workspace in the tenant; a tenant is not in the deployment, so an operator holds nothing inside a tenant until they grant themselves a role there. Everything else is refused: an action in no catalog, the agent acting for no one, and a principal with no grant that applies. A store that can't be read refuses a check too (`False`); the hooks and the reads an application makes to know who is asking say so instead, as below.
 
 A restricted thread or artifact is the exception to the chain ([ADR-0024](adr/0024-who-sees-a-restricted-item.md)): on it, a grant on its workspace or tenant holds only if its role holds `grantr:restrict`, as the workspace's `admin` and the tenant's `owner` and `admin` do. A grant on the item itself holds as ever.
 
@@ -180,6 +180,8 @@ Every command appends one typed event, such as `Granted` or `MemberRemoved`, to 
 | No workspace | The tenant |
 | A thread, an artifact or a rule | Each of them, all of which must allow it |
 | None of them | The workspace |
+
+A store that can't be read is not a refusal. `authorize` raises `StoreUnreadable`, which is lattice-core's `Unavailable`, an `OSError`, where a refusal would have said the person was removed, and an open stream would have taken it for one ([ADR-0045](adr/0045-the-hook-says-so-when-the-store-cannot-be-read-and-does-not-refuse.md)). So do the reads an application makes to know who is asking: `member`, `memberships`, `tenant_roles`, `workspaces` and `authenticate`. The template's application answers it 503 with `Retry-After`, and says nothing of what the store said. `Grants.check`, which the enforcer's decisions use, still answers `False`.
 
 `hidden` returns the restricted threads and artifacts in a workspace on which the actor's subject holds nothing: the check's rule above. The application's own principal sees everything, and the agent acting for no one no restricted item.
 

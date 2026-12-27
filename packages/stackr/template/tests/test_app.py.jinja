@@ -10,6 +10,7 @@ from typing import Any, Self, cast
 
 import pytest
 import uvicorn
+from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.testclient import TestClient
 from pydantic_ai.capabilities import Instrumentation
 from pydantic_ai.models.instrumented import InstrumentationSettings
@@ -19,6 +20,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
 from lattice_core.limits import BODY, MESSAGE, Limits
+from lattice_core.refusals import Unavailable
 
 import {{ package_name }}.app
 import {{ package_name }}.telemetry
@@ -40,6 +42,36 @@ def test_the_root_describes_the_surfaces(client: TestClient) -> None:
 {%- if use_reflexr %}
     assert (about["reflexr"], about["reflexr_mcp"]) == ("/reflexr/v1", "/reflexr/mcp/")
 {%- endif %}
+
+
+def test_what_cannot_be_had_now_is_answered_503_to_try_again(script: Script) -> None:
+    application = app(script)
+
+    @application.get("/unavailable")
+    async def unavailable() -> None:
+        raise Unavailable("the grants store can't be read")
+
+    with TestClient(application) as client:
+        answered = client.get("/unavailable")
+    assert answered.status_code == 503
+    assert answered.headers["retry-after"] == "5"
+    assert "grants" not in answered.text, "what the store said is not repeated"
+
+
+def test_a_websocket_not_yet_accepted_is_told_to_try_again_and_not_answered_as_a_request(
+    script: Script,
+) -> None:
+    application = app(script)
+
+    @application.websocket("/unavailable")
+    async def unavailable(_websocket: WebSocket) -> None:
+        raise Unavailable("the grants store can't be read")
+
+    with TestClient(application) as client:
+        socket = client.websocket_connect("/unavailable")
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.__enter__()
+    assert closed.value.code == 1013
 
 
 def test_health_needs_no_token(script: Script) -> None:

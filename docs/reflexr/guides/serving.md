@@ -274,7 +274,8 @@ The server closes a connection with a code that says what to do next:
 | Code | Meaning | The client should |
 |---|---|---|
 | 4400 | The first frame was not a valid `hello`, asked for another protocol, or asked both to start at the head and to resume; or `resolve_actor` answered 400 | Fix it and reconnect |
-| 4401 | `resolve_actor` raised `Unauthorized` | Authenticate again |
+| 1013 | Who may read could not be read, as the stream opened or for a few checks in a row | Reconnect and resume from its last `seq` |
+| 4401 | `resolve_actor` raised `Unauthorized`, at the start or when the stream asks again | Authenticate again |
 | 4403 | `authorize` refused the workspace, or reading its log; or `resolve_actor` raised `Forbidden` | Stop |
 | 4408 | No `hello` arrived within `hello_timeout` | Reconnect |
 | 4429 | The client did not read frames fast enough | Reconnect and resume from its last `seq` |

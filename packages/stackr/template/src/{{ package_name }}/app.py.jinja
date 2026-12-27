@@ -39,15 +39,19 @@ from typing import Protocol
 {% if use_files %}import httpx
 {% endif -%}
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket
+from fastapi.responses import JSONResponse
 from pydantic_ai.models import Model
+from starlette.requests import HTTPConnection
+from starlette.responses import Response
 {%- if access == 'grantr' %}
 
 from grantr import Grants
 {%- endif %}
+{%- if access != 'grantr' %}
+{% endif %}
+from lattice_core.refusals import Refused, Unavailable
 {%- if use_tracker %}
-{% if access != 'grantr' %}
-{% endif -%}
 from relayr.trackers import Connect
 {%- endif %}
 
@@ -379,6 +383,20 @@ def create_app(
             "reflexr_mcp": "/reflexr/mcp/",
 {%- endif %}
         }
+
+    @app.exception_handler(Unavailable)
+    async def unavailable(connection: HTTPConnection, _error: Unavailable) -> Response | None:
+        """Answer what can't be had now, a store that can't be read, as one to try again.
+
+        A request is answered with a 503 and a time to try again; a WebSocket not yet accepted is
+        closed with 1013, which its client answers by connecting again. Whoever raised it has said
+        why, in the log: it is not said twice.
+        """
+        if isinstance(connection, WebSocket):
+            await connection.close(code=1013, reason="this can't be answered just now; try again")
+            return None
+        body = Refused(detail="this can't be answered just now; try again").model_dump()
+        return JSONResponse(body, status_code=503, headers={"Retry-After": "5"})
 
     @app.get("/healthz")
     async def health() -> dict[str, str]:

@@ -179,7 +179,7 @@ function Inbox() {
   return (
     <div ref={page} className="mx-auto flex w-full max-w-190 flex-col gap-6 lg:gap-8">
       <PageHeader title="Inbox" />
-      <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the workspace" />
+      <Connection snapshot={snapshot} onReconnect={stream.connectNow} waiting="the workspace" />
       {snapshot.status === "live" && asking.length + open.length + others.length === 0 && (
         <EmptyState title="Nothing needs you">
           An agent's questions, what needs your go-ahead and the changes it proposes wait here.

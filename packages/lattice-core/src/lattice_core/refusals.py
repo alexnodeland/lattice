@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-__all__ = ["FieldError", "Refused", "RejectionDetail", "refusals"]
+__all__ = ["FieldError", "Refused", "RejectionDetail", "Unavailable", "refusals"]
 
 
 class RejectionDetail(BaseModel):
@@ -53,3 +53,11 @@ def refusals(*statuses: int) -> dict[int | str, dict[str, Any]]:
         *statuses: The HTTP statuses a router's routes refuse with.
     """
     return {status: {"model": Refused, "description": "Refused"} for status in statuses}
+
+
+class Unavailable(OSError):
+    """Something a request needs can't be had now, though it is not refused: try again.
+
+    A store that can't be read, say. It is not a refusal: an application answers it ``503`` with
+    ``Retry-After``, and a stream that asks again who may read it tries again before it closes.
+    """

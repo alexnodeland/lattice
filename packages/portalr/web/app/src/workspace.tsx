@@ -74,8 +74,11 @@ export function WorkspaceStreams({
     const url = (surface: string) => () =>
       streamUrl(new URL(surface, location.origin).href, workspace, signed.streamSession(tenant));
     return {
-      artifactr: new Stream(artifactr, { url: url(surfaces.artifactr) }),
-      reflexr: new Stream(reflexr, { url: url(surfaces.reflexr) }),
+      artifactr: new Stream(artifactr, {
+        url: url(surfaces.artifactr),
+        renew: () => signed.renew(),
+      }),
+      reflexr: new Stream(reflexr, { url: url(surfaces.reflexr), renew: () => signed.renew() }),
       posting: new PostingStore((thread, words) => forgetWords(`${tenant}/`, thread, words)),
     };
   });
@@ -202,7 +205,42 @@ export function Connection({
       failureLogged(snapshot.error);
     }
   }, [snapshot.status, snapshot.error]);
+  // Access may be given back with the page open: when it becomes visible, or the network
+  // returns, it connects once more. No timer: a refusal shows the same alert again.
+  const noAccess = snapshot.status === "closed" && snapshot.noAccess === true;
+  useEffect(() => {
+    if (!noAccess || !onReconnect) {
+      return;
+    }
+    const again = () => {
+      if (document.visibilityState !== "hidden") {
+        onReconnect();
+      }
+    };
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("online", again);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("online", again);
+    };
+  }, [noAccess, onReconnect]);
   const offline = useSyncExternalStore(subscribeToOnline, () => !navigator.onLine);
+  const reconnecting = snapshot.status === "connecting" && snapshot.seq > 0;
+  const longer = useAfter(reconnecting, RECONNECT_NOTICE);
+  if (noAccess) {
+    return (
+      <Alert tone="error">
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          You don't have access to this workspace.
+          {onReconnect ? (
+            <Button variant="secondary" size="sm" onClick={onReconnect}>
+              Check again
+            </Button>
+          ) : null}
+        </span>
+      </Alert>
+    );
+  }
   if (snapshot.status === "closed") {
     return (
       <Alert tone="error">
@@ -222,7 +260,10 @@ export function Connection({
     );
   }
   // Connecting again after the log was read: what is shown stays, and what is sent waits for it.
-  if (snapshot.status === "connecting" && snapshot.seq > 0) {
+  if (reconnecting) {
+    if (!longer) {
+      return null; // a token's renewal, or a blink: nothing to tell yet
+    }
     return (
       <p role="status" className="text-muted text-sm">
         {offline ? "You're offline. " : "Connecting again… "}What you send goes once it is
@@ -234,6 +275,23 @@ export function Connection({
     return <Reading>Reading {waiting}…</Reading>;
   }
   return null;
+}
+
+/** How long a connection that is made again goes unmentioned, in milliseconds. */
+const RECONNECT_NOTICE = 1500;
+
+/** Whether `active` has been true for `ms` milliseconds without a break. */
+function useAfter(active: boolean, ms: number): boolean {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      setLate(false);
+      return;
+    }
+    const timer = setTimeout(() => setLate(true), ms);
+    return () => clearTimeout(timer);
+  }, [active, ms]);
+  return active && late;
 }
 
 /** The browser's word on whether it is online, heard as it changes. */

@@ -128,5 +128,6 @@ Each record captures one decision: the context that forced it, the options consi
 | [0122](0122-a-handle-says-whose-private-chats-it-reads-apart-from-whom-it-acts-as.md) | A handle says whose private chats it reads, apart from whom it acts as | Accepted |
 | [0123](0123-a-new-chat-is-named-by-a-small-model-beside-its-first-turn-and-never-over-a-persons-name.md) | A new chat is named by a small model beside its first turn, and never over a person's name | Accepted |
 | [0124](0124-storage-keeps-each-private-row-to-its-person-in-its-reads-and-in-a-policy-of-its-own.md) | Storage keeps each private row to its person, in its reads and in a policy of its own | Accepted, amended 2026-12-27 |
+| [0126](0126-a-stream-asks-again-who-may-read-it.md) | A stream asks again who may read it | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

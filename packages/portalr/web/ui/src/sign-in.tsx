@@ -18,9 +18,12 @@ interface Attempt {
  */
 export function SignIn({
   ui = "app",
+  notice,
   onSignIn,
 }: {
   ui?: Ui;
+  /** Why the person is here, such as a session that ended. */
+  notice?: string | undefined;
   onSignIn: (email: string, password: string) => Promise<string | null>;
 }) {
   const brand = useBrand();
@@ -48,6 +51,11 @@ export function SignIn({
           {brand?.copy?.signIn ?? "Sign in"}
         </h1>
         <p className="mb-4 text-muted text-sm">with your email and password</p>
+        {notice && (
+          <p role="status" className="mb-4 text-sm">
+            {notice}
+          </p>
+        )}
         <form className="flex flex-col gap-4" action={signIn}>
           <TextField
             label="Email"

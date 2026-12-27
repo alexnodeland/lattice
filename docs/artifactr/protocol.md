@@ -255,10 +255,13 @@ A connection that watches an artifact sends where its person is on it, and is se
 | `1000` | Normal closure | none |
 | `1001` | Server going away | reconnect and resume |
 | `4400` | The first frame was not a valid `hello`, asked for an unsupported protocol version, or asked both to start at the head and to resume; or `resolve_actor` refused it with a 400 | fix or upgrade the client |
-| `4401` | Unauthenticated | re-authenticate |
-| `4403` | The actor may not open this workspace, or read its log or runs; or `resolve_actor` refused it with `Forbidden` | stop |
+| `1013` | Who may read could not be read, as the stream opened or for a few checks in a row (the grants store was down) | reconnect and resume |
+| `4401` | Unauthenticated, at the start or when the stream asks again: its token has ended or was turned off | get a fresh token, reconnect and resume; if there is none, sign out |
+| `4403` | The actor may not open this workspace, or read its log or runs, or a chat the client follows; or `resolve_actor` refused it with `Forbidden` | stop |
 | `4408` | `hello` not received in time | reconnect |
 | `4429` | The client did not read frames fast enough: its outbox overflowed with events, results or errors, or left a run's live frames no room for 30 seconds | reconnect and resume |
+
+A stream asks again who may read it, about every 30 seconds (`artifactr_router(stream_recheck=...)`, spread so that connections do not ask together; [ADR-0126](adr/0126-a-stream-asks-again-who-may-read-it.md)). It resolves who is asking from the same connection again, opens the workspace as it did at the start, and reads the log's head and each chat the client follows. A right that is gone ends the connection (`4401`, `4403`), with nothing more sent after it was found: what waits in the outbox is dropped. A right that could not be read is tried again after five seconds, and three failed reads in a row end it with `1013`, as a read that fails as the stream opens does. A close reason is at most 123 bytes, cut at a character's edge, so that the code always arrives. `stream_recheck=None` turns the asking off. A chat that is no longer there for the person, as one they may not read is not, is no longer followed, and the stream goes on.
 
 ## REST
 

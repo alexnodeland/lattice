@@ -21,12 +21,16 @@ OTEL_API = {"opentelemetry.metrics", "opentelemetry.trace"}
 LAYERS: dict[str, tuple[set[str], set[str]]] = {
     # layer: (grantr packages it may import, third-party modules it may import)
     # Settings are declared in lattice-core, which says how a layer narrows another: pure code.
-    "core": ({"grantr.core"}, {"pydantic", "lattice_core.settings", "lattice_core.commands"}),
+    "core": (
+        {"grantr.core"},
+        {"pydantic", "lattice_core.settings", "lattice_core.commands", "lattice_core.refusals"},
+    ),
     "grants": (
         {"grantr.core", "grantr.grants", "grantr.telemetry"},
         {
             *OTEL_API,
             "lattice_core.integrations",
+            "lattice_core.outage",
             "lattice_core.settings",
             "lattice_core.approvals",
             "lattice_core.capabilities",

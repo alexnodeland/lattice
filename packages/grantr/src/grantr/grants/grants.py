@@ -7,6 +7,7 @@ can't be read are each a refusal. So is an integration: one the deployment doesn
 whose settings can't be read, is off.
 """
 
+import functools
 import logging
 import time
 from collections.abc import (
@@ -14,6 +15,7 @@ from collections.abc import (
     Awaitable,
     Callable,
     Collection,
+    Coroutine,
     Iterable,
     Mapping,
     Sequence,
@@ -22,7 +24,7 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime, timedelta
 from types import MappingProxyType
-from typing import Final, NamedTuple, Protocol
+from typing import Any, Final, NamedTuple, Protocol
 
 from opentelemetry.metrics import MeterProvider
 from opentelemetry.trace import TracerProvider
@@ -79,6 +81,7 @@ from grantr.core import (
     SettingState,
     SettingsView,
     Stale,
+    StoreUnreadable,
     Subject,
     TenantCreated,
     TenantDeleted,
@@ -113,6 +116,7 @@ from grantr.telemetry import SLOW_CHECK, Reason, Telemetry
 from lattice_core.bindings import Binding
 from lattice_core.capabilities import CallContext
 from lattice_core.integrations import KNOWN, Integration
+from lattice_core.outage import log_failure
 from lattice_core.settings import (
     KNOWN_SETTINGS,
     FailedRead,
@@ -160,6 +164,24 @@ class Hooks[A](NamedTuple):
 
     authorize: Callable[[TenantId, WorkspaceId | None, A, Access], Awaitable[bool]]
     hidden: Callable[[TenantId, WorkspaceId, A], Awaitable[Visibility]]
+
+
+def _readable[**P, R](read: Callable[P, Awaitable[R]]) -> Callable[P, Coroutine[Any, Any, R]]:
+    """Make a read of the store that an application asks, to know who is asking, say it plainly.
+
+    A store that can't be read raises :class:`StoreUnreadable`, which an application answers with
+    a 503 and a time to try again; the store's own error, raised raw, is a 500 that says nothing.
+    """
+
+    @functools.wraps(read)
+    async def wrapped(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return await read(*args, **kwargs)
+        except Exception as error:
+            log_failure(logger, f"{read.__name__}: the store can't be read", error)
+            raise StoreUnreadable("the store can't be read") from error
+
+    return wrapped
 
 
 def _resources_of(workspace: WorkspaceId | None, access: Access) -> list[Resource]:
@@ -241,12 +263,18 @@ class Grants:
 
     async def check(self, tenant: TenantId, subject: Subject, action: str, on: Resource) -> bool:
         """Whether a subject may take an action on a resource in a tenant."""
+        return await self._decide(tenant, subject, action, on) is None
+
+    async def _decide(
+        self, tenant: TenantId, subject: Subject, action: str, on: Resource
+    ) -> Reason | None:
+        """Why a check is refused, or None if it is allowed; timed and logged."""
         start = time.time_ns()
         refused = await self._refusal(tenant, subject, action, on)
         self._telemetry.checked(tenant, action, refused, start=start, end=time.time_ns())
         if refused:
             logger.debug("refused %s on %s: %s", action, on, refused)
-        return refused is None
+        return refused
 
     async def _refusal(
         self, tenant: TenantId, subject: Subject, action: str, on: Resource
@@ -256,8 +284,8 @@ class Grants:
             return "unknown_action"
         try:
             held = await self._held(self._storage, tenant, subject, on)
-        except Exception:
-            logger.warning("refused %s: the store can't be read", action, exc_info=True)
+        except Exception as error:
+            log_failure(logger, f"refused {action}: the store can't be read", error)
             return "store_unreadable"
         return None if action in held else "no_grant"
 
@@ -328,11 +356,13 @@ class Grants:
         roles = await self.tenant_roles(tenant, User(id=user))
         return Membership(tenant=tenant, user=user, roles=roles) if roles else None
 
+    @_readable
     async def tenant_roles(self, tenant: TenantId, member: Member) -> tuple[str, ...]:
         """A user's or service principal's roles on a tenant, sorted; none if not a member."""
         granted = await self._storage.grants(tenant, member, on=[TENANT])
         return tuple(sorted(grant.role for grant in granted if grant.to == member))
 
+    @_readable
     async def workspaces(self, tenant: TenantId, member: Member) -> list[WorkspaceId]:
         """The workspaces a member can open: those where it holds any library's ``open``.
 
@@ -346,10 +376,12 @@ class Grants:
             if workspace.workspace and _opens(held(grants, workspace, self._catalog, custom))
         ]
 
+    @_readable
     async def memberships(self, user: UserId) -> list[Membership]:
         """Every tenant a user is a member of, with their roles in it."""
         return memberships(user, await self._storage.tenant_grants(user))
 
+    @_readable
     async def authenticate(self, key: str) -> tuple[TenantId, ServicePrincipal] | None:
         """The tenant and service principal a key belongs to, or None if it isn't a valid key."""
         found = key_id(key)
@@ -371,7 +403,12 @@ class Grants:
         ) -> bool:
             subject = subject_of(tenant, workspace, actor)
             for resource in _resources_of(workspace, access):
-                if not await self.check(tenant, subject, access.action, resource):
+                refused = await self._decide(tenant, subject, access.action, resource)
+                if refused == "store_unreadable":
+                    raise StoreUnreadable(
+                        f"{access.action} can't be decided: the store can't be read"
+                    )
+                if refused:
                     return False
             return True
 

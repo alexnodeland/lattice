@@ -19,6 +19,9 @@ interface Current {
   readonly email: string | null;
 }
 
+/** The statuses with which GoTrue says a refresh token is no longer good: bad, missing or not allowed. */
+const SESSION_GONE = new Set([400, 401, 403]);
+
 const kept = (session: AuthSession | null): Current | null =>
   session && {
     token: session.access_token,
@@ -48,6 +51,12 @@ export function forgetDrafts(): void {
 export class Signed {
   readonly auth: GoTrueClient;
   private current: Current | null = null;
+  private leaving = false;
+  /**
+   * Whether the last session ended on its own (it expired, was refused, or was ended in another
+   * tab) and not by the person leaving here: the sign-in page says so.
+   */
+  ended = false;
   private readonly watchers = new Set<(change: SessionChange) => void>();
 
   /**
@@ -68,6 +77,8 @@ export class Signed {
         this.tell("refreshed");
       }
       if (event === "SIGNED_OUT") {
+        this.ended = !this.leaving;
+        this.leaving = false;
         forgetDrafts();
         this.tell("ended");
         onSignedOut();
@@ -88,8 +99,27 @@ export class Signed {
     return this.current?.email ?? null;
   }
 
+  /**
+   * Asks Supabase Auth for a fresh token now, and says whether it gave one: for a stream the
+   * server stopped knowing who is asking of. The refresh is also heard as `refreshed`, which
+   * connects every stream again. Only an answer that says the session is no longer good, which
+   * for a refresh token is GoTrue's 400, 401 or 403, signs the person out; a 429, a 5xx and a
+   * network that couldn't be reached don't, and the person may connect again.
+   */
+  async renew(): Promise<boolean> {
+    const { data, error } = await this.auth.refreshSession();
+    if (error === null && data.session !== null) {
+      return true;
+    }
+    if (error === null || (error.status !== undefined && SESSION_GONE.has(error.status))) {
+      await this.auth.signOut({ scope: "local" });
+    }
+    return false;
+  }
+
   /** End the session in this browser alone: another tab's or device's stays. */
   signOut(): Promise<unknown> {
+    this.leaving = true;
     return this.auth.signOut({ scope: "local" });
   }
 

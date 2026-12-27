@@ -132,3 +132,10 @@ test("a reason runs on after a colon in lower case, but a name keeps its capital
   expect(runOn("OK, done.")).toBe("OK, done.");
   expect(runOn("already lower")).toBe("already lower");
 });
+
+test("a server that can't answer just now says so, and says that nothing broke", async () => {
+  expect(await refusalSaid(503, { detail: "the store can't be read" })).toBe(
+    "The server can't answer just now. Try again in a moment.",
+  );
+  expect(await refusalSaid(500, {})).toBe("The server had a problem. Try again in a moment.");
+});

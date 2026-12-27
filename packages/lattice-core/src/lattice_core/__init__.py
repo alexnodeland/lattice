@@ -12,6 +12,8 @@ package (lattice ADR-0018).
   workspace.
 - :mod:`lattice_core.text`: checks on text before it is stored, such as
   :func:`~lattice_core.text.holds_nul`.
+- :mod:`lattice_core.recheck`: how a long-lived connection asks again, on a timetable, whether its
+  person may still read what it carries.
 - :mod:`lattice_core.limits`: how large a request's body and a WebSocket's message may be, for
   FastAPI's ``max_body_size`` and uvicorn's ``ws_max_size`` (lattice ADR-0053).
 - :mod:`lattice_core.origins`: web origins as a browser compares them, such as

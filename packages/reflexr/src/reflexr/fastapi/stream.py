@@ -11,6 +11,19 @@ from opentelemetry.trace import SpanKind
 from pydantic import BaseModel, ValidationError
 from starlette.requests import HTTPConnection
 
+from lattice_core.outage import log_failure
+from lattice_core.recheck import (
+    INTERVAL,
+    TRY_AGAIN,
+    TRY_AGAIN_REASON,
+    Ending,
+    Lost,
+    fit,
+    is_unreadable,
+    retry_after,
+    time_for,
+    until_lost,
+)
 from reflexr.core import (
     PROTOCOL,
     CommandFrame,
@@ -82,6 +95,7 @@ class Stream:
         open_workspace: OpenWorkspace,
         hello_timeout: float,
         outbox_size: int,
+        recheck: float | None = INTERVAL,
     ) -> None:
         self._ws = websocket
         self._workspace_id = workspace_id
@@ -90,6 +104,10 @@ class Stream:
         self._hello_timeout = hello_timeout
         self._outbox: asyncio.Queue[str] = asyncio.Queue(maxsize=outbox_size)
         self._overflowed = False
+        self._ended = False
+        """Set once the right to read is lost: nothing more goes into the outbox."""
+        self._writer: asyncio.Task[None] | None = None
+        self._recheck = recheck
         self._tasks: set[asyncio.Task[None]] = set()
         self._telemetry = workspaces.telemetry
         self._tenant_id = ""
@@ -130,34 +148,59 @@ class Stream:
 
     async def _close(self, code: int, reason: str) -> None:
         self._close_code = self._close_code or code
-        await self._ws.close(code=code, reason=reason)
+        await self._ws.close(code=code, reason=fit(reason))
+
+    def _opening(self) -> float:
+        """Seconds the first reads of who may read may take: what a check may take."""
+        return time_for(self._recheck or INTERVAL)
+
+    async def _try_again(self, why: BaseException) -> None:
+        """Close for what could not be read just now, and log why, once."""
+        if isinstance(why, HTTPException):
+            logger.warning("who may read this could not be read: HTTP %d", why.status_code)
+        else:
+            log_failure(logger, "who may read this could not be read", why)
+        await self._close(TRY_AGAIN, TRY_AGAIN_REASON)
 
     async def _session(self) -> None:
         try:
-            workspace = await self._open_workspace(self._ws, self._workspace_id)
+            async with asyncio.timeout(self._opening()):
+                workspace = await self._open_workspace(self._ws, self._workspace_id)
         except HTTPException as refused:  # by the resolver: 4401 unauthenticated, 4400, 4403
-            await self._close(4000 + refused.status_code, str(refused.detail))
+            if is_unreadable(refused.status_code):
+                await self._try_again(refused)
+            else:
+                await self._close(4000 + refused.status_code, str(refused.detail))
             return
         except Forbidden as refused:
             await self._close(4403, refused.message)
+            return
+        except Exception as unread:  # the grants, or the store they read, can't answer just now
+            await self._try_again(unread)
             return
         self._tenant_id = workspace.tenant_id
         hello = await self._hello()
         if hello is None:
             return
         try:
-            head = await workspace.head_seq()
-            plan = resume(hello, head_seq=head)
+            async with asyncio.timeout(self._opening()):
+                head = await workspace.head_seq()
+                plan = resume(hello, head_seq=head)
         except Forbidden as refused:  # it may not read the log
             await self._close(4403, refused.message)
             return
         except (UnsupportedProtocol, ValidationFailed) as refused:
             await self._close(4400, refused.message)
             return
+        except Exception as unread:  # the store can't be read just now
+            await self._try_again(unread)
+            return
         self._put(Welcome(workspace_id=workspace.workspace_id, head_seq=head, reset=plan.reset))
         self._connected = True
         self._record(STREAM_CONNECTIONS, 1)
-        self._spawn(self._write())
+        self._writer = self._spawn(self._write())
+        if self._recheck is not None:
+            self._spawn(self._guard())
         self._spawn(self._follow(workspace, plan.replay_after, head, hello.types))
         await self._read(workspace)
 
@@ -220,6 +263,8 @@ class Stream:
             )
 
     def _put(self, frame: BaseModel) -> None:
+        if self._ended:
+            return
         try:
             self._outbox.put_nowait(frame.model_dump_json())
         except asyncio.QueueFull:
@@ -228,12 +273,63 @@ class Stream:
     async def _write(self) -> None:
         while True:
             text = await self._outbox.get()
+            if self._ended:
+                return
             if self._overflowed:
                 await self._close(4429, "the client is not keeping up")
                 return
             await self._ws.send_text(text)
 
-    def _spawn(self, work: Coroutine[Any, Any, None]) -> None:
+    def _spawn(self, work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
         task = asyncio.create_task(work)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        return task
+
+    async def _guard(self) -> None:
+        """Ask again, on a timetable, whether this person may still read what the stream carries.
+
+        It ends the connection within about :data:`~lattice_core.recheck.INTERVAL` seconds of the
+        right being lost: at once for one that is gone (4401 or 4403), and for one that cannot be
+        read, only after a few tries in a row (1013, which a client answers by connecting again).
+        """
+        interval = self._recheck or INTERVAL
+        ending = await until_lost(
+            self._may_still_read,
+            interval=interval,
+            retry=retry_after(interval),
+            may_take=time_for(interval),
+        )
+        await self._lose(ending)
+
+    async def _may_still_read(self) -> None:
+        """Open the workspace again, as the connection did, and read the log's head.
+
+        The same function opens it, from the same connection, so who is asking is asked again. It
+        is used to ask, and for nothing else.
+
+        Raises:
+            Lost: If who is asking is no longer known (4401), or they may not read (4403).
+        """
+        try:
+            fresh = await self._open_workspace(self._ws, self._workspace_id)
+            await fresh.head_seq()
+        except HTTPException as refused:
+            if is_unreadable(refused.status_code):
+                # The answer could not be had now, which is not an answer: tried again.
+                raise OSError(
+                    f"who is asking could not be read: {refused.status_code}"
+                ) from refused
+            raise Lost(4000 + refused.status_code, str(refused.detail)) from refused
+        except Forbidden as refused:
+            raise Lost(4403, refused.message) from refused
+
+    async def _lose(self, ending: Ending) -> None:
+        """End the connection for a right lost: nothing more is queued, what waits is dropped."""
+        self._ended = True
+        while not self._outbox.empty():
+            self._outbox.get_nowait()
+        for task in self._tasks:
+            if task is not self._writer and task is not asyncio.current_task():
+                task.cancel()
+        await self._close(ending.code, ending.message)

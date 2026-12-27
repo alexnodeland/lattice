@@ -53,7 +53,7 @@ function Home() {
       <div className="phone:my-auto">
         <PageHeader title="What should we work on?" centred />
       </div>
-      <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the workspace" />
+      <Connection snapshot={snapshot} onReconnect={stream.connectNow} waiting="the workspace" />
       {/* Shown whatever the connection's state, so words kept through its closing stay in view, to
           send once it is connected again or to copy; disabled until it is live. */}
       <ComposerDock>

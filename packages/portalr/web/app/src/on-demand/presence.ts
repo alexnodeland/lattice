@@ -11,7 +11,7 @@
  */
 
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import type { ArtifactrV1 } from "@portalr/client";
+import { type ArtifactrV1, RENEW_EVERY } from "@portalr/client";
 
 type PeerPresence = ArtifactrV1.PeerPresence;
 
@@ -61,6 +61,12 @@ const BACKOFF = [500, 1_000, 2_000, 5_000];
 export interface Line {
   /** The stream's URL, with the person's session, made as each connection is. */
   url(): string;
+  /**
+   * Asks for a fresh token, and says whether one came: the server stopped knowing who is asking
+   * (4401). With it, one renewal is tried for each connection that went live, and not twice within
+   * a minute, as the page's stream does; without, 4401 ends the watch.
+   */
+  renew?(): Promise<boolean>;
 }
 
 /**
@@ -79,6 +85,8 @@ export function watchPresence(
   let own: string | null = null;
   let socket: WebSocket | null = null;
   let closed = false;
+  let renewable = true;
+  let renewedAt = Number.NEGATIVE_INFINITY;
   let drops = 0;
   let seq = 0;
   let last: Said | null = null;
@@ -120,6 +128,7 @@ export function watchPresence(
       const frame = JSON.parse(String(message.data)) as { type: string } & Record<string, unknown>;
       if (frame.type === "replay_complete") {
         drops = 0;
+        renewable = true;
         current.send(
           JSON.stringify({
             type: "command",
@@ -163,7 +172,24 @@ export function watchPresence(
       told();
       // Refused for good, unsigned or not allowed (4401, 4403, 4400): not asked again, as the
       // page's stream isn't; it goes on looking without the others.
-      if (closed || FINAL.has(event.code)) return;
+      if (closed) return;
+      if (
+        event.code === 4401 &&
+        line.renew !== undefined &&
+        renewable &&
+        !(Date.now() - renewedAt < RENEW_EVERY && Date.now() >= renewedAt)
+      ) {
+        renewable = false;
+        renewedAt = Date.now();
+        void line.renew().then(
+          (renewed) => {
+            if (renewed && !closed && socket === null) connect();
+          },
+          () => undefined,
+        );
+        return;
+      }
+      if (FINAL.has(event.code)) return;
       const wait = BACKOFF[Math.min(drops, BACKOFF.length - 1)] ?? 5_000;
       drops += 1;
       setTimeout(() => closed || connect(), wait);

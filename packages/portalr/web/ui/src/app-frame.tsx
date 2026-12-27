@@ -48,7 +48,11 @@ export interface AppHost {
     /** artifactr's surface, and grantr's, which answers whether the person may edit. */
     readonly surfaces: { readonly artifactr: string; readonly grantr: string };
     /** Who the person is signed in as: their session, read as each request is made. */
-    readonly signed: { session(): Session; streamSession(tenant: string): StreamSession };
+    readonly signed: {
+      session(): Session;
+      streamSession(tenant: string): StreamSession;
+      renew?(): Promise<boolean>;
+    };
     readonly tenant: string;
     readonly workspace: string;
   };

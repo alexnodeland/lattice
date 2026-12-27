@@ -35,6 +35,11 @@ export const COMMAND_BYTES = 4 * 1024 * 1024;
 /** The close code of a WebSocket whose message was past the server's limit (RFC 6455's 1009). */
 const TOO_BIG = 1009;
 
+/** The server no longer knows who is asking: the token has ended, or was turned off. */
+const UNKNOWN = 4401;
+/** The close code of a person who may no longer read what the stream carries. */
+const NO_ACCESS = 4403;
+
 /** A frame, as the store acts on it. */
 export type Classified<Frame, R extends Result> =
   | { readonly kind: "welcome"; readonly headSeq: number; readonly reset: boolean }
@@ -98,6 +103,8 @@ export interface Snapshot<State> {
   readonly status: Status;
   /** The last `error` frame's message: a frame the server couldn't parse, or a failed command. */
   readonly error: string | null;
+  /** Set once the server ended the connection because the person may no longer read (4403). */
+  readonly noAccess?: boolean;
 }
 
 /** Close codes after which reconnecting by itself can't help (both protocols' 4400, 4401, 4403). */
@@ -112,6 +119,16 @@ const BACKOFF = [100, 500, 1000, 2000, 5000];
  */
 const STABLE = 10_000;
 
+/**
+ * The least time between two renewals of the token, in milliseconds. A server that says it no
+ * longer knows who is asking, over and over, is not answered with a new token each time: after
+ * one, the next 4401 within this time is final, until the person presses Connect now.
+ */
+export const RENEW_EVERY = 60_000;
+
+/** The least time between two renewals when a person presses Connect now: a press connects at once. */
+export const RENEW_EVERY_PRESSED = 10_000;
+
 /** The fields a hello frame carries that the store sets itself. */
 type Handshake = "type" | "protocol" | "resume_after_seq" | "from_head";
 
@@ -124,6 +141,14 @@ export interface StreamOptions<Hello> {
   readonly after?: number;
   /** Start at the log's head, replaying nothing, on the first connect; resume from there after. */
   readonly fromHead?: boolean;
+  /**
+   * Gets a fresh token, and says whether there is one. When the server closes the connection
+   * because it no longer knows who is asking (4401), the store asks for one and, if it comes,
+   * connects again from where it was, as when a session's token is refreshed; if none does, the
+   * person is signed out, and the connection ends as it always did. Not twice within
+   * {@link RENEW_EVERY}: a server that keeps saying 4401 ends the connection for good.
+   */
+  readonly renew?: () => Promise<boolean>;
 }
 
 interface Pending<Command, R extends Result> {
@@ -164,6 +189,10 @@ export class Stream<State, Frame, Command, R extends Result, Hello> {
   #current: Snapshot<State>;
   #socket: WebSocket | null = null;
   #attempt = 0;
+  /** One renewal of the token is tried per connection that went live: a token the server refuses again is final. */
+  #renewable = true;
+  /** When the token was last renewed, for the floor under renewals; `null` before any. */
+  #renewedAt: number | null = null;
   #stopped = true;
   #fromHead: boolean;
   #timer: ReturnType<typeof setTimeout> | null = null;
@@ -235,6 +264,20 @@ export class Stream<State, Frame, Command, R extends Result, Hello> {
     this.#connect();
   };
 
+  /**
+   * Connects again now, as a person asked: a new start, which may renew the token once even
+   * within the minute, so that it works after the network was away, but not if the last renewal
+   * is less than {@link RENEW_EVERY_PRESSED} old. For a button's handler.
+   */
+  readonly connectNow = (): void => {
+    const since = this.#renewedAt === null ? null : Date.now() - this.#renewedAt;
+    if (since === null || since < 0 || since >= RENEW_EVERY_PRESSED) {
+      this.#renewedAt = null; // a press may renew, if the last renewal is not a few seconds old
+    }
+    this.#renewable = true;
+    this.reconnect();
+  };
+
   /** Closes the connection for good, and settles every unanswered command as `closed`. */
   close(): void {
     this.#stopped = true;
@@ -289,7 +332,7 @@ export class Stream<State, Frame, Command, R extends Result, Hello> {
   }
 
   #connect(): void {
-    this.#update({ status: "connecting" });
+    this.#update({ status: "connecting", noAccess: false });
     const socket = new WebSocket(this.options.url(), this.protocol.name);
     this.#socket = socket;
     socket.onopen = () => {
@@ -319,10 +362,20 @@ export class Stream<State, Frame, Command, R extends Result, Hello> {
       if (closed.code === TOO_BIG) {
         this.#refuseLargest();
       }
+      const renew = this.options.renew;
+      const since = this.#renewedAt === null ? null : Date.now() - this.#renewedAt;
+      // A clock set back is a time long past, not a floor that stays shut until it catches up.
+      const due = since === null || since < 0 || since >= RENEW_EVERY;
+      if (closed.code === UNKNOWN && renew !== undefined && this.#renewable && due) {
+        this.#renewable = false;
+        this.#renewedAt = Date.now();
+        this.#renewAndReconnect(renew);
+        return;
+      }
       if (this.#stopped || FINAL.has(closed.code)) {
         // Nothing will answer what is still unanswered: no one waits for it for ever.
         this.#settleAll();
-        this.#update({ status: "closed" });
+        this.#update({ status: "closed", noAccess: closed.code === NO_ACCESS });
         return;
       }
       const ceiling = BACKOFF[Math.min(this.#attempt, BACKOFF.length - 1)] ?? 0;
@@ -336,6 +389,27 @@ export class Stream<State, Frame, Command, R extends Result, Hello> {
         ceiling / 2 + (Math.random() * ceiling) / 2,
       );
     };
+  }
+
+  /**
+   * Asks for a fresh token after the server stopped knowing who is asking, and connects again
+   * with it, unless the session's own refresh already did, or the store was closed meanwhile.
+   */
+  #renewAndReconnect(renew: () => Promise<boolean>): void {
+    this.#update({ status: "connecting" });
+    const done = (renewed: boolean): void => {
+      if (this.#stopped || this.#socket !== null || this.#timer !== null) {
+        return; // closed, or connected again by the refresh's own event
+      }
+      if (renewed) {
+        this.#attempt = 0;
+        this.#connect();
+      } else {
+        this.#settleAll();
+        this.#update({ status: "closed" });
+      }
+    };
+    void renew().then(done, () => done(false));
   }
 
   /**
@@ -370,6 +444,7 @@ export class Stream<State, Frame, Command, R extends Result, Hello> {
         return;
       }
       case "replay_complete":
+        this.#renewable = true;
         clearTimeout(this.#stable ?? undefined);
         this.#stable = setTimeout(() => {
           this.#attempt = 0;
@@ -466,7 +541,8 @@ export class Stream<State, Frame, Command, R extends Result, Hello> {
       next.state === this.#current.state &&
       next.seq === this.#current.seq &&
       next.status === this.#current.status &&
-      next.error === this.#current.error
+      next.error === this.#current.error &&
+      Boolean(next.noAccess) === Boolean(this.#current.noAccess)
     ) {
       return;
     }

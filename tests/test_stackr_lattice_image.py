@@ -444,3 +444,25 @@ def test_tempo_is_told_to_collect_below_the_limit_the_check_gives_it() -> None:
     limit = int(check_published.MEMORY["tempo"].removesuffix("m"))
     assert limit > 400 * 1.5, "room above what it is told, for what Go's collector leaves"
     assert "tempo" in check_published.MEMORY, "its own entry, not the 512m of every other service"
+
+
+def test_no_mode_of_the_image_is_one_the_builder_has_to_read() -> None:
+    """GitHub's builder took the capital X of `--chmod=a=rX` as nothing, which left folders nobody
+    could enter, so `setup` couldn't read its own scripts. A `chmod` that runs in a stage
+    doesn't depend on which BuildKit builds."""
+    assert not re.findall(r"--chmod=[a-z]", DOCKERFILE)
+
+
+def test_the_build_itself_reads_every_file_as_the_user_the_image_runs_as() -> None:
+    lines = DOCKERFILE.splitlines()
+    last_user = max(index for index, line in enumerate(lines) if line == "USER app")
+    last_copy = max(index for index, line in enumerate(lines) if line.startswith("COPY "))
+    check = next(
+        index for index, line in enumerate(lines) if line.startswith('RUN test -z "$(find')
+    )
+    assert last_copy < last_user < check, "after every copy, and as the user the image runs as"
+    command = " ".join(lines[check : check + 2])
+    for path in ("/opt/lattice", "/opt/setup", "/brand", "/usr/local/bin/setup"):
+        assert path in command
+    assert "! -readable" in command
+    assert "-type d ! -executable" in command

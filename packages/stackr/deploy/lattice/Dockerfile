@@ -92,6 +92,19 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
   && cp -R packages/portalr/src/portalr/static/sandbox /ui/sandbox \
   && chmod -R a=rX /ui
 
+# ── the files `setup` reads, with their modes set by chmod itself ────────────────────────────────
+# A symbolic mode on COPY is the builder's to read, as the frontend's feature, and a
+# BuildKit that takes the capital X as nothing leaves folders nobody can enter (GitHub's runner
+# did). A stage that runs `chmod` doesn't depend on which builder is asked.
+FROM ${PYTHON} AS files
+COPY packages/stackr /opt/lattice/packages/stackr
+COPY packages/artifactr/deploy/grafana/dashboards /opt/lattice/packages/artifactr/deploy/grafana/dashboards
+COPY packages/reflexr/deploy/grafana/dashboards /opt/lattice/packages/reflexr/deploy/grafana/dashboards
+COPY --from=render /app/brand /brand
+COPY packages/stackr/deploy/lattice/setup packages/stackr/deploy/lattice/provision /usr/local/bin/
+RUN chmod -R u=rwX,go=rX /opt/lattice /brand \
+  && chmod 0755 /usr/local/bin/setup /usr/local/bin/provision
+
 # ── the image ──────────────────────────────────────────────────────────────────────────────────
 FROM ${PYTHON}
 LABEL org.opencontainers.image.source="https://github.com/alexnodeland/lattice"
@@ -103,13 +116,11 @@ COPY --link --from=build /app/.venv /app/.venv
 COPY --link --from=setup-venv /opt/setup /opt/setup
 COPY --link --from=portal-ui /ui /ui
 # The brand kit, which PORTAL_BRAND_DIR names: root's, so the application only reads it.
-COPY --link --from=render --chmod=a=rX /app/brand /brand
+COPY --link --from=files /brand /brand
 # What `setup` reads of stackr, where stackr has it relative to the libraries (the Grafana
 # dashboards of artifactr and reflexr are ../artifactr/deploy/grafana/dashboards).
-COPY --link --chmod=a=rX packages/stackr /opt/lattice/packages/stackr
-COPY --link --chmod=a=rX packages/artifactr/deploy/grafana/dashboards /opt/lattice/packages/artifactr/deploy/grafana/dashboards
-COPY --link --chmod=a=rX packages/reflexr/deploy/grafana/dashboards /opt/lattice/packages/reflexr/deploy/grafana/dashboards
-COPY --link --chmod=a=rx packages/stackr/deploy/lattice/setup packages/stackr/deploy/lattice/provision /usr/local/bin/
+COPY --link --from=files /opt/lattice /opt/lattice
+COPY --link --from=files /usr/local/bin/setup /usr/local/bin/provision /usr/local/bin/
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
@@ -125,5 +136,9 @@ ARG LATTICE_IMAGE=""
 ENV LATTICE_IMAGE=${LATTICE_IMAGE}
 WORKDIR /setup
 USER app
+# Held here, in the build, as the user the image runs as: every file and folder `setup`,
+# `provision` and the application read can be read, and every folder entered.
+RUN test -z "$(find /opt/lattice /opt/setup /app/.venv /brand /ui /usr/local/bin/setup /usr/local/bin/provision \( ! -readable -o \( -type d ! -executable \) \) -print | head -5)" \
+  && test -x /usr/local/bin/setup && test -x /usr/local/bin/provision
 EXPOSE 8000
 CMD ["lattice"]

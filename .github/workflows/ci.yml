@@ -301,7 +301,8 @@ jobs:
     needs: affected
     if: ${{ !cancelled() && needs.affected.outputs.packages == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Ten minutes wasn't enough: all the specs take 9.7 of them as a rule, and more on a slow machine.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:

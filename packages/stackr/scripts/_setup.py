@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import difflib
 import os
+import secrets
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,11 +22,21 @@ from _wiring import Flags, values_of
 APPLICATION = "lattice"
 """The application's name: its package, its database role (`lattice_app`) and its tenant."""
 
+ENV_HEADER = """\
+# Written by lattice's `setup`, again on every run: the values you set here are kept,
+# comments you add are not. Only you can read this file (mode 0600): it holds the keys.
+
+"""
+
 ENV_BLOCK = """
 # --- set by `setup`: the parts that are on, and what follows from them ---------
 # `setup` writes this file again on every run: values you set are kept, comments you add are not.
 # `setup add` and `setup remove` write these (STACKR_DATABASE is above). Don't edit them.
 COMPOSE_PROFILES=
+# The Compose project's name: what the volumes and containers are called, so that two folders (or
+# a new folder beside an old one's volumes) don't share them. Made once and never changed here;
+# a folder from before this was made has `lattice`, the name it always had.
+COMPOSE_PROJECT_NAME=
 STACKR_TRACES_EXPORTERS=
 STACKR_GATEWAY_TELEMETRY=
 # Who ran `setup`: the `setup` service of compose.yaml runs as them, so its files stay theirs.
@@ -134,9 +145,17 @@ def available(parts: list[Part], asked: list[str]) -> None:
             raise SetupError(f"{part.name}{alias} can't be added yet: {part.blocked}.")
 
 
+MARKER = ".written-by-setup"
+"""A file `setup` leaves in `config/`, so that it knows the folder is its own."""
+
+RETIRED = {"app"}
+"""Profiles an older `setup` wrote that mean nothing now: ADR-0055's `app` is in the core."""
+
+
 def profiles_on(env: dict[str, str]) -> list[str]:
     """The parts COMPOSE_PROFILES names, in the order the parts are listed."""
     named = {name.strip() for name in env.get("COMPOSE_PROFILES", "").split(",") if name.strip()}
+    named -= RETIRED
     return [part.name for part in PARTS if part.name in named] + sorted(
         named - {part.name for part in PARTS}
     )
@@ -178,31 +197,14 @@ def wiring(stack: dict[str, str], current: dict[str, str], profiles: list[str]) 
         langfuse_project="model-traces" in profiles,
         local=False,
     )
-    return (
-        values_of(
-            APPLICATION,
-            current,
-            stack,
-            flags,
-            password=stack["LATTICE_DB_PASSWORD"],
-            owner_password=stack["LATTICE_OWNER_PASSWORD"],
-        )
-        | {name: stack[setting] for name, setting in KEYS.items()}
-        | origins(stack)
-    )
-
-
-def origins(stack: dict[str, str]) -> dict[str, str]:
-    """The portal's own origin and the one mini apps run on, which must agree with the ports the
-    application is published on (`APP_PORT`, and `APPS_PORT`); `PORTAL_URL` and `PORTAL_APPS_URL`
-    in `.env`, where a person serves it elsewhere, say otherwise."""
-    host = stack.get("APP_BIND") or "127.0.0.1"
-    port = int(stack.get("APP_PORT") or 8800)
-    apps = int(stack.get("APPS_PORT") or port + 1)
-    return {
-        "PORTAL_URL": stack.get("PORTAL_URL") or f"http://{host}:{port}",
-        "PORTAL_APPS_URL": stack.get("PORTAL_APPS_URL") or f"http://{host}:{apps}",
-    }
+    return values_of(
+        APPLICATION,
+        current,
+        stack,
+        flags,
+        password=stack["LATTICE_DB_PASSWORD"],
+        owner_password=stack["LATTICE_OWNER_PASSWORD"],
+    ) | {name: stack[setting] for name, setting in KEYS.items()}
 
 
 def make_env(folder: Path, stackr: Path, profiles: list[str]) -> Resolved:
@@ -210,7 +212,10 @@ def make_env(folder: Path, stackr: Path, profiles: list[str]) -> Resolved:
     settings that follow from the parts. The settings `STACK_*` are what lattice reads from the
     stack (`_wiring.py`), which Compose fills `stackr.env` from."""
     existing = read_env(folder / ".env") | follows_from(profiles)
-    example = (stackr / ".env.example").read_text() + ENV_BLOCK
+    if not existing.get("COMPOSE_PROJECT_NAME"):
+        had = bool(read_env(folder / ".env"))
+        existing["COMPOSE_PROJECT_NAME"] = "lattice" if had else f"lattice-{secrets.token_hex(3)}"
+    example = ENV_HEADER + (stackr / ".env.example").read_text() + ENV_BLOCK
     first = resolve(example, existing)
     stack = _values(first.text)
     current = read_env(folder / APP_ENV)
@@ -252,12 +257,28 @@ def write_envs(folder: Path, stackr: Path, profiles: list[str]) -> Resolved:
     return result
 
 
-def not_ours(folder: Path) -> list[str]:
-    """What is in the folder that `setup` didn't write, which it would overwrite or merge into."""
+def not_ours(folder: Path, published: Published | None = None) -> list[str]:
+    """What is in the folder that `setup` didn't write, which it would overwrite, merge into, or
+    that Compose would read instead of its file: another Compose file's name, or a file of
+    `config/` that isn't one of `setup`'s."""
     found: list[str] = []
     compose = folder / "compose.yaml"
     if compose.is_file() and not compose.read_text().startswith(COMPOSE_HEADER):
         found.append("compose.yaml")
+    found += [
+        name
+        for name in ("compose.yml", "docker-compose.yaml", "docker-compose.yml")
+        if (folder / name).exists()
+    ]
+    config = folder / "config"
+    if config.is_dir() and not (config / MARKER).exists():
+        # Without its mark, `config/` is `setup`'s only if an older `setup` wrote it beside its
+        # file, and then it holds nothing that isn't one of `setup`'s.
+        files = [path for path in config.rglob("*") if path.is_file()]
+        ours = set(_config_paths(folder, published)) if published is not None else set()
+        older = compose.is_file() and compose.read_text().startswith(COMPOSE_HEADER)
+        if files and not (older and all(path in ours for path in files)):
+            found.append("config/")
     env = folder / ".env"
     # `LITELLM_MASTER_KEY` is in `.env.example`, so in every `.env` `setup` has written, this
     # version's and ADR-0055's.
@@ -269,29 +290,58 @@ def not_ours(folder: Path) -> list[str]:
 def write_all(folder: Path, stackr: Path = ROOT) -> Report:
     """Write `compose.yaml` and `config/` again, and make `.env`, keeping what it has."""
     report = Report()
-    foreign = not_ours(folder)
+    published = generate(stackr)
+    foreign = not_ours(folder, published)
     if foreign:
         raise SetupError(
-            f"{' and '.join(foreign)} in {folder} {'is' if len(foreign) == 1 else 'are'} not"
-            " what setup wrote, and it won't overwrite or merge into them: run it in an empty"
-            " folder, or move them away first. Your own changes to the file belong in"
-            " compose.override.yaml, which setup never touches"
+            f"{', '.join(foreign)} in {folder} {'is' if len(foreign) == 1 else 'are'} not"
+            " what setup wrote, and it won't overwrite, merge into or compete with"
+            " them: run it in an empty folder, or move them away first. Your own changes to the"
+            " file belong in compose.override.yaml, which setup never touches"
         )
-    profiles = profiles_on(read_env(folder / ".env"))
-    write(generate(stackr), folder)
+    old = read_env(folder / ".env")
+    profiles = profiles_on(old)
+    if RETIRED & {name.strip() for name in old.get("COMPOSE_PROFILES", "").split(",")}:
+        report.said.append(
+            "dropped the app profile of an older setup: the application is in the core"
+        )
+    write(published, folder)
+    (folder / "config" / MARKER).write_text("lattice's setup wrote this folder\n")
+    (folder / "config" / MARKER).chmod(0o644)
     created = not (folder / ".env").exists()
     result = write_envs(folder, stackr, profiles)
     report.said.append(f"wrote {folder / 'compose.yaml'} and {folder / 'config'}")
-    report.said.append(f"{'made' if created else 'kept'} {folder / '.env'}, mode 0600")
+    report.said.append(
+        f"{'made' if created else 'kept'} {folder / '.env'} and {folder / APP_ENV}, mode 0600"
+    )
     if result.generated:
         report.said.append(f"made {len(result.generated)} secrets")
     report.said.append(f"parts on: {', '.join(profiles) or 'none'}")
     env = read_env(folder / ".env")
-    address = f"http://{env.get('APP_BIND') or '127.0.0.1'}:{env.get('APP_PORT') or 8800}"
+    bind = env.get("APP_BIND") or "127.0.0.1"
+    # 0.0.0.0 and :: are where it listens, not an address to open: this machine's is.
+    host = "127.0.0.1" if bind in ("0.0.0.0", "::", "[::]") else bind
+    address = f"http://{host}:{env.get('APP_PORT') or 8800}"
     report.said.append("next: docker compose up --detach --wait")
     report.said.append("then: docker compose run --rm admin first-run YOU@EXAMPLE.COM")
     report.said.append(f"and sign in at {address}/portalr/app/")
+    give_to_owner(folder, published)
     return report
+
+
+def give_to_owner(folder: Path, published: Published) -> None:
+    """When run as root, hand what was written to the folder's owner, as `--user` would have.
+
+    Docker runs a container as root unless it is told otherwise, and a person who forgot `--user`
+    would be left with files they can't edit, nor read (`.env` is 0600).
+    """
+    if os.getuid() != 0:
+        return
+    owner = folder.stat()
+    names = [folder / "compose.yaml", folder / ".env", folder / APP_ENV]
+    for path in [*names, *_config_paths(folder, published)]:
+        if path.exists():
+            os.chown(path, owner.st_uid, owner.st_gid)
 
 
 def _folder_ready(folder: Path) -> dict[str, str]:
@@ -411,6 +461,11 @@ def check(folder: Path, stackr: Path = ROOT) -> Report:
         report.problems.append(f"{APP_ENV} holds keys: it must be yours alone, chmod 600")
     else:
         report.said.append(f"{APP_ENV} is yours alone (0600)")
+    if RETIRED & {name.strip() for name in env.get("COMPOSE_PROFILES", "").split(",")}:
+        report.problems.append(
+            "COMPOSE_PROFILES names app, which an older setup wrote and the core holds now: "
+            "run setup, which drops it"
+        )
     unknown = [name for name in profiles_on(env) if name not in known()]
     if unknown:
         report.problems.append(f"COMPOSE_PROFILES names {', '.join(unknown)}, which are not parts")

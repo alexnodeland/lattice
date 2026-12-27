@@ -223,11 +223,11 @@ def provision(
     everything as it is, and one it doesn't replaces whatever the alias was."""
     try:
         gateway.call("GET", f"/user/info?user_id={USER}")
-        say(f"create-portal-key: user {USER} exists; kept as it is")
+        say(f"{gateway.script}: user {USER} exists; kept as it is")
     except urllib.error.HTTPError as error:
         message = error_message(error)
         if error.code not in {400, 404}:
-            raise SystemExit(f"create-portal-key: reading user {USER}: {message}") from error
+            raise SystemExit(f"{gateway.script}: reading user {USER}: {message}") from error
         try:
             gateway.call(
                 "POST",
@@ -236,11 +236,11 @@ def provision(
             )
         except urllib.error.HTTPError as creating:
             message = error_message(creating)
-            raise SystemExit(f"create-portal-key: creating user {USER}: {message}") from creating
-        say(f"create-portal-key: created user {USER}, the proxy's view-only admin")
+            raise SystemExit(f"{gateway.script}: creating user {USER}: {message}") from creating
+        say(f"{gateway.script}: created user {USER}, the proxy's view-only admin")
     if key is not None:
         if registered(gateway, key, alias=KEY_ALIAS, team=None, user=USER):
-            say(f"create-portal-key: key {KEY_ALIAS} is registered already")
+            say(f"{gateway.script}: key {KEY_ALIAS} is registered already")
             return None
         rotate = True
     if rotate:
@@ -250,10 +250,10 @@ def provision(
             message = error_message(error)
             if error.code != 404:
                 raise SystemExit(
-                    f"create-portal-key: deleting key {KEY_ALIAS}: {message}"
+                    f"{gateway.script}: deleting key {KEY_ALIAS}: {message}"
                 ) from error
         else:
-            say(f"create-portal-key: deleted key {KEY_ALIAS}; the one it was stops working")
+            say(f"{gateway.script}: deleted key {KEY_ALIAS}; the one it was stops working")
     body = {"key_alias": KEY_ALIAS, "user_id": USER, "allowed_routes": ROUTES}
     if key is not None:
         body["key"] = key
@@ -262,9 +262,7 @@ def provision(
     except urllib.error.HTTPError as error:
         message = error_message(error)
         if error.code == 400 and "already exists" in message:
-            say(
-                f"create-portal-key: key {KEY_ALIAS} exists; its value can't be read back: --rotate"
-            )
+            say(f"{gateway.script}: key {KEY_ALIAS} exists; its value can't be read back: --rotate")
             return None
-        raise SystemExit(f"create-portal-key: creating key {KEY_ALIAS}: {message}") from error
+        raise SystemExit(f"{gateway.script}: creating key {KEY_ALIAS}: {message}") from error
     return str(created["key"])

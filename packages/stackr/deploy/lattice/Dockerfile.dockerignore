@@ -46,6 +46,18 @@
 **/credentials.json
 **/*.secret
 **/.git
+# What a person may have beside tracked files: a dump of a database, a secrets file, a state.
+**/.envrc
+**/secrets.y*ml
+**/*.sql
+**/*.sql.*
+**/*.dump
+**/*.bak
+**/*.tfstate*
+**/*.tfvars
+!packages/stackr/deploy/clickhouse/analytics.sql
+!packages/stackr/deploy/postgres/init.sql
+!packages/stackr/deploy/postgres/umami.sql
 !packages/stackr/.env.example
 !packages/stackr/template/.env.example.jinja
 !packages/stackr/versions.env

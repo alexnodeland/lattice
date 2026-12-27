@@ -44,6 +44,8 @@ def refused(code: int, message: str) -> urllib.error.HTTPError:
 class FakeGateway:
     """A proxy that has these users and key aliases, and records what it is asked."""
 
+    script = "create-portal-key"
+
     def __init__(self, users: tuple[str, ...] = (), aliases: tuple[str, ...] = ()) -> None:
         self.users = set(users)
         self.aliases = set(aliases)
@@ -225,3 +227,13 @@ def litellm_paths() -> set[str]:
 
 def test_the_keys_routes_are_the_paths_portalrs_readers_call() -> None:
     assert litellm_paths() == set(_gateway.ROUTES)
+
+
+def test_what_it_says_begins_with_the_name_of_the_script_that_runs_it() -> None:
+    """`provision` calls it too, and its lines are `provision`'s, not another script's."""
+    gateway = FakeGateway()
+    gateway.script = "provision"
+    said: list[str] = []
+    script.provision(gateway, said.append)
+    assert said
+    assert all(line.startswith("provision: ") for line in said)

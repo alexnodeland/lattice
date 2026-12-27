@@ -5,6 +5,7 @@ import importlib
 import importlib.machinery
 import importlib.util
 import os
+import re
 import runpy
 import stat
 import sys
@@ -544,7 +545,7 @@ def test_setup_names_both_files_when_neither_is_its_own(
     (tmp_path / "compose.yaml").write_text("services: {}\n")
     (tmp_path / ".env").write_text("A=1\n")
     assert run(tmp_path) == 2
-    assert "compose.yaml and .env in" in capsys.readouterr().err.replace("are not", "is not")
+    assert "compose.yaml, .env in" in capsys.readouterr().err
 
 
 def test_setup_runs_again_over_what_it_wrote_and_over_an_empty_env(folder: Path) -> None:
@@ -604,26 +605,23 @@ def test_adding_analytics_makes_the_key_and_the_portal_knows_where_it_is(
     assert own["PORTAL_ANALYTICS_KEY"] == key
     assert own["PORTAL_ANALYTICS_WRITER_PASSWORD"]
     assert own["PORTAL_ANALYTICS_PASSWORD"]
-    assert own["PORTAL_URL"] == "http://127.0.0.1:8800"
-    assert own["PORTAL_APPS_URL"] == "http://127.0.0.1:8801"
     # The key may never change once there are events: another run keeps it.
     assert run(folder) == 0
     assert _env.read_env(folder / "app.env")["PORTAL_ANALYTICS_KEY"] == key
 
 
-def test_the_portals_origins_follow_the_published_ports_and_one_set_in_env_stays(
+def test_the_portals_origins_are_worked_out_when_compose_starts_from_the_ports_it_has(
     folder: Path,
 ) -> None:
-    (folder / ".env").write_text((folder / ".env").read_text() + "APP_PORT=9000\n")
-    assert run(folder) == 0
-    own = _env.read_env(folder / "app.env")
-    assert (own["PORTAL_URL"], own["PORTAL_APPS_URL"]) == (
-        "http://127.0.0.1:9000",
-        "http://127.0.0.1:9001",
+    """A person sets a port after `setup`, so what `setup` writes can't have the address in it."""
+    app = yaml.safe_load((folder / "compose.yaml").read_text())["services"]["app"]
+    assert app["environment"]["PORTAL_URL"] == "${PORTAL_URL:-http://127.0.0.1:${APP_PORT:-8800}}"
+    assert (
+        app["environment"]["PORTAL_APPS_URL"]
+        == "${PORTAL_APPS_URL:-http://127.0.0.1:${APPS_PORT:-8801}}"
     )
-    (folder / ".env").write_text((folder / ".env").read_text() + "PORTAL_URL=https://x.y\n")
-    assert run(folder) == 0
-    assert _env.read_env(folder / "app.env")["PORTAL_URL"] == "https://x.y"
+    assert "PORTAL_URL" not in _env.read_env(folder / "app.env")
+    assert "PORTAL_APPS_URL" not in _env.read_env(folder / "app.env")
 
 
 def test_a_folder_an_older_setup_wrote_is_still_setups_own(tmp_path: Path) -> None:
@@ -640,3 +638,98 @@ def test_a_folder_an_older_setup_wrote_is_still_setups_own(tmp_path: Path) -> No
     assert not _setup.not_ours(path)
     assert run(path) == 0
     assert "LATTICE_DB_PASSWORD" in env_of(path)
+
+
+# --- the project's name, a retired profile, other people's files, a run as root -------------------
+
+
+def test_a_new_folder_is_given_its_own_project_name_once_and_never_another(
+    tmp_path: Path,
+) -> None:
+    first = tmp_path / "one"
+    second = tmp_path / "two"
+    assert run(first) == 0
+    assert run(second) == 0
+    names = [env_of(path)["COMPOSE_PROJECT_NAME"] for path in (first, second)]
+    assert all(re.fullmatch(r"lattice-[0-9a-f]{6}", name) for name in names)
+    assert names[0] != names[1], "two folders don't share volumes"
+    assert run(first, "add", "monitoring") == 0
+    assert run(first) == 0
+    assert env_of(first)["COMPOSE_PROJECT_NAME"] == names[0]
+
+
+def test_a_folder_from_before_the_name_keeps_the_name_it_always_had(folder: Path) -> None:
+    kept = "".join(
+        line + "\n"
+        for line in (folder / ".env").read_text().splitlines()
+        if not line.startswith("COMPOSE_PROJECT_NAME")
+    )
+    (folder / ".env").write_text(kept)
+    assert run(folder) == 0
+    assert env_of(folder)["COMPOSE_PROJECT_NAME"] == "lattice"
+
+
+def test_the_app_profile_of_adr_0055_is_dropped_and_check_says_to_run_setup(
+    folder: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = (folder / ".env").read_text().replace("COMPOSE_PROFILES=", "COMPOSE_PROFILES=app", 1)
+    (folder / ".env").write_text(text)
+    assert run(folder, "check") == 1
+    assert "COMPOSE_PROFILES names app" in capsys.readouterr().err
+    assert run(folder) == 0
+    assert "dropped the app profile" in capsys.readouterr().out
+    assert env_of(folder)["COMPOSE_PROFILES"] == ""
+    assert run(folder, "check") == 0
+
+
+@pytest.mark.parametrize("name", ["docker-compose.yml", "docker-compose.yaml", "compose.yml"])
+def test_another_compose_file_in_the_folder_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    (tmp_path / name).write_text("services: {}\n")
+    assert run(tmp_path) == 2
+    assert name in capsys.readouterr().err
+    assert not (tmp_path / "compose.yaml").exists()
+
+
+def test_somebody_elses_config_folder_is_refused_and_setups_own_is_not(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "config" / "prometheus").mkdir(parents=True)
+    (tmp_path / "config" / "prometheus" / "prometheus.yml").write_text("global: {}\n")
+    assert run(tmp_path) == 2
+    assert "config/ in" in capsys.readouterr().err
+    assert (tmp_path / "config" / "prometheus" / "prometheus.yml").read_text() == "global: {}\n"
+    assert not (tmp_path / "compose.yaml").exists()
+
+
+def test_a_config_folder_an_older_setup_wrote_is_taken_and_marked(folder: Path) -> None:
+    (folder / "config" / _setup.MARKER).unlink()
+    assert run(folder) == 0
+    assert (folder / "config" / _setup.MARKER).is_file()
+
+
+def test_run_as_root_the_files_go_to_the_folders_owner_and_not_root(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given: list[tuple[Path, int, int]] = []
+    monkeypatch.setattr(_setup.os, "getuid", lambda: 0)
+    monkeypatch.setattr(
+        _setup.os, "chown", lambda path, uid, gid: given.append((Path(path), uid, gid))
+    )
+    assert run(folder) == 0
+    owner = folder.stat()
+    names = {path.name for path, _, _ in given}
+    assert {"compose.yaml", ".env", "app.env", "config"} <= names
+    assert {(uid, gid) for _, uid, gid in given} == {(owner.st_uid, owner.st_gid)}
+
+
+def test_setup_says_it_made_app_env_too(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(tmp_path / "x") == 0
+    assert "app.env, mode 0600" in capsys.readouterr().out
+
+
+def test_both_env_files_say_in_their_first_lines_that_comments_are_not_kept(folder: Path) -> None:
+    for name in (".env", "app.env"):
+        head = "\n".join((folder / name).read_text().splitlines()[:3])
+        assert "comments you add are not" in head or "but not comments" in head, name

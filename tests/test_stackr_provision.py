@@ -448,7 +448,7 @@ def test_no_lattice_admin_or_a_refusing_database_or_a_bad_tenant_stops_it(tmp_pa
         provision.run(ENV, None, lambda url, key: FakeGateway())
     with pytest.raises(SystemExit, match="db-owner: the database refused"):
         provision.run(ENV, fake_admin(tmp_path, fails=True), lambda url, key: FakeGateway())
-    with pytest.raises(SystemExit, match="PROVISION_TENANT must be"):
+    with pytest.raises(SystemExit, match=r"LATTICE_TENANT in \.env must be"):
         provision.run(
             ENV | {"PROVISION_TENANT": "Bad Name"}, fake_admin(tmp_path), lambda u, k: FakeGateway()
         )
@@ -770,7 +770,12 @@ def test_setup_says_where_the_portal_is_and_how_to_be_the_first_person_in(
     assert "sign in at http://127.0.0.1:8800/portalr/app/" in said
     (path / ".env").write_text((path / ".env").read_text() + "APP_PORT=9000\nAPP_BIND=0.0.0.0\n")
     assert run(path) == 0
-    assert "http://0.0.0.0:9000/portalr/app/" in capsys.readouterr().out
+    assert "http://127.0.0.1:9000/portalr/app/" in capsys.readouterr().out, (
+        "0.0.0.0 can't be opened"
+    )
+    (path / ".env").write_text((path / ".env").read_text() + "APP_BIND=192.168.1.5\n")
+    assert run(path) == 0
+    assert "http://192.168.1.5:9000/portalr/app/" in capsys.readouterr().out
 
 
 GUIDE = Path(__file__).parent.parent / "docs" / "stackr" / "guides" / "install.md"

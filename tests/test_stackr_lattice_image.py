@@ -72,6 +72,14 @@ def in_the_context(path: str) -> bool:
         "packages/portalr/web/app/.npmrc",
         "packages/grantr/prod.env",
         "app.env",
+        "packages/stackr/deploy/host/.envrc",
+        "packages/stackr/deploy/host/secrets.yaml",
+        "packages/stackr/deploy/host/secrets.yml",
+        "packages/stackr/deploy/postgres/dump.sql",
+        "packages/stackr/deploy/postgres/backup.sql.gz",
+        "packages/stackr/deploy/postgres/lattice.dump",
+        "packages/stackr/deploy/terraform.tfstate",
+        "packages/stackr/deploy/prod.tfvars",
     ],
 )
 def test_what_a_person_leaves_in_a_checkout_does_not_go_into_the_image(planted: str) -> None:
@@ -416,3 +424,16 @@ def test_a_change_to_the_install_guide_runs_the_install_job() -> None:
     tasks = yaml.safe_load((ROOT / "packages/stackr/moon.yml").read_text())["tasks"]
     for task in ("install", "published"):
         assert "/docs/stackr/guides/install.md" in tasks[task]["inputs"], task
+
+
+# ── what check-published gives Tempo, and what Tempo is told ───────────────────────────────────
+
+
+def test_tempo_is_told_to_collect_below_the_limit_the_check_gives_it() -> None:
+    check_published = load(SCRIPTS / "check-published")
+    compose = published.generate(ROOT / "packages/stackr").compose
+    told = compose["services"]["tempo"]["environment"]["GOMEMLIMIT"]
+    assert told == "${TEMPO_GOMEMLIMIT:-400MiB}"
+    limit = int(check_published.MEMORY["tempo"].removesuffix("m"))
+    assert limit > 400 * 1.5, "room above what it is told, for what Go's collector leaves"
+    assert "tempo" in check_published.MEMORY, "its own entry, not the 512m of every other service"

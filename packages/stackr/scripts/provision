@@ -100,7 +100,10 @@ def gateway_keys(env: Mapping[str, str], gateway: Gateway) -> None:
     """Register the application's key and the portal's, at the values `setup` made."""
     name = env.get("PROVISION_TENANT", "home")
     if not TENANT.match(name):
-        raise SystemExit(f"{SCRIPT}: PROVISION_TENANT must be lowercase letters, digits and dashes")
+        raise SystemExit(
+            f"{SCRIPT}: LATTICE_TENANT in .env must be lowercase letters, digits and dashes:"
+            f" {name!r}"
+        )
     budget = env.get("PROVISION_BUDGET", "").strip()
     try:
         limit = float(budget) if budget else None

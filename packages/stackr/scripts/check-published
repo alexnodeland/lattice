@@ -46,6 +46,7 @@ import os
 import re
 import secrets
 import shlex
+import shutil
 import socket
 import statistics
 import subprocess
@@ -76,6 +77,7 @@ MEMORY = {
     "langfuse-web": "1g",
     "langfuse-worker": "1g",
     "litellm": "1500m",
+    "tempo": "768m",
     "plane-api": "768m",
     "plane-worker": "768m",
     "plane-beat-worker": "512m",
@@ -231,19 +233,78 @@ def build_image() -> str:
 class Project:
     """One folder and one Compose project, named at random, and its Docker commands."""
 
-    def __init__(self, folder: Path, image: str) -> None:
+    def __init__(self, folder: Path, image: str, *, as_a_person: bool = False) -> None:
+        """With `as_a_person`, the project is named by its own `.env` and its ports are written
+        there, after `setup`, as the guide says; otherwise this script names it, and its ports,
+        in the environment."""
         self.folder = folder
         self.image = image
+        self.as_a_person = as_a_person
         self.name = f"pcpub{secrets.token_hex(4)}"
         self.ports: dict[str, int] = {}
         self.stats: dict[str, dict[str, list[float]]] = {}
+        self.first_password = ""
+        self.watcher: subprocess.Popen[str] | None = None
+        self.events = folder.parent / f"{folder.name}-events.json"
 
     @property
     def env(self) -> dict[str, str]:
         base = dict(native())
         base.pop("COMPOSE_PROFILES", None)
+        if self.as_a_person:
+            base.pop("COMPOSE_PROJECT_NAME", None)
+            return base
         base["COMPOSE_PROJECT_NAME"] = self.name
         return base | {name: str(port) for name, port in self.ports.items()}
+
+    def write_ports(self) -> None:
+        """The ports in `.env`, as a person sets them after `setup` (and again after a restore)."""
+        lines = "".join(f"{name}={port}\n" for name, port in self.ports.items())
+        with (self.folder / ".env").open("a") as env:
+            env.write(lines)
+
+    def watch(self) -> None:
+        """Record the project's `oom` and `die` events: Docker has forgotten why a container
+        restarted by the time anyone asks it."""
+        self.events.unlink(missing_ok=True)
+        self.watcher = subprocess.Popen(
+            [
+                "docker",
+                "events",
+                "--filter",
+                f"label=com.docker.compose.project={self.name}",
+                "--filter",
+                "event=oom",
+                "--filter",
+                "event=die",
+                "--format",
+                "{{json .}}",
+            ],
+            env=native(),
+            stdout=self.events.open("w"),
+            text=True,
+        )
+
+    def unexpected(self) -> list[str]:
+        """What the project's containers did that nobody asked: an `oom`, or a `die` that isn't
+        a stop (0, SIGTERM's 143, or the kill after a stop's timeout, 137)."""
+        if self.watcher is None:
+            return ["nothing watched the project"]
+        time.sleep(1)
+        self.watcher.terminate()
+        self.watcher.wait()
+        self.watcher = None
+        found: list[str] = []
+        for line in self.events.read_text().splitlines():
+            event = json.loads(line)
+            attributes = event["Actor"]["Attributes"]
+            service = attributes.get("com.docker.compose.service", attributes.get("name"))
+            if event["Action"] == "oom":
+                found.append(f"{service}: out of memory")
+            elif attributes.get("exitCode") not in {"0", "137", "143"}:
+                found.append(f"{service}: exited with {attributes.get('exitCode')}")
+        self.events.unlink(missing_ok=True)
+        return found
 
     def run(
         self, *command: str, timeout: int = 900, stdin: str | None = None
@@ -302,18 +363,22 @@ class Project:
         text = (self.folder / "compose.yaml").read_text()
         for name in dict.fromkeys(re.findall(r"\$\{([A-Z_]*PORT):-\d+\}", text)):
             self.ports[name] = free_port()
+        if self.as_a_person:
+            self.write_ports()
+            self.name = read_env(self.folder / ".env")["COMPOSE_PROJECT_NAME"]
         octet = secrets.randbelow(200) + 20
         subnets = {
             name: f"10.{231 + index}.{octet}.0/24" for index, name in enumerate(compose["networks"])
         }
+        # A service the file gives a limit of its own keeps it: the check measures that one.
         override: dict[str, Any] = {
             "services": {
                 name: {
                     "mem_limit": MEMORY.get(name, "512m"),
                     "memswap_limit": MEMORY.get(name, "512m"),
                 }
-                for name in compose["services"]
-                if name not in ADDED
+                for name, service in compose["services"].items()
+                if name not in ADDED and "mem_limit" not in service
             },
             "networks": {
                 name: {"ipam": {"config": [{"subnet": subnet}]}} for name, subnet in subnets.items()
@@ -411,20 +476,128 @@ def summary(series: dict[str, list[float]]) -> dict[str, dict[str, float]]:
     }
 
 
-def sign_in(project: Project, password: str) -> str:
-    """The first administrator's access token, from GoTrue's own port."""
+def login(project: Project, email: str, password: str) -> tuple[int, str]:
+    """GoTrue's answer to a password: the status and the access token, if there is one."""
     status, answer = call(
         project.ports["AUTH_PORT"],
         "/token?grant_type=password",
-        body={"email": ADMIN, "password": password},
+        body={"email": email, "password": password},
     )
     token = answer.get("access_token") if isinstance(answer, dict) else None
+    return status, str(token or "")
+
+
+def sign_in(project: Project, password: str) -> str:
+    """The first administrator's access token, from GoTrue's own port."""
+    status, token = login(project, ADMIN, password)
     check(
         "the first administrator signs in through GoTrue",
         status == 200 and bool(token),
         f"{status}",
     )
-    return str(token or "")
+    return token
+
+
+def admin(
+    project: Project, *args: str, stdin: str | None = None
+) -> subprocess.CompletedProcess[str]:
+    """`docker compose run admin`, as the guide has it."""
+    return project.run(*project.base("run", "--rm", "-T", "admin", *args), stdin=stdin)
+
+
+def people(project: Project, first: str, admin_token: str) -> None:
+    """The commands the guide gives for a second person and for a mistake, run for real."""
+    port = project.ports["APP_PORT"]
+    threads = "/artifactr/v1/workspaces/main/threads"
+    word = admin(project, "first-run", "admin", "--password-stdin", stdin="a-password\n")
+    check(
+        "first-run refuses a word that is no email address",
+        word.returncode != 0 and "give an email address" in word.stderr,
+        word.stderr[-300:],
+    )
+    bob, bob_password = "bob@example.com", secrets.token_urlsafe(18)
+    added = admin(
+        project,
+        "add-person",
+        bob,
+        "--role",
+        "editor",
+        "--password-stdin",
+        stdin=bob_password + "\n",
+    )
+    check(
+        "add-person makes their account and gives them the workspace",
+        added.returncode == 0,
+        added.stderr[-400:],
+    )
+    check("and the password is in no output of it", bob_password not in added.stdout + added.stderr)
+    status, bob_token = login(project, bob, bob_password)
+    check("they sign in", status == 200, f"{status}")
+    status, _ = call(port, threads, token=bob_token)
+    check("and open the workspace", status == 200, f"{status}")
+    ghost = admin(
+        project,
+        "add-person",
+        "ghost@example.com",
+        "--role",
+        "nonesuch",
+        "--password-stdin",
+        stdin="ghost-password\n",
+    )
+    status, _ = login(project, "ghost@example.com", "ghost-password")
+    check(
+        "a role that doesn't exist is refused before an account is made",
+        ghost.returncode != 0 and status != 200,
+        f"{ghost.returncode} {status}",
+    )
+    viewer = admin(project, "add-person", bob, "--role", "viewer")
+    check(
+        "a new role replaces the old one, and says so",
+        viewer.returncode == 0
+        and "was editor of the workspace main: now viewer only" in viewer.stdout,
+        viewer.stdout + viewer.stderr,
+    )
+    renewed = secrets.token_urlsafe(18)
+    changed = admin(project, "set-password", bob, "--password-stdin", stdin=renewed + "\n")
+    check("set-password changes it", changed.returncode == 0, changed.stderr[-300:])
+    old, _ = login(project, bob, bob_password)
+    new, _ = login(project, bob, renewed)
+    check(
+        "the old password stops working and the new one works",
+        old != 200 and new == 200,
+        f"{old} {new}",
+    )
+    right, right_password = "right@example.com", secrets.token_urlsafe(18)
+    moved = admin(
+        project, "replace-operator", right, "--password-stdin", stdin=right_password + "\n"
+    )
+    check(
+        "replace-operator makes the missing account and hands over the role and the tenant",
+        moved.returncode == 0 and "owns home" in moved.stdout,
+        moved.stdout + moved.stderr,
+    )
+    status, right_token = login(project, right, right_password)
+    status_in, _ = call(port, threads, token=right_token)
+    check(
+        "the new operator signs in and opens the workspace",
+        status == 200 and status_in == 200,
+        f"{status} {status_in}",
+    )
+    back = admin(project, "replace-operator", ADMIN)
+    check(
+        "and the way back to the first administrator works",
+        back.returncode == 0 and "owns home" in back.stdout,
+        back.stdout + back.stderr,
+    )
+    status, _ = call(port, threads, token=admin_token)
+    check("who still opens the workspace", status == 200, f"{status}")
+    gone = admin(project, "remove-person", bob)
+    status, _ = call(port, threads, token=bob_token)
+    check(
+        "remove-person ends their access to the workspace",
+        gone.returncode == 0 and status in {401, 403, 404},
+        f"{gone.stderr[-200:]} {status}",
+    )
 
 
 def reply_in(project: Project, token: str, thread: str) -> bool:
@@ -502,10 +675,14 @@ def owner_is_not_the_superuser(project: Project, keys: dict[str, str]) -> None:
     held = sql(
         project,
         "lattice",
-        "select count(*) from pg_tables where schemaname = 'public' "
-        "and tableowner not in ('lattice_owner')",
+        "select count(*) filter (where tableowner <> 'lattice_owner'), count(*) "
+        "from pg_tables where schemaname = 'lattice'",
     ).stdout.strip()
-    check("the tables in it are all the owner's", held == "0", held)
+    check(
+        "the tables in its schema are all the owner's, and there are some",
+        re.fullmatch(r"0\|[1-9]\d*", held) is not None,
+        held,
+    )
     for role, password in (
         ("lattice_owner", keys["LATTICE_OWNER_PASSWORD"]),
         ("lattice_app", keys["LATTICE_DB_PASSWORD"]),
@@ -552,7 +729,13 @@ def app_is_held(project: Project) -> None:
     check(
         "and has a limit on processes", inspected["PidsLimit"] == 256, str(inspected["PidsLimit"])
     )
-    check("and on memory", bool(inspected["Memory"]), str(inspected["Memory"]))
+    written = yaml.safe_load((project.folder / "compose.yaml").read_text())["services"]["app"]
+    limit = int(str(written["mem_limit"]).removesuffix("m")) * 1024 * 1024
+    check(
+        "and on memory, the one the file gives it and not one the check set",
+        inspected["Memory"] == limit,
+        f"{inspected['Memory']} against {limit}",
+    )
     check("and a tmpfs for /tmp", "/tmp" in (inspected["Tmpfs"] or {}), str(inspected["Tmpfs"]))
 
 
@@ -604,6 +787,7 @@ def application(project: Project) -> None:
     owner_is_not_the_superuser(project, keys)
     app_is_held(project)
     first = secrets.token_urlsafe(18)
+    project.first_password = first
     made = project.run(
         *project.base("run", "--rm", "-T", "admin", "first-run", ADMIN, "--password-stdin"),
         stdin=first + "\n",
@@ -624,6 +808,7 @@ def application(project: Project) -> None:
         again.stdout + again.stderr,
     )
     token = sign_in(project, first)
+    people(project, first, token)
     port = project.ports["APP_PORT"]
     status, page = call(port, "/portalr/app/")
     check("the portal's page loads", status == 200 and "<html" in str(page).lower(), f"{status}")
@@ -697,6 +882,77 @@ def application(project: Project) -> None:
         token = sign_in(project, first)
         check("the chat is still there after down and up", reply_in(project, token, "t1"))
         check("and so is the first administrator", token != "")
+
+
+def backup_and_second_install(project: Project, first: str) -> None:
+    """The guide's backup, a second install beside the first, and the backup restored into it."""
+    began = time.monotonic()
+    saved = project.folder.parent / "lattice-backup.sql"
+    dumped = project.run(
+        "sh",
+        "-c",
+        "umask 077; docker compose exec -T postgres pg_dumpall --username postgres "
+        f"--clean --if-exists > {shlex.quote(str(saved))}",
+    )
+    text = saved.read_text() if saved.exists() else ""
+    check(
+        "the backup is made, and no one but its owner can read it",
+        dumped.returncode == 0
+        and "CREATE ROLE lattice_owner" in text
+        and (saved.stat().st_mode & 0o077) == 0,
+        dumped.stderr[-300:],
+    )
+    running = project.containers()
+    second = Project(project.folder.parent / "second", project.image, as_a_person=True)
+    second.folder.mkdir()
+    second.prepare()
+    second.watch()
+    check("the second folder has a project name of its own", second.name != project.name)
+    if second.up("second install"):
+        second.answers("core")
+        check("the first install did not notice", project.containers() == running)
+        origin = second.compose("exec", "-T", "app", "printenv", "PORTAL_APPS_URL").stdout.strip()
+        check(
+            "the second install's mini apps are at its own address, not the first's",
+            origin == f"http://127.0.0.1:{second.ports['APPS_PORT']}",
+            origin,
+        )
+        # The restore, as the guide has it: the saved env files in a folder made by `setup`, the
+        # project's name changed, the dump loaded into PostgreSQL alone, then the rest.
+        second.compose("--profile", "*", "down", "--volumes")
+        for name in (".env", "app.env"):
+            shutil.copy2(project.folder / name, second.folder / name)
+        kept = [
+            f"COMPOSE_PROJECT_NAME={second.name}"
+            if line.startswith("COMPOSE_PROJECT_NAME=")
+            else line
+            for line in (second.folder / ".env").read_text().splitlines()
+        ]
+        (second.folder / ".env").write_text("\n".join(kept) + "\n")
+        second.write_ports()
+        started = second.compose("up", "--detach", "--wait", "postgres")
+        loaded = second.run(
+            "sh",
+            "-c",
+            "docker compose exec -T postgres psql --username postgres --dbname postgres "
+            f"< {shlex.quote(str(saved))}",
+        )
+        check(
+            "the dump loads",
+            started.returncode == 0 and loaded.returncode == 0,
+            loaded.stderr[-300:],
+        )
+        if second.up("second install, restored"):
+            second.answers("core")
+            token = sign_in(second, first)
+            check("the restored install has the chat", reply_in(second, token, "t1"))
+    check(
+        "no container of the second install ran out of memory or died",
+        not second.unexpected(),
+        str(second.unexpected()),
+    )
+    second.teardown()
+    say(f"the backup and the second install took {time.monotonic() - began:.0f} s")
 
 
 def add_part(project: Project, part: str) -> None:
@@ -777,14 +1033,17 @@ def scenario(
     project: Project, sample: int, alone: list[str], *, together: bool, lattice_only: bool
 ) -> None:
     project.prepare()
+    project.watch()
     if project.up("core"):
         project.answers("core")
         check("db-init finished", project.exited_zero("db-init"))
         application(project)
         if lattice_only:
+            nobody_was_killed(project)
             return
         time.sleep(30)
         project.sample("core", sample)
+        backup_and_second_install(project, project.first_password)
     if together:
         running = project.containers()
         for part in ("monitoring", "vikunja"):
@@ -801,6 +1060,14 @@ def scenario(
         time.sleep(30)
         project.sample(f"core + {part}", sample)
         stop_part(project, part)
+    nobody_was_killed(project)
+
+
+def nobody_was_killed(project: Project) -> None:
+    """Docker's own record, read as it happened: no container ran out of memory, and none exited
+    but when it was stopped. (By the time anyone asks, Docker has forgotten why one restarted.)"""
+    found = project.unexpected()
+    check("no container ran out of memory or exited when it was not stopped", not found, str(found))
 
 
 def marker(project: Project, part: str, *, write: bool) -> None:

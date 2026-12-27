@@ -280,7 +280,9 @@ class AskWho:
     signed in and have limits of their own. Everything else is passed on, with the answer kept
     (``identified``), so the route's own check does not ask again. A body that stops arriving
     for ``idle`` seconds is given up on, with 408: the wait between two chunks, not the whole.
-    A request with no body, and a WebSocket, are passed on as they are.
+    A request with no body, and a WebSocket, are passed on as they are. So is a ``GET`` or a
+    ``HEAD``, but for its body, which means nothing there and is dropped: a proxy may mark every
+    request it passes on as having one, a page's too.
 
     Args:
         app: The app to guard.
@@ -306,6 +308,9 @@ class AskWho:
         """Refuse the request, or pass it on; whatever has no body passes on."""
         if scope["type"] != "http" or not _has_body(scope):
             await self._app(scope, receive, send)
+            return
+        if scope["method"] in {"GET", "HEAD"}:
+            await self._app(scope, _bodiless(receive), send)
             return
         if not any(pattern.fullmatch(scope["path"]) for pattern in self._public):
             try:
@@ -343,6 +348,18 @@ class AskWho:
             await send(message)
 
         await self._app(scope, waited, sent)
+
+
+def _bodiless(receive: Receive) -> Receive:
+    """What the server receives, with each piece of a body dropped as it arrives."""
+
+    async def received() -> Any:
+        message = await receive()
+        if message["type"] == "http.request":
+            return {"type": "http.request", "body": b"", "more_body": False}
+        return message
+
+    return received
 
 
 def _has_body(scope: Scope) -> bool:

@@ -168,8 +168,36 @@ async def test_no_body_and_other_connections_are_passed_on_unasked() -> None:
     async def note(scope: Scope, receive: Receive, send: Send) -> None:
         passed.append(scope["type"])
 
-    await AskWho(note, door)(lifespan, None, None)  # type: ignore[arg-type]
+    async def nothing(message: Message | None = None) -> Message:
+        raise AssertionError("nothing is received or sent")
+
+    async def nowhere(message: Message) -> None:
+        await nothing(message)
+
+    await AskWho(note, door)(lifespan, nothing, nowhere)
     assert (passed, door.asked) == (["lifespan"], 0)
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+async def test_a_page_a_proxy_marks_as_having_a_body_is_answered_and_given_none(
+    method: str,
+) -> None:
+    door = Door()
+    given: list[Message] = []
+
+    async def keeping(scope: Scope, receive: Receive, send: Send) -> None:
+        given.extend([await receive(), await receive()])
+        await JSONResponse(None, status_code=204)(scope, receive, send)
+
+    chunked = [(b"transfer-encoding", b"chunked")]
+    answer = await drive(
+        AskWho(keeping, door), "/", method=method, headers=chunked, pieces=[b"words"]
+    )
+    assert (answer.status, door.asked) == (204, 0)
+    assert given == [
+        {"type": "http.request", "body": b"", "more_body": False},
+        {"type": "http.disconnect"},
+    ]
 
 
 ODD = [
@@ -340,6 +368,16 @@ def routes(application: FastAPI) -> Iterator[tuple[str, str]]:
                 yield str(context.path), method
 
 
+def pages(application: FastAPI) -> Iterator[str]:
+    """The path of each route that answers a ``GET``, and of each mounted app."""
+    for context in iter_route_contexts(application.routes):
+        if isinstance(context.original_route, Mount):
+            yield f"{context.path}/"
+        elif isinstance(context.original_route, APIRoute | Route):
+            if "GET" in (context.methods or set()):
+                yield str(context.path)
+
+
 def sockets(application: FastAPI) -> Iterator[str]:
     """The path of each WebSocket route."""
     for context in iter_route_contexts(application.routes):
@@ -426,6 +464,19 @@ def test_a_signed_in_body_is_verified_once_by_the_application(
             verified.clear()
             client.request(method, concrete(path), json={})
             assert len(verified) == 1, f"{method} {path} verified {len(verified)} times"
+
+
+def test_every_page_is_answered_alike_when_a_proxy_marks_it_as_having_a_body(
+    served: FastAPI,
+) -> None:
+    found = sorted(set(pages(served)))
+    assert "/healthz" in found
+    marked = {"Transfer-Encoding": "chunked"}
+    with TestClient(served, follow_redirects=False) as client:
+        assert client.get("/healthz", headers=marked).status_code == 200
+        for path in found:
+            plain = client.get(concrete(path)).status_code
+            assert client.get(concrete(path), headers=marked).status_code == plain, path
 
 
 def test_every_websocket_is_closed_unsigned_before_a_message_is_read(served: FastAPI) -> None:

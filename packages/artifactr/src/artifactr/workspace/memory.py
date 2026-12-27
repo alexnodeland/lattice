@@ -391,9 +391,15 @@ class InMemoryStorage:
     ) -> int:
         """Forget some of an artifact's earlier revisions; never its current version.
 
-        Only those the reader may read: what is private to someone else is left alone.
+        Only a keeper forgets, as on the other storages: the revisions of a private file are no
+        one else's to thin.
+
+        Raises:
+            ValueError: If the reader is not everyone's.
         """
-        data, seen = self._seen(scope, reader)
+        if not reader.everyone:
+            raise ValueError("only a keeper forgets revisions")
+        data = self._data(scope)
         held = data.revisions.get(artifact_id)
         if not held:
             return 0
@@ -401,11 +407,7 @@ class InMemoryStorage:
         head = current.version if current is not None else None
         marks = data.revision_marks[artifact_id]
         dropped = {v for v in versions if v != head}
-        keep = [
-            (r, m)
-            for r, m in zip(held, marks, strict=True)
-            if r.version not in dropped or not seen.reads(m[0])
-        ]
+        keep = [(r, m) for r, m in zip(held, marks, strict=True) if r.version not in dropped]
         data.revisions[artifact_id] = [r for r, _ in keep]
         data.revision_marks[artifact_id] = [m for _, m in keep]
         return len(held) - len(keep)

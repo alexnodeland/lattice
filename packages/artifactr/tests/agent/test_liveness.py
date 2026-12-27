@@ -106,9 +106,9 @@ async def test_a_model_that_stops_mid_reply_fails_the_run_and_keeps_what_it_sent
     assert ended.usage is not None, "what it used so far"
     assert stalling.closed.is_set()
     deltas = [f.event for f in frames if isinstance(f.event, TextDelta)]
-    assert deltas == [TextDelta(part=0, delta="Here is the plan: ", offset=0)], (
-        "sent before the end"
-    )
+    # One delta, or two where the machine is so busy that the first is sent before the second came.
+    assert "".join(delta.delta for delta in deltas) == "Here is the plan: ", "sent before the end"
+    assert deltas[0].offset == 0
 
 
 async def test_a_run_stopped_while_its_model_stalls_is_stopped_not_failed(

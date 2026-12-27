@@ -26,7 +26,13 @@ from pydantic_ai import RunContext
 
 {% if use_artifactr -%}
 from artifactr import Session
-from artifactr.agent import ARTIFACT_TOOLS, ASK_USER, thread_caller, thread_taint
+from artifactr.agent import (
+    ARTIFACT_TOOLS,
+    ASK_USER,
+    SEARCH_CAPABILITIES,
+    thread_caller,
+    thread_taint,
+)
 from artifactr.capabilities import ArtifactrProvider
 from artifactr.core import {% if use_relayr or access == 'grantr' %}Actor, {% endif %}Artifact{% if use_relayr or access == 'grantr' %}, ExternalAgentActor, acting_for{% endif %}
 {%- if use_diagrams %}
@@ -168,6 +174,7 @@ NOTES_TOOLS: Final[Mapping[str, str]] = {
 {% if use_ui or use_files or use_diagrams or use_relayr -%}
 OWN_CAPABILITIES: Final[tuple[Capability, ...]] = (
     ASK_USER,
+    *SEARCH_CAPABILITIES,
 {%- if use_ui %}
     *UI_CAPABILITIES,
 {%- endif %}
@@ -182,7 +189,7 @@ OWN_CAPABILITIES: Final[tuple[Capability, ...]] = (
 {%- endif %}
 )
 {%- else -%}
-OWN_CAPABILITIES: Final[tuple[Capability, ...]] = (ASK_USER,)
+OWN_CAPABILITIES: Final[tuple[Capability, ...]] = (ASK_USER, *SEARCH_CAPABILITIES)
 {%- endif %}
 """The capabilities of the notes agent's own tools, which no library's provider offers: the
 agent runs them, where it runs them, and the registry offers them so they are checked."""

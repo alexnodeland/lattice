@@ -25,7 +25,7 @@ import re
 import time
 from collections.abc import Iterable, Sequence
 from dataclasses import KW_ONLY, dataclass, field, replace
-from typing import Any, override
+from typing import Any, Final, override
 
 from pydantic import TypeAdapter, ValidationError
 from pydantic_ai import (
@@ -79,6 +79,7 @@ from artifactr.agent.shown import (
 from artifactr.agent.tools import ARTIFACT_ARGUMENT, artifact_text, artifact_tools
 from artifactr.agent.turn_limit import TurnRequestsReached
 from artifactr.core import (
+    SEARCH_TOOLS,
     TURN_REQUESTS,
     Artifact,
     ArtifactCreated,
@@ -144,6 +145,10 @@ SUGGEST = "This thread is in suggest mode: your changes are recorded as proposal
 EDIT = "This thread is no longer in suggest mode."
 
 
+SUMMARY_CHARS: Final = 2000
+"""How much of a call's arguments and result is recorded by default."""
+
+
 @dataclass
 class ArtifactWorkspace(AbstractCapability[Session[Any]]):
     """Make an agent a participant in a workspace.
@@ -154,7 +159,10 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
             agent's ``output_type`` must then include ``DeferredToolRequests``.
         max_render_chars: How much of each followed artifact's rendering to show the agent.
         max_summary_chars: How much of each tool call's arguments and result to record, which
-            is what people see of the call.
+            is what people see of the call. A search of the chat (artifactr ADR-0121) also keeps
+            the whole of a result, up to 100,000 characters, but only where this is at its default
+            or more: an application that lowers it lowers it for search too, and ``0`` keeps
+            nothing (ADR-0084).
         notices: Tell the agent about the notices others post in its thread, as change notes,
             when a run starts and while it runs, so they are kept in its history. They are left
             out by default.
@@ -182,12 +190,21 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         kinds = ", ".join(t.kind for t in self.types)
         return f"{INTRO}\n\nKinds of artifact you can create: {kinds}."
 
+    async def _offer(self, session: Session[Any]) -> None:
+        """Offer the tools that look the chat up once it has been compacted (ADR-0121)."""
+        thread = await session.workspace.thread(session.thread_id)
+        if thread.compaction is not None:
+            session.offered.update(SEARCH_TOOLS)
+
     # ─── the run ──────────────────────────────────────────────────────────────
 
     @override
     async def wrap_run(self, ctx: Context, *, handler: WrapRunHandler) -> AgentRunResult[Any]:
         """Record the run, brief the agent, and watch the workspace while it runs."""
         session = ctx.deps
+        # Decided as the segment starts, before the room is made: the request for a summary has
+        # the tools of the request before it.
+        await self._offer(session)
         if session.summary:  # the request for a summary is no run (ADR-0112)
             return await handler()
         workspace = session.workspace
@@ -224,6 +241,10 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
             try:
                 if session.make_room is not None:  # stopped here, the run is on the log to end
                     await session.make_room(session)
+                    # The request for a summary was sent with the tools this segment began with,
+                    # so a cache held them. The turn's first request starts afresh anyway, with
+                    # the summary: it gains the tools then, and no later request changes.
+                    await self._offer(session)
                 with contextlib.ExitStack() as capturing:
                     if session.turn_requests is not None:
                         # A turn that reaches its limit keeps its messages, which a capture holds
@@ -395,7 +416,13 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         workspace = ctx.deps.workspace
         thread = await workspace.thread(ctx.deps.thread_id)
         hidden = await hidden_from(workspace, request_context.messages)
-        messages = view(request_context.messages, thread.compaction, hidden, run_id=ctx.run_id)
+        messages = view(
+            request_context.messages,
+            thread.compaction,
+            hidden,
+            run_id=ctx.run_id,
+            search=bool(ctx.deps.offered),
+        )
         if news := await self._news(ctx, messages, thread):
             told = ModelRequest(parts=news)
             ctx.messages.append(told)
@@ -487,7 +514,9 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         named = None if isinstance(args, str) else _named(args, tool_def)
         await workspace.record(self._tool_called(ctx, call, raw, named))
         why = redacted(str(error))
-        await _record(workspace, self._tool_returned(ctx, call, "retry", why, named))
+        await _record(
+            workspace, self._tool_returned(ctx, call, "retry", why, named), whole=self._whole(why)
+        )
         raise error
 
     @override
@@ -521,7 +550,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
             status = "retry" if isinstance(error, ToolRetryError) else "error"
             why = redacted(str(error))
             returned = self._tool_returned(ctx, call, status, why, _named(args, tool_def))
-            await _record(ctx.deps.workspace, returned)
+            await _record(ctx.deps.workspace, returned, whole=self._whole(why))
             raise
         except ToolFailed as refused:
             workspace = ctx.deps.workspace
@@ -530,7 +559,11 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
             )
             why = redacted(str(refused))
             named = _named(args, tool_def)
-            await _record(workspace, self._tool_returned(ctx, call, "error", why, named))
+            await _record(
+                workspace,
+                self._tool_returned(ctx, call, "error", why, named),
+                whole=self._whole(why),
+            )
             raise
 
     @override
@@ -545,7 +578,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
     ) -> Any:
         """Record the tool's result."""
         returned = self._tool_returned(ctx, call, "ok", str(result), _named(args, tool_def))
-        await _record(ctx.deps.workspace, returned)
+        await _record(ctx.deps.workspace, returned, whole=self._whole(str(result)))
         return result
 
     @override
@@ -562,7 +595,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
         workspace = ctx.deps.workspace
         if isinstance(error, Rejection):
             retry = self._tool_returned(ctx, call, "retry", error.message, _named(args, tool_def))
-            await _record(workspace, retry)
+            await _record(workspace, retry, whole=self._whole(error.message))
             hint = (
                 " Read the artifact again, then retry."
                 if isinstance(error, VersionConflict)
@@ -571,7 +604,9 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
             raise ModelRetry(error.message + hint) from error
         why = redacted(f"{type(error).__name__}: {error}")
         named = _named(args, tool_def)
-        await _record(workspace, self._tool_returned(ctx, call, "error", why, named))
+        await _record(
+            workspace, self._tool_returned(ctx, call, "error", why, named), whole=self._whole(why)
+        )
         raise error
 
     def _tool_called(
@@ -587,6 +622,14 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
             args_truncated=len(args) > self.max_summary_chars,
             artifact_id=artifact_id,
         )
+
+    def _whole(self, text: str) -> str | None:
+        """What a tool returned, all of it, for search to keep.
+
+        Only where the limit of what is recorded of a call is at its default or more, so that
+        ``0`` keeps nothing (ADR-0084).
+        """
+        return text if self.max_summary_chars >= SUMMARY_CHARS else None
 
     def _tool_returned(
         self, ctx: Context, call: ToolCallPart, status: Any, said: str, artifact_id: str | None
@@ -610,6 +653,7 @@ async def _record(
     *,
     history: bytes | None = None,
     cursor: tuple[str, int] | None = None,
+    whole: str | None = None,
 ) -> None:
     """Record how a tool call or the run ended, unless the run was abandoned meanwhile.
 
@@ -620,7 +664,7 @@ async def _record(
     runs.
     """
     try:
-        await workspace.record(fact, history=history, cursor=cursor)
+        await workspace.record(fact, history=history, cursor=cursor, whole=whole)
     except InvalidState as refused:
         if (await workspace.run(fact.run_id)).status != "failed":
             raise

@@ -96,6 +96,11 @@
             ],
             "title": "Approved"
           },
+          "by_message": {
+            "default": false,
+            "title": "By Message",
+            "type": "boolean"
+          },
           "run_id": {
             "$ref": "#/components/schemas/RunId"
           },
@@ -1177,6 +1182,11 @@
             ],
             "title": "Approved"
           },
+          "by_message": {
+            "default": false,
+            "title": "By Message",
+            "type": "boolean"
+          },
           "run_id": {
             "$ref": "#/components/schemas/RunId"
           },
@@ -1285,6 +1295,11 @@
       "DroppedLine": {
         "description": "A line of a summary that was not kept, and why.",
         "properties": {
+          "looked_up": {
+            "default": false,
+            "title": "Looked Up",
+            "type": "boolean"
+          },
           "read": {
             "default": [],
             "items": {
@@ -1828,6 +1843,112 @@
           "type"
         ],
         "title": "GiveFeedback",
+        "type": "object"
+      },
+      "Hit": {
+        "description": "One thing said that a search found, with where the words are in it.",
+        "properties": {
+          "actor": {
+            "discriminator": {
+              "mapping": {
+                "agent": "#/components/schemas/AgentActor",
+                "evaluator": "#/components/schemas/EvaluatorActor",
+                "external_agent": "#/components/schemas/ExternalAgentActor",
+                "system": "#/components/schemas/SystemActor",
+                "user": "#/components/schemas/UserActor"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserActor"
+              },
+              {
+                "$ref": "#/components/schemas/AgentActor"
+              },
+              {
+                "$ref": "#/components/schemas/ExternalAgentActor"
+              },
+              {
+                "$ref": "#/components/schemas/SystemActor"
+              },
+              {
+                "$ref": "#/components/schemas/EvaluatorActor"
+              }
+            ],
+            "title": "Actor"
+          },
+          "extract": {
+            "title": "Extract",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "message",
+              "notice",
+              "result",
+              "answer"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "length": {
+            "default": 0,
+            "title": "Length",
+            "type": "integer"
+          },
+          "matches": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Span"
+            },
+            "title": "Matches",
+            "type": "array"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "kind",
+          "actor",
+          "ts",
+          "extract"
+        ],
+        "title": "Hit",
         "type": "object"
       },
       "JsonPatch": {
@@ -3202,6 +3323,32 @@
         "title": "RunUsage",
         "type": "object"
       },
+      "Searched": {
+        "description": "A page of a search: its hits, best first, and where the next page starts.",
+        "properties": {
+          "hits": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Hit"
+            },
+            "title": "Hits",
+            "type": "array"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          }
+        },
+        "title": "Searched",
+        "type": "object"
+      },
       "SetFocus": {
         "additionalProperties": false,
         "description": "Set the artifacts a thread is focused on.",
@@ -3361,6 +3508,19 @@
         "title": "ShareInEffect",
         "type": "object"
       },
+      "Span": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "integer"
+          }
+        ],
+        "type": "array"
+      },
       "StepUsage": {
         "description": "Token counts of one model request, a step of a run, as the provider reported them.",
         "properties": {
@@ -3495,6 +3655,11 @@
           "id": {
             "$ref": "#/components/schemas/LineId",
             "default": ""
+          },
+          "looked_up": {
+            "default": false,
+            "title": "Looked Up",
+            "type": "boolean"
           },
           "origin": {
             "enum": [
@@ -5924,6 +6089,148 @@
         "x-lattice-command": {
           "none": "a thread's size is derived from what its log already says (ADR-0108), and its limits from its settings (ADR-0113), with the access of reading the thread and the log; it changes nothing and no command asks it"
         }
+      }
+    },
+    "/workspaces/{workspace_id}/threads/{thread_id}/search": {
+      "get": {
+        "description": "Find what was said in a thread by words, best match first, newer first among equals.\n\n``q`` is text and never syntax: its words in any case, the last also as a beginning;\nwhere no one said the words, it is looked for as typed. Each hit says who said it and\nwhen, with an extract of up to 300 characters and where the matches are in it. What the\ncaller may not read is left out, and nothing says how many. Pass a page's ``next`` as\n``before`` for the page after it.",
+        "operationId": "search_thread_workspaces__workspace_id__threads__thread_id__search_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Thread Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Searched"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            },
+            "description": "Refused"
+          }
+        },
+        "summary": "Search Thread",
+        "x-lattice-command": "artifactr.search_thread"
       }
     }
   }

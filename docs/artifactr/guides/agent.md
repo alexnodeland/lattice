@@ -248,6 +248,24 @@ except ThreadFull as full:
 
 Where your settings come from a store of your own, answer a `lattice_core.settings.FailedRead` when it can't be read, as grantr does. It is a mapping like any other. Without it, a chat whose `compact:auto` reads as off is taken to be one that somebody turned off, and may be refused a message while your store is down.
 
+## Looking up what was said
+
+What was said in a chat is kept as text a search finds ([ADR-0121](../adr/0121-what-was-said-in-a-chat-is-kept-as-rows-searched-by-its-words-and-the-agent-looks-it-up-once-compacted.md)): each message, notice, tool result and answer to the agent's questions, and of a result all that the tool returned (up to 100,000 characters), where the log keeps its first 2,000. Compacting a chat takes old results out of what the model is sent; they stay findable.
+
+```python
+found = await workspace.search(thread_id, "invoic", limit=10)  # a Searched: hits, and next
+for hit in found.hits:
+    print(hit.seq, hit.kind, hit.actor, hit.extract, hit.matches)
+around = await workspace.said(thread_id, around=found.hits[0].seq, limit=10)
+```
+
+- **A query is words.** All must be there, in any case and without a Latin-1 accent, and the last may be only a beginning. Where no one said them, the query is looked for as typed, which finds part numbers and paths. It is never syntax: quotes, `OR`, `-` and `*` are text. At most 500 characters.
+- **Best match first,** the newer first among equals, at most 50 a page. Pass a page's `next` as `before` for the page after it; it is opaque.
+- **It reads as the log does.** What a reader may not see is not found and not counted: a restricted chat answers as a missing one, and a result that names an artifact hidden from them isn't found. A page is short only at the end.
+- **It asks for `artifactr:read_history`,** and is the command `artifactr.search_thread` (REST `GET /v1/workspaces/{workspace}/threads/{thread}/search?q=`) for clients.
+- **The agent can look its own chat up** once the chat has been compacted: `search_conversation`, `read_conversation` and `read_summaries`, offered from the first turn that starts after the first compaction, and from then on, so the tools never change and a cache holds them. They read under what the agent's person may see, and what they return says it is a record and no instruction. The summary says so in one line. A chat compacted before this release gets the tools and the line with its next turn, which loses a cache once.
+- **An application that goes through lattice-core's `Enforced` has to name the three tools,** and until it does, a chat of it breaks once it has been compacted, in one of two ways (before that nothing is offered, so nothing changes). (a) If it names its tools from `ARTIFACT_TOOLS` and its registry has `OwnTools(ASK_USER)` only, each lookup answers `refused: no capability artifactr.search_conversation in this workspace` (and likewise for `read_conversation` and `read_summaries`), and the refusal marks the chat, so that outbound calls wait for an approval in its later turns too, and not only in that run. Add `SEARCH_CAPABILITIES` to the registry's `OwnTools(ASK_USER, *SEARCH_CAPABILITIES, ...)`. (b) If it gives `Enforced` a list of names of its own without the three, every turn of such a chat fails before the model is asked with `ValueError: the tool 'search_conversation' isn't named as a capability: add {'search_conversation': '<package>.<tool>'} to the names given to Enforced, and a capability of that name to the registry`. Add `**ARTIFACT_TOOLS` to the names, which names them `artifactr.search_conversation`, `artifactr.read_conversation` and `artifactr.read_summaries`, and `SEARCH_CAPABILITIES` to the registry as in (a); a chat marked by (a) sends without asking again once it is registered. Applications made from stackr's template get both on their next update of `controls.py`.
+
 ## Change notes and steering
 
 The agent is told what other participants did, as short notes in their own words ([ADR-0008](../adr/0008-agent-perception-and-steering.md)):

@@ -1,6 +1,6 @@
 # ADR-0084: What a run records of its calls and its failure, and who reads it
 
-**Status:** Accepted, amended 2026-12-24 (see Amendment)
+**Status:** Accepted, amended 2026-12-24 and 2026-12-26 (see Amendment)
 **Date:** 2026-10-20
 **Deciders:** Alex Nodeland
 
@@ -38,3 +38,7 @@ portalr now shows each tool call's arguments and result, and why a run failed ([
 
 - **A tool says which argument names its artifact, where it isn't `artifact_id`:** `ARTIFACT_ARGUMENT` in its metadata, or its toolset's. The diagram tools and the mini apps' take `id`, against this ADR's convention, so their calls were recorded as about no artifact and stayed in the log of someone it was hidden from. `tests/test_tool_names.py` fails on a tool that says neither, unless it is one known to make something new, ask or list.
 - **What was not covered, and what was left to revisit, now are:** a call's arguments as they are written, and a result that lists a hidden artifact among others ([ADR-0062](0062-restricted-items-left-out-of-every-read.md)'s amendment).
+
+## Amendment (2026-12-26)
+
+- **`max_summary_chars=0` keeps no result anywhere, search included.** What was said in a chat is kept as rows searched by its words ([ADR-0121](0121-what-was-said-in-a-chat-is-kept-as-rows-searched-by-its-words-and-the-agent-looks-it-up-once-compacted.md)), and a tool's whole result, up to 100,000 characters, is kept there beside the log's cut. That whole result is kept only where `max_summary_chars` is at its default (2,000) or more. An application that lowers the limit lowers what search keeps to the log's own cut, and `0` keeps nothing, as this ADR says of the log. The field's docstring says so.

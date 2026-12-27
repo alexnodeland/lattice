@@ -1460,6 +1460,82 @@
       "tenant_wide": false,
       "toolset": "core"
     },
+    "artifactr.search_thread": {
+      "capability": {
+        "description": "Find what was said in a thread by words: messages, notices, tool results and answers, best match first, with who said each and when.",
+        "effects": [
+          "reads_private"
+        ],
+        "gate": {
+          "action": "artifactr:read_history",
+          "different_approver": false,
+          "integration": null
+        },
+        "input_schema": {
+          "additionalProperties": false,
+          "description": "Words to look for in what was said in a thread.",
+          "properties": {
+            "before": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The ``next`` of the page before, to read the page after it.",
+              "title": "Before"
+            },
+            "limit": {
+              "default": 10,
+              "description": "At most this many hits.",
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "query": {
+              "description": "What to look for: words, in any case, of which the last may be only a beginning. It is\ntext, never syntax; where no one said the words, it is looked for as typed.",
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Query",
+              "type": "string"
+            },
+            "thread_id": {
+              "description": "The thread.",
+              "title": "Thread Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "thread_id",
+            "query"
+          ],
+          "type": "object"
+        },
+        "limits": [],
+        "name": "artifactr.search_thread",
+        "output_schema": null,
+        "provider": "command",
+        "reversibility": "none",
+        "risk_class": null,
+        "tier": "read",
+        "version": "1.0.0"
+      },
+      "exposure": "tool",
+      "resource": null,
+      "route": "/portalr/app/t/{tenant}/w/{workspace}/threads/{thread_id}",
+      "surfaces": [
+        "acp",
+        "mcp",
+        "portalr",
+        "webmcp"
+      ],
+      "tenant_wide": false,
+      "toolset": "core"
+    },
     "artifactr.set_focus": {
       "capability": {
         "description": "Set what is open beside a thread.",

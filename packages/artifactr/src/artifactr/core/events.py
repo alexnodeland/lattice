@@ -167,6 +167,11 @@ class SummaryLine(BaseModel):
     read: tuple[ArtifactId, ...] = ()
     """The artifacts that what the model had read shows, any of which its statement may be of."""
 
+    looked_up: bool = False
+    """Whether the model that wrote it had read a lookup of the chat, which may be of anything:
+    a reader with any artifact hidden reads its quote alone, as if it were tied to all of them
+    (ADR-0121)."""
+
     faded: bool = False
     """Whether it is no longer sent to the model, since the lines had outgrown their share as a
     later compaction was made (ADR-0116). It stays here, for people."""
@@ -209,6 +214,9 @@ class DroppedLine(BaseModel):
     reason: str
     read: tuple[ArtifactId, ...] = ()
     """The artifacts that what the model had read shows, any of which the line may be of."""
+
+    looked_up: bool = False
+    """As for :attr:`SummaryLine.looked_up`."""
 
 
 class Carried(BaseModel):
@@ -568,6 +576,8 @@ class DeferredAnswered(_Event):
     recorded before answers carried it."""
     answer: JsonValue = None
     approved: bool | None = None
+    by_message: bool = False
+    """Whether the answer is a message the person posted in the thread (ADR-0121)."""
 
 
 TURN_REQUESTS: Final = "turn_requests"

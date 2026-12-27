@@ -336,6 +336,9 @@ class AnswerDeferred(_Command):
     tool_call_id: str
     answer: JsonValue = None
     approved: bool | None = None
+    by_message: bool = False
+    """Whether the answer is a message the person posted in the thread, which search finds as
+    that message and not again as an answer (ADR-0121)."""
 
 
 class GiveFeedback(_Command):

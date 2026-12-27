@@ -335,6 +335,27 @@ def step_edit(old: str, new: str) -> Step:
     return ("edit_text", {"artifact_id": "plan", "old": old, "new": new})
 
 
+LOOKUP_TOOLS = ["read_conversation", "read_summaries", "search_conversation"]
+
+
+def tools_change_once_to_gain_the_lookup(sent: list[dict[str, Any]]) -> bool:
+    """The tools of every request are the first's, but for the three that look the chat up, which
+    every request after the first compaction has and none before it (ADR-0121). They change once
+    and never go back, so a cache holds all that follows the change."""
+    first = sent[0]["tools"]
+    names = [[tool["function"]["name"] for tool in body["tools"]] for body in sent]
+    after = [at for at, each in enumerate(names) if each != names[0]]
+    if not after:
+        return True
+    gained = sorted(set(names[after[0]]) - set(names[0]))
+    return (
+        gained == LOOKUP_TOOLS
+        and set(names[0]) <= set(names[after[0]])
+        and all(body["tools"] == sent[after[0]]["tools"] for body in sent[after[0] :])
+        and all(body["tools"] == first for body in sent[: after[0]])
+    )
+
+
 class Chat:
     """A thread over a scripted gateway, whose requests are kept as their bodies were sent."""
 
@@ -434,7 +455,7 @@ class Chat:
         return after[: len(before)] == before
 
     def tools_never_change(self) -> bool:
-        return all(body["tools"] == self.sent[0]["tools"] for body in self.sent)
+        return tools_change_once_to_gain_the_lookup(self.sent)
 
     def body(self, number: int) -> str:
         return json.dumps(self.sent[number - 1]["messages"])

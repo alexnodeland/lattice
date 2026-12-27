@@ -71,7 +71,11 @@ def test_create_schema_creates_the_policies_the_migration_does(
     _migration(migrated, monkeypatch).upgrade()
     created = Recorder()
     _row_level_security(cast("Connection", created))
-    assert sorted(created.statements) == sorted(migrated.statements)
+    # What was said is a table of a later migration (0008), which makes its own policy.
+    said = [s for s in created.statements if "artifactr_said" in s]
+    assert len(said) == 2
+    kept = [s for s in created.statements if s not in said]
+    assert sorted(kept) == sorted(migrated.statements)
 
 
 def test_the_migration_creates_and_drops_the_policies(monkeypatch: pytest.MonkeyPatch) -> None:

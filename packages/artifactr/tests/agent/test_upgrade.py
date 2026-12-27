@@ -5,9 +5,11 @@ message lost to #29. It then migrates, as a deploy does, and touches the thread.
 """
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from alembic import command
@@ -44,6 +46,16 @@ async def database(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncItera
         yield database
 
 
+@contextmanager
+def an_older_release() -> Iterator[None]:
+    """Write as a release from before artifactr ADR-0121 did, which kept no said rows.
+
+    The tables of that release don't have the table those rows go in.
+    """
+    with patch("artifactr.sql.storage.said_rows", return_value=[]):
+        yield
+
+
 @dataclass
 class Before:
     """A workspace handle, its thread from before the upgrade, and the run that thread had."""
@@ -57,16 +69,19 @@ async def _before_the_upgrade(engine: AsyncEngine, gate: Gate, *, pauses: bool =
     """Build a thread as artifactr left it before ADR-0055, then migrate, as a deploy does."""
     async with engine.begin() as connection:
         await connection.run_sync(lambda c: command.upgrade(_alembic_config(c), "0004"))
-    ws = await Workspaces(SqlStorage(engine)).open("t", "w", actor=ALICE)
-    thread = await ws.create_thread("Launch")
-    await ws.post_message(thread.id, "Plan the launch")
-    session = Session.start(ws, thread.id, app=gate)
-    if pauses:
-        asking = Script(ask("q1", "Which day?"))
-        await make_agent(asking, ask=True, output_type=ASKING).run("Plan the launch", deps=session)
-    else:
-        await make_agent(Script(say("Drafted."))).run("Plan the launch", deps=session)
-    await ws.post_message(thread.id, LOST)
+    with an_older_release():
+        ws = await Workspaces(SqlStorage(engine)).open("t", "w", actor=ALICE)
+        thread = await ws.create_thread("Launch")
+        await ws.post_message(thread.id, "Plan the launch")
+        session = Session.start(ws, thread.id, app=gate)
+        if pauses:
+            asking = Script(ask("q1", "Which day?"))
+            await make_agent(asking, ask=True, output_type=ASKING).run(
+                "Plan the launch", deps=session
+            )
+        else:
+            await make_agent(Script(say("Drafted."))).run("Plan the launch", deps=session)
+        await ws.post_message(thread.id, LOST)
     await migrate(engine)
     elsewhere = await ws.create_thread("Elsewhere")  # the workspace goes on in other threads
     await ws.post_message(elsewhere.id, "Over there")
@@ -143,9 +158,10 @@ async def test_a_downgrade_and_a_second_upgrade_carry_nothing_out_again(
     await settled(thread.id, runner)
     async with engine.begin() as connection:
         await connection.run_sync(lambda c: command.downgrade(_alembic_config(c), "0004"))
-    await ws.post_message(thread.id, "two")  # the older release carries it out, and saves
-    session = Session.start(ws, thread.id, app=gate)  # history but no position
-    await make_agent(script).run("two", deps=session)
+    with an_older_release():
+        await ws.post_message(thread.id, "two")  # the older release carries it out, and saves
+        session = Session.start(ws, thread.id, app=gate)  # history but no position
+        await make_agent(script).run("two", deps=session)
     await migrate(engine)  # upgraded again
     await started(await runner.send(ws, thread.id, "three")).wait()
     await settled(thread.id, runner)

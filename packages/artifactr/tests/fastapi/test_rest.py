@@ -29,6 +29,24 @@ def test_a_command_is_carried_out_through_the_runner(client: TestClient) -> None
     assert again.json() == first.json(), "a repeated command id returns the same result"
 
 
+def test_what_was_said_in_a_thread_is_found_by_its_words(client: TestClient) -> None:
+    client.post(f"{BASE}/commands", json=command("c1", type="create_thread", thread_id="t1"))
+    search = f"{BASE}/threads/t1/search"
+    assert client.get(search, params={"q": "launch"}).json() == {"hits": [], "next": None}
+    client.post(
+        f"{BASE}/commands",
+        json=command("c2", type="post_message", thread_id="t1", content="Plan the launch"),
+    )
+    found = client.get(search, params={"q": "laun", "limit": 5}).json()
+    assert [(hit["kind"], hit["extract"]) for hit in found["hits"]] == [
+        ("message", "Plan the launch")
+    ]
+    assert found["hits"][0]["matches"] == [[9, 15]]
+    assert client.get(search, params={"q": ""}).status_code == 422
+    assert client.get(search, params={"q": "x", "before": "nonsense"}).status_code == 422
+    assert client.get(f"{BASE}/threads/nowhere/search", params={"q": "x"}).json()["hits"] == []
+
+
 def test_rejections_map_to_status_codes(client: TestClient) -> None:
     missing = client.post(
         f"{BASE}/commands", json=command("c1", type="post_message", thread_id="t9", content="hi")

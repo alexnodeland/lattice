@@ -40,6 +40,7 @@ __all__ = [
     "ReadThreadArguments",
     "RenameArguments",
     "RunArguments",
+    "SearchArguments",
     "SettingArguments",
     "ThreadArguments",
     "UndoCompactionArguments",
@@ -77,6 +78,18 @@ class ReadThreadArguments(ThreadArguments):
 
     after_seq: int = Field(default=0, ge=0)
     """Read the thread's events after this sequence number, to read what came since."""
+
+
+class SearchArguments(ThreadArguments):
+    """Words to look for in what was said in a thread."""
+
+    query: str = Field(min_length=1, max_length=500)
+    """What to look for: words, in any case, of which the last may be only a beginning. It is
+    text, never syntax; where no one said the words, it is looked for as typed."""
+    limit: int = Field(default=10, ge=1, le=50)
+    """At most this many hits."""
+    before: str | None = None
+    """The ``next`` of the page before, to read the page after it."""
 
 
 class NewThreadArguments(Arguments):

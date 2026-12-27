@@ -121,6 +121,7 @@ from artifactr.agent.summary import (
     known,
     listed,
     replies,
+    rests_on_lookup,
     sources,
     unseen,
 )
@@ -962,7 +963,9 @@ class Runner[AppDepsT]:
     ) -> Cut:
         """What it does to a thread's size to read it by another version than the one in effect."""
         history = repair_messages(await load_history(workspace, thread_id))
-        before, after = (message_tokens(view(history, each)) for each in (was, version))
+        before, after = (
+            message_tokens(view(history, each, search=True)) for each in (was, version)
+        )
         runs = await workspace.runs(thread_id=thread_id)
         asked = runs[-1].model if runs else None
         _, kept = await workspace.kept_context(thread_id, model=asked)
@@ -1260,7 +1263,8 @@ class Runner[AppDepsT]:
         history = repair_messages([message for chunk in chunks for message in chunk])
         hidden = await hidden_from(session.workspace, history)
         withheld = await _naming(session.workspace, session.thread_id)
-        sent = view(history, thread.compaction, hidden)
+        # As the thread's turns send it: once it has been compacted its summary says it can look up.
+        sent = view(history, thread.compaction, hidden, search=thread.compaction is not None)
         at = boundary_index(sent, covers.run_id)
         if at is None:
             return Written(reason="the message the summary ends at is not one the model is sent")
@@ -1287,7 +1291,8 @@ class Runner[AppDepsT]:
         shows = await asyncio.to_thread(ties, read, ids)
         found = sources(covered, await asyncio.to_thread(ties, covered, ids))
         had = {artifact for artifacts in shows.values() for artifact in artifacts}
-        lines, dropped = check(response.text or "", found, had)
+        looked = rests_on_lookup(sent, thread.compaction)
+        lines, dropped = check(response.text or "", found, had, looked=looked)
         # Where the model wrote nothing that can be kept, what needs no model still stands.
         reason = "" if lines else "no line the model wrote was kept"
         lines = [*lines, *replies(covered, lines)]
@@ -2235,6 +2240,7 @@ async def _reply(
             tool_call_id=request.tool_call_id,
             answer={"reply": content} if request.tool_name == ASK_USER else content,
             approved=False if declined else None,
+            by_message=True,
         )
         try:
             await workspace.commit(answer, cursor=cursor, claim=claim)

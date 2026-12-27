@@ -57,6 +57,7 @@ __all__ = [
     "AROUND",
     "AS_LITTLE_AS_CAN_BE",
     "KEEP_TURNS",
+    "LOOKUP",
     "PEOPLES_WORDS",
     "SUMMARY_MARK",
     "Cover",
@@ -75,6 +76,7 @@ __all__ = [
     "newest_turn",
     "parts_of",
     "said_in",
+    "summary_text",
     "told_again",
     "turns_of",
     "view",
@@ -194,7 +196,13 @@ ADDED: Final = (
 """What the model is told of people's own lines (ADR-0117). Each version that has some was made
 with it, so it is never changed: another wording would be a new form."""
 
-AROUND: Final = estimate_tokens(HEADER, SAID) + 50
+LOOKUP: Final = (
+    "You can look things up in this conversation: search_conversation finds words anywhere in "
+    "it, even in results that were left out."
+)
+"""The one line that tells the agent so, in a summary, once its tools are offered (ADR-0121)."""
+
+AROUND: Final = estimate_tokens(HEADER, SAID, LOOKUP) + 50
 """What a summary's own wording takes, in tokens, with its titles: all but what was said."""
 
 _CLIPS: Final = {1: (250, 120)}
@@ -308,7 +316,7 @@ def added_to(compaction: Compaction) -> str:
     return "\n".join([ADDED, *(f"- {line.text}" for line in compaction.added), f"</{ADDED_TAG}>"])
 
 
-def _rendered(compaction: Compaction) -> str:
+def _rendered(compaction: Compaction, *, search: bool = False) -> str:
     out, sent = [HEADER], [line for line in compaction.lines if not line.faded]
     if not sent:
         out.append("\nThere are no lines.")
@@ -322,8 +330,15 @@ def _rendered(compaction: Compaction) -> str:
         out += [_carried_line(item) for item in compaction.carries]
     if compaction.left_out:
         out.append(f"\n{MISSING.format(ids=', '.join(compaction.left_out))}")
+    if search:
+        out.append(f"\n{LOOKUP}")
     out.append("</conversation-summary>")
     return "\n".join(out)
+
+
+def summary_text(compaction: Compaction) -> str:
+    """A compaction's summary as the model reads it, with what people added to it."""
+    return "\n".join([_rendered(compaction), *([added_to(compaction)] if compaction.added else [])])
 
 
 def _line(line: SummaryLine) -> str:
@@ -351,6 +366,7 @@ def view(
     hidden: Collection[str] = (),
     *,
     run_id: str | None = None,
+    search: bool = False,
 ) -> list[ModelMessage]:
     """The messages a request sends: the thread's, without what is hidden, and compacted.
 
@@ -372,6 +388,8 @@ def view(
         hidden: The ids of what is hidden from them, as :func:`~artifactr.agent.shown.without`
             takes them.
         run_id: The run the request is of, by pydantic-ai's id.
+        search: Whether the request offers the tools that look the conversation up, which its
+            summary then says in one line (ADR-0121).
     """
     everything = list(messages)
     seen = without(everything, hidden, run_id=run_id)
@@ -381,7 +399,7 @@ def view(
         # A summary ends between turns, so what is left of the messages before it is the same
         # with those after it as without them.
         covered = len(without(everything[:at], hidden, run_id=run_id))
-        texts = [_rendered(compaction)]
+        texts = [_rendered(compaction, search=search)]
         if compaction.added:
             texts.append(added_to(compaction))
         since = compaction.words_from and boundary_index(everything, compaction.words_from)
@@ -755,15 +773,15 @@ def cut_of(
     )
     lines_most = None
     if keeps is not None:
-        beside = message_tokens(view(everything, prospective)) - AROUND
+        beside = message_tokens(view(everything, prospective, search=True)) - AROUND
         lines_most = max(keeps.everything - beside, FEWEST)
     every = (*(in_effect.lines if in_effect else ()), *lines)
     prospective = prospective.model_copy(update={"lines": faded(every, lines_most)})
     return Cut(
         in_effect=None if in_effect is None else in_effect.compaction_id,
         clears_to=clears_to,
-        tokens_before=message_tokens(view(everything, in_effect)),
-        tokens_after=message_tokens(view(everything, prospective)),
+        tokens_before=message_tokens(view(everything, in_effect, search=True)),
+        tokens_after=message_tokens(view(everything, prospective, search=True)),
         summarizes_to=ends,
         lines=lines,
         lines_most=lines_most,

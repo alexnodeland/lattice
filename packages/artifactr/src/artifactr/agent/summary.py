@@ -16,15 +16,17 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
-from pydantic_ai import ModelMessage, ModelResponse, TextPart
+from pydantic_ai import ModelMessage, ModelResponse, TextPart, ToolReturnPart
 
 from artifactr.agent.compaction import boundary_index, is_summary, said_in, turns_of
 from artifactr.agent.shown import ties
 from artifactr.core import (
     PEOPLES_SECTIONS,
+    SEARCH_TOOLS,
     SECTIONS,
     ArtifactId,
     Carried,
+    Compaction,
     DroppedLine,
     Origin,
     Section,
@@ -43,7 +45,9 @@ __all__ = [
     "instruction",
     "known",
     "listed",
+    "looked_up",
     "replies",
+    "rests_on_lookup",
     "sources",
     "unseen",
 ]
@@ -180,6 +184,33 @@ def unseen(
     return tuple(sorted({artifact for artifacts in found for artifact in artifacts}))
 
 
+def looked_up(messages: Iterable[ModelMessage]) -> bool:
+    """Whether the messages hold a result of a lookup of the chat.
+
+    What a model wrote after reading one may be of anything: its lines are marked, and no
+    artifact is named (ADR-0121).
+    """
+    return any(
+        isinstance(part, ToolReturnPart) and part.tool_name in SEARCH_TOOLS
+        for message in messages
+        for part in message.parts
+    )
+
+
+def rests_on_lookup(sent: Iterable[ModelMessage], compaction: Compaction | None) -> bool:
+    """Whether what the model for a summary is sent holds what a lookup found.
+
+    That is a lookup's result in the messages it is sent, or, in the summary in effect that
+    stands for older ones, a line marked ``looked_up`` that is sent with its words: one a reader
+    with something hidden reads as a quote alone says nothing of it (ADR-0121).
+    """
+    if looked_up(sent):
+        return True
+    return compaction is not None and any(
+        line.looked_up and line.text and not line.faded for line in compaction.lines
+    )
+
+
 def sources(
     messages: Sequence[ModelMessage], tied: Mapping[tuple[int, int], Collection[ArtifactId]]
 ) -> list[Source]:
@@ -198,6 +229,8 @@ def sources(
         if is_summary(message):
             continue
         for j, part in enumerate(message.parts):
+            if isinstance(part, ToolReturnPart) and part.tool_name in SEARCH_TOOLS:
+                continue  # what a lookup found was said elsewhere: that is where it is quoted
             of = frozenset(tied.get((i, j), ()))
             made += [
                 Source(normal, origin, of)
@@ -225,7 +258,11 @@ strictly as any quote is, and is what is kept."""
 
 
 def check(
-    answer: str, found: Sequence[Source], read: Iterable[ArtifactId] = ()
+    answer: str,
+    found: Sequence[Source],
+    read: Iterable[ArtifactId] = (),
+    *,
+    looked: bool = False,
 ) -> tuple[list[SummaryLine], list[DroppedLine]]:
     """The lines of a model's answer whose quotes are in the sources, and those that are not.
 
@@ -239,6 +276,8 @@ def check(
         found: The parts a quote may be in.
         read: The artifacts that what the model had read shows. Each line has them, since its
             statement may be of any, whatever it quotes.
+        looked: Whether what the model had read holds a lookup of the chat, which may be of
+            anything: each line is marked, as it is not tied to any artifact.
     """
     had = tuple(sorted(read))
     kept: list[SummaryLine] = []
@@ -250,7 +289,12 @@ def check(
         match = _LINE.match(raw)
         if match is None or "|" not in match.group(2) or match.group(1).lower() not in _ASKED:
             dropped.append(
-                DroppedLine(text=_normal(raw)[:MAX_STATEMENT], reason="not in the form", read=had)
+                DroppedLine(
+                    text=_normal(raw)[:MAX_STATEMENT],
+                    reason="not in the form",
+                    read=had,
+                    looked_up=looked,
+                )
             )
             continue
         section = _ASKED[match.group(1).lower()]
@@ -259,17 +303,27 @@ def check(
         quote = _CUT_SHORT.sub("", quote.strip())
         reason = _refusal(section, text, quote, found)
         if reason is not None:
-            dropped.append(DroppedLine(text=_normal(raw)[:MAX_STATEMENT], reason=reason, read=had))
+            dropped.append(
+                DroppedLine(
+                    text=_normal(raw)[:MAX_STATEMENT], reason=reason, read=had, looked_up=looked
+                )
+            )
             continue
         key = (section, text, quote)
         if key in seen:
-            dropped.append(DroppedLine(text=text, reason="said twice", read=had))
+            dropped.append(DroppedLine(text=text, reason="said twice", read=had, looked_up=looked))
             continue
         seen.add(key)
         origin, tied = _held(quote, found)
         kept.append(
             SummaryLine(
-                section=section, text=text, quote=quote, origin=origin, artifacts=tied, read=had
+                section=section,
+                text=text,
+                quote=quote,
+                origin=origin,
+                artifacts=tied,
+                read=had,
+                looked_up=looked,
             )
         )
     return kept, dropped

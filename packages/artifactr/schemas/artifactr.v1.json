@@ -129,6 +129,11 @@
           "default": null,
           "title": "Approved"
         },
+        "by_message": {
+          "default": false,
+          "title": "By Message",
+          "type": "boolean"
+        },
         "run_id": {
           "$ref": "#/$defs/RunId"
         },
@@ -1008,6 +1013,11 @@
           "default": null,
           "title": "Approved"
         },
+        "by_message": {
+          "default": false,
+          "title": "By Message",
+          "type": "boolean"
+        },
         "run_id": {
           "$ref": "#/$defs/RunId"
         },
@@ -1158,6 +1168,11 @@
     "DroppedLine": {
       "description": "A line of a summary that was not kept, and why.",
       "properties": {
+        "looked_up": {
+          "default": false,
+          "title": "Looked Up",
+          "type": "boolean"
+        },
         "read": {
           "default": [],
           "items": {
@@ -3430,6 +3445,11 @@
         "id": {
           "$ref": "#/$defs/LineId",
           "default": ""
+        },
+        "looked_up": {
+          "default": false,
+          "title": "Looked Up",
+          "type": "boolean"
         },
         "origin": {
           "enum": [

@@ -11,8 +11,10 @@ application's own tables.
 from datetime import datetime
 from typing import Any, override
 
-from sqlalchemy import JSON, BigInteger, DateTime, Index, LargeBinary, MetaData
+from sqlalchemy import DDL, JSON, BigInteger, DateTime, Index, LargeBinary, MetaData, Table, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
+
+from artifactr.sql.words import FTS_CREATE, FTS_DROP, FTS_TRIGGER, postgres_words
 
 VERSION_TABLE = "artifactr_alembic_version"
 """Where Alembic records artifactr's schema version, apart from the application's own."""
@@ -173,3 +175,44 @@ class CursorRow(ScopedRow):
     name: Mapped[str] = mapped_column(primary_key=True)
     seq: Mapped[int] = mapped_column(BigInteger)
     """The ``seq`` of the last envelope the consumer is done with."""
+
+
+class SaidRow(ScopedRow):
+    """What one envelope of a thread said, as text to search (ADR-0121).
+
+    One row for each message, notice, tool result and answer to the agent's questions, written by
+    the transaction that writes the envelope. A tool's result is kept whole, up to 100,000
+    characters, where the log keeps 2,000.
+
+    PostgreSQL keeps a generated ``words`` column beside it, and SQLite an FTS5 table of its own,
+    both made as the table is (:mod:`artifactr.sql.words`); neither is a column of the model.
+    No index is made over the words: a search is in one thread, whose rows the key finds.
+    """
+
+    __tablename__ = "artifactr_said"
+
+    thread_id: Mapped[str] = mapped_column(primary_key=True)
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    """The ``seq`` of the envelope that said it."""
+    kind: Mapped[str]
+    """``message``, ``notice`` or ``result``."""
+    text: Mapped[str]
+
+
+def _words_column(name: str) -> str:
+    return (
+        f"ALTER TABLE {name} ADD COLUMN words tsvector "
+        f"GENERATED ALWAYS AS ({postgres_words()}) STORED"
+    )
+
+
+_said = SaidRow.__table__
+assert isinstance(_said, Table)
+event.listen(
+    _said,
+    "after_create",
+    DDL(_words_column(SaidRow.__tablename__)).execute_if(dialect="postgresql"),
+)
+event.listen(_said, "after_create", DDL(FTS_CREATE).execute_if(dialect="sqlite"))
+event.listen(_said, "after_create", DDL(FTS_TRIGGER).execute_if(dialect="sqlite"))
+event.listen(_said, "before_drop", DDL(FTS_DROP).execute_if(dialect="sqlite"))

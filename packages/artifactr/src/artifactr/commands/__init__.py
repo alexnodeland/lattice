@@ -48,6 +48,7 @@ from artifactr.commands.arguments import (
     ReadThreadArguments,
     RenameArguments,
     RunArguments,
+    SearchArguments,
     SettingArguments,
     UndoCompactionArguments,
 )
@@ -138,6 +139,14 @@ _SPECS: Final[tuple[_Spec, ...]] = (
         exposure="both",
         route=f"{HERE}/threads/{{thread_id}}",
         resource="artifactr://{tenant}/{workspace}/threads/{thread_id}",
+    ),
+    _read(
+        "artifactr.search_thread",
+        "Find what was said in a thread by words: messages, notices, tool results and answers, "
+        "best match first, with who said each and when.",
+        "artifactr:read_history",
+        SearchArguments,
+        route=f"{HERE}/threads/{{thread_id}}",
     ),
     _Spec(
         "artifactr.create_thread",

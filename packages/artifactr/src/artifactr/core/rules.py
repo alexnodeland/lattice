@@ -100,6 +100,7 @@ from artifactr.core.ids import (
 from artifactr.core.limits import Ceiling
 from artifactr.core.patches import Patch, apply_patch, describe_patch, diff
 from artifactr.core.questions import ASK_USER, check_answer
+from artifactr.core.said import said_by
 from artifactr.core.state import (
     EPOCH,
     Applied,
@@ -633,19 +634,18 @@ def _post_message(command: PostMessage, state: State, actor: Actor) -> CommitRes
     _thread(state, command.thread_id)
     if _loaded(state.messages, command.message_id, "message"):
         raise AlreadyExists("message", command.message_id)
-    return CommitResult(
-        outcome=Recorded(),
-        events=(
-            MessagePosted(
-                thread_id=command.thread_id,
-                message_id=command.message_id,
-                content=command.content,
-                run_id=_run_id(actor),
-                kind=command.kind,
-                model=command.model,
-            ),
+    events = (
+        MessagePosted(
+            thread_id=command.thread_id,
+            message_id=command.message_id,
+            content=command.content,
+            run_id=_run_id(actor),
+            kind=command.kind,
+            model=command.model,
         ),
-        messages=(command.message_id,),
+    )
+    return CommitResult(
+        outcome=Recorded(), events=events, messages=(command.message_id,), said=said_by(events)
     )
 
 
@@ -906,19 +906,20 @@ def _answer(command: AnswerDeferred, state: State) -> CommitResult:
     if request.tool_name == ASK_USER:
         check_answer(request.args, command.answer)
     answer = DeferredAnswer(answer=command.answer, approved=command.approved)
+    answered = DeferredAnswered(
+        run_id=run.id,
+        thread_id=run.thread_id,
+        tool_call_id=command.tool_call_id,
+        tool_name=request.tool_name,
+        answer=command.answer,
+        approved=command.approved,
+        by_message=command.by_message,
+    )
     return CommitResult(
         outcome=Recorded(),
-        events=(
-            DeferredAnswered(
-                run_id=run.id,
-                thread_id=run.thread_id,
-                tool_call_id=command.tool_call_id,
-                tool_name=request.tool_name,
-                answer=command.answer,
-                approved=command.approved,
-            ),
-        ),
+        events=(answered,),
         runs=(run.model_copy(update={"answers": {**run.answers, command.tool_call_id: answer}}),),
+        said=said_by((answered,)),
     )
 
 
@@ -970,10 +971,12 @@ def _feedback_scope(
 # ─── record ───────────────────────────────────────────────────────────────────
 
 
-def record(fact: Fact, state: State, *, actor: Actor) -> CommitResult:
+def record(fact: Fact, state: State, *, actor: Actor, whole: str | None = None) -> CommitResult:
     """Decide a fact about an agent run, or an application event, against the loaded state.
 
-    Only the thread's own agent, or the system, may record facts about the thread's runs.
+    Only the thread's own agent, or the system, may record facts about the thread's runs. A tool's
+    result is kept for search as ``whole``, all that it returned, where the event keeps the first
+    part of it (ADR-0121).
 
     Raises:
         Rejection: If the fact contradicts the run's state, such as a tool call after the run
@@ -987,7 +990,9 @@ def record(fact: Fact, state: State, *, actor: Actor) -> CommitResult:
             return _run_started(fact, state)
         case ToolCalled() | ToolReturned():
             _active_run(state, fact.run_id, fact.thread_id, allowed=("running",))
-            return CommitResult(outcome=Recorded(), events=(fact,))
+            return CommitResult(
+                outcome=Recorded(), events=(fact,), said=said_by((fact,), whole=whole)
+            )
         case RunPaused():
             run = _active_run(state, fact.run_id, fact.thread_id, allowed=("running",))
             paused = run.model_copy(update={"status": "paused", "pending": fact.requests})

@@ -46,6 +46,7 @@ from artifactr.commands.arguments import (
     ReadThreadArguments,
     RenameArguments,
     RunArguments,
+    SearchArguments,
     SettingArguments,
 )
 from artifactr.core import (
@@ -186,6 +187,11 @@ class ArtifactrCatalogProvider(ArtifactrCommands):
                         "events": [envelope.model_dump(mode="json") for envelope in events],
                     }
                 )
+            case SearchArguments():
+                found = await workspace.search(
+                    given.thread_id, given.query, limit=given.limit, before=given.before
+                )
+                return found.model_dump_json()
             case ModeArguments():
                 command = SetThreadMode(thread_id=given.thread_id, mode=given.mode)
                 await self._execute(workspace, command)

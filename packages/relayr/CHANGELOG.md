@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0](https://github.com/alexnodeland/lattice/compare/relayr-v0.12.0...relayr-v0.13.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **artifactr:** `Storage`'s methods all take a required keyword-only `reader: Reader` (leases, cursors, `workspaces` and `head_seq` take it and ignore it), `Storage.transaction` too, and `Transaction.save` takes `privately`. `drop_revisions` refuses a reader that is not everyone's. The SQL tables get `private_to` and `origin_private_to` columns (migration 0009), null for every row. An application with its own `Storage` adds the argument and the columns.
+
+### Features
+
+* **artifactr:** storage reads and writes private rows only for a reader that may ([#1928](https://github.com/alexnodeland/lattice/issues/1928)) ([80b64ea](https://github.com/alexnodeland/lattice/commit/80b64eaa069e2bd1e3245c0bca0d8493ef3d8a98))
+
 ## [0.12.0](https://github.com/alexnodeland/lattice/compare/relayr-v0.11.0...relayr-v0.12.0) (2026-12-26)
 
 

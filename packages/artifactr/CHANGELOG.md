@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.33.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.32.1...artifactr-v0.33.0) (2026-12-27)
+
+
+### Features
+
+* **artifactr:** a new chat is named by a small model beside its first turn ([#1938](https://github.com/alexnodeland/lattice/issues/1938)) ([3d99919](https://github.com/alexnodeland/lattice/commit/3d99919f89a50e7c9ddc67b32e5949b258d0bda7))
+
 ## [0.32.1](https://github.com/alexnodeland/lattice/compare/artifactr-v0.32.0...artifactr-v0.32.1) (2026-12-27)
 
 

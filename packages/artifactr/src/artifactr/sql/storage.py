@@ -730,6 +730,7 @@ class SqlStorage:
         """Return a run, or None."""
         return await self._one(RunRow, scope, run_id, _run, reader)
 
+    @awaited_to_the_end
     async def runs(
         self,
         scope: Scope,
@@ -763,6 +764,7 @@ class SqlStorage:
             )
         return head or 0
 
+    @awaited_to_the_end
     async def read(
         self,
         scope: Scope,
@@ -856,6 +858,7 @@ class SqlStorage:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(committed, self._poll_interval)
 
+    @awaited_to_the_end
     async def history(
         self, scope: Scope, thread_id: ThreadId, *, reader: Reader
     ) -> Sequence[HistoryChunk]:

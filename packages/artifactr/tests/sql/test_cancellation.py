@@ -8,8 +8,10 @@ so SQL storage awaits every database call to its end and raises the cancellation
 The cancellations are seeded, not deterministic: where one lands depends on the database's timing.
 """
 
+import ast
 import asyncio
 import contextlib
+import inspect
 import random
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
@@ -67,6 +69,28 @@ CANCELS: dict[str, Cancel] = {
     "until it ends": cancel_until_it_ends,
     "by a timeout": time_out,
 }
+
+
+def test_every_method_that_opens_a_session_awaits_it_to_the_end() -> None:
+    """A read that stops going through a shared helper has to be guarded itself.
+
+    The seeded cancellations below try a few operations, and one left open is only seen on a
+    machine that is slow enough. The two context managers await each of their own calls so.
+    """
+    storage = ast.parse(inspect.getsource(SqlStorage)).body[0]
+    assert isinstance(storage, ast.ClassDef)
+    opens: dict[str, set[str]] = {}
+    for method in storage.body:
+        if isinstance(method, ast.AsyncFunctionDef) and any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"_reading", "_session"}
+            for node in ast.walk(method)
+        ):
+            opens[method.name] = {ast.unparse(decorator) for decorator in method.decorator_list}
+    assert {"read", "history", "runs", "_one", "_all"} <= opens.keys(), "it finds them"
+    unguarded = {name for name, by in opens.items() if "awaited_to_the_end" not in by}
+    assert unguarded == {"_reading", "transaction"}
 
 
 @pytest.mark.parametrize("cancel", CANCELS)

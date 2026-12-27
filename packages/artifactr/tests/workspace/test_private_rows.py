@@ -22,6 +22,7 @@ from artifactr.core import (
     EditArtifact,
     Envelope,
     JsonPatch,
+    Needs,
     NotFound,
     PostMessage,
     ProposeChange,
@@ -280,6 +281,27 @@ async def test_a_chats_history_is_read_only_by_its_person(storage: Storage, sees
     chunks = await storage.history(SCOPE, HER_THREAD, reader=sees.reader)
     assert len(chunks) == (1 if sees.private else 0)
     assert len(await storage.history(SCOPE, THE_THREAD, reader=sees.reader)) == 1
+
+
+@pytest.mark.parametrize("sees", READERS)
+async def test_what_a_transaction_loads_for_core_is_only_what_its_reader_may_read(
+    storage: Storage, sees: Sees
+) -> None:
+    await _written(storage)
+    wanted = Needs(
+        artifacts=frozenset({HER_FILE, THE_FILE}),
+        proposals=frozenset({HER_PROPOSAL}),
+        threads=frozenset({HER_THREAD, THE_THREAD}),
+        runs=frozenset({HER_RUN}),
+    )
+    async with storage.transaction(SCOPE, reader=sees.reader) as tx:
+        state = await tx.load(wanted)
+    assert (state.threads[HER_THREAD] is not None) is sees.private
+    assert state.threads[THE_THREAD] is not None
+    assert (state.artifacts[HER_FILE] is not None) is sees.private
+    assert state.artifacts[THE_FILE] is not None
+    assert (state.proposals[HER_PROPOSAL] is not None) is sees.private
+    assert (state.runs[HER_RUN] is not None) is sees.private
 
 
 async def test_a_reader_who_may_not_read_a_chat_cannot_make_one_of_its_id(

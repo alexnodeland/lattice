@@ -1,0 +1,68 @@
+# ADR-0123: Storage keeps each private row to its person, in its reads and in a policy of its own
+
+**Status:** Proposed
+**Date:** 2026-12-26
+**Deciders:** Alex Nodeland
+
+[Lattice RFC-0020](../../rfcs/0020-home-one-main-chat-a-feed-and-projects.md#how-it-is-kept) gives each person a main chat that only they read, and files that are theirs until shared. [ADR-0122](0122-a-handle-says-whose-private-chats-it-reads-apart-from-whom-it-acts-as.md) gave a handle a reader. This is the second step: storage knows whose private rows a reader may read. Nothing can be made private yet: no command, setting or API makes a private row. The tests do, in the storage.
+
+## Context
+
+A row that leaks is worse than a feature that is late. A chat's rows are many: the thread, its log, its history, what was said in it, its runs, the files and proposals it made. A filter that is missing from one read, in one of three storages, shows all of it to everyone. Two things make that likely if it is left to each read:
+
+- the same question is asked in several places, and a new read may forget to ask it;
+- PostgreSQL's row-level security is per statement, and a policy that hides a row also changes what an insert of its id does.
+
+## Decision
+
+**1. Every method of `Storage` that reads or writes takes the reader**, as an argument that can't be left out and can't be given a default: memory, SQLite and PostgreSQL alike. A reflection test fails any method that doesn't. Leases, cursors, the list of workspaces and `head_seq` take it and ignore it: they are keyed by name or are counts, and a caller still has to say whose. `drop_revisions` refuses anyone but everyone's reader, which is the application's own maintenance. `thin_revisions` says everyone itself.
+
+**2. A row has a mark.** `private_to` is the person it is private to, or null. It is on artifacts, revisions, proposals, threads, runs, events, the history and what was said. `origin_private_to` is on artifacts, revisions, proposals and events: the person whose private chat changed a shared row, so that what only that chat knew can be left out later. One pure function, `artifactr.workspace.marks.derive`, works every mark out, so the three storages agree:
+
+- an entity keeps its mark once stored; a new one has the mark `Transaction.save(privately=)` gives it, and nothing gives one outside the tests;
+- a run has its thread's mark, a revision its artifact's, and an event its subject's, the artifact's or the proposal's, or else its thread's; the history and what was said have their thread's;
+- a public event from a private chat has that chat's person as its origin.
+
+**3. The reader is resolved once per transaction**, as ADR-0122's table says, by reading the `private_to` of the threads it is within, as a keeper does. The result, what is *seen*, is one of: a person's own, everyone's, or nobody's.
+
+**4. Every read is filtered by it, and a window counts only what the reader reads.** `limit`, `last` and a page's size count rows the reader may read. A subscription moves its cursor to the head it looked at, so a private tail makes it neither spin nor wait; its page may be empty. Search ranks and finds only the rows the reader reads, so what others read can't be told by a score: on SQLite the ranking joins the full-text table to the row that has the mark.
+
+**5. A save refuses to write over what its reader can't read.** The ids a save writes are looked up first, as a keeper does, whatever the reader. A new entity whose id is the stored private row of someone else is `AlreadyExists`, as any taken id is. An event, a proposal or a run that names a thread, an artifact or a proposal that is someone else's private row is `NotFound`, as a missing one is, so the refusal tells nothing. A save that marks a row private to anyone but its own reader is a `ValueError`; a keeper may make a row private to anyone. Memory, SQLite and PostgreSQL do the same, and the check is made before any statement, so the transaction is never left aborted by a policy.
+
+**6. On PostgreSQL a restrictive policy on each such table says the same.** `private_to IS NULL`, or the transaction's reader, or a keeper. A transaction sets `lattice.reader` and `lattice.keeper` for itself with `set_config(..., true)`, so a pooled connection carries neither into the next. The revisions can be deleted by a keeper alone. The policy is a second line: it holds with a statement's own filter taken out, and so with a read written without one. The tests run each policy alone, as the application's role, and take each out in turn.
+
+**7. A policy changes what a conflict does.** Tried on PostgreSQL 17: an insert onto a key a policy hides, with `ON CONFLICT DO NOTHING`, inserts nothing and says nothing; without it, it is a unique violation; an update or a delete of a hidden row changes none; `ON CONFLICT DO UPDATE` and a `SELECT ... FOR UPDATE` of one are errors or find nothing. So a save looks up who owns an id before it writes, and refuses; it never relies on `ON CONFLICT DO NOTHING` to mean the row is its own, and nothing locks a row of these tables with `FOR UPDATE`.
+
+**8. The migration is 0009.** It adds the columns, null for every row there is, so a database with rows is unchanged for everyone; and the policies on PostgreSQL. Its downgrade counts, with row-level security off for its own transaction, the rows that are private or have an origin, and refuses while there is one: they would show to everyone without it.
+
+## Options considered
+
+### Option A: Filter in each read, and nothing more
+
+Cheapest, and one forgotten filter leaks. Rejected: a policy is the second line.
+
+### Option B: Policies only
+
+The policy hides the row; the storage code has no filter. Rejected: SQLite and memory have no policies, and a window or a rank would still count rows it then hides.
+
+### Option C: Filters and a policy, with one function for the marks (chosen)
+
+Costs a lookup of the ids a save writes, and a predicate on each read. On PostgreSQL 17 with 300 threads of 40 messages each, the thread list, a chat's log and a search cost the same within noise (the numbers are in the pull request).
+
+## Trade-off analysis
+
+Methods that take a reader and ignore it (leases, cursors) invite a reader who isn't looked at. The alternative, a method with no reader, can't be told from one that forgot it; the reflection test can. Taking `ON CONFLICT DO NOTHING` out of a save costs one lookup of the ids it writes, and makes a hidden row a refusal and never a silent no-op.
+
+## Consequences
+
+- **Breaking:** an application's own `Storage` takes `reader: Reader` in each read and write, and `Transaction.save` takes `privately`. The release notes say so.
+- Private rows need what comes next to exist at all: `_transact` deciding what is private, the Runner's reading a thread before it takes its log, no online evaluator given a private chat, and a handle for `LogFeedbackSource` and a connected app's token that keeps the actor and reads nobody's rows; and the policy on the blobs, which is another migration chain.
+- Rolling back past 0009 is refused while a private row exists.
+- Where row-level security is off (SQLite, memory, or a PostgreSQL without the option), the reads' filters hold alone.
+
+## Action items
+
+1. [x] The columns, filters, policies, the write rule, streams and search, on memory, SQLite and PostgreSQL; the migration, with a downgrade that refuses.
+2. [ ] `_transact` decides what is private, behind a setting of its own.
+3. [ ] The Runner reads a thread before it moves a cursor; no evaluator is given a private chat.
+4. [ ] The policy on the blobs, in the files' migrations.

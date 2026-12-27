@@ -31,7 +31,7 @@ After a compaction the agent can look up anything said in the chat; people could
 
 *Words.* `/search` and the field take at most 500 characters, as the server does; Ctrl+Shift+F is read by the key and, on a layout where that key types another letter, by the place of the F.
 
-**7. It loads when it is opened.** The dialog's shell is in the chat's page; the field, the results and the extract's drawing are the `search-chat` part, with the kit's parts handed in. `size-budget.json` has an entry for it; the first page was meant to grow by nothing; it grew by about 440 bytes of the search's own code, and the bundler's split of shared chunks added more (see the amendment to ADR-0040). The page's `total` grows by the menu entry, the key, the shell and what opens a fold, and is raised by an amendment to [ADR-0040](0040-scenarios-against-a-generated-application-and-size-budgets.md).
+**7. It loads when it is opened.** The dialog's shell is in the chat's page; the field, the results and the extract's drawing are the `search-chat` part, with the kit's parts handed in. `size-budget.json` has an entry for it; the first page was meant to grow by nothing; it grew by about 480 bytes of the search's own code, and the bundler's split of shared chunks added more (see the amendment to ADR-0040). The page's `total` grows by the menu entry, the key, the shell and what opens a fold, and is raised by an amendment to [ADR-0040](0040-scenarios-against-a-generated-application-and-size-budgets.md).
 
 ## Options considered
 

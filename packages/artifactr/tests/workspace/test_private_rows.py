@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import pytest
-from sqlalchemy import event, select, text
+from sqlalchemy import event, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from artifactr.core import (
@@ -936,17 +936,21 @@ def _events_statements(storage: Storage) -> list[str]:
 
 
 @pytest.mark.parametrize("sees", READERS)
-async def test_a_read_of_the_log_is_one_statement_whoever_reads(
+async def test_one_statement_decides_which_rows_a_read_of_the_log_gives_whoever_reads(
     storage: Storage, sees: Sees
 ) -> None:
-    """One snapshot: two statements would each see what is committed when they start."""
+    """One snapshot decides the page: two statements would each see what is committed.
+
+    A person's page is then read by the keys that statement found, which can miss no row of it.
+    """
     await _written(storage)
     sent = _events_statements(storage)
     sent.clear()
     await storage.read(SCOPE, reader=sees.reader, after_seq=1, limit=3)
     await storage.read(SCOPE, reader=sees.reader, last=3)
     if isinstance(storage, SqlStorage):
-        assert len(sent) == 2, "one for each read"
+        deciding = [statement for statement in sent if "seq IN" not in statement]
+        assert len(deciding) == 2, "one for each read"
 
 
 async def test_a_commit_between_the_ranges_of_a_read_cannot_lose_the_news_of_a_shared_row(
@@ -980,3 +984,32 @@ async def test_a_commit_between_the_ranges_of_a_read_cannot_lose_the_news_of_a_s
     assert (head + 2 in page) <= (head + 1 in page), "hers is never given without ours"
     later = [e.seq for e in await storage.read(SCOPE, reader=ALICES, after_seq=max([*page, head]))]
     assert sorted({*page, *later}) == [head + 1, head + 2], "and each is heard in the end"
+
+
+async def test_a_row_made_private_in_the_middle_of_a_read_is_not_given(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The rows are read after their keys, and see what is committed since: they are asked again."""
+    if not isinstance(storage, SqlStorage) or storage._rls:
+        pytest.skip("only a database reads the keys and then the rows, and a policy asks by itself")
+    await _written(storage)
+    shared = [e.seq for e in await storage.read(SCOPE, reader=Reader(), limit=50)]
+    done = False
+    scalars = AsyncSession.scalars
+
+    async def made_private_meanwhile(
+        session: AsyncSession, statement: Any, *rest: Any, **more: Any
+    ) -> Any:
+        nonlocal done
+        found = await scalars(session, statement, *rest, **more)
+        if not done and "artifactr_events" in str(statement):
+            done = True
+            theirs = update(EventRow).where(EventRow.seq == shared[-1]).values(private_to="bob")
+            await session.execute(theirs)
+        return found
+
+    monkeypatch.setattr(AsyncSession, "scalars", made_private_meanwhile)
+    page = [e.seq for e in await storage.read(SCOPE, reader=ALICES, limit=50)]
+    monkeypatch.undo()
+    assert done
+    assert set(shared) - set(page) == {shared[-1]}

@@ -1,6 +1,6 @@
 # ADR-0124: Storage keeps each private row to its person, in its reads and in a policy of its own
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-27 (see Amendment)
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 
@@ -93,3 +93,9 @@ Methods that take a reader and ignore it (leases, cursors) invite a reader who i
 4. [ ] `_transact` decides what is private, behind a setting of its own.
 5. [ ] The Runner reads a thread before it moves a cursor; no evaluator is given a private chat.
 6. [ ] The policy on the blobs, in the files' migrations.
+
+## Amendment (2026-12-27): the rows of a page are read by their keys, in a second statement
+
+The read of §4 was one statement, `WHERE seq IN (SELECT ... UNION ALL ...)`. Its plan is steady only while PostgreSQL plans it with the page's numbers. A prepared statement is planned that way for its first five uses and then, if it looks no dearer, with a generic plan, which knows neither where the page starts nor how long it is. For that plan the planner chose a nested loop that runs the two limited ranges again for each row of the workspace's log: 1,200 events, a page of 100, a person's handle: 3 ms on the plans of the first uses and 20 to 25 ms after (`EXPLAIN (ANALYZE, BUFFERS)`: *Nested Loop Semi Join*, *Rows Removed by Join Filter: 94950*, the ranges *loops=1000*). With 50,000 events and a page at the log's end the generic plan was a fast one (0.3 ms planned, 4.5 ms through the storage on main, 0.08 ms and 4.1 ms now), so what is shown is a plan that is wrong at some sizes, not one that grows with the log. A keeper's read was never that shape.
+
+The read is now two statements of one session. The first is the `UNION ALL` of the two limited ranges, cut to the page, and it alone decides which rows are the page, in one snapshot as §4 requires. The second reads those rows by their keys, in chunks of 500. It cannot miss a row: the first found only what is committed. It asks again who may read each, since it sees what is committed after the first: a row made private to someone else in between is not given. A test asks PostgreSQL for the generic plan of every statement a person's and a keeper's read runs, and fails on a *Semi Join* or a sequential scan of the log. Measured on the same log, medians: page of 100 after 900 events, 3.0 ms before §4's change, 20 to 25 ms with it, 3.9 ms now; replay of 1,200 events 19, 110 to 130 and 33 ms.

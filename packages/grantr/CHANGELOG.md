@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.23.0...grantr-v0.24.0) (2026-12-27)
+
+
+### Features
+
+* **artifactr:** a new chat is named by a small model beside its first turn ([#1938](https://github.com/alexnodeland/lattice/issues/1938)) ([3d99919](https://github.com/alexnodeland/lattice/commit/3d99919f89a50e7c9ddc67b32e5949b258d0bda7))
+
 ## [0.23.0](https://github.com/alexnodeland/lattice/compare/grantr-v0.22.0...grantr-v0.23.0) (2026-12-27)
 
 

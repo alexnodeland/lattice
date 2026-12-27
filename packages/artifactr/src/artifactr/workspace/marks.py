@@ -216,14 +216,16 @@ def refuse(result: CommitResult, owners: Owners, privately: Privately, seen: See
 
 
 def refuse_history(thread_id: ThreadId, owners: Owners, seen: Seen) -> None:
-    """Refuse to append history to a thread that is private to someone else than the reader.
+    """Refuse to append history to a thread that isn't stored, or is private to someone else.
 
-    It says what is said of a thread that is missing, as :func:`refuse` does for what names one.
+    History written before its thread would be public, and read by the agent of whoever the thread
+    was later made private to. It says what is said of a thread that is missing, as :func:`refuse`
+    does for what names one.
 
     Raises:
-        NotFound: If the thread is stored, and private to someone the reader isn't.
+        NotFound: If the thread isn't stored, or is private to someone the reader isn't.
     """
-    if thread_id in owners.threads and not seen.reads(owners.threads[thread_id]):
+    if thread_id not in owners.threads or not seen.reads(owners.threads[thread_id]):
         raise NotFound("thread", thread_id)
 
 
@@ -258,10 +260,16 @@ def derive(
         artifact_id, proposal_id = _subjects(envelope.event)
         thread = threads[envelope.thread_id] if envelope.thread_id is not None else None
         if EVENT_RULE.get(envelope.event.type) == "item":
-            private = _first(
-                artifacts[artifact_id] if artifact_id is not None else None,
-                proposals[proposal_id] if proposal_id is not None else None,
-            )
+            # An artifact's events are the artifact's alone: that a private proposal is accepted
+            # must not hide from others that the file changed. A proposal's own are its, and else
+            # the artifact's they name.
+            of_artifact = artifacts[artifact_id] if artifact_id is not None else None
+            if envelope.event.type.startswith("artifact_"):
+                private = of_artifact
+            else:
+                private = _first(
+                    proposals[proposal_id] if proposal_id is not None else None, of_artifact
+                )
             origin = None if private is not None else thread
         else:
             private, origin = thread, None  # what a chat says is the chat's, whatever it names

@@ -29,7 +29,9 @@ from artifactr.core import (
     NotFound,
     PostMessage,
     ProposeChange,
+    RespondToProposal,
     RunStarted,
+    State,
     ToolCalled,
     ToolReturned,
     UserActor,
@@ -784,7 +786,7 @@ async def test_a_message_id_that_is_private_to_someone_is_used_for_no_one_else(
     assert used == {"m1": True, "m2": True}
 
 
-@pytest.mark.parametrize("which", ["ranked", "typed", "window"])
+@pytest.mark.parametrize("which", ["ranked", "typed", "window", "history", "runs"])
 async def test_a_chat_the_reader_may_not_read_is_answered_at_once_as_one_that_is_missing(
     storage: Storage, which: str
 ) -> None:
@@ -801,6 +803,10 @@ async def test_a_chat_the_reader_may_not_read_is_answered_at_once_as_one_that_is
     async def ask(thread: str) -> object:
         if which == "window":
             return await storage.said(SCOPE, thread, reader=BOBS, limit=9)
+        if which == "history":
+            return await storage.history(SCOPE, thread, reader=BOBS)
+        if which == "runs":
+            return await storage.runs(SCOPE, reader=BOBS, thread_id=thread)
         return await storage.search(
             SCOPE,
             thread,
@@ -816,6 +822,9 @@ async def test_a_chat_the_reader_may_not_read_is_answered_at_once_as_one_that_is
     assert hers == len(asked), "as many statements as for one that is missing"
     if isinstance(storage, SqlStorage):
         assert [q for q in asked if "artifactr_said" in q] == [], "the said rows are not asked"
+        assert [
+            q for q in asked if "FROM artifactr_history" in q or "FROM artifactr_runs" in q
+        ] == []
 
 
 async def test_what_is_read_after_a_save_in_the_same_transaction_is_read_as_the_reader_does(
@@ -859,3 +868,36 @@ async def test_a_reader_narrowed_to_chats_reads_hers_only_if_each_is_hers(
     assert bool(said) is reads_hers
     found = await storage.search(SCOPE, HER_THREAD, search_of("secret"), reader=reader, limit=9)
     assert bool(found) is reads_hers
+
+
+async def test_history_is_not_appended_to_a_thread_that_is_not_stored(storage: Storage) -> None:
+    """It would be public, and read by the agent of whoever the thread is later made private to."""
+    await _written(storage)
+    for reader in (KEEPER, ALICES, BOBS):
+        with pytest.raises(NotFound):
+            async with storage.transaction(SCOPE, reader=reader) as tx:
+                await tx.append_history("planted", b"PLANTED")
+    await _do(storage, CreateThread(thread_id="planted"), Privately(threads={"planted": "alice"}))
+    assert await storage.history(SCOPE, "planted", reader=ALICES) == []
+
+
+async def test_a_private_proposal_that_is_accepted_does_not_hide_that_the_file_changed(
+    storage: Storage,
+) -> None:
+    """The file is shared: its change is news to everyone, though the proposal is Alice's."""
+    seqs = await _written(storage)
+    accept = RespondToProposal(proposal_id=HER_PROPOSAL, decision="accept")
+    async with storage.transaction(SCOPE, reader=KEEPER) as tx:
+        state = await tx.load(needs(accept, actor=ACTOR))
+        more = await tx.load(needs(accept, actor=ACTOR, state=state))
+        state = State(artifacts=more.artifacts, proposals=state.proposals)
+        saved = await tx.save(commit(accept, state, actor=ACTOR), actor=ACTOR)
+    changed = [e.seq for e in saved]
+    types = {e.seq: e.event.type for e in await storage.read(SCOPE, reader=KEEPER)}
+    [file_changed] = [seq for seq in changed if types[seq] == "artifact_changed"]
+    [resolved] = [seq for seq in changed if types[seq] == "proposal_resolved"]
+    for reader in (BOBS, NOBODY):
+        seen = {e.seq for e in await storage.read(SCOPE, reader=reader)}
+        assert file_changed in seen, "everyone hears that the file changed"
+        assert resolved not in seen, "that the proposal was answered is hers"
+        assert seqs["proposal"][0] not in seen, "and so is the proposal"

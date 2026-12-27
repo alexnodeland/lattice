@@ -739,16 +739,16 @@ class SqlStorage:
         status: RunStatus | None = None,
     ) -> list[Run]:
         """Return runs, optionally of one thread and with one status, oldest first."""
-
-        def query(seen: Seen) -> Select[RunRow]:
+        async with self._reading(scope, reader) as (session, seen):
+            if thread_id is not None and not await _chat_is_read(session, scope, thread_id, seen):
+                return []  # as quick as for a thread that isn't there
             found = _entities(RunRow, scope, seen)
             if thread_id is not None:
                 found = found.where(RunRow.thread_id == thread_id)
             if status is not None:
                 found = found.where(RunRow.status == status)
-            return found
-
-        return [_run(row) for row in await self._all(scope, reader, query)]
+            rows = (await session.scalars(found)).all()
+        return [_run(row) for row in rows]
 
     @awaited_to_the_end
     async def head_seq(self, scope: Scope, *, reader: Reader) -> int:
@@ -837,18 +837,16 @@ class SqlStorage:
         self, scope: Scope, thread_id: ThreadId, *, reader: Reader
     ) -> Sequence[HistoryChunk]:
         """Return a thread's history chunks, in the order they were appended."""
-
-        def query(seen: Seen) -> Select[HistoryRow]:
-            return (
+        async with self._reading(scope, reader) as (session, seen):
+            if not await _chat_is_read(session, scope, thread_id, seen):
+                return []
+            query = (
                 _scoped(HistoryRow, scope)
                 .where(HistoryRow.thread_id == thread_id, *_readable(HistoryRow, seen))
                 .order_by(HistoryRow.position)
             )
-
-        return [
-            HistoryChunk(seq=row.seq, messages=row.messages)
-            for row in await self._all(scope, reader, query)
-        ]
+            rows = (await session.scalars(query)).all()
+        return [HistoryChunk(seq=row.seq, messages=row.messages) for row in rows]
 
     @awaited_to_the_end
     async def search(

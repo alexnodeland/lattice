@@ -1,6 +1,7 @@
 """The server end to end: severe alerts are triaged, and the incident is worked to resolution."""
 
 import asyncio
+from collections.abc import AsyncIterator
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,7 @@ from mcp import Client
 from mcp.types import TextContent
 
 import oncall.app
+from lattice_core.limits import BODY, MESSAGE
 from oncall.app import Oncall, create_app, open_database
 from oncall.controls import LOG_CONFIG
 from oncall.services import Page, Rollback
@@ -306,4 +308,27 @@ def test_main_serves_on_the_configured_address(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(uvicorn, "run", lambda app, **kwargs: served.update(kwargs))
     monkeypatch.setenv("ONCALL_PORT", "9000")
     oncall.app.main()
-    assert served == {"host": "127.0.0.1", "port": 9000, "log_config": LOG_CONFIG}
+    assert served == {
+        "host": "127.0.0.1",
+        "port": 9000,
+        "log_config": LOG_CONFIG,
+        "ws_max_size": MESSAGE,
+    }
+
+
+async def test_a_body_is_read_up_to_the_limit_and_refused_past_it(
+    client: httpx.AsyncClient,
+) -> None:
+    commands = f"{BASE}/commands"
+
+    async def chunks() -> AsyncIterator[bytes]:
+        for _ in range(BODY // 65536 + 1):
+            yield b"x" * 65536
+
+    assert (await client.post(commands, content=b"x" * BODY)).status_code == 422, "read, not JSON"
+    assert (await client.post(commands, content=b"x" * (BODY + 1))).status_code == 413
+    assert (await client.post(commands, content=chunks())).status_code == 413, "counted"
+
+
+async def test_a_mounted_surface_has_the_limit_too(client: httpx.AsyncClient) -> None:
+    assert (await client.post("/mcp/", content=b"x" * (BODY + 1))).status_code == 413

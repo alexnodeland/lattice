@@ -1127,6 +1127,7 @@ version = "0.1.0"
 source = { editable = "examples/docplan" }
 dependencies = [
     { name = "artifactr-ai", extra = ["evals", "fastapi", "langfuse", "litellm", "mcp", "otel", "postgres", "sqlite"] },
+    { name = "fastapi" },
     { name = "httpx" },
     { name = "lattice-core-ai" },
     { name = "prompt-toolkit" },
@@ -1165,6 +1166,7 @@ test = [
 requires-dist = [
     { name = "artifactr-ai", extras = ["fastapi", "mcp", "sqlite", "postgres", "otel", "langfuse", "litellm", "evals"], editable = "packages/artifactr" },
     { name = "evalr", extras = ["dspy"], marker = "extra == 'dspy'", editable = "packages/evalr" },
+    { name = "fastapi", specifier = ">=0.164" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "lattice-core-ai", editable = "packages/lattice-core" },
     { name = "prompt-toolkit", specifier = ">=3.0.53" },
@@ -2966,6 +2968,7 @@ name = "oncall"
 version = "0.1.0"
 source = { editable = "examples/oncall" }
 dependencies = [
+    { name = "fastapi" },
     { name = "httpx" },
     { name = "lattice-core-ai" },
     { name = "pydantic-ai-slim", extra = ["anthropic", "openai"] },
@@ -2997,6 +3000,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", specifier = ">=0.164" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "lattice-core-ai", editable = "packages/lattice-core" },
     { name = "pydantic-ai-slim", extras = ["anthropic", "openai"], specifier = ">=2.51" },

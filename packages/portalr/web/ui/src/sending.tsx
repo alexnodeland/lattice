@@ -27,6 +27,8 @@ const UNSENT = {
   no_feedback: "Thumbs aren't available in this workspace.",
   // Said here only where nothing better says it: the chat's page offers what makes room.
   thread_full: "That wasn't sent: this chat doesn't have room for it.",
+  // Past what one message or one edit may be, which the client refuses before it is sent.
+  too_large: "That wasn't sent: it's too long. Shorten it, then send it again.",
 } as const;
 
 /** Why a command wasn't done, in words, by how it ended and the server's rejection. */
@@ -40,6 +42,9 @@ const unsentSaid = (outcome: "refused" | "closed", rejection: unknown) => {
     }
     if (rejection.reason === "thread_full") {
       return UNSENT.thread_full;
+    }
+    if (rejection.type === "too_large") {
+      return UNSENT.too_large;
     }
   }
   return UNSENT[outcome];

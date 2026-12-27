@@ -8,6 +8,7 @@ requires-python = ">=3.12"
 dependencies = [
     "artifactr-ai[fastapi,mcp,sqlite,postgres,otel,langfuse,litellm,evals]",
     "lattice-core-ai",
+    "fastapi>=0.164",  # max_body_size, the limit on a request's body
     "pydantic-ai-slim[anthropic,openai]>=2.51",
     "uvicorn[standard]>=0.54",
     "websockets>=17.1",

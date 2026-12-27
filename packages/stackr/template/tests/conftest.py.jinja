@@ -238,20 +238,25 @@ def client(script: Script) -> Iterator[TestClient]:
 
 
 @contextlib.asynccontextmanager
-async def serving(application: FastAPI) -> AsyncIterator[str]:
-    """Serve an application on a free port in this event loop, and give its URL."""
+async def serving(application: FastAPI, **options: Any) -> AsyncIterator[str]:
+    """Serve an application on a free port in this event loop, and give its URL.
+
+    ``options`` are uvicorn's, such as the ``ws_max_size`` the application's ``main`` gives it.
+    """
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
-    config = uvicorn.Config(application, ws="websockets-sansio", log_level="warning")
+    config = uvicorn.Config(application, ws="websockets-sansio", log_level="warning", **options)
     served = uvicorn.Server(config)
     task = asyncio.create_task(served.serve(sockets=[listener]))
     for _ in range(3000):  # thirty seconds at most
         if served.started:
             break
         await asyncio.sleep(0.01)
-    yield f"http://127.0.0.1:{listener.getsockname()[1]}"
-    served.should_exit = True
-    await task
+    try:
+        yield f"http://127.0.0.1:{listener.getsockname()[1]}"
+    finally:
+        served.should_exit = True
+        await task
 
 
 @pytest.fixture

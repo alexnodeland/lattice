@@ -22,9 +22,8 @@ from typing import Final, Self, cast
 
 from pydantic import ValidationError
 {%- endif %}
-{%- if use_portal or use_tracker %}
-{# a blank line before the libraries' imports #}
-{%- endif %}
+
+from lattice_core.limits import Limits
 {%- if use_portal %}
 from lattice_core.origins import origins
 {%- endif %}
@@ -524,6 +523,8 @@ class Settings:
 {%- if use_files %}
         files: Native files: which crafting apps run, each in its worker.
 {%- endif %}
+        limits: How large a request's body and a WebSocket's message may be, checked before
+            either is held in memory: ``BODY_LIMIT_BYTES`` and ``WS_MESSAGE_LIMIT_BYTES``.
         telemetry: Whether to export OpenTelemetry, to ``OTEL_EXPORTER_OTLP_ENDPOINT``.
         langfuse: Whether to use Langfuse, with the ``LANGFUSE_*`` keys, for trace attributes
             and scores.
@@ -552,6 +553,7 @@ class Settings:
 {%- if use_files %}
     files: FilesSettings = field(default_factory=FilesSettings)
 {%- endif %}
+    limits: Limits = field(default_factory=Limits)
     telemetry: bool = False
     langfuse: bool = False
 {%- if use_portal %}
@@ -629,6 +631,7 @@ class Settings:
 {%- if use_files %}
             files=FilesSettings.from_environ(env),
 {%- endif %}
+            limits=_limits(env),
             telemetry="OTEL_EXPORTER_OTLP_ENDPOINT" in env,
             langfuse="LANGFUSE_PUBLIC_KEY" in env,
 {%- if use_portal %}
@@ -856,6 +859,35 @@ def _seconds(
     if seconds <= 0:
         raise ValueError(f"{name} must be a number of seconds")
     return seconds
+
+
+def _bytes(env: Mapping[str, str], name: str, default: int) -> int:
+    """A number of bytes, in ASCII digits, or its default if unset or empty.
+
+    Raises:
+        ValueError: If it is set to anything else, named by its variable.
+    """
+    text = env.get(name, "").strip()
+    if not text:
+        return default
+    if not re.fullmatch(r"[0-9]+", text):
+        raise ValueError(f"{name} is a whole number of bytes, not {text!r}")
+    return int(text)
+
+
+def _limits(env: Mapping[str, str]) -> Limits:
+    """The limits on a body and a WebSocket message, from their variables.
+
+    Raises:
+        ValueError: If one is not a whole number of bytes from 1 to lattice-core's largest.
+    """
+    try:
+        return Limits(
+            body=_bytes(env, "BODY_LIMIT_BYTES", Limits.body),
+            message=_bytes(env, "WS_MESSAGE_LIMIT_BYTES", Limits.message),
+        )
+    except ValueError as error:
+        raise ValueError(f"BODY_LIMIT_BYTES and WS_MESSAGE_LIMIT_BYTES: {error}") from None
 
 
 def _wait(env: Mapping[str, str], name: str, default: float) -> float:

@@ -35,6 +35,7 @@ from sqlalchemy import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from starlette.requests import HTTPConnection
 
+from lattice_core.limits import BODY, MESSAGE
 from oncall.actions import NotifyParams, build_actions
 from oncall.controls import LOG_CONFIG, enforced
 from oncall.events import EVENTS
@@ -173,7 +174,7 @@ class Oncall:
                     stack.push_async_callback(_stop, asyncio.create_task(serving), stop)
                 yield
 
-        app = FastAPI(title="oncall", lifespan=lifespan)
+        app = FastAPI(title="oncall", lifespan=lifespan, max_body_size=BODY)
         app.include_router(
             reflexr_router(self.workspaces, resolve_actor=resolve_actor), prefix="/v1"
         )
@@ -261,7 +262,13 @@ def main() -> None:
     port = int(os.environ.get("ONCALL_PORT", "8000"))
     telemetry = telemetry_from_environment()
     try:
-        uvicorn.run(create_app(telemetry=telemetry), host=host, port=port, log_config=LOG_CONFIG)
+        uvicorn.run(
+            create_app(telemetry=telemetry),
+            host=host,
+            port=port,
+            log_config=LOG_CONFIG,
+            ws_max_size=MESSAGE,
+        )
     finally:
         if telemetry is not None:
             telemetry.shutdown()

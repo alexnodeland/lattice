@@ -27,6 +27,8 @@ dependencies = [
     "portalr[sql]",
 {%- endif %}
     "lattice-core-ai",
+    # max_body_size, the limit on a request's body, is FastAPI's from 0.164, on Starlette 1.6.
+    "fastapi>=0.164",
     "pyjwt[crypto]>=2.10",
     "uvicorn[standard]>=0.54",
 ]

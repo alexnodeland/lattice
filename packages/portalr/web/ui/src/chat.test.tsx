@@ -927,6 +927,21 @@ test("a chat too full for a message says so where the page has nothing better to
     .toHaveTextContent("That wasn't sent: this chat doesn't have room for it.");
 });
 
+test("a message too long to send says so, and the words come back to be shortened", async () => {
+  const long = vi.fn(async () => ({
+    outcome: "refused" as const,
+    result: { rejection: { type: "too_large" } },
+  }));
+  const screen = await render(<Composer onSend={long} />);
+  const box = screen.getByRole("textbox", { name: "Message" });
+  await box.fill("Hello");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("That wasn't sent: it's too long. Shorten it, then send it again.");
+  await expect.element(box).toHaveValue("Hello");
+});
+
 test("a refusal the page has said itself is said once, and the words still come back", async () => {
   const said = vi.fn(async () => ({ outcome: "refused" as const, said: true }));
   const screen = await render(<Composer onSend={said} />);

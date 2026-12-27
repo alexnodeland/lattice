@@ -179,27 +179,42 @@ tasks:
       cache: false
 
   # Online, and it starts a Compose project of its own, named at random, so not one of check's
-  # dependencies (ADR-0055). It pulls the images of the parts it tries.
-  published:
-    description: "Start the published Compose file from an empty folder, try each part, and check its files on Linux"
-    command: 'uv run scripts/check-published'
-    inputs:
+  # dependencies (ADR-0055). It builds lattice's image, which CI's "install" job does too.
+  install:
+    description: "Install lattice from an empty folder with its image, sign in, chat, and down and up"
+    command: 'uv run scripts/check-published --lattice-only'
+    inputs: &published-inputs
       - 'scripts/check-published'
       - '/scripts/docker-platform'
       - 'scripts/setup'
+      - 'scripts/provision'
+      - 'scripts/render-app'
       - 'scripts/_published.py'
       - 'scripts/_setup.py'
       - 'scripts/_setup_env.py'
+      - 'scripts/_wiring.py'
+      - 'scripts/_gateway.py'
+      - 'scripts/_env.py'
       - 'scripts/_auth_keys.py'
       - 'compose.yaml'
       - '.env.example'
       - 'trackers/**/*'
       - 'deploy/**/*'
-      - 'template/compose.yaml.jinja'
-      - 'template/stackr.env'
+      - 'template/**/*'
+      - 'copier.yml'
       - '/packages/artifactr/deploy/grafana/**/*'
       - '/packages/reflexr/deploy/grafana/**/*'
       - '/uv.lock'
+      - '/bun.lock'
+    options:
+      cache: false
+
+  # Online, and it starts a Compose project of its own, named at random, so not one of check's
+  # dependencies (ADR-0055). It builds lattice's image and pulls the images of the parts it tries.
+  published:
+    description: "Install lattice from an empty folder, try each part beside it, and check its files on Linux"
+    command: 'uv run scripts/check-published'
+    inputs: *published-inputs
     options:
       cache: false
 

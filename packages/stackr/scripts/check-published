@@ -1,14 +1,24 @@
 #!/usr/bin/env python3
 """Start the published Compose file for real, from an empty folder, and try each part.
 
-Usage: scripts/check-published [--sample SECONDS] [--report FILE] [--alone PART ...] [--alone-only]
-       scripts/check-published --linux-files
+Usage: scripts/check-published [--image REF] [--sample SECONDS] [--report FILE] [--alone PART ...]
+                               [--alone-only] [--lattice-only]
+       scripts/check-published [--image REF] --linux-files
+
+It builds lattice's image (deploy/lattice), unless --image names one that is built, and runs
+`setup` from it, as a user that isn't root and with a umask of 077, in an empty folder: nothing
+else of this checkout is in the folder or on a path the containers see.
 
 It makes a folder with `setup`, then, in a Compose project named at random (set through
 COMPOSE_PROJECT_NAME, so it is never one that exists), with every service held to a memory limit,
 every network given a subnet of its own in 10.231-236.x.0/24, and every published port a free one:
 
-1. starts the core with `docker compose up --detach --wait`, and asks each service;
+1. starts the core, lattice itself in it, with `docker compose up --detach --wait`, and asks each
+   service; then, in the folder `setup` made, as the first administrator: makes the first person
+   in (`docker compose run admin first-run`, the password through standard input), signs in
+   through GoTrue, loads the portal's page, sends a chat message to a scripted model through the
+   gateway and reads the reply, runs `provision` again, takes everything `down`, starts it `up`
+   again, and finds the chat still there (--lattice-only goes on to 5 from here);
 2. `setup add monitoring`, then `vikunja`: starts each beside the running ones, and checks that
    the containers already running were not restarted;
 3. leaves a marker in each part's data, `setup remove`s the part, runs the command setup prints,
@@ -16,9 +26,10 @@ every network given a subnet of its own in 10.231-236.x.0/24, and every publishe
 4. with --alone, each named part by itself beside the core (a part that needs more memory than
    the others).
 
-5. last, as `--linux-files` does alone: `setup` run as another user than root, with umask 077, in
-   a container writing to a Docker volume (a Linux file system, where a file's owner and mode
-   show), then that the users the containers run as can read all of `config/` and not `.env`.
+5. last, as `--linux-files` does alone: the image's `setup` run as another user than root, with
+   umask 077, in a container writing to a Docker volume (a Linux file system, where a file's owner
+   and mode show), then that the users the containers run as can read all of `config/` and not
+   `.env`.
 
 Each stage's services have their memory sampled with `docker stats` for --sample seconds
 (default 180) once they are up and have settled; the report (JSON) has each service's median and
@@ -44,11 +55,12 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 import yaml
 
 from _env import ROOT
-from _published import generate
+from _published import ADDED, generate
 
 
 @functools.cache
@@ -77,6 +89,7 @@ CHECKS: dict[str, list[tuple[str, str, str]]] = {
     "core": [
         ("gotrue", "AUTH_PORT", "/health"),
         ("litellm", "LITELLM_PORT", "/health/readiness"),
+        ("app", "APP_PORT", "/healthz"),
     ],
     "monitoring": [
         ("prometheus", "PROMETHEUS_PORT", "/-/ready"),
@@ -124,6 +137,11 @@ RESTARTS = {"monitoring": {"litellm"}}
 sets STACKR_GATEWAY_TELEMETRY=true, as `make up` does, so the gateway sends its traces to the
 Collector, and Compose recreates the gateway for its new environment."""
 
+REPLY = "published-check-reply"
+"""What the scripted model answers with: the gateway sends it instead of calling a model."""
+ADMIN = "first@example.com"
+"""The first administrator's email: the password is made for each run, and is never printed."""
+
 failures: list[str] = []
 
 
@@ -156,11 +174,65 @@ def get(port: int, path: str) -> int:
         return 0
 
 
+def call(
+    port: int,
+    path: str,
+    *,
+    token: str | None = None,
+    body: dict[str, object] | None = None,
+    tenant: str = "home",
+) -> tuple[int, object]:
+    """One request to a published port: its status and decoded JSON (or the text, or None)."""
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers |= {"Authorization": f"Bearer {token}", "X-Tenant": tenant}
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}",
+        data=json.dumps(body).encode() if body is not None else None,
+        headers=headers,
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            status, raw = int(response.status), response.read()
+    except urllib.error.HTTPError as error:
+        status, raw = error.code, error.read()
+    except (urllib.error.URLError, OSError):
+        return 0, None
+    try:
+        return status, json.loads(raw)
+    except ValueError:
+        return status, raw.decode(errors="replace")
+
+
+def build_image() -> str:
+    """Build lattice's image, named for this run alone, which `setup` writes into its folder."""
+    name = f"lattice-check-{secrets.token_hex(4)}:local"
+    started = time.monotonic()
+    result = docker(
+        "build",
+        "--file",
+        str(ROOT / "deploy" / "lattice" / "Dockerfile"),
+        "--build-arg",
+        f"LATTICE_IMAGE={name}",
+        "--tag",
+        name,
+        str(ROOT.parent.parent),
+        timeout=3600,
+    )
+    check(
+        f"the image builds ({time.monotonic() - started:.0f} s)",
+        result.returncode == 0,
+        result.stderr[-1500:],
+    )
+    return name
+
+
 class Project:
     """One folder and one Compose project, named at random, and its Docker commands."""
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, image: str) -> None:
         self.folder = folder
+        self.image = image
         self.name = f"pcpub{secrets.token_hex(4)}"
         self.ports: dict[str, int] = {}
         self.stats: dict[str, dict[str, list[float]]] = {}
@@ -172,17 +244,54 @@ class Project:
         base["COMPOSE_PROJECT_NAME"] = self.name
         return base | {name: str(port) for name, port in self.ports.items()}
 
-    def run(self, *command: str, timeout: int = 900) -> subprocess.CompletedProcess[str]:
+    def run(
+        self, *command: str, timeout: int = 900, stdin: str | None = None
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            command, cwd=self.folder, env=self.env, capture_output=True, text=True, timeout=timeout
+            command,
+            cwd=self.folder,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            input=stdin,
         )
 
+    @staticmethod
+    def base(*args: str) -> list[str]:
+        return ["docker", "compose", *args]
+
     def compose(self, *args: str, timeout: int = 900) -> subprocess.CompletedProcess[str]:
-        return self.run("docker", "compose", *args, timeout=timeout)
+        return self.run(*self.base(*args), timeout=timeout)
 
     def setup(self, *args: str) -> subprocess.CompletedProcess[str]:
-        script = ROOT / "scripts" / "setup"
-        return self.run(sys.executable, str(script), "--dir", str(self.folder), *args)
+        """`setup`, as a person runs it: the first time from the image, as a user that isn't root
+        with a umask of 077, on the folder and nothing else; after that through the `setup`
+        service of the folder's own compose.yaml."""
+        if (self.folder / "compose.yaml").exists():
+            return self.compose("run", "--rm", "--no-deps", "-T", "setup", *args)
+        user = os.getuid() or 4242
+        return self.run(
+            "docker",
+            "run",
+            "--rm",
+            "--user",
+            f"{user}:{os.getgid() or user}",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--network",
+            "none",
+            "--volume",
+            f"{self.folder}:/setup",
+            "--entrypoint",
+            "sh",
+            self.image,
+            "-c",
+            'umask 077 && exec setup "$@"',
+            "sh",
+            *args,
+        )
 
     def prepare(self) -> None:
         """The folder from `setup`, the ports free ones, and the override that bounds it."""
@@ -196,18 +305,23 @@ class Project:
         subnets = {
             name: f"10.{231 + index}.{octet}.0/24" for index, name in enumerate(compose["networks"])
         }
-        override = {
+        override: dict[str, Any] = {
             "services": {
                 name: {
                     "mem_limit": MEMORY.get(name, "512m"),
                     "memswap_limit": MEMORY.get(name, "512m"),
                 }
                 for name in compose["services"]
+                if name not in ADDED
             },
             "networks": {
                 name: {"ipam": {"config": [{"subnet": subnet}]}} for name, subnet in subnets.items()
             },
         }
+        # A scripted model: the gateway lets the team's keys ask for a reply it is told, and the
+        # application asks for this one. Nothing in the file does that itself.
+        override["services"]["provision"] = {"environment": {"PROVISION_ALLOW_MOCK_RESPONSES": "1"}}
+        override["services"]["app"]["environment"] = {"LITELLM_MOCK_RESPONSE": REPLY}
         (self.folder / "compose.override.yaml").write_text(yaml.safe_dump(override))
 
     def up(self, label: str) -> bool:
@@ -296,6 +410,113 @@ def summary(series: dict[str, list[float]]) -> dict[str, dict[str, float]]:
     }
 
 
+def sign_in(project: Project, password: str) -> str:
+    """The first administrator's access token, from GoTrue's own port."""
+    status, answer = call(
+        project.ports["AUTH_PORT"],
+        "/token?grant_type=password",
+        body={"email": ADMIN, "password": password},
+    )
+    token = answer.get("access_token") if isinstance(answer, dict) else None
+    check(
+        "the first administrator signs in through GoTrue",
+        status == 200 and bool(token),
+        f"{status}",
+    )
+    return str(token or "")
+
+
+def reply_in(project: Project, token: str, thread: str) -> bool:
+    """Whether the thread holds the scripted model's reply, which the agent's turn wrote."""
+    status, answer = call(
+        project.ports["APP_PORT"],
+        f"/artifactr/v1/workspaces/main/events?thread_id={thread}",
+        token=token,
+    )
+    return status == 200 and REPLY in json.dumps(answer)
+
+
+def eventually(label: str, test: Any, seconds: int = 90) -> bool:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if test():
+            return check(label, True)
+        time.sleep(3)
+    return check(label, False, f"not within {seconds} s")
+
+
+def application(project: Project) -> None:
+    """lattice itself, as a person with the folder and nothing else would use it."""
+    check("provision made the role and the keys, and finished", project.exited_zero("provision"))
+    first = secrets.token_urlsafe(18)
+    made = project.run(
+        *project.base("run", "--rm", "-T", "admin", "first-run", ADMIN, "--password-stdin"),
+        stdin=first + "\n",
+    )
+    check(
+        "the first administrator is made, the password through standard input",
+        made.returncode == 0,
+        made.stderr,
+    )
+    check("and the password is in no output of it", first not in made.stdout + made.stderr)
+    again = project.run(
+        *project.base("run", "--rm", "-T", "admin", "first-run", ADMIN, "--password-stdin"),
+        stdin="",
+    )
+    check(
+        "first-run again leaves them as they are, and asks for no password",
+        again.returncode == 0 and "has an account" in again.stdout,
+        again.stdout + again.stderr,
+    )
+    token = sign_in(project, first)
+    port = project.ports["APP_PORT"]
+    status, page = call(port, "/portalr/app/")
+    check("the portal's page loads", status == 200 and "<html" in str(page).lower(), f"{status}")
+    status, _ = call(port, "/artifactr/v1/workspaces/main/threads", token=token)
+    check("the application accepts the signed-in administrator", status == 200, f"{status}")
+    status, _ = call(port, "/artifactr/v1/workspaces/main/threads")
+    check("and refuses a request with no token", status in {401, 403}, f"{status}")
+    for command_id, command in (
+        ("c1", {"type": "create_thread", "thread_id": "t1"}),
+        ("c2", {"type": "post_message", "thread_id": "t1", "content": "Say hello."}),
+    ):
+        status, _ = call(
+            port,
+            "/artifactr/v1/workspaces/main/commands",
+            token=token,
+            body={"type": "command", "command_id": command_id, "command": command},
+        )
+        check(f"chat: {command['type']}", status in {200, 201, 202}, f"{status}")
+    eventually(
+        "chat: the scripted model's reply, through the gateway, is in the thread",
+        lambda: reply_in(project, token, "t1"),
+    )
+    again = project.compose("run", "--rm", "-T", "provision")
+    check(
+        "provision run again changes nothing and exits 0",
+        again.returncode == 0,
+        again.stderr[-800:],
+    )
+    status, _ = call(
+        port,
+        "/artifactr/v1/workspaces/main/commands",
+        token=token,
+        body={
+            "type": "command",
+            "command_id": "c3",
+            "command": {"type": "post_message", "thread_id": "t1", "content": "And again."},
+        },
+    )
+    check("the key still works after provision ran again", status in {200, 201, 202}, f"{status}")
+    down = project.compose("down")
+    check("down", down.returncode == 0, down.stderr[-800:])
+    if project.up("core, started again"):
+        project.answers("core")
+        token = sign_in(project, first)
+        check("the chat is still there after down and up", reply_in(project, token, "t1"))
+        check("and so is the first administrator", token != "")
+
+
 def add_part(project: Project, part: str) -> None:
     result = project.setup("add", part)
     check(f"setup add {part}", result.returncode == 0, result.stderr)
@@ -352,11 +573,16 @@ def beside(project: Project, part: str, running: dict[str, str], sample: int) ->
     return {name: value for name, value in now.items() if name in running}
 
 
-def scenario(project: Project, sample: int, alone: list[str], *, together: bool) -> None:
+def scenario(
+    project: Project, sample: int, alone: list[str], *, together: bool, lattice_only: bool
+) -> None:
     project.prepare()
     if project.up("core"):
         project.answers("core")
         check("db-init finished", project.exited_zero("db-init"))
+        application(project)
+        if lattice_only:
+            return
         time.sleep(30)
         project.sample("core", sample)
     if together:
@@ -405,22 +631,17 @@ READERS = {
 }
 """Users other than the person's own, as the containers that read `config/` run."""
 
-PYTHON = "python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76"
-"""By digest, so that a run neither uses nor moves whatever this machine has under the tag, which
-may be another platform's."""
 SETUP_IN_CONTAINER = (
-    "export HOME=/tmp PYTHONDONTWRITEBYTECODE=1 PIP_CACHE_DIR=/tmp/pip "
-    "PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONPATH=/tmp/deps && "
-    "pip install --quiet --target /tmp/deps pyyaml jinja2 cryptography pyjwt && "
-    "umask 077 && python /packages/stackr/scripts/setup --dir /out && "
-    "python /packages/stackr/scripts/setup --dir /out add vikunja && "
-    "python /packages/stackr/scripts/setup --dir /out check"
+    "umask 077 && setup && setup add vikunja && setup check && "
+    "find /opt/lattice /setup -name '.env*' -not -name '.env.example' -not -path '/setup/.env' "
+    "-not -path '/opt/lattice/packages/stackr/template/.env.example.jinja' | grep -q . && exit 1; "
+    "true"
 )
 READ_ALL = (
     'test -n "$(find /out/config -type f)" && test -e /out/.env && '
     'find /out/config -type f | while read -r f; do cat "$f" > /dev/null || exit 1; done && '
     'find /out/config -type d | while read -r d; do ls "$d" > /dev/null || exit 1; done && '
-    "test ! -r /out/.env"
+    "test ! -r /out/.env && test ! -r /out/app.env"
 )
 
 
@@ -430,7 +651,7 @@ def docker(*args: str, timeout: int = 600) -> subprocess.CompletedProcess[str]:
     )
 
 
-def linux_files() -> None:
+def linux_files(image: str) -> None:
     """`setup` as another user than root, on a Linux file system (a Docker volume of a random
     name, not a bind mount of this machine's, where a file's owner and mode are not its own), with
     a umask of 077: then what the containers that read `config/` run as can read all of it, and
@@ -456,17 +677,17 @@ def linux_files() -> None:
             "--rm",
             "--user",
             f"{OWNER}:{OWNER}",
+            "--read-only",
             "-v",
-            f"{volume}:/out",
-            "-v",
-            f"{ROOT.parent}:/packages:ro",
-            PYTHON,
+            f"{volume}:/setup",
+            "--entrypoint",
             "sh",
+            image,
             "-c",
             SETUP_IN_CONTAINER,
         )
         check(
-            "setup, add vikunja and check run as another user, with umask 077",
+            "the image's setup, add vikunja and check run as another user, with umask 077",
             made.returncode == 0,
             made.stdout[-800:] + made.stderr[-800:],
         )
@@ -478,13 +699,19 @@ def linux_files() -> None:
             alpine(),
             "sh",
             "-c",
-            "stat -c '%n %u %a' /out/.env /out/compose.yaml /out/config /out/config/prometheus "
+            "stat -c '%n %u %a' /out/.env /out/app.env /out/compose.yaml /out/config "
+            "/out/config/prometheus "
             "/out/config/prometheus/prometheus.yml",
         )
         modes = {line.split()[0]: line.split()[1:] for line in stat.stdout.splitlines()}
         check(
             ".env is the owner's, mode 600",
             modes.get("/out/.env") == [str(OWNER), "600"],
+            stat.stdout,
+        )
+        check(
+            "app.env is the owner's, mode 600",
+            modes.get("/out/app.env") == [str(OWNER), "600"],
             stat.stdout,
         )
         check(
@@ -526,6 +753,12 @@ def main() -> int:
         "--sample", type=int, default=180, help="seconds of `docker stats` for each stage"
     )
     parser.add_argument("--report", type=Path, help="write the memory figures here, as JSON")
+    parser.add_argument("--image", help="lattice's image, built already (default: build it here)")
+    parser.add_argument(
+        "--lattice-only",
+        action="store_true",
+        help="only lattice itself: up, first administrator, sign-in, page, chat, down and up",
+    )
     parser.add_argument(
         "--linux-files",
         action="store_true",
@@ -538,18 +771,28 @@ def main() -> int:
         "--alone", nargs="*", default=[], help="parts to try one at a time beside the core"
     )
     args = parser.parse_args()
+    image = args.image or build_image()
     if args.linux_files:
-        linux_files()
+        linux_files(image)
         say(f"{len(failures)} failed: {', '.join(failures)}" if failures else "all ok")
         return 1 if failures else 0
     with tempfile.TemporaryDirectory(prefix="lattice-published-") as folder:
-        project = Project(Path(folder))
+        project = Project(Path(folder), image)
         say(f"project {project.name}, in {folder}")
         try:
-            scenario(project, args.sample, args.alone, together=not args.alone_only)
-            linux_files()
+            scenario(
+                project,
+                args.sample,
+                args.alone,
+                together=not (args.alone_only or args.lattice_only),
+                lattice_only=args.lattice_only,
+            )
+            linux_files(image)
         finally:
             project.teardown()
+            if not args.image:
+                removed = docker("rmi", image)
+                check(f"the image {image} is removed", removed.returncode == 0, removed.stderr)
             if args.report:
                 args.report.write_text(
                     json.dumps(

@@ -348,7 +348,9 @@ def _has_body(scope: Scope) -> bool:
     names = [name for name, _ in scope["headers"]]
     if b"transfer-encoding" in names:
         return True
-    return any(value.strip() != b"0" for name, value in scope["headers"] if name == b"content-length")
+    return any(
+        value.strip() != b"0" for name, value in scope["headers"] if name == b"content-length"
+    )
 
 
 async def _refuse(

@@ -203,7 +203,6 @@ async def test_only_no_coding_and_no_or_zero_length_is_no_body(
     assert answer.status == 204
 
 
-
 async def test_a_public_route_takes_a_body_from_no_one_signed_in() -> None:
     door = Door()
     ask = AskWho(reading, door, public=["/hooks/{id}"])

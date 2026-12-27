@@ -3,7 +3,7 @@
   "packages/reflexr": "0.10.0",
   "packages/evalr": "0.1.1",
   "packages/lattice-core": "0.27.0",
-  "packages/stackr": "0.22.0",
+  "packages/stackr": "0.22.1",
   "packages/relayr": "0.13.1",
   "packages/grantr": "0.23.0",
   "packages/portalr": "0.57.0",

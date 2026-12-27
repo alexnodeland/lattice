@@ -6,6 +6,7 @@
 
 [sources]
 "amazon/aws-cli" = ["github:aws/aws-cli"]
+"axllent/mailpit" = ["github:axllent/mailpit"]
 "caddy" = ["github:caddyserver/caddy"]
 "clickhouse/clickhouse-server" = ["github:ClickHouse/ClickHouse"]
 "ghcr.io/astral-sh/uv" = ["github:astral-sh/uv"]

@@ -891,11 +891,11 @@ def application(project: Project) -> None:
         check("and so is the first administrator", token != "")
 
 
-MAIL_CATCHER = (
-    "axllent/mailpit:v1.24.1"
-    "@sha256:4873e5a441ed368f1e98a832f61257a033859f5e829542cd03fb772d2282ea4e"
-)
-"""A mail server that keeps what it is sent and shows it over HTTP."""
+MAIL_CATCHER = """
+axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+""".strip()
+"""A mail server that keeps what it is sent and shows it over HTTP. Its pin is on one line, as
+Nightly's image check and Renovate read it."""
 
 
 def put_env(project: Project, values: dict[str, str]) -> None:

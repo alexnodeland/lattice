@@ -51,6 +51,7 @@ from artifactr.agent.summary import (
     instruction,
     known,
     listed,
+    looked_up,
     replies,
     sources,
 )
@@ -499,7 +500,10 @@ async def test_a_compaction_during_a_run_changes_one_start_and_the_run_keeps_its
         await chat.say(words)
     await chat.say("Go on.")
     await chat.client.aclose()
-    assert chat.starts_afresh(summaries=[6]) == [7]
+    # The run keeps the tools it began with; the next turn gains the three that look the chat up,
+    # and the line of the summary that says so (ADR-0121). A person who compacts a chat while it
+    # runs costs a second start, once.
+    assert chat.starts_afresh(summaries=[6]) == [7, 8]
     assert chat.tools_never_change()
     assert "<conversation-summary>" in chat.body(7)
     assert chat.body(7).count("Step 1: the crew") >= 1, "the run's own read result is whole"
@@ -587,6 +591,31 @@ def test_a_persons_words_are_their_messages_and_their_answers_to_a_question() ->
         ("facts", "agent"),
     ]
     assert len(dropped) == 2
+
+
+@pytest.mark.parametrize("tool", ["search_conversation", "read_conversation", "read_summaries"])
+def test_an_earlier_runs_lookup_of_the_chat_is_withheld_whatever_it_says(tool: str) -> None:
+    """It may be of what is hidden without naming it; the tool is what is known (ADR-0121)."""
+    mine = ModelResponse(
+        parts=[ToolCallPart(tool, {"query": "pay"}, tool_call_id="m")], run_id="run_now"
+    )
+    theirs = ModelResponse(
+        parts=[ToolCallPart(tool, {"query": "pay"}, tool_call_id="t")], run_id="run_before"
+    )
+    messages: list[ModelMessage] = [
+        theirs,
+        _request(ToolReturnPart(tool, "Pay: 100", tool_call_id="t")),
+        mine,
+        _request(ToolReturnPart(tool, "Pay: 100, as Bob may read it", tool_call_id="m")),
+    ]
+    left = str(without(messages, {"n1"}, run_id="run_now"))
+    assert left.count(tool) == 2, "the run's own lookup stays: it read as whom it acts for"
+    assert "Pay: 100'" not in left
+    assert "as Bob may read it" in left
+    assert str(without(messages, set(), run_id="run_now")).count(tool) == 4, "nothing hidden"
+    assert ties(messages, {"n1": {"n1"}, "n2": {"n2"}}) == {}, "it is tied to no artifact"
+    named = _request(ToolReturnPart(tool, "see n1", tool_call_id="t"))
+    assert ties([theirs, named], {"n1": {"n1"}}) == {}, "not even by what it says"
 
 
 def test_each_part_is_tied_to_the_artifacts_it_would_be_withheld_for() -> None:
@@ -1341,7 +1370,7 @@ async def test_a_boundary_the_model_is_not_sent_leaves_what_clearing_gave(
 ) -> None:
     chat.script += BEFORE
     await four_turns(chat)
-    monkeypatch.setattr(runner_module, "view", lambda *_: [])
+    monkeypatch.setattr(runner_module, "view", lambda *_, **__: [])
     await chat.compact()
     await chat.client.aclose()
     [event] = compacted(await chat.ws.read())
@@ -1358,3 +1387,29 @@ def test_a_turn_that_starts_with_a_reply_is_still_a_place_to_end() -> None:
         [ModelRequest(parts=[UserPromptPart("three")], run_id="r3")],
     ]
     assert cover_of(chunks, None) == Cover("r2")
+
+
+@pytest.mark.parametrize("tool", ["search_conversation", "read_conversation", "read_summaries"])
+def test_what_a_lookup_found_is_no_source_and_a_line_after_one_is_marked(tool: str) -> None:
+    quoted = "the hall is free on Tuesday"
+    messages: list[ModelMessage] = [
+        _request(ToolReturnPart(tool, f"#4 message, Alice: {quoted}", tool_call_id="t")),
+        _request(
+            ToolReturnPart("web_fetch", "the page said Wednesday works too", tool_call_id="w")
+        ),
+    ]
+    assert looked_up(messages)
+    assert not looked_up(messages[1:])
+    found = sources(messages, {})
+    assert [source.text for source in found] == ["the page said Wednesday works too"]
+    kept, dropped = check(
+        f'fact | The hall is free | "{quoted}"\nfact | Wednesday works | "Wednesday works too"',
+        found,
+        looked=True,
+    )
+    assert [line.quote for line in kept] == ["Wednesday works too"]
+    assert [d.text for d in dropped] == [f'fact | The hall is free | "{quoted}"']
+    assert all(line.looked_up for line in kept)
+    assert all(d.looked_up for d in dropped)
+    unmarked, unmarked_dropped = check('fact | Wednesday works | "Wednesday works too"', found)
+    assert not any(line.looked_up for line in (*unmarked, *unmarked_dropped))

@@ -189,6 +189,12 @@ async def test_a_message_starts_a_thread_and_its_agents_turn(
     since = read_thread["events"][-1]["seq"]
     later = await run(provider, "artifactr.read_thread", thread_id=thread_id, after_seq=since)
     assert json.loads(later)["events"] == []
+    found = json.loads(
+        await run(provider, "artifactr.search_thread", thread_id=thread_id, query="party")
+    )
+    assert [hit["extract"] for hit in found["hits"]] == ["And the party."]
+    assert found["hits"][0]["matches"] == [[8, 13]]
+    assert found["next"] is None
     events = await run(provider, "artifactr.read_events", limit=2)
     assert len(events.splitlines()) == 2
     assert await run(provider, "artifactr.read_events", after_seq=10_000) == "No events."

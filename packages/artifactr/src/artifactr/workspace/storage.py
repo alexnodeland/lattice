@@ -27,6 +27,9 @@ from artifactr.core import (
     Run,
     RunId,
     RunStatus,
+    Said,
+    SaidKind,
+    Search,
     State,
     TenantId,
     Thread,
@@ -54,6 +57,26 @@ class Scope:
 
     tenant_id: TenantId
     workspace_id: WorkspaceId
+
+
+@dataclass(frozen=True)
+class Heard:
+    """One thing said, with the envelope that said it and as the log keeps that."""
+
+    envelope: Envelope
+    kind: SaidKind
+    text: str
+    """What was said, whole: the log's own summary of a tool's result is a cut of it."""
+
+
+@dataclass(frozen=True)
+class Match:
+    """What a search found: a thing said, and how well it matches."""
+
+    heard: Heard
+    score: float
+    """Higher is better. Only a storage's own scores compare with each other, and 0 is no score:
+    what the text as typed finds has none."""
 
 
 class Transaction(Protocol):
@@ -245,6 +268,49 @@ class Storage(Protocol):
         """Return a thread's history chunks, in the order they were appended."""
         ...
 
+    async def search(
+        self,
+        scope: Scope,
+        thread_id: ThreadId,
+        search: Search,
+        *,
+        limit: int,
+        after: tuple[float, int] | None = None,
+    ) -> list[Match]:
+        """Find what was said in a thread by words, best match first, the newer first among equals.
+
+        Every word of ``search.words`` must be in what was said, and the last may be the
+        beginning of one; where ``search.as_typed``, ``search.typed`` is looked for instead, as it
+        was typed, anywhere in the text, and every match scores 0. Words are letters and digits in
+        any case: what a query holds is words and never syntax. Nothing is hidden from the
+        answer: the caller reads each match through its envelope, as the log is read.
+
+        Args:
+            scope: The workspace.
+            thread_id: The thread. Only what was said in it is searched.
+            search: What to find.
+            limit: At most this many.
+            after: The score and ``seq`` of the last match of the page before; only those that
+                come after it in the order are returned.
+        """
+        ...
+
+    async def said(
+        self,
+        scope: Scope,
+        thread_id: ThreadId,
+        *,
+        after_seq: int = 0,
+        before_seq: int | None = None,
+        limit: int,
+        last: bool = False,
+    ) -> list[Heard]:
+        """Return what was said in a thread in the window ``after_seq < seq < before_seq``.
+
+        In order, the first ``limit``, or with ``last`` the last ``limit``: still in order.
+        """
+        ...
+
     async def acquire_lease(self, scope: Scope, key: str, holder: str, ttl: timedelta) -> bool:
         """Take or renew an exclusive lease. Return False if another holder has it."""
         ...
@@ -327,3 +393,11 @@ def dated(result: CommitResult, ts: datetime) -> CommitResult:
         return result
     revisions = tuple(r.model_copy(update={"at": ts}) for r in result.revisions)
     return dataclasses.replace(result, revisions=revisions)
+
+
+def said_rows(result: CommitResult, envelopes: Sequence[Envelope]) -> list[tuple[Envelope, Said]]:
+    """What a result said, with the envelope of each: the rows a transaction keeps for search.
+
+    Implementations of :meth:`Transaction.save` call it with the envelopes they :func:`seal`.
+    """
+    return [(envelopes[said.event], said) for said in result.said]

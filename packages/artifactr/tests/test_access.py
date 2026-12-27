@@ -161,6 +161,8 @@ METHODS: dict[str, tuple[Call, str]] = {
     "run": (lambda ws: ws.run(RUN), "artifactr:read_runs"),
     "runs": (lambda ws: ws.runs(), "artifactr:read_runs"),
     "history": (lambda ws: ws.history(THREAD), "artifactr:read_history"),
+    "search": (lambda ws: ws.search(THREAD, "hi"), "artifactr:read_history"),
+    "said": (lambda ws: ws.said(THREAD, around=1), "artifactr:read_history"),
     "head_seq": (lambda ws: ws.head_seq(), "artifactr:read_events"),
     "read": (lambda ws: ws.read(), "artifactr:read_events"),
     "subscribe": (_subscribe, "artifactr:read_events"),
@@ -390,6 +392,10 @@ ROUTES: dict[tuple[str, str], tuple[str, list[str]]] = {
     ("GET", "/workspaces/{workspace_id}/threads/{thread_id}/context"): (
         f"{THREAD}/context",
         ["artifactr:read_threads", "artifactr:read_events"],
+    ),
+    ("GET", "/workspaces/{workspace_id}/threads/{thread_id}/search"): (
+        f"{THREAD}/search?q=text",
+        ["artifactr:read_history"],
     ),
     ("GET", "/workspaces/{workspace_id}/proposals"): ("", ["artifactr:read_proposals"]),
     ("GET", "/workspaces/{workspace_id}/runs/{run_id}"): (RUN, ["artifactr:read_runs"]),

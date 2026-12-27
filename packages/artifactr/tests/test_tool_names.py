@@ -11,7 +11,13 @@ from typing import Any, cast
 from pydantic_ai import FunctionToolset, Tool
 from pydantic_ai.toolsets import AbstractToolset, WrapperToolset
 
-from artifactr.agent import ARTIFACT_ARGUMENT, ARTIFACT_TOOLS, ASK_USER, artifact_tools
+from artifactr.agent import (
+    ARTIFACT_ARGUMENT,
+    ARTIFACT_TOOLS,
+    ASK_USER,
+    SEARCH_CAPABILITIES,
+    artifact_tools,
+)
 from artifactr.capabilities import ArtifactrProvider
 from artifactr.connect import BLENDER, FREECAD, connected_app_capabilities
 from artifactr.excalidraw import (
@@ -47,6 +53,7 @@ REGISTRY = Registry(
     ArtifactrProvider(Workspaces(InMemoryStorage()), types=[Note]),
     OwnTools(
         ASK_USER,
+        *SEARCH_CAPABILITIES,
         *UI_CAPABILITIES,
         *DIAGRAM_CAPABILITIES,
         *NATIVE_FILE_CAPABILITIES,
@@ -92,6 +99,9 @@ def test_every_tool_says_which_artifact_it_is_about_or_is_known_to_be_about_none
         "create_form",
         "create_native_file",
         "list_artifacts",
+        "read_conversation",
+        "read_summaries",
+        "search_conversation",
         "show_dashboard",
     }
 

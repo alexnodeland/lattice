@@ -14,6 +14,7 @@ import contextlib
 import dataclasses
 import functools
 import logging
+import math
 import time
 from collections.abc import (
     AsyncGenerator,
@@ -33,6 +34,9 @@ from opentelemetry.trace import StatusCode, TracerProvider
 from pydantic import BaseModel, ConfigDict
 
 from artifactr.core import (
+    MAX_QUERY,
+    MAX_SAID,
+    MOST_HITS,
     PAGE,
     Actor,
     Applied,
@@ -52,8 +56,10 @@ from artifactr.core import (
     Fact,
     Forbidden,
     GiveFeedback,
+    Hit,
     InvalidState,
     JsonPatch,
+    Line,
     MessageId,
     MessageKind,
     MessageTarget,
@@ -74,6 +80,8 @@ from artifactr.core import (
     RunId,
     RunStarted,
     RunStatus,
+    Search,
+    Searched,
     SetThreadSetting,
     State,
     SummaryUnchanged,
@@ -86,6 +94,7 @@ from artifactr.core import (
     ThreadId,
     ThreadTarget,
     ThreadUsage,
+    ToolReturned,
     TurnTarget,
     ValidationFailed,
     Versioned,
@@ -94,10 +103,12 @@ from artifactr.core import (
     commit,
     create_artifact,
     delivered_to,
+    extract_of,
     is_agent,
     needs,
     new_message_id,
     record,
+    search_of,
     thread_context,
     thread_usage,
 )
@@ -143,8 +154,8 @@ from artifactr.telemetry.metrics import COMMANDS, COMMIT_DURATION
 from artifactr.telemetry.traces import untraced
 from artifactr.workspace.limits import Limits, WindowOf
 from artifactr.workspace.reader import EVERYONE, NOBODY, Reader, reader_of
-from artifactr.workspace.storage import HistoryChunk, Scope, Storage
-from lattice_core.text import holds_nul
+from artifactr.workspace.storage import Heard, HistoryChunk, Scope, Storage
+from lattice_core.text import holds_nul, names
 
 logger = logging.getLogger("artifactr.workspace")
 
@@ -814,6 +825,7 @@ class Workspace:
         history: bytes | None = None,
         cursor: tuple[str, int] | None = None,
         claim: tuple[ThreadId, str] | None = None,
+        whole: str | None = None,
     ) -> Recorded:
         """Record a fact about an agent run, or an application event.
 
@@ -825,6 +837,8 @@ class Workspace:
                 :meth:`save_cursor`: it moves only if the fact is recorded.
             claim: A thread's claim, ``(thread_id, holder)``, that fences the fact: it is
                 recorded only while ``holder`` has the thread (:meth:`claim_thread`).
+            whole: What a tool returned, all of it, for a ``ToolReturned``: the event keeps a cut
+                of it, and what is looked for later is what the tool said (ADR-0121).
 
         Raises:
             ThreadBusy: If ``claim`` is given and its holder no longer has the thread.
@@ -833,7 +847,7 @@ class Workspace:
         await self.check(Access(action="artifactr:record", thread_id=fact.thread_id))
         outcome = await self._transact(
             fact,
-            lambda state: record(fact, state, actor=self._actor),
+            lambda state: record(fact, state, actor=self._actor, whole=whole),
             history=(fact.thread_id, history) if history is not None and fact.thread_id else None,
             cursor=cursor,
             claim=claim,
@@ -1027,7 +1041,7 @@ class Workspace:
                 continue
             if not hidden.artifacts.isdisjoint(line.artifacts):
                 raise NotFound("summary line", line.id)
-            if not hidden.artifacts.isdisjoint(line.read):
+            if not hidden.artifacts.isdisjoint(line.read) or (line.looked_up and hidden.artifacts):
                 raise SummaryUnchanged("withheld")
 
     async def _saved_version(self, command: UndoCompaction) -> Compaction | None:
@@ -1215,6 +1229,146 @@ class Workspace:
         if await self._read_of(access) is None:
             return []
         return await self._storage.history(self._scope, thread_id)
+
+    async def search(
+        self, thread_id: ThreadId, query: str, *, limit: int = 10, before: str | None = None
+    ) -> Searched:
+        """Find what was said in a thread by its words, best match first (ADR-0121).
+
+        A thing said is a message, a notice, a tool's result or a person's answer to the agent's
+        questions, kept whole. Each is read through
+        its envelope as the log is read: one the actor may not see is left out, and so is a tool's
+        result whose whole text names an artifact hidden from them, though the log's cut of it may
+        not. Nothing says how many were left out, and a page is short only at the end.
+
+        The query is text and never syntax; its words are letters and digits in any case, and the
+        last may be only the beginning of one. Where no thing said has the words, the query is
+        looked for as it was typed, anywhere in the text. A hidden or missing thread has nothing
+        said, as it has no history.
+
+        Args:
+            thread_id: The thread.
+            query: What to look for: not empty, and at most 500 characters.
+            limit: At most this many hits, from 1 to 50.
+            before: ``next`` of the page before, for the page after it.
+
+        Raises:
+            ValidationFailed: If the query is empty or too long, ``limit`` is out of range, or
+                ``before`` is not what a search gave.
+        """
+        _check_text(thread_id, query, before)
+        if not query.strip() or len(query) > MAX_QUERY:
+            raise ValidationFailed(f"a query is 1 to {MAX_QUERY} characters", [])
+        if not 1 <= limit <= MOST_HITS:
+            raise ValidationFailed(f"limit is 1 to {MOST_HITS}", [])
+        typed, after = _after(before)
+        access = Access(action="artifactr:read_history", thread_id=thread_id)
+        if (hidden := await self._read_of(access)) is None:
+            return Searched()
+        search = search_of(query, as_typed=typed)
+        found = await self._visible(thread_id, search, hidden, limit, after)
+        if not found and before is None:
+            search = search_of(query, as_typed=True)
+            found = await self._visible(thread_id, search, hidden, limit, None)
+        # Off the event loop, as the names are looked for: 50 long hits hold it for a while.
+        hits = await asyncio.to_thread(_hits, found[:limit], search)
+        more = len(found) > limit
+        last = found[limit - 1] if more else None
+        token = None
+        if last is not None:
+            token = f"{'t' if search.as_typed else 'w'}.{last[2]!r}.{last[1].envelope.seq}"
+        return Searched(hits=tuple(hits), next=token)
+
+    async def _visible(
+        self,
+        thread_id: ThreadId,
+        search: Search,
+        hidden: Hides,
+        limit: int,
+        after: tuple[float, int] | None,
+    ) -> list[tuple[Envelope, Heard, float]]:
+        """The matches the actor may read, as many as ``limit`` and one more, in order.
+
+        Matches left out don't count: it reads on until it has them or the matches end.
+        """
+        found: list[tuple[Envelope, Heard, float]] = []
+        while len(found) <= limit:
+            # At least a page of rows a round, so what is hidden costs few reads (ADR-0121).
+            size = max(limit + 1, _AT_LEAST)
+            page = await self._storage.search(
+                self._scope, thread_id, search, limit=size, after=after
+            )
+            found.extend(
+                [
+                    (shown, match.heard, match.score)
+                    for match in page
+                    if (shown := await _shown(match.heard, hidden)) is not None
+                ]
+            )
+            if len(page) < size:
+                break
+            after = (page[-1].score, page[-1].heard.envelope.seq)
+        return found
+
+    async def said(self, thread_id: ThreadId, *, around: int, limit: int = 10) -> list[Line]:
+        """Return what was said around one thing said, in order, as the actor may read it.
+
+        ``limit`` things in all: those before the one at ``around``, and from it on, half and half,
+        each read as :meth:`search` reads it. A hidden or missing thread has nothing said.
+
+        Args:
+            thread_id: The thread.
+            around: The ``seq`` of a thing said, such as a hit's.
+            limit: At most this many, from 1 to 50.
+
+        Raises:
+            ValidationFailed: If ``limit`` is out of range, or ``around`` is not a ``seq``.
+        """
+        _check_text(thread_id)
+        _check_count("around", around)
+        if not 1 <= limit <= MOST_HITS:
+            raise ValidationFailed(f"limit is 1 to {MOST_HITS}", [])
+        access = Access(action="artifactr:read_history", thread_id=thread_id)
+        if (hidden := await self._read_of(access)) is None:
+            return []
+        earlier = await self._read_said(
+            thread_id, hidden, limit=limit // 2, before_seq=around, last=True
+        )
+        later = await self._read_said(
+            thread_id, hidden, limit=limit - limit // 2, after_seq=max(around - 1, 0)
+        )
+        return [_line(shown, heard) for shown, heard in (*earlier, *later)]
+
+    async def _read_said(
+        self,
+        thread_id: ThreadId,
+        hidden: Hides,
+        *,
+        limit: int,
+        after_seq: int = 0,
+        before_seq: int | None = None,
+        last: bool = False,
+    ) -> list[tuple[Envelope, Heard]]:
+        """What was said in a window, as the actor may read it: a window is full where it can be."""
+        found: list[tuple[Envelope, Heard]] = []
+        while (missing := limit - len(found)) > 0:
+            page = await self._storage.said(
+                self._scope,
+                thread_id,
+                after_seq=after_seq,
+                before_seq=before_seq,
+                limit=missing,
+                last=last,
+            )
+            shown = [(e, h) for h in page if (e := await _shown(h, hidden)) is not None]
+            found = shown + found if last else found + shown
+            if len(page) < missing:
+                break
+            if last:
+                before_seq = page[0].envelope.seq
+            else:
+                after_seq = page[-1].envelope.seq
+        return found
 
     async def thread_usage(self, thread_id: ThreadId) -> ThreadUsage:
         """Return what a thread's log says of its size: its last counted request, and the rest.
@@ -1730,6 +1884,86 @@ def _not_hidden(access: Access, hidden: Hides) -> None:
 def _seen(envelopes: Iterable[Envelope], hidden: Hides) -> list[Envelope]:
     """Envelopes as an actor who may not see ``hidden`` reads them."""
     return [shown for envelope in envelopes if (shown := seen(envelope, hidden)) is not None]
+
+
+_AT_LEAST: Final = 51
+"""The fewest rows of what was said a search reads in a round."""
+
+_MOST_SEQ: Final = 2**63 - 1
+"""The largest ``seq`` a database holds (a bigint)."""
+
+
+def _after(before: str | None) -> tuple[bool, tuple[float, int] | None]:
+    """Where a page of a search starts: whether by the text as typed, and after which match.
+
+    A page's ``next`` is ``w`` or ``t``, the score and the ``seq`` of its last hit, with dots.
+    """
+    if before is None:
+        return False, None
+    mode, _, rest = before.partition(".")
+    score, _, seq = rest.rpartition(".")
+    try:
+        if mode not in {"w", "t"}:
+            raise ValueError(mode)
+        place = (float(score), int(seq))
+        if not (math.isfinite(place[0]) and place[0] >= 0 and 0 <= place[1] <= _MOST_SEQ):
+            raise ValueError(before)
+        return mode == "t", place
+    except ValueError:
+        raise ValidationFailed("before is not what a search gave", []) from None
+
+
+async def _shown(heard: Heard, hidden: Hides) -> Envelope | None:
+    """A thing said as the actor reads it: its envelope as the log shows it, or None.
+
+    A tool's result is None if its whole text names an artifact hidden from them, though the
+    log's cut of it may not. A result that is as long as a row keeps may go on past what it
+    kept, so it is None for anyone who has something hidden. The text is searched in a thread,
+    as an agent's messages are: it may be long.
+    """
+    shown = seen(heard.envelope, hidden)
+    if shown is None or heard.kind != "result" or not hidden.artifacts:
+        return shown
+    if len(heard.text) >= MAX_SAID or await asyncio.to_thread(names, heard.text, hidden.artifacts):
+        return None
+    return shown
+
+
+def _tool(envelope: Envelope) -> str | None:
+    event = envelope.event
+    return event.tool_name or None if isinstance(event, ToolReturned) else None
+
+
+def _hits(found: list[tuple[Envelope, Heard, float]], search: Search) -> list[Hit]:
+    return [_hit(shown, heard, search) for shown, heard, _ in found]
+
+
+def _hit(shown: Envelope, heard: Heard, search: Search) -> Hit:
+    extract, matches, offset = extract_of(heard.text, search)
+    return Hit(
+        seq=shown.seq,
+        kind=heard.kind,
+        actor=shown.actor,
+        ts=shown.ts,
+        run_id=getattr(shown.event, "run_id", None),
+        tool=_tool(shown),
+        extract=extract,
+        offset=offset,
+        length=len(heard.text),
+        matches=matches,
+    )
+
+
+def _line(shown: Envelope, heard: Heard) -> Line:
+    return Line(
+        seq=shown.seq,
+        kind=heard.kind,
+        actor=shown.actor,
+        ts=shown.ts,
+        run_id=getattr(shown.event, "run_id", None),
+        tool=_tool(shown),
+        text=heard.text,
+    )
 
 
 def _check_page(

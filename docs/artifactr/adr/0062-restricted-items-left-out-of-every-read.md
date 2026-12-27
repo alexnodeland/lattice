@@ -1,6 +1,6 @@
 # ADR-0062: Restricted items left out of every read
 
-**Status:** Accepted, amended 2026-12-24 (see Amendments)
+**Status:** Accepted, amended 2026-12-24 and 2026-12-26 (see Amendments)
 **Date:** 2026-10-12
 **Deciders:** Alex Nodeland
 
@@ -55,3 +55,8 @@ For a prompt cache ([ADR-0109](0109-each-request-starts-with-the-whole-of-the-la
 ## Amendment (2026-12-24): a withheld request says so
 
 A request to approve that lost what it says looked like a call with no arguments, so the portal's card offered an Approve that was then refused. Now `DeferredRequest.withheld` is true where a reader was sent less than the request says. It is set as the request is read and never stored. The portal's card then says that the call is about something the reader has no access to, and offers Deny alone. What the agent had read before it asked ([ADR-0111](0111-a-paused-approvals-request-carries-what-the-thread-had-read.md)) is names and times, and stays.
+
+## Amendment (2026-12-26): a lookup of the chat is left out by its tool
+
+- **The agent's lookups of its own chat** (`search_conversation`, `read_conversation`, `read_summaries`) may be of what is hidden without naming it, so they are left out by their tool and not by what they say, for anyone with any artifact hidden ([ADR-0121](0121-what-was-said-in-a-chat-is-kept-as-rows-searched-by-its-words-and-the-agent-looks-it-up-once-compacted.md)). A run's own lookups stay within a run segment. After a pause the run has a new pydantic-ai id and the rule is a new turn's: someone with nothing hidden keeps everything across it, and someone with something hidden has their agent's lookups left out after it, and it looks again.
+- **The prompt cache differs from what the paragraph above says, for a lookup.** For a person from whom something is hidden, the turn after a lookup differs from the lookup on, with a model that doesn't think as well as with one that does: an earlier run's lookup and its result are left out of what is sent, where a call that named nothing hidden stayed. Everything before the lookup is the same bytes.

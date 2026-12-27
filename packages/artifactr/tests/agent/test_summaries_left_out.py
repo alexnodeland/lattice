@@ -17,7 +17,7 @@ import pytest
 from pydantic_ai import FunctionToolset, ModelMessage, ModelResponse, TextContent, UserPromptPart
 
 from artifactr.agent import Session
-from artifactr.agent.compaction import view
+from artifactr.agent.compaction import LOOKUP, view
 from artifactr.agent.session import load_history
 from artifactr.core import (
     Actor,
@@ -401,6 +401,10 @@ SENT = (
 summary could say that it leaves something out. It must never change: every chat that has been
 compacted starts with it, and a change makes each be read again from its start."""
 
+WITH_LOOKUP = SENT.replace("\n</conversation-summary>", f"\n\n{LOOKUP}\n</conversation-summary>")
+"""The same once the tools that look the chat up are offered, which is from the first turn after
+the chat is compacted: one line is added, and nothing else changes (ADR-0121)."""
+
 PEOPLE = (
     "<people-said>\n"
     "What the people in this conversation wrote in its earlier part, word for word, the oldest "
@@ -430,7 +434,7 @@ async def test_a_thread_with_nothing_hidden_is_sent_the_bytes_it_was_sent_before
     assert len(after) == 2
     for messages in after:
         summaries = [told for told in map(_words, messages) if "conversation-summary" in told]
-        assert summaries == [SENT + PEOPLE]
+        assert summaries == [WITH_LOOKUP + PEOPLE]
     assert chat.tools_never_change()
 
 

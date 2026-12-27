@@ -31,6 +31,7 @@ export const COMMANDS = [
   "artifactr.read_thread",
   "artifactr.rename_thread",
   "artifactr.respond_to_proposal",
+  "artifactr.search_thread",
   "artifactr.set_focus",
   "artifactr.set_thread_mode",
   "artifactr.set_thread_setting",

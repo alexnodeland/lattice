@@ -25,6 +25,7 @@ from artifactr.core import (
     Run,
     RunId,
     RunStatus,
+    Search,
     State,
     TenantId,
     Thread,
@@ -32,9 +33,11 @@ from artifactr.core import (
     Versioned,
     WorkspaceId,
     delivered_to,
+    score_of,
+    words_of,
 )
 from artifactr.core.actors import Actor
-from artifactr.workspace.storage import HistoryChunk, Scope, dated, seal
+from artifactr.workspace.storage import Heard, HistoryChunk, Match, Scope, dated, said_rows, seal
 
 Clock = Callable[[], datetime]
 """Returns the current time; injectable so tests control expiry."""
@@ -60,6 +63,7 @@ class _Data:
     history: dict[ThreadId, list[HistoryChunk]] = field(
         default_factory=dict[ThreadId, list[HistoryChunk]]
     )
+    said: dict[ThreadId, list[Heard]] = field(default_factory=dict[ThreadId, list[Heard]])
     leases: dict[str, tuple[str, datetime]] = field(default_factory=dict[str, tuple[str, datetime]])
     cursors: dict[str, int] = field(default_factory=dict[str, int])
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -73,6 +77,7 @@ class _Transaction:
         self._clock = clock
         self._results: list[CommitResult] = []
         self._envelopes: list[Envelope] = []
+        self._said: list[Heard] = []
         self._history: list[tuple[ThreadId, bytes]] = []
         self._cursors: dict[str, int] = {}
 
@@ -108,6 +113,9 @@ class _Transaction:
         )
         self._results.append(result)
         self._envelopes.extend(envelopes)
+        self._said.extend(
+            Heard(envelope, said.kind, said.text) for envelope, said in said_rows(result, envelopes)
+        )
         return envelopes
 
     async def append_history(self, thread_id: ThreadId, messages: bytes) -> None:
@@ -124,6 +132,9 @@ class _Transaction:
         for result in self._results:
             _apply(self._data, result)
         self._data.log.extend(self._envelopes)
+        for heard in self._said:
+            assert heard.envelope.thread_id is not None, "what is said is said in a thread"
+            self._data.said.setdefault(heard.envelope.thread_id, []).append(heard)
         head = len(self._data.log)
         for thread_id, messages in self._history:
             chunk = HistoryChunk(seq=head, messages=messages)
@@ -355,3 +366,63 @@ class InMemoryStorage:
         """Save how far a named consumer of the log has got; a cursor only moves forward."""
         cursors = self._data(scope).cursors
         cursors[name] = max(cursors.get(name, 0), seq)
+
+    async def search(
+        self,
+        scope: Scope,
+        thread_id: ThreadId,
+        search: Search,
+        *,
+        limit: int,
+        after: tuple[float, int] | None = None,
+    ) -> list[Match]:
+        """Find what was said in a thread by words, best match first, the newer first among equals.
+
+        A text scores by the share of its words that match, so a short one that is all about the
+        word beats a long one that has it once.
+        """
+        found = [
+            Match(heard, _score(heard.text, search))
+            for heard in self._data(scope).said.get(thread_id, [])
+            if _matches(heard.text, search)
+        ]
+        found.sort(key=lambda match: (-match.score, -match.heard.envelope.seq))
+        if after is not None:
+            at = after
+            found = [m for m in found if (-m.score, -m.heard.envelope.seq) > (-at[0], -at[1])]
+        return found[:limit]
+
+    async def said(
+        self,
+        scope: Scope,
+        thread_id: ThreadId,
+        *,
+        after_seq: int = 0,
+        before_seq: int | None = None,
+        limit: int,
+        last: bool = False,
+    ) -> list[Heard]:
+        """Return what was said in a thread in the window ``after_seq < seq < before_seq``."""
+        window = [
+            heard
+            for heard in self._data(scope).said.get(thread_id, [])
+            if after_seq < heard.envelope.seq
+            and (before_seq is None or heard.envelope.seq < before_seq)
+        ]
+        return window[max(len(window) - limit, 0) :] if last else window[:limit]
+
+
+def _matches(text: str, search: Search) -> bool:
+    """Whether a text has every word of the search, the last as a beginning; or the typed text."""
+    if search.as_typed:
+        return search.typed.lower() in text.lower()
+    if not search.words:
+        return False
+    found = words_of(text)
+    *whole, beginning = search.words
+    return all(word in found for word in whole) and any(w.startswith(beginning) for w in found)
+
+
+def _score(text: str, search: Search) -> float:
+    """How much of a text its matches are: 0 for what the text as typed finds."""
+    return 0.0 if search.as_typed else score_of(text, search.words)

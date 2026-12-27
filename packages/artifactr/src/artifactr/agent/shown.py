@@ -38,6 +38,7 @@ from pydantic_ai import (
 )
 
 from artifactr.core import (
+    SEARCH_TOOLS,
     Artifact,
     ArtifactId,
     CompactionId,
@@ -106,7 +107,10 @@ def shown(messages: Iterable[ModelMessage]) -> Shown:
 
 
 def without(
-    messages: list[ModelMessage], hidden: Collection[str], *, run_id: str | None = None
+    messages: list[ModelMessage],
+    hidden: Collection[str],
+    *,
+    run_id: str | None = None,
 ) -> list[ModelMessage]:
     """The messages without what names something hidden from whom the turn acts for.
 
@@ -126,11 +130,13 @@ def without(
         messages: The messages a request would send.
         hidden: The ids of what is hidden: artifacts, and proposals about them.
         run_id: The run the request is of, by pydantic-ai's id. Its own calls stay, and what they
-            returned: they were carried out as whom the turn acts for.
+            returned: they were carried out as whom the turn acts for. A run that paused and goes
+            on has a new id, so its earlier segments are a turn's before it.
             Every message of it has the id until pydantic-ai merges neighbours to send them,
             which it does after its hooks.
     """
-    dropped, emptied = _withheld(messages, hidden, run_id)
+    runs: frozenset[str] = frozenset[str]() if run_id is None else frozenset({run_id})
+    dropped, emptied = _withheld(messages, hidden, runs)
     if not dropped and not emptied:
         return messages
     first = min(dropped | emptied)[0]
@@ -140,7 +146,7 @@ def without(
             told = [part for j, part in enumerate(message.parts) if (i, j) not in dropped]
             if told:
                 kept.append(replace(message, parts=told))
-        elif _own(message, run_id):
+        elif _own(message, runs):
             kept.append(message)
         else:
             said = [
@@ -158,23 +164,34 @@ type _Place = tuple[int, int]
 
 
 def _withheld(
-    messages: Sequence[ModelMessage], hidden: Collection[str], run_id: str | None
+    messages: Sequence[ModelMessage],
+    hidden: Collection[str],
+    runs: frozenset[str],
+    *,
+    lookups: bool = True,
 ) -> tuple[set[_Place], set[_Place]]:
     """The parts to leave out, and the calls to leave without their arguments.
 
     A call an earlier run paused on, and this one was given the answer to, must stay for the
     answer to be one: only its arguments go.
+
+    A lookup of the chat is left out for anyone with something hidden, whatever it says, and is
+    tied to no artifact: ``lookups=False`` leaves them out of what is looked at (ADR-0121).
     """
     dropped: set[_Place] = set()
     emptied: set[_Place] = set()
     calls: dict[str, tuple[_Place, bool]] = {}  # by the call's id: an earlier run's, and if named
     for i, message in enumerate(messages if hidden else ()):
-        own = _own(message, run_id)
+        own = _own(message, runs)
         for j, part in enumerate(message.parts):
+            if not lookups and getattr(part, "tool_name", None) in SEARCH_TOOLS:
+                continue
             if isinstance(part, ToolCallPart):
                 calls.pop(part.tool_call_id, None)  # a local server may use an id again
                 if not own:
-                    named = names(part.args_as_dict(), hidden)
+                    # What a lookup of the chat found may be of what is hidden, whatever its
+                    # text says: an earlier run's lookups go (artifactr ADR-0121).
+                    named = part.tool_name in SEARCH_TOOLS or names(part.args_as_dict(), hidden)
                     calls[part.tool_call_id] = ((i, j), named)
                     if named:
                         dropped.add((i, j))
@@ -202,7 +219,9 @@ def ties(
 ) -> dict[tuple[int, int], set[ArtifactId]]:
     """The artifacts each part shows: those it is left out for when they are hidden.
 
-    It is :func:`without`'s own rule, asked of one artifact at a time, so the two can't differ.
+    It is :func:`without`'s own rule, asked of one artifact at a time, so the two can't differ,
+    except that a lookup of the chat is tied to none: what a line rests on one of is marked
+    ``looked_up``, and counts as tied to anything hidden from its reader (ADR-0121).
 
     Args:
         messages: The messages.
@@ -214,13 +233,13 @@ def ties(
     """
     found: dict[_Place, set[ArtifactId]] = {}
     for artifact, ids in known.items():
-        for place in _withheld(messages, ids, None)[0]:
+        for place in _withheld(messages, ids, frozenset(), lookups=False)[0]:
             found.setdefault(place, set()).add(artifact)
     return found
 
 
-def _own(message: ModelMessage, run_id: str | None) -> bool:
-    return run_id is not None and message.run_id == run_id
+def _own(message: ModelMessage, runs: frozenset[str]) -> bool:
+    return message.run_id in runs
 
 
 def _tells(part: UserPromptPart, hidden: Collection[str], *, own: bool) -> bool:

@@ -21,7 +21,7 @@ The root [AGENTS.md](../AGENTS.md) applies; this adds what is specific to the do
 - A blank line before every list; nested items indented by the parent's text (two spaces after `-`, three after `1.`). `scripts/check_site.py` fails on a list that rendered as text.
 - API reference pages use mkdocstrings directives (`::: artifactr.files.manifest`); don't copy docstrings into pages.
 - Include repository files with `pymdownx.snippets` (paths from the root) instead of copying them.
-- Relative links must resolve: the build is strict, and nightly runs lychee over every `*.md`. A site that refuses lychee goes in [.lycheeignore](../.lycheeignore), with a comment saying why.
+- Relative links must resolve: `tests/test_links.py` follows them, and nightly runs lychee over every link in every `*.md`. A site that refuses lychee goes in [.lycheeignore](../.lycheeignore), with a comment saying why.
 
 ## Commands
 

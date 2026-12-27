@@ -523,6 +523,21 @@ def owner_is_not_the_superuser(project: Project, keys: dict[str, str]) -> None:
             )
 
 
+def stops_at_once(project: Project) -> None:
+    """Without monitoring the application has no collector to send to, so it stops when it is told
+    to, in a few seconds and not by a kill after Docker's ten."""
+    ids = project.compose("ps", "-q", "app").stdout.split()
+    began = time.monotonic()
+    stopped = project.compose("stop", "app")
+    took = time.monotonic() - began
+    code = project.run("docker", "inspect", "--format", "{{.State.ExitCode}}", *ids).stdout.strip()
+    check(
+        "the application stops when told to: no kill, and within seven seconds",
+        stopped.returncode == 0 and code == "0" and took < 7,
+        f"exit code {code}, {took:.1f} s",
+    )
+
+
 def app_is_held(project: Project) -> None:
     """The limits the record says, as Docker has them on the running container."""
     ids = project.compose("ps", "-q", "app").stdout.split()
@@ -674,6 +689,7 @@ def application(project: Project) -> None:
             f"and the team's budget is {wanted or 'none'}",
             budget_of(project, keys) == (float(wanted) if wanted else None),
         )
+    stops_at_once(project)
     down = project.compose("down")
     check("down", down.returncode == 0, down.stderr[-800:])
     if project.up("core, started again"):
@@ -695,7 +711,21 @@ def add_part(project: Project, part: str) -> None:
         running = project.containers()
         project.up(f"add {part}, again")
         again = project.containers()
-        check(f"{part}: up a second time changes nothing that runs", running == again)
+        changed = sorted(
+            name for name in {*running, *again} if running.get(name) != again.get(name)
+        )
+        why = [
+            project.run(
+                "docker",
+                "inspect",
+                "--format",
+                "{{.Name}} restarts={{.RestartCount}} oom={{.State.OOMKilled}} "
+                "exit={{.State.ExitCode}}",
+                *project.compose("ps", "-aq", name).stdout.split(),
+            ).stdout.strip()
+            for name in changed
+        ]
+        check(f"{part}: up a second time changes nothing that runs", not changed, str(why))
 
 
 def stop_part(project: Project, part: str) -> None:

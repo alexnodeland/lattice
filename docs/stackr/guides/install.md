@@ -134,11 +134,13 @@ docker compose exec -T postgres psql --username postgres --dbname postgres < lat
 docker compose up --detach --wait
 ```
 
+PostgreSQL prints two errors while it loads the dump, `current user cannot be dropped` and `role "postgres" already exists`: they are the dump meeting the account that is loading it, and the rest of it loads. Sign in to see that your accounts are there.
+
 The parts keep their own data in volumes (monitoring's graphs, Vikunja's boards, ...): back those up as you do any Docker volume if you want them.
 
 ## Two installs on one machine, or a fresh start in a new folder
 
-Compose names the volumes and containers of a folder's project `lattice`, whatever the folder is called, so a second folder would share the first one's database, and a new folder made while the old one's volumes are still there would find a database that holds the old passwords and fail to sign in to it. Give each install a name of its own and its own ports in `.env`, **before the first `up`**:
+Compose names the volumes and containers of a folder's project `lattice`, whatever the folder is called, so a second folder would share the first one's database, and a new folder made while the old one's volumes are still there would find a database that holds the old passwords: `docker compose up` stops at `db-init`, which says `password authentication failed for user "postgres"`. Give each install a name of its own and its own ports in `.env`, **before the first `up`**:
 
 ```env
 COMPOSE_PROJECT_NAME=lattice-work

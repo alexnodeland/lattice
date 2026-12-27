@@ -21,8 +21,8 @@ const at = (seq: number, event: unknown, actor: unknown = ALICE) => ({
   ...{ type: "event", seq, id: `evt_${seq}`, ts: "2026-10-27T09:00:00Z", workspace_id: "notes" },
   ...{ actor, event },
 });
-const log = (title: string) => [
-  at(1, { type: "thread_created", thread_id: "thr_1", title }),
+const log = (title: string, standIn = false) => [
+  at(1, { type: "thread_created", thread_id: "thr_1", title, stand_in: standIn }),
   at(2, { type: "message_posted", thread_id: "thr_1", message_id: "m1", content: "Hello" }),
   at(3, { type: "thread_created", thread_id: "thr_2", title: "Tax papers" }),
 ];
@@ -40,6 +40,7 @@ type Command = Parameters<Answer>[0] & Readonly<Record<string, unknown>>;
 async function chat(
   title = "Quick question",
   answer: (command: Command) => ReturnType<Answer> = () => null,
+  standIn = false,
 ) {
   await page.viewport(1280, 800);
   const sent: Command[] = [];
@@ -50,7 +51,7 @@ async function chat(
       sent.push(command);
       return answer(command);
     },
-    { artifactrLog: log(title) },
+    { artifactrLog: log(title, standIn) },
   );
   const { screen } = opened;
   await expect
@@ -172,6 +173,55 @@ test("a name it has already is nothing to send, and the dialog closes", async ()
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect.element(dialog).not.toBeInTheDocument();
   expect(renames(sent)).toEqual([]);
+});
+
+test("a name that only stands in, saved as it is, is sent: it is the person's choice, which the application's own naming must not replace", async () => {
+  const { sent, dialog, rename, panel, screen } = await chat(
+    "how do I convert a csv",
+    () => null,
+    true,
+  );
+  await rename();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(renames(sent)).toEqual([
+    { type: "rename_thread", thread_id: "thr_1", title: "how do I convert a csv" },
+  ]);
+  // The log says so, and the same name saved again is nothing to send.
+  deliver(
+    at(4, {
+      type: "thread_renamed",
+      thread_id: "thr_1",
+      title: "how do I convert a csv",
+      previous: "how do I convert a csv",
+    }),
+  );
+  await expect.element(panel.getByRole("link", { name: "how do I convert a csv" })).toBeVisible();
+  await screen.getByRole("heading", { level: 1 }).getByRole("button").click();
+  await screen.getByRole("menuitem", { name: "Rename…" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(renames(sent)).toHaveLength(1);
+});
+
+test("a name the application gave arrives from the log, replacing the first line", async () => {
+  const { screen, panel } = await chat("how do I convert a csv", () => null, true);
+  deliver(
+    at(
+      4,
+      {
+        type: "thread_renamed",
+        thread_id: "thr_1",
+        title: "Convert CSV to JSON",
+        previous: "how do I convert a csv",
+      },
+      { kind: "system", name: "runner" },
+    ),
+  );
+  await expect
+    .element(screen.getByRole("heading", { level: 1, name: "Convert CSV to JSON", exact: true }))
+    .toBeVisible();
+  await expect.element(panel.getByRole("link", { name: "Convert CSV to JSON" })).toBeVisible();
 });
 
 test("no name at all can't be saved", async () => {

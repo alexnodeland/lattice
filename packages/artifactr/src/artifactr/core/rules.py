@@ -625,8 +625,19 @@ def _create_thread(command: CreateThread, state: State, actor: Actor) -> CommitR
     started_by = actor if isinstance(actor, UserActor) else None
     return CommitResult(
         outcome=Recorded(),
-        events=(ThreadCreated(thread_id=command.thread_id, title=command.title),),
-        threads=(Thread(id=command.thread_id, title=command.title, started_by=started_by),),
+        events=(
+            ThreadCreated(
+                thread_id=command.thread_id, title=command.title, stand_in=command.stand_in
+            ),
+        ),
+        threads=(
+            Thread(
+                id=command.thread_id,
+                title=command.title,
+                stand_in=command.stand_in,
+                started_by=started_by,
+            ),
+        ),
     )
 
 
@@ -677,12 +688,15 @@ def _set_thread_mode(command: SetThreadMode, state: State) -> CommitResult:
 
 def _rename_thread(command: RenameThread, state: State) -> CommitResult:
     thread = _thread(state, command.thread_id)
-    if command.title == thread.title:
+    if command.only_if_standing_in and not thread.standing_in:
+        return CommitResult(outcome=Recorded())  # someone named it first (ADR-0123)
+    if command.title == thread.title and not thread.standing_in:
         return CommitResult(outcome=Recorded())
+    # A name chosen ends the standing in, the same words as the stand-in's included.
     return CommitResult(
         outcome=Recorded(),
         events=(ThreadRenamed(thread_id=thread.id, title=command.title, previous=thread.title),),
-        threads=(thread.model_copy(update={"title": command.title}),),
+        threads=(thread.model_copy(update={"title": command.title, "stand_in": False}),),
     )
 
 

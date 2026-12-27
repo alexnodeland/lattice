@@ -52,6 +52,7 @@ const run = (change: Partial<Artifactr.Run>): Artifactr.Run => ({
 const thread = (...messages: Artifactr.Message[]): Artifactr.Thread => ({
   id: "thr_1",
   title: "",
+  standIn: false,
   mode: "edit",
   focus: [],
   messages,

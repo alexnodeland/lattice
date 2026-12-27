@@ -47,7 +47,7 @@ const rowOf = (page: Page, name: string) =>
 
 Then("{int} applies to {string}, set here", async ({ page }, value: number, name: string) => {
   await expect(rowOf(page, name).getByText(`Applies: ${value}.`)).toBeVisible();
-  await expect(page.getByText(new RegExp(`^Set here to ${value} by `))).toBeVisible();
+  await expect(rowOf(page, name).getByText(new RegExp(`^Set here to ${value} by `))).toBeVisible();
   await expect(page.getByRole("textbox", { name })).toHaveValue(`${value}`);
 });
 
@@ -95,9 +95,13 @@ Then("{string} is checked in {string}", async ({ page }, tool: string, setting: 
 /** A switch's row: it is told in words, "On" and "Off", never by a colour alone. */
 const switchOf = (page: Page, name: string) => page.getByRole("radiogroup", { name });
 
+/** The row of a switch, which says what applies to it, as other switches' rows say of theirs. */
+const switchRowOf = (page: Page, name: string) =>
+  page.getByRole("listitem").filter({ has: switchOf(page, name) });
+
 Then("{string} is on, in words", async ({ page }, name: string) => {
   await expect(switchOf(page, name).getByRole("radio", { name: "On" })).toBeChecked();
-  await expect(page.getByText("Applies: on.")).toBeVisible();
+  await expect(switchRowOf(page, name).getByText("Applies: on.")).toBeVisible();
 });
 
 When(
@@ -111,6 +115,6 @@ When(
 
 Then("{string} is off, in words, set here", async ({ page }, name: string) => {
   await expect(switchOf(page, name).getByRole("radio", { name: "Off" })).toBeChecked();
-  await expect(page.getByText("Applies: off.")).toBeVisible();
-  await expect(page.getByText(/^Set here to off by /)).toBeVisible();
+  await expect(switchRowOf(page, name).getByText("Applies: off.")).toBeVisible();
+  await expect(switchRowOf(page, name).getByText(/^Set here to off by /)).toBeVisible();
 });

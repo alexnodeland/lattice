@@ -1,9 +1,10 @@
 """One WebSocket connection speaking the workspace protocol."""
 
 import asyncio
+import json
 import logging
 from collections.abc import Awaitable, Callable, Collection, Coroutine
-from typing import Any
+from typing import Any, cast
 
 from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 from opentelemetry.trace import SpanKind
@@ -30,6 +31,23 @@ from reflexr.telemetry.metrics import STREAM_CONNECTIONS, STREAM_DISCONNECTS
 from reflexr.workspace import Workspace, Workspaces
 
 logger = logging.getLogger("reflexr.fastapi")
+
+
+def command_id_of(raw: str) -> str | None:
+    """Read the id of the command in a frame that could not be understood, if it has one.
+
+    The client then knows which of its commands the server's error is of, and need not treat
+    every command it has sent as unsure.
+    """
+    try:
+        frame: object = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(frame, dict):
+        return None
+    found = cast("dict[str, object]", frame).get("command_id")
+    return found if isinstance(found, str) else None
+
 
 OpenWorkspace = Callable[[HTTPConnection, WorkspaceId], Awaitable[Workspace]]
 
@@ -177,7 +195,12 @@ class Stream:
                 frame = CommandFrame.model_validate_json(raw)
             except ValidationError as error:
                 first = error.errors(include_url=False)[0]
-                self._put(ErrorFrame(message=f"not a command frame: {first['msg']}"))
+                self._put(
+                    ErrorFrame(
+                        message=f"not a command frame: {first['msg']}",
+                        command_id=command_id_of(raw),
+                    )
+                )
                 continue
             self._spawn(self._handle(workspace, frame))
 
@@ -189,7 +212,12 @@ class Stream:
             self._put(result)
         except Exception:
             logger.exception("command %s failed", frame.command_id)
-            self._put(ErrorFrame(message=f"command {frame.command_id} failed on the server"))
+            self._put(
+                ErrorFrame(
+                    message=f"command {frame.command_id} failed on the server",
+                    command_id=frame.command_id,
+                )
+            )
 
     def _put(self, frame: BaseModel) -> None:
         try:

@@ -19,7 +19,7 @@ from pydantic_ai.models import Model
 from starlette.requests import HTTPConnection
 
 from artifactr import InMemoryStorage, Runner, Session, SystemActor, UserActor, Workspaces
-from artifactr.agent import Liveness{% if use_relayr %}, TurnContext{% endif %}
+from artifactr.agent import Liveness, Naming{% if use_relayr %}, TurnContext{% endif %}
 from artifactr.core import Actor, {% if use_ui and use_diagrams %}Command, {% endif %}ExternalAgentActor, {% if access == 'grantr' %}Forbidden, {% endif %}TenantId
 from artifactr.fastapi import Unauthorized, artifactr_router
 {% if not use_relayr -%}
@@ -63,7 +63,13 @@ from {{ package_name }}.database import Database
 {%- if use_files %}
 from {{ package_name }}.files import Files
 {%- endif %}
-from {{ package_name }}.gateway import Guardrails, LayeredSettings, Models, TenantKeys
+from {{ package_name }}.gateway import (
+    Guardrails,
+    LayeredSettings,
+    Models,
+    TenantKeys,
+    naming_settings,
+)
 from {{ package_name }}.kinds import artifact_types, writes_defaults
 from {{ package_name }}.notes import Rating, {% if use_portal %}Thumbs, {% endif %}build_note_agent
 from {{ package_name }}.scores import Mirrors, {% if use_relayr %}OnOpen, {% endif %}opened, sync_configs
@@ -71,6 +77,10 @@ from {{ package_name }}.settings import GatewaySettings
 from {{ package_name }}.telemetry import TelemetryHandle
 
 PREFIX = "/artifactr"
+
+NAMING_TAG = "naming"
+"""The tag the gateway sees on each request that names a chat, apart from the turns' (artifactr
+ADR-0123): its tokens are its own in the gateway's spend and logs."""
 
 LOGGER = logging.getLogger(__name__)
 {%- if use_ui and use_diagrams %}
@@ -129,7 +139,8 @@ class Collaboration:
             ADR-0113). Without it, the operator's, everywhere.
         direct: The operator's ``AGENT_WRITES_DIRECT``, which applies everywhere without
             ``allowed``; each type's own policy if None.
-        gateway: The gateway's settings: tenant keys and guardrails.
+        gateway: The gateway's settings: tenant keys and guardrails, and the model that names a new
+            chat (artifactr ADR-0123).
         database: The database; without one, workspaces live in memory.
         telemetry: OpenTelemetry, and Langfuse when it has a client.
 {%- if use_relayr %}
@@ -255,6 +266,25 @@ class Collaboration:
 {%- endif %}
         # Innermost, whatever its place here: every tool the agent runs goes through it.
         capabilities.append(controls.notes(self.workspaces, types))
+        # Naming a new chat is a request of its own, beside the turn: the same tenant key and
+        # guardrails as a turn's, tagged apart, and none of the agent's tools or instructions.
+        naming = None
+        if gateway.naming_model is not None:
+            asks: list[AbstractCapability[Session[None]]] = [
+                LiteLLMGateway(
+                    tenant_key=TenantKeys(gateway.tenant_keys),
+                    guardrails=Guardrails(gateway.guardrails).for_workspace,
+                    tags=[name, NAMING_TAG],
+                )
+            ]
+            if telemetry is not None:
+                asks.append(telemetry.capability())
+            naming = Naming(
+                model=gateway.naming_model,
+                capabilities=asks,
+                after_answer=gateway.names_after_answer,
+                model_settings=naming_settings(gateway),
+            )
         self.agent = build_note_agent(
             model,
             capabilities=capabilities,
@@ -273,6 +303,7 @@ class Collaboration:
             agent_name=NOTES,
             approvals=controls.store,
             model_for=models,
+            naming=naming,
             turn_context={% if use_relayr %}turn_context{% else %}langfuse_turn if langfuse else None{% endif %},
             tracer_provider=tracer_provider,
             meter_provider=meter_provider,

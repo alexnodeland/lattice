@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { type ArtifactrStream, artifactr, type Workspace } from "./artifactr";
 import type * as v1 from "./generated/artifactr.v1";
+import { reflexr } from "./reflexr";
 import { COMMAND_BYTES, largestSent, Stream, type StreamOptions } from "./stream";
 import { ScriptedServer } from "./test/server";
 import { until } from "./test/until";
@@ -264,6 +265,80 @@ test("an error frame is shown, and the store stays live", async () => {
   server.send({ type: "error", message: "not a command frame" });
   const snapshot = await until(stream, (s) => s.error !== null);
   expect(snapshot).toMatchObject({ error: "not a command frame", status: "live" });
+});
+
+const CREATE = { type: "create_thread", thread_id: "thr_9", title: "Retro" } as const;
+const STOP = { type: "stop_run", run_id: "run_1" } as const;
+
+test("an error that names no command leaves the one in flight unsure, not refused, and the same one sent again is answered", async () => {
+  open();
+  await until(stream, (s) => s.status === "live");
+  server.answer("error");
+  const refusals: string[] = [];
+  stream.onRefused((result) => refusals.push(result.command_id));
+  const settled = await stream.send(CREATE, "c_9");
+  expect(settled).toEqual({ outcome: "closed", unsure: expect.stringMatching(/Extra inputs/) });
+  expect(refusals).toEqual([]);
+  expect(stream.snapshot().error).toMatch(/Extra inputs are not permitted/);
+  // The store goes on, and the same command, under the same id, is answered.
+  expect((await stream.send(CREATE, "c_9")).outcome).toBe("done");
+  expect(server.commands).toEqual(["c_9", "c_9"]);
+});
+
+test("an error that names no command leaves every command in flight unsure, and the result of one that was done finds no one waiting", async () => {
+  open();
+  await until(stream, (s) => s.status === "live");
+  server.answer("error", "silent");
+  const first = stream.send(CREATE, "c_1");
+  const second = stream.send(STOP, "c_2");
+  expect(await first).toMatchObject({ outcome: "closed", unsure: expect.any(String) });
+  expect(await second).toMatchObject({ outcome: "closed", unsure: expect.any(String) });
+  // The server did carry the second out, and says so late: nothing waits, and nothing breaks.
+  server.send({ type: "command_result", command_id: "c_2", ok: true, outcome: null });
+  expect((await stream.send(STOP, "c_3")).outcome).toBe("done");
+});
+
+test("an error that names a command settles that one alone, and the other is answered", async () => {
+  open();
+  await until(stream, (s) => s.status === "live");
+  server.answer("error-named");
+  const first = stream.send(CREATE, "c_1");
+  const second = stream.send(STOP, "c_2");
+  expect(await first).toMatchObject({ outcome: "closed", unsure: expect.any(String) });
+  expect((await second).outcome).toBe("done");
+});
+
+test("a command sent and unanswered across a reconnect, and an error after it, is sent again with its id and is answered once", async () => {
+  open();
+  await until(stream, (s) => s.status === "live");
+  server.answer("drop", "error");
+  const settled = await stream.send(CREATE, "c_5");
+  // Sent, dropped, sent again on the next connection, and then the error: unsure, never refused.
+  expect(settled).toMatchObject({ outcome: "closed", unsure: expect.any(String) });
+  expect(server.commands).toEqual(["c_5", "c_5"]);
+  expect((await stream.send(CREATE, "c_5")).outcome).toBe("done");
+});
+
+test("reflexr's store settles an error the same way", async () => {
+  const flow = new Stream(reflexr, { url: () => server.url });
+  flow.open();
+  try {
+    await until(flow, (s) => s.status === "live");
+    server.answer("error", "error-named");
+    const retry = { type: "retry_run", run_id: "run_1" } as const;
+    expect(await flow.send(retry, "c_1")).toMatchObject({
+      outcome: "closed",
+      unsure: expect.any(String),
+    });
+    // An error that names a command settles that one alone, as another is in flight.
+    const first = flow.send(retry, "c_2");
+    const second = flow.send(retry, "c_3");
+    expect(await first).toMatchObject({ outcome: "closed", unsure: expect.any(String) });
+    expect((await second).outcome).toBe("done");
+    expect((await flow.send(retry, "c_2")).outcome).toBe("done");
+  } finally {
+    flow.close();
+  }
 });
 
 test("a store the server refuses stops, and doesn't reconnect", async () => {

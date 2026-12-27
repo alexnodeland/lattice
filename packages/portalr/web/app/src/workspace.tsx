@@ -24,7 +24,14 @@ import {
   streamUrl,
   useEnabled,
 } from "@portalr/client";
-import { Alert, Button, failureLogged, IntegrationsContext, Reading } from "@portalr/ui";
+import {
+  Alert,
+  Button,
+  failureLogged,
+  forgetWords,
+  IntegrationsContext,
+  Reading,
+} from "@portalr/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
@@ -34,10 +41,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { PostingStore } from "./posting-store";
 
 interface Streams {
   readonly artifactr: ArtifactrStream;
   readonly reflexr: ReflexrStream;
+  /** The messages being posted to the workspace's chats, which outlive their pages. */
+  readonly posting: PostingStore;
 }
 
 const Current = createContext<Streams | null>(null);
@@ -66,6 +76,7 @@ export function WorkspaceStreams({
     return {
       artifactr: new Stream(artifactr, { url: url(surfaces.artifactr) }),
       reflexr: new Stream(reflexr, { url: url(surfaces.reflexr) }),
+      posting: new PostingStore((thread, words) => forgetWords(`${tenant}/`, thread, words)),
     };
   });
   const queryClient = useQueryClient();
@@ -90,12 +101,17 @@ export function WorkspaceStreams({
       }
     };
   }, [streams, queryClient, tenant, workspace]);
+  useEffect(() => streams.posting.attach(streams.artifactr), [streams]);
   useEffect(() => {
     const each = [streams.artifactr, streams.reflexr];
     for (const stream of each) {
       stream.open();
     }
     const unwatch = signed.watch((change) => {
+      if (change !== "refreshed") {
+        // First: closing the streams settles what waits, and nothing of it may outlive the session.
+        streams.posting.end();
+      }
       for (const stream of each) {
         change === "refreshed" ? stream.reconnect() : stream.close();
       }
@@ -141,6 +157,11 @@ function useStreams(): Streams {
 /** artifactr's stream, to send commands on. */
 export function useStream(): ArtifactrStream {
   return useStreams().artifactr;
+}
+
+/** The messages being posted to the workspace's chats. */
+export function usePostingStore(): PostingStore {
+  return useStreams().posting;
 }
 
 /** reflexr's stream, to send commands on. */

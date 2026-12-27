@@ -30,6 +30,7 @@ from artifactr.telemetry.attributes import (
     GEN_AI_TOKEN_TYPE,
     GEN_AI_TOOL_NAME,
     MESSAGE_KIND,
+    NAMING_OUTCOME,
     OUTCOME,
     PROPOSAL_ACTION,
     REJECTION,
@@ -172,6 +173,20 @@ TOKENS = _artifactr(
     "Model tokens that runs used, by type, as recorded when each run segment ends or pauses.",
     GEN_AI_TOKEN_TYPE,
 )
+CHAT_NAMES = _artifactr(
+    "artifactr.chat.names",
+    "counter",
+    "{job}",
+    "Jobs that name a new chat from what began it, by how each ended (ADR-0123).",
+    NAMING_OUTCOME,
+)
+NAMING_TOKENS = _artifactr(
+    "artifactr.naming.tokens",
+    "counter",
+    "{token}",
+    "Model tokens the jobs that name chats used, by type; never in a turn's or a chat's usage.",
+    GEN_AI_TOKEN_TYPE,
+)
 MESSAGES = _artifactr(
     "artifactr.messages",
     "counter",
@@ -231,6 +246,8 @@ METRICS: Mapping[str, Metric] = MappingProxyType(
             RUNS,
             TOOL_CALLS,
             TOKENS,
+            CHAT_NAMES,
+            NAMING_TOKENS,
             MESSAGES,
             ARTIFACT_CHANGES,
             PROPOSALS,

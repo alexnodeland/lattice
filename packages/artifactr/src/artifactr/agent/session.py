@@ -44,6 +44,10 @@ class Delivered:
     """The thread's claim the run holds, ``(thread_id, holder)``, when the Runner holds one: the
     run's start is recorded only while its holder has the thread."""
 
+    joined: bool = False
+    """Whether a message from the run's author joined the turn while it ran: the Runner then asks
+    the naming job to read the chat again once the turn has ended (ADR-0123)."""
+
     def at(self, seq: int) -> tuple[str, int] | None:
         """The cursor to save as taken through ``seq``, with a record, if there is one."""
         return None if self.cursor is None else (self.cursor, seq)

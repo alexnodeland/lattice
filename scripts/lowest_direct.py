@@ -36,10 +36,10 @@ PACKAGES = {
 stackr ships none."""
 EXPECTED: dict[str, tuple[str, str]] = {
     "artifactr": (
-        "it imports TURN_REQUESTS from lattice_core.settings, which lattice-core-ai has from the"
-        " release after 0.24.1, and passes context_fill(uncounted=...), which that release has too:"
-        " its floor rises to that one, once it is published",
-        "cannot import name 'TURN_REQUESTS' from 'lattice_core.settings'",
+        "it imports CHAT_NAME from lattice_core.settings, which lattice-core-ai does not have as of"
+        " 0.26.0 (TURN_REQUESTS and context_fill(uncounted=...) are in it): its floor rises to the"
+        " release after, once it is published",
+        "cannot import name 'CHAT_NAME' from 'lattice_core.settings'",
     ),
 }
 """The packages whose floors are known to be too low: why, and what the import says when it fails

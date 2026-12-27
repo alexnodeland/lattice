@@ -139,7 +139,16 @@ function Chat() {
   }, [snapshot.status, queryClient, checks.queryKey]);
   const { threads, runs, proposals, artifacts } = snapshot.state;
   const thread = threads[id];
-  const { posting, post } = usePosting(thread?.messages);
+  const { posting, post, known } = usePosting(id);
+  // The chat's page as the one a message was sent from: its composer is there to take its words
+  // back, and to say why, where it was refused.
+  const here = useRef<object | null>(null);
+  useEffect(() => {
+    here.current = {};
+    return () => {
+      here.current = null;
+    };
+  }, [id]);
   const wide = useSyncExternalStore(splitChanges, () => matchMedia(SPLIT).matches);
   const [paneOpen, setPaneOpen] = useStoredSetting(PANE);
   // The file someone put in the pane, and in which chat: another chat starts at its latest.
@@ -353,17 +362,22 @@ function Chat() {
   const send = async (content: string, messageId?: string) => {
     // Sending something is moving on from the search: its way back isn't offered any more.
     searching.dismiss();
+    const page = here.current;
     const sent = await post(
       content,
-      (message_id) =>
-        stream.send({
-          type: "post_message",
-          thread_id: id,
-          content,
-          message_id,
-          ...(model !== null && { model }),
-        }),
+      (message_id, commandId) =>
+        stream.send(
+          {
+            type: "post_message",
+            thread_id: id,
+            content,
+            message_id,
+            ...(model !== null && { model }),
+          },
+          commandId,
+        ),
       messageId,
+      () => page !== null && here.current === page,
     );
     if (sent.outcome === "refused") {
       // Refused, perhaps since they may no longer post or read it: ask grantr again.
@@ -604,6 +618,7 @@ function Chat() {
           allowed.has("artifactr:post_message")
             ? {
                 name: thread.title,
+                standIn: thread.standIn,
                 send: (title) => stream.send({ type: "rename_thread", thread_id: id, title }),
               }
             : undefined
@@ -841,6 +856,8 @@ function Chat() {
             <div className="contents" ref={composer}>
               <Composer
                 onSend={send}
+                known={known}
+                held={posting.filter((each) => !each.done).map((each) => each.content)}
                 onFiles={setDropped}
                 commands={chatCommands({
                   compacting,

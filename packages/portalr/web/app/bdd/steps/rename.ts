@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { account, goTo } from "./app";
 import { started, Then, When } from "./fixtures";
 import { password, signIn } from "./people";
+import { posted } from "./threads";
 
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Rename the chat" });
 
@@ -116,4 +117,33 @@ Then("the list of chats has its new name", async ({ page, scenario }) => {
   await expect(
     page.locator("[data-side-panel]").getByRole("link", { name: new RegExp(`^${name}\\b`) }),
   ).toBeVisible();
+});
+
+/** The name the scripted naming model gives a first message that says ``name me: <what>``. */
+const namedFor = (what: string) => `Named ${what}`;
+
+When("they start a chat by writing {string}", async ({ page, scenario }, text: string) => {
+  // Each run has a name of its own, as chats of earlier runs stay in the workspace.
+  const what = `${text} ${crypto.randomUUID().slice(0, 8)}`;
+  await page.getByRole("textbox", { name: "Message" }).fill(`name me: ${what}`);
+  await page.getByRole("button", { name: "Send" }).click();
+  // Home has a heading of its own: the chat's page is where the address says a thread is.
+  await page.waitForURL(/\/threads\//);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  scenario.thread = namedFor(what);
+});
+
+/** Its page and the panel's list say it, as the log delivers it: nobody reloaded either. */
+Then("the chat is named by itself", async ({ page, scenario }) => {
+  const name = started(scenario.thread);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  await expect(
+    page.getByRole("list", { name: "Chats" }).getByRole("link", { name: new RegExp(`^${name}`) }),
+  ).toBeVisible();
+});
+
+/** The name they chose, after the model has had its say: the answer has come, and the name is theirs. */
+Then("the chat keeps the name they gave it", async ({ page, scenario }) => {
+  await expect(posted(page, "Assistant")).toContainText("You said: name me");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(started(scenario.thread));
 });

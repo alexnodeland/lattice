@@ -77,7 +77,9 @@ export function ChatTop({
    * Give the chat another name, where the reader may write in it (artifactr's `rename_thread`),
    * and the name it has: `title` says "Untitled" where it has none, and the field mustn't.
    */
-  rename: { readonly name: string; readonly send: (title: string) => Sent } | undefined;
+  rename:
+    | { readonly name: string; readonly standIn: boolean; readonly send: (title: string) => Sent }
+    | undefined;
   /** Open the search of what was said in the chat, where the reader may read its history. */
   search: (() => void) | undefined;
 }) {
@@ -180,6 +182,7 @@ export function ChatTop({
           open={renaming}
           onOpenChange={setRenaming}
           name={rename.name}
+          standIn={rename.standIn}
           onRename={rename.send}
           finalFocus={menu}
         />

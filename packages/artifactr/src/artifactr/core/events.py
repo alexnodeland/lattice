@@ -57,6 +57,9 @@ class ThreadCreated(_Event):
     type: Literal["thread_created"] = "thread_created"
     thread_id: ThreadId
     title: str
+    stand_in: bool = False
+    """Whether the title only stands in until the chat is named (ADR-0123). A log written before
+    this holds no such thread."""
 
 
 class ThreadModeChanged(_Event):

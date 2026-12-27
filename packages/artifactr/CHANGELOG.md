@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.29.0...artifactr-v0.30.0) (2026-12-27)
+
+
+### Features
+
+* **artifactr:** a handle says whose private chats it reads, apart from who it acts as ([#1896](https://github.com/alexnodeland/lattice/issues/1896)) ([388e81b](https://github.com/alexnodeland/lattice/commit/388e81bf5f6953e0665b39b5407d87b5e5ec7f2c))
+
 ## [0.29.0](https://github.com/alexnodeland/lattice/compare/artifactr-v0.28.0...artifactr-v0.29.0) (2026-12-26)
 
 

@@ -276,7 +276,7 @@ wheels = [
 
 [[package]]
 name = "artifactr-ai"
-version = "0.29.0"
+version = "0.30.0"
 source = { editable = "packages/artifactr" }
 dependencies = [
     { name = "jsonpatch" },
@@ -5271,7 +5271,7 @@ wheels = [
 
 [[package]]
 name = "stackr"
-version = "0.17.0"
+version = "0.18.0"
 source = { virtual = "packages/stackr" }
 
 [package.dev-dependencies]

@@ -239,7 +239,7 @@ export function SearchHost({
           <parts.Button
             variant="secondary"
             size="sm"
-            className="as-afloat pointer-events-auto"
+            className="as-afloat pointer-events-auto min-w-11"
             aria-label="Stop offering the way back to the search"
             onClick={search.dismiss}
           >

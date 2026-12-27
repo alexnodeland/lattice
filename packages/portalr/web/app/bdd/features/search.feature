@@ -7,19 +7,20 @@ Feature: Searching a chat
     Given bob has signed in
     And they open the workspace "notes"
     When they start the chat "Found"
-    And they post "The invoice total is 4,200 euros"
-    Then the assistant says "You said: The invoice total is 4,200 euros"
+    And they post "😀 The invoice total is 4,200 euros"
+    Then the assistant says "You said: 😀 The invoice total is 4,200 euros"
     When they post "hello"
     Then the assistant says "You said: hello"
     When they post "hello again"
     Then the assistant says "You said: hello again"
     When they enter "/compact"
     And they search the chat for "invoice"
-    Then the search finds "The invoice total is 4,200 euros" said by "You"
-    When they go to "The invoice total is 4,200 euros" said by "You"
-    Then the chat shows "The invoice total is 4,200 euros" said by "You", marked
+    Then the search finds "😀 The invoice total is 4,200 euros" said by "You"
+    And the search marks "invoice" in "😀 The invoice total is 4,200 euros" said by "You"
+    When they go to "😀 The invoice total is 4,200 euros" said by "You"
+    Then the chat shows "😀 The invoice total is 4,200 euros" said by "You", marked
     When they go back to the search
-    Then the search has "invoice" and finds "The invoice total is 4,200 euros" said by "You"
+    Then the search has "invoice" and finds "😀 The invoice total is 4,200 euros" said by "You"
 
   Scenario: Finding that nothing was said, and that every word has to be there
     Given bob has signed in

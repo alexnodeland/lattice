@@ -33,6 +33,14 @@ Then("the search finds {string} said by {string}", async ({ page }, text: string
   await expect(found(page, text, by).locator("mark").first()).toBeVisible();
 });
 
+Then(
+  "the search marks {string} in {string} said by {string}",
+  async ({ page }, word: string, text: string, by: string) => {
+    // The server counts code points: after an emoji, the mark is still on the word.
+    await expect(found(page, text, by).locator("mark")).toHaveText(word);
+  },
+);
+
 Then("the search finds a result of a tool", async ({ page }) => {
   await expect(
     dialog(page)

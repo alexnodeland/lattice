@@ -221,6 +221,32 @@ def test_a_high_flaw_fails_and_a_lesser_one_is_counted() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("tag", "fixed", "expected"),
+    [
+        ("3.12-slim", "3.10.15, 3.11.10, 3.12.6", True),
+        ("3", "3.12.6", True),
+        ("3.12.16-slim-trixie", "3.12.6, 3.12.17", False),
+        ("3.15.0-slim", "3.15.1", False),
+        ("17.11-alpine", "17.12.0", False),
+        ("3.1-slim", "3.12.6", False),
+        ("3.12-slim", "?", False),
+    ],
+)
+def test_a_tag_names_a_line_where_a_fix_is_a_longer_version_of_it(
+    tag: str, fixed: str, expected: bool
+) -> None:
+    flaw = images.Flaw("BIT-1", (), "high", "bad", fixed, certain=True)
+    assert images.names_a_line(tag, [flaw]) is expected
+    assert not images.names_a_line(tag, [])
+
+
+def test_a_tag_that_names_a_line_fails_by_itself_and_not_by_the_lines_old_flaws() -> None:
+    lines, passes = report(published(advisory(1, ("< 1.2.0.4", "1.2.0.4"))))
+    assert not passes
+    assert lines == ["FAIL app:1.2.0: its tag names a line of versions: name the one it is"]
+
+
 def test_an_image_without_a_grave_flaw_passes() -> None:
     lines, passes = report(published(advisory(1, ("< 2", "2"), severity="low")))
     assert (lines, passes) == (["ok   app:1.2.0: 0 high or critical, 1 less severe"], True)

@@ -245,7 +245,7 @@ class Project:
         self.stats: dict[str, dict[str, list[float]]] = {}
         self.first_password = ""
         self.watcher: subprocess.Popen[str] | None = None
-        self.events = folder.parent / f"{folder.name}-events.json"
+        self.events = folder / ".events.json"
 
     @property
     def env(self) -> dict[str, str]:
@@ -889,7 +889,7 @@ def application(project: Project) -> None:
 def backup_and_second_install(project: Project, first: str) -> None:
     """The guide's backup, a second install beside the first, and the backup restored into it."""
     began = time.monotonic()
-    saved = project.folder.parent / "lattice-backup.sql"
+    saved = project.folder / "lattice-backup.sql"
     dumped = project.run(
         "sh",
         "-c",
@@ -905,7 +905,7 @@ def backup_and_second_install(project: Project, first: str) -> None:
         dumped.stderr[-300:],
     )
     running = project.containers()
-    second = Project(project.folder.parent / "second", project.image, as_a_person=True)
+    second = Project(project.folder / "second", project.image, as_a_person=True)
     second.folder.mkdir()
     second.prepare()
     second.watch()

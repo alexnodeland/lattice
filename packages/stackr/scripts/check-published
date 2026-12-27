@@ -366,7 +366,8 @@ class Project:
         compose = yaml.safe_load((self.folder / "compose.yaml").read_text())
         text = (self.folder / "compose.yaml").read_text()
         for name in dict.fromkeys(re.findall(r"\$\{([A-Z_]*PORT):-\d+\}", text)):
-            self.ports[name] = free_port()
+            if name != "AUTH_SMTP_PORT":  # the mail server's port, which GoTrue dials: not ours
+                self.ports[name] = free_port()
         if self.as_a_person:
             self.write_ports()
             self.name = read_env(self.folder / ".env")["COMPOSE_PROJECT_NAME"]
@@ -462,6 +463,7 @@ class Project:
 
     def teardown(self) -> None:
         """Remove this project's containers, networks and volumes, by its name alone."""
+        self.run("docker", "rm", "--force", f"{self.name}-mail")  # the mail catcher, if it was made
         result = self.compose("--profile", "*", "down", "--volumes", "--remove-orphans")
         left = self.run(
             "docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={self.name}"
@@ -888,6 +890,94 @@ def application(project: Project) -> None:
         check("and so is the first administrator", token != "")
 
 
+MAIL_CATCHER = (
+    "axllent/mailpit:v1.24.1"
+    "@sha256:4873e5a441ed368f1e98a832f61257a033859f5e829542cd03fb772d2282ea4e"
+)
+"""A mail server that keeps what it is sent and shows it over HTTP."""
+
+
+def put_env(project: Project, values: dict[str, str]) -> None:
+    """Set each of these in the project's `.env`, as a person edits it: the line is changed where
+    it is, and added where there is none."""
+    path = project.folder / ".env"
+    lines = path.read_text().splitlines()
+    for name, value in values.items():
+        line = f"{name}={value}"
+        if any(each.startswith(f"{name}=") for each in lines):
+            lines = [line if each.startswith(f"{name}=") else each for each in lines]
+        else:
+            lines.append(line)
+    path.write_text("\n".join(lines) + "\n")
+
+
+def invitation(project: Project, token: str) -> None:
+    """The guide's invitation, for real: the portal asks GoTrue to invite someone, and GoTrue
+    sends the email to a mail server of the guide's kind (`AUTH_SMTP_*`), here a mail catcher on
+    the install's own network, which is asked what it was sent."""
+    network = project.run(
+        "docker",
+        "inspect",
+        "--format",
+        "{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}",
+        project.compose("ps", "--quiet", "gotrue").stdout.strip(),
+    ).stdout.split()
+    port = free_port()
+    caught = project.run(
+        "docker",
+        "run",
+        "--detach",
+        "--name",
+        f"{project.name}-mail",
+        "--network",
+        network[0] if network else "none",
+        "--network-alias",
+        "mail",
+        "--memory",
+        "128m",
+        "--publish",
+        f"127.0.0.1:{port}:8025",
+        MAIL_CATCHER,
+    )
+    if not check(
+        "a mail server is started beside the install", caught.returncode == 0, caught.stderr
+    ):
+        return
+    put_env(
+        project,
+        {
+            "AUTH_SMTP_HOST": "mail",
+            "AUTH_SMTP_PORT": "1025",
+            "AUTH_SMTP_USER": "",
+            "AUTH_SMTP_PASSWORD": "",
+            "AUTH_SMTP_SENDER": "lattice@example.com",
+        },
+    )
+    if not project.up("GoTrue with the mail server in .env"):
+        return
+    address = "carol@example.com"
+    status, answer = call(
+        project.ports["APP_PORT"], "/portalr/v1/invites", token=token, body={"email": address}
+    )
+    check(
+        "the portal's invitation is made, by GoTrue at its own address",
+        status == 201 and isinstance(answer, dict) and answer.get("tenant") == "home",
+        f"{status} {str(answer)[:300]}",
+    )
+
+    def mailed() -> bool:
+        reply = urllib.request.urlopen(f"http://127.0.0.1:{port}/api/v1/messages", timeout=5)
+        with reply:
+            data = json.loads(reply.read())
+        return any(each["Address"] == address for mail in data["messages"] for each in mail["To"])
+
+    eventually("and the email is sent, to the person invited", mailed, seconds=60)
+    again, _ = call(
+        project.ports["APP_PORT"], "/portalr/v1/invites", token=token, body={"email": address}
+    )
+    check("inviting them again succeeds and changes nothing", again == 201, f"{again}")
+
+
 def backup_and_second_install(project: Project, first: str) -> None:
     """The guide's backup, a second install beside the first, and the backup restored into it."""
     began = time.monotonic()
@@ -1039,6 +1129,7 @@ def scenario(
         project.answers("core")
         check("db-init finished", project.exited_zero("db-init"))
         application(project)
+        invitation(project, sign_in(project, project.first_password))
         backup_and_second_install(project, project.first_password)
         if lattice_only:
             nobody_was_killed(project)

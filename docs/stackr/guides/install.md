@@ -64,7 +64,21 @@ docker compose run --rm admin remove-person friend@example.com
 
 That ends their access to the tenant and every role they held in it; their account stays. Then run `docker compose restart app`, which closes any page they still have open.
 
-The portal's own invitation, which emails a link, does not work in this install yet: it needs an outgoing mail server for the sign-in service (`AUTH_SMTP_HOST`, `AUTH_SMTP_PORT`, `AUTH_SMTP_USER`, `AUTH_SMTP_PASSWORD` and `AUTH_SMTP_SENDER` in `.env`), and the portal asks for it at an address that the sign-in service alone doesn't serve. Use `add-person` until then.
+## Invite a person by email
+
+The portal's invitation emails a link, and for that the sign-in service needs an outgoing mail server of yours: lattice doesn't run one. Put its address in `.env`, then run `docker compose up --detach` so the sign-in service starts again with it:
+
+```bash
+AUTH_SMTP_HOST=smtp.example.com
+AUTH_SMTP_PORT=587
+AUTH_SMTP_USER=lattice
+AUTH_SMTP_PASSWORD=a-password
+AUTH_SMTP_SENDER=lattice@example.com
+```
+
+Without `AUTH_SMTP_HOST` the invitation is refused and no one is made. The portal asks the sign-in service at its own address (`PORTAL_AUTH_URL`, with `PORTAL_AUTH_PREFIX` for what comes before its paths): `setup` writes both for this install, and the prefix is `/`, as GoTrue alone serves its paths at its root, where Supabase's gateway puts them under `/auth/v1`. An invitation to someone who has an account sends nothing and adds them to the tenant. `add-person` needs no mail server, and is what to use until you have one.
+
+CI tries it: `scripts/check-published` starts a mail catcher beside the install, sets `AUTH_SMTP_*` as above, invites someone through the portal's route, and reads the email from the catcher.
 
 ## Add and remove parts
 

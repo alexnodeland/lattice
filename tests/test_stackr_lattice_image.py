@@ -474,3 +474,62 @@ def test_the_smoke_test_makes_no_tenant_for_an_id_no_one_has() -> None:
     smoke = (ROOT / "packages/stackr/scripts/smoke").read_text()
     assert "someone-else" not in smoke
     assert "-other@stackr.local" in smoke
+
+
+def _copies_with_a_symbolic_mode() -> list[tuple[Path, str, list[str]]]:
+    """Each `COPY --chmod=…X` of every stackr image: its Dockerfile, its line, its sources."""
+    found: list[tuple[Path, str, list[str]]] = []
+    for dockerfile in sorted((ROOT / "packages/stackr/deploy").glob("*/Dockerfile")):
+        for line in dockerfile.read_text().splitlines():
+            if line.startswith("COPY ") and re.search(r"--chmod=\S*X", line):
+                words = [word for word in line.split()[1:] if not word.startswith("--")]
+                found.append((dockerfile, line, words[:-1]))
+    return found
+
+
+def test_a_folder_is_never_copied_with_a_symbolic_mode_for_the_builder_to_read() -> None:
+    """BuildKit v0.20.2 drops the capital X of `a=rX`, so a folder copied with it can't be entered
+    by the user the image runs as. A file has no x to lose, so a file may stay; a folder gets its
+    modes from a `chmod` in a stage, as lattice's own image does."""
+    copies = _copies_with_a_symbolic_mode()
+    assert copies, "the files that remain: if none does, this test has nothing left to say"
+    for dockerfile, line, sources in copies:
+        for source in sources:
+            assert not (ROOT / source).is_dir(), f"{dockerfile.parent.name}: {line}"
+
+
+def test_grafanas_folders_get_their_modes_from_a_stage_and_are_read_by_the_build() -> None:
+    lines = (ROOT / "packages/stackr/deploy/grafana/Dockerfile").read_text().splitlines()
+    assert any(line.startswith("RUN chmod -R u=rwX,go=rX /files") for line in lines)
+    assert any(line.startswith("COPY --from=files ") for line in lines)
+    last_user = max(index for index, line in enumerate(lines) if line == "USER grafana")
+    last_copy = max(index for index, line in enumerate(lines) if line.startswith("COPY "))
+    check = next(
+        index for index, line in enumerate(lines) if line.startswith('RUN test -z "$(find')
+    )
+    assert last_copy < check, "after every copy"
+    assert last_user < check, "as the user it runs as"
+    assert "-type d ! -perm -o=x" in lines[check], "BusyBox's find has no -readable"
+    assert "-type f ! -perm -o=r" in lines[check]
+
+
+def test_the_check_writes_the_mail_servers_lines_where_they_are_and_adds_the_rest(
+    tmp_path: Path,
+) -> None:
+    check_published = load(SCRIPTS / "check-published")
+    (tmp_path / ".env").write_text("A=1\nAUTH_SMTP_HOST=\nB=2\n")
+    project = check_published.Project(tmp_path, "image")
+    check_published.put_env(project, {"AUTH_SMTP_HOST": "mail", "AUTH_SMTP_PORT": "1025"})
+    assert (tmp_path / ".env").read_text() == "A=1\nAUTH_SMTP_HOST=mail\nB=2\nAUTH_SMTP_PORT=1025\n"
+
+
+def test_the_mail_servers_port_is_not_taken_for_a_published_one() -> None:
+    """GoTrue dials `AUTH_SMTP_PORT`: the check's environment, which beats `.env`, sent it to a
+    port no one listens on, and the first try of the invitation failed with 'connection refused'."""
+    source = (SCRIPTS / "check-published").read_text()
+    assert 'if name != "AUTH_SMTP_PORT"' in source
+    compose = published.generate(ROOT / "packages/stackr").compose
+    text = yaml.safe_dump(compose)
+    assert "AUTH_SMTP_PORT:-587" in text, (
+        "the variable the check must leave alone is the one in use"
+    )

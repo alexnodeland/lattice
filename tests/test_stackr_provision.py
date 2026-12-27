@@ -853,3 +853,34 @@ def test_the_guide_says_what_the_review_found_it_lacked(words: str) -> None:
 def test_the_guide_no_longer_says_to_copy_the_old_project_name_into_a_new_folder() -> None:
     assert "copy the old `COMPOSE_PROJECT_NAME`" not in GUIDE.read_text()
     assert "six digits" not in GUIDE.read_text()
+
+
+def test_on_gotrue_alone_the_portals_invitations_go_to_its_root_not_the_gateway() -> None:
+    alone = _wiring.values_of("lattice", {}, STACK, _wiring.Flags())
+    assert alone["STACK_PORTAL_AUTH_URL"] == "http://gotrue:9999"
+    assert alone["STACK_PORTAL_AUTH_PREFIX"] == "/", "the root: an empty value counts as unset"
+    local = _wiring.values_of(
+        "lattice", {}, STACK | {"STACKR_DATABASE": "supabase"}, _wiring.Flags()
+    )
+    assert local["STACK_PORTAL_AUTH_URL"] == ""
+    assert local["STACK_PORTAL_AUTH_PREFIX"] == ""
+
+
+def test_stackr_env_defaults_the_prefix_to_the_gateways_and_an_empty_one_too() -> None:
+    line = next(
+        line
+        for line in (STACKR / "template/stackr.env").read_text().splitlines()
+        if line.startswith("PORTAL_AUTH_PREFIX=")
+    )
+    assert line == "PORTAL_AUTH_PREFIX=${STACK_PORTAL_AUTH_PREFIX:-/auth/v1}"
+
+
+def test_the_mail_settings_the_guide_has_a_person_write_are_the_ones_gotrue_reads() -> None:
+    text = GUIDE.read_text()
+    block = re.search(r"```bash\n(AUTH_SMTP_HOST=.*?)```", text, re.S)
+    assert block is not None
+    names = {line.split("=", 1)[0] for line in block.group(1).splitlines()}
+    assert names == {f"AUTH_SMTP_{each}" for each in ("HOST", "PORT", "USER", "PASSWORD", "SENDER")}
+    gotrue = json.dumps(_published.generate(STACKR).compose["services"]["gotrue"])
+    for name in names:
+        assert name in gotrue, f"{name}: the sign-in service reads it"

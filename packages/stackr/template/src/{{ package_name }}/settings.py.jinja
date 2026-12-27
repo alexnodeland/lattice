@@ -386,6 +386,9 @@ class PortalSettings:
         auth_url: Supabase's gateway, as this application reaches it, for inviting people by
             email: ``/auth/v1`` is under it. With ``AUTH_SERVICE_ROLE_KEY``, it enables
             invitations.
+        auth_prefix: Where Supabase Auth's API is under ``auth_url``: ``/auth/v1`` behind
+            Supabase's gateway (the default), and ``/`` for GoTrue alone, which serves it at its
+            root: an empty variable counts as unset, so the root is ``/``.
         ui_dir: A directory holding the built ``app`` and ``admin`` UIs, when portalr's
             package has none of its own, as an install from a repository hasn't.
         brand_dir: The deployment's brand kit, a folder `make brand` starts (lattice RFC-0007):
@@ -438,6 +441,7 @@ class PortalSettings:
     supabase_url: str | None = None
     supabase_key: str | None = None
     auth_url: str | None = None
+    auth_prefix: str = "/auth/v1"
     ui_dir: str | None = None
     brand_dir: str | None = None
     url: str | None = None
@@ -468,6 +472,7 @@ class PortalSettings:
             supabase_url=env.get("PORTAL_SUPABASE_URL"),
             supabase_key=env.get("PORTAL_SUPABASE_KEY"),
             auth_url=env.get("PORTAL_AUTH_URL"),
+            auth_prefix=env.get("PORTAL_AUTH_PREFIX", "/auth/v1"),
             ui_dir=env.get("PORTAL_UI_DIR"),
             brand_dir=env.get("PORTAL_BRAND_DIR"),
             url=env.get("PORTAL_URL"),

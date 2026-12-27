@@ -508,6 +508,36 @@ def test_the_page_says_whether_people_are_named(script: Script, ui: Path) -> Non
             assert "sb_secret_for_the_tests" not in config.text
 
 
+@pytest.mark.parametrize(
+    ("given", "prefix"),
+    [
+        ({}, "/auth/v1"),
+        ({"PORTAL_AUTH_PREFIX": ""}, "/auth/v1"),
+        ({"PORTAL_AUTH_PREFIX": "/"}, "/"),
+        ({"PORTAL_AUTH_PREFIX": "/gateway"}, "/gateway"),
+    ],
+    ids=["unset: Supabase's gateway", "empty counts as unset", "the root: GoTrue alone", "another"],
+)
+def test_the_prefix_of_the_sign_in_services_address_is_unset_or_empty_or_given(
+    given: dict[str, str], prefix: str
+) -> None:
+    assert Settings.from_environ(given).portal.auth_prefix == prefix
+
+
+@pytest.mark.parametrize("prefix", ["/auth/v1", "/"])
+def test_invitations_and_names_ask_the_service_under_its_prefix(prefix: str) -> None:
+    clients: list[httpx.AsyncClient] = []
+    named = replace(
+        with_portal(auth_url="http://gotrue:9999", auth_prefix=prefix),
+        auth=AuthSettings(service_role_key="sb_secret_for_the_tests"),
+    )
+    invite = invitations(named, clients)
+    naming = people(named, clients)
+    assert isinstance(invite, SupabaseInvite)
+    assert isinstance(naming, SupabasePeople)
+    assert invite.prefix == naming.prefix == prefix
+
+
 def test_the_portal_is_read_from_the_environment() -> None:
     read = Settings.from_environ(
         {

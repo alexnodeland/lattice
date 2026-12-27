@@ -40,7 +40,8 @@ _MOST_RETRY_AFTER: Final = 60.0
 class SupabasePeople:
     """Supabase Auth's admin API, one user at a time, behind a short cache.
 
-    Each id is read with ``GET /auth/v1/admin/users/{id}``. At most ``concurrency`` reads run at
+    Each id is read with ``GET {prefix}/admin/users/{id}``, the prefix being ``/auth/v1`` behind
+    Supabase's gateway and empty for GoTrue alone. At most ``concurrency`` reads run at
     once, and one call uses at most ``per_call`` of them, so a call for many ids leaves the rest
     to others. Each read takes at most ``each`` seconds, and all of a call's within ``deadline``.
     Concurrent calls for an id share one read.
@@ -63,6 +64,7 @@ class SupabasePeople:
         each: Seconds one read may take.
         deadline: Seconds all of a call's reads may take together.
         clock: Returns the time in seconds, for the cache.
+        prefix: Where the sign-in service's API is under ``url``; empty for GoTrue alone.
     """
 
     url: str
@@ -77,6 +79,7 @@ class SupabasePeople:
     each: float = 3.0
     deadline: float = 8.0
     clock: Callable[[], float] = time.monotonic
+    prefix: str = "/auth/v1"
     _kept: dict[str, tuple[float, str | None]] = field(init=False)
     _slots: asyncio.Semaphore = field(init=False)
     _reading: dict[str, asyncio.Task[None]] = field(init=False)
@@ -143,7 +146,8 @@ class SupabasePeople:
             try:
                 async with asyncio.timeout(self.each):
                     response = await self.client.get(
-                        f"{self.url}/auth/v1/admin/users/{quote(user, safe='')}", headers=headers
+                        f"{self.url}{self.prefix.rstrip('/')}/admin/users/{quote(user, safe='')}",
+                        headers=headers,
                     )
             except (httpx.HTTPError, TimeoutError):
                 self._keep(user, None, self.failed_for)

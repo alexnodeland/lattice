@@ -54,11 +54,14 @@ class SupabaseInvite:
         url: The Supabase project's URL.
         secret_key: The project's secret (service role) key.
         client: The HTTP client to send requests with.
+        prefix: Where the sign-in service's API is under ``url``: ``/auth/v1`` behind Supabase's
+            gateway, and empty for GoTrue alone, which serves it at its root.
     """
 
     url: str
     secret_key: str = field(repr=False)
     client: httpx.AsyncClient = field(default_factory=httpx.AsyncClient)
+    prefix: str = "/auth/v1"
 
     async def __call__(self, email: str) -> str:
         """Invite a new person, or find one with an account, and return their user id.
@@ -67,12 +70,12 @@ class SupabaseInvite:
             InviteFailed: If Supabase didn't answer, refused, or answered without a user.
         """
         headers = {"apikey": self.secret_key, "Authorization": f"Bearer {self.secret_key}"}
-        invited = await self._post("/auth/v1/invite", {"email": email}, headers)
+        invited = await self._post("/invite", {"email": email}, headers)
         if invited.status_code == 422 and _error_code(invited) in REGISTERED:
             # Already registered: a magic link, generated and not sent, names the user. The link
             # itself is discarded here, and never logged.
             invited = await self._post(
-                "/auth/v1/admin/generate_link", {"type": "magiclink", "email": email}, headers
+                "/admin/generate_link", {"type": "magiclink", "email": email}, headers
             )
         if invited.status_code >= 400:
             raise InviteFailed(f"supabase answered {invited.status_code}")
@@ -85,6 +88,8 @@ class SupabaseInvite:
         self, path: str, body: dict[str, str], headers: dict[str, str]
     ) -> httpx.Response:
         try:
-            return await self.client.post(f"{self.url}{path}", json=body, headers=headers)
+            return await self.client.post(
+                f"{self.url}{self.prefix.rstrip('/')}{path}", json=body, headers=headers
+            )
         except httpx.HTTPError as error:
             raise InviteFailed(f"supabase didn't answer: {type(error).__name__}") from error

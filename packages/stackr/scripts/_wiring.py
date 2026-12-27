@@ -118,6 +118,10 @@ def values_of(
             "AUTH_SERVICE_ROLE_KEY": stack["AUTH_SERVICE_ROLE_KEY"],
             "STACK_AUTH_JWKS_URL": f"{GOTRUE}/.well-known/jwks.json",
             "STACK_AUTH_ADMIN_URL": GOTRUE,
+            # GoTrue alone has no gateway in front of it: the invitations and the names of people
+            # are asked of it at its root.
+            "STACK_PORTAL_AUTH_URL": GOTRUE,
+            "STACK_PORTAL_AUTH_PREFIX": "/",
             "PORTAL_SUPABASE_KEY": current.get("PORTAL_SUPABASE_KEY") or PUBLISHABLE,
         }
         if not flags.local:
@@ -129,7 +133,12 @@ def values_of(
             here = f"http://{published_host(dict(stack))}:{stack['AUTH_PORT']}"
             values |= {"AUTH_JWKS_URL": f"{here}/.well-known/jwks.json", "AUTH_ADMIN_URL": here}
     else:
-        values |= {"STACK_AUTH_JWKS_URL": "", "STACK_AUTH_ADMIN_URL": ""}
+        values |= {
+            "STACK_AUTH_JWKS_URL": "",
+            "STACK_AUTH_ADMIN_URL": "",
+            "STACK_PORTAL_AUTH_URL": "",
+            "STACK_PORTAL_AUTH_PREFIX": "",
+        }
     if flags.analytics:
         values |= {
             "PORTAL_ANALYTICS_WRITER_PASSWORD": stack["CLICKHOUSE_ANALYTICS_WRITER_PASSWORD"],

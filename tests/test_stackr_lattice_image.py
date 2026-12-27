@@ -4,6 +4,7 @@ what its Dockerfile does with it. The build itself is `moon run stackr:published
 import importlib
 import importlib.machinery
 import importlib.util
+import os
 import re
 import subprocess
 import sys
@@ -24,17 +25,78 @@ IGNORE = [
 DOCKERFILE = (IMAGE / "Dockerfile").read_text()
 
 
-def test_no_env_file_goes_into_the_context_but_the_examples() -> None:
-    """The last pattern that matches a path wins, as Docker reads them: `packages/stackr` is let
-    in whole, so what a machine's `make env` made there must be put out after it."""
-    allowed = IGNORE.index("!packages/stackr")
-    for pattern in ("**/.env", "**/.env.*"):
-        assert IGNORE.index(pattern) > allowed, pattern
-    for example in (
-        "!packages/stackr/.env.example",
-        "!packages/stackr/template/.env.example.jinja",
-    ):
-        assert IGNORE.index(example) > IGNORE.index("**/.env.*"), example
+def pattern_regex(pattern: str) -> re.Pattern[str]:
+    """A .dockerignore pattern as Docker reads it: `**` crosses folders, `*` and `?` don't."""
+    out, index = "", 0
+    while index < len(pattern):
+        if pattern.startswith("**/", index):
+            out, index = out + "(?:.*/)?", index + 3
+        elif pattern.startswith("**", index):
+            out, index = out + ".*", index + 2
+        elif pattern[index] == "*":
+            out, index = out + "[^/]*", index + 1
+        elif pattern[index] == "?":
+            out, index = out + "[^/]", index + 1
+        else:
+            out, index = out + re.escape(pattern[index]), index + 1
+    return re.compile(out + "$")
+
+
+def in_the_context(path: str) -> bool:
+    """Whether the build context holds a file: the last pattern that matches it, or a folder it is
+    in, decides, and `!` lets it in."""
+    parts = path.split("/")
+    parents = ["/".join(parts[: n + 1]) for n in range(len(parts))]
+    inside = True
+    for line in IGNORE:
+        let, pattern = (True, line[1:]) if line.startswith("!") else (False, line)
+        if any(pattern_regex(pattern).match(parent) for parent in parents):
+            inside = let
+    return inside
+
+
+@pytest.mark.parametrize(
+    "planted",
+    [
+        "packages/stackr/app.env",
+        "packages/stackr/prod.env",
+        "packages/stackr/.env",
+        "packages/stackr/.env.local",
+        "packages/stackr/scripts/.env",
+        "packages/stackr/deploy/server.pem",
+        "packages/stackr/deploy/caddy/tls.key",
+        "packages/stackr/template/id_rsa",
+        "packages/stackr/trackers/.npmrc",
+        "packages/stackr/scripts/credentials.json",
+        "packages/stackr/template/.pypirc",
+        "packages/portalr/web/app/.npmrc",
+        "packages/grantr/prod.env",
+        "app.env",
+    ],
+)
+def test_what_a_person_leaves_in_a_checkout_does_not_go_into_the_image(planted: str) -> None:
+    assert not in_the_context(planted)
+
+
+def test_the_files_setup_and_the_template_read_are_in_the_context() -> None:
+    tracked = subprocess.run(
+        ["git", "ls-files", "packages/stackr"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+    left_out = [path for path in tracked if not in_the_context(path)]
+    # What the image doesn't hold, by decision: the AWS recipe, the workers, Supabase's files, and
+    # the repository's own tooling and notes beside the package. Every other tracked file is in.
+    by_decision = ("deploy/aws/", "workers/", "supabase/")
+    beside = {".shellcheckrc", ".yamllint.yaml", "AGENTS.md", "CHANGELOG.md", "LICENSE"} | {
+        "Makefile",
+        "README.md",
+        "moon.yml",
+    }
+    assert [
+        path
+        for path in left_out
+        if not any(f"stackr/{part}" in path for part in by_decision)
+        and path.removeprefix("packages/stackr/") not in beside
+    ] == []
 
 
 def test_the_built_uis_are_not_taken_from_the_checkout() -> None:
@@ -301,3 +363,48 @@ def test_an_image_that_is_not_stackrs_or_a_missing_prefix_is_refused(
     done = archive(*arguments)
     assert done.returncode == 2
     assert "takes one of stackr's images" in done.stderr
+
+
+def publish(tmp_path: Path, image: str, version: str) -> list[str]:
+    """Run deploy/publish-image with stand-ins for skopeo and docker, which write down what they
+    are asked, and return the tags it gives the joined image."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir(exist_ok=True)
+    (bin_ / "skopeo").write_text(
+        "#!/bin/sh\n"
+        'while [ $# -gt 0 ]; do [ "$1" = --digestfile ] && echo sha256:abc > "$2"; shift; done\n'
+    )
+    (bin_ / "docker").write_text(
+        f'#!/bin/sh\necho "$@" >> {tmp_path}/docker\n[ "$2" = imagetools ] && [ "$3" = inspect ]'
+        " && echo sha256:def\nexit 0\n"
+    )
+    for tool in bin_.iterdir():
+        tool.chmod(0o755)
+    (tmp_path / "docker").unlink(missing_ok=True)
+    done = subprocess.run(
+        [
+            str(ROOT / "packages" / "stackr" / "deploy" / "publish-image"),
+            image,
+            version,
+            "reg/x",
+            str(tmp_path),
+        ],
+        env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    created = next(
+        line for line in (tmp_path / "docker").read_text().splitlines() if " create " in line
+    )
+    return re.findall(r"--tag (\S+)", created)
+
+
+def test_a_release_of_lattice_is_also_latest_so_the_name_alone_pulls(tmp_path: Path) -> None:
+    assert publish(tmp_path, "lattice", "1.2.3") == ["reg/x:1.2.3", "reg/x:latest"]
+
+
+def test_a_prerelease_and_the_thin_images_are_not_latest(tmp_path: Path) -> None:
+    assert publish(tmp_path, "lattice", "1.2.3-rc.1") == ["reg/x:1.2.3-rc.1"]
+    assert publish(tmp_path, "grafana", "1.2.3") == ["reg/x:1.2.3"]

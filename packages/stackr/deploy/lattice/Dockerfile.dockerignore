@@ -16,13 +16,41 @@
 !packages/relayr
 !packages/portalr
 !packages/lattice-core
-!packages/stackr
+# stackr's, by name: what `setup` and `provision` read, and nothing a person's checkout may hold
+# beside it (its own env files, keys, certificates, credentials).
+!packages/stackr/pyproject.toml
+!packages/stackr/compose.yaml
+!packages/stackr/.env.example
+!packages/stackr/copier.yml
+!packages/stackr/versions.env
+!packages/stackr/scripts
+!packages/stackr/deploy
+!packages/stackr/trackers
+!packages/stackr/template
 !copier.yml
-# The last pattern that matches wins: no .env, whatever a machine has made, and the examples.
+# The last pattern that matches wins: no env file, key or credential, whatever a machine has made
+# or a person has left in a folder above; then the examples.
 **/.env
 **/.env.*
+**/*.env
+**/*.pem
+**/*.key
+**/*.crt
+**/*.p12
+**/*.pfx
+**/id_rsa*
+**/id_ed25519*
+**/.npmrc
+**/.netrc
+**/.pypirc
+**/credentials.json
+**/*.secret
+**/.git
 !packages/stackr/.env.example
 !packages/stackr/template/.env.example.jinja
+!packages/stackr/versions.env
+!packages/stackr/template/stackr.env
+!packages/stackr/deploy/litellm/ca-upstream.env
 **/node_modules
 **/__pycache__
 **/.venv

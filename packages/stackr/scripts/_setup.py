@@ -75,6 +75,8 @@ STACK_DATABASE_ADMIN_URL=
 STACK_DATABASE_SUPERUSER_URL=
 STACK_AUTH_JWKS_URL=
 STACK_AUTH_ADMIN_URL=
+STACK_PORTAL_AUTH_URL=
+STACK_PORTAL_AUTH_PREFIX=
 """
 """Where the settings that follow from the parts, and lattice's own keys, go in `.env`."""
 

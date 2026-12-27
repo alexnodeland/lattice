@@ -1,6 +1,7 @@
 """The nightly check of the images stackr runs (scripts/image_advisories.py), on fake advisories."""
 
 import json
+import re
 import tomllib
 import urllib.request
 from datetime import date
@@ -421,6 +422,24 @@ def test_the_report_is_printed_and_decides_the_exit(
     monkeypatch.setattr(images, "raw_fetch", published(advisory(1, (">= 0", None))))
     assert images.main() == 1
     assert "GHSA-1" in capsys.readouterr().out
+
+
+def test_every_digest_under_stackr_is_read_with_its_image() -> None:
+    """A pin written in two halves would go unwatched: neither Nightly nor Renovate reads it."""
+    unread: list[str] = []
+    for path in sorted(images.STACK.rglob("*")):
+        parts = path.relative_to(images.STACK).parts
+        secret = path.name == ".env" or path.name.startswith(".env.")
+        if secret or images.UNREAD.intersection(parts) or path.is_symlink() or not path.is_file():
+            continue
+        try:
+            text = path.read_text()
+        except UnicodeDecodeError:
+            continue
+        read = {match.end() for match in images.PINNED.finditer(text)}
+        digests = re.finditer(r"@sha256:[0-9a-f]{64}", text)
+        unread += [f"{path}: {match[0]}" for match in digests if match.end() not in read]
+    assert not unread, unread
 
 
 def test_every_image_stackr_pins_has_a_source_or_a_reason() -> None:

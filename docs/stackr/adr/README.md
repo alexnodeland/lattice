@@ -61,5 +61,6 @@ Each record captures one decision: the context that forced it, the options consi
 | [0055](0055-the-published-compose-file-and-setup.md) | The published Compose file, made from stackr's own, and `setup` | Accepted |
 | [0056](0056-lattice-s-image-setup-from-it-the-application-in-the-core-and-the-first-administrator.md) | lattice's image, `setup` from it, the application in the core, and the first administrator | Accepted |
 | [0057](0057-who-is-asking-is-known-before-the-body-is-read.md) | Who is asking is known before the body is read | Accepted |
+| [0058](0058-the-portal-refuses-an-invitation-when-the-sign-in-service-has-no-mail-server.md) | The portal refuses an invitation when the sign-in service has no mail server | Proposed |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

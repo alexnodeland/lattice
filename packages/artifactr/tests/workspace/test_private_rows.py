@@ -6,6 +6,7 @@ and without row-level security, and reads as somebody else over each surface of 
 """
 
 import asyncio
+import dataclasses
 import inspect
 from dataclasses import dataclass
 from typing import Any, cast
@@ -29,6 +30,8 @@ from artifactr.core import (
     PostMessage,
     ProposeChange,
     RunStarted,
+    ToolCalled,
+    ToolReturned,
     UserActor,
     commit,
     needs,
@@ -46,7 +49,7 @@ from artifactr.workspace import (
     Scope,
     Storage,
 )
-from artifactr.workspace.marks import Owners, derive, refuse
+from artifactr.workspace.marks import EVENT_RULE, Owners, derive, refuse
 from artifactr.workspace.reader import Seen, lookup_needed, resolve
 from lattice_core.sql.tenancy import TENANT_KEY
 from tests.workspace.test_storage import ALICE as ACTOR
@@ -669,3 +672,190 @@ async def test_two_creates_of_one_id_at_once_leave_one_and_refuse_the_other(
     alice_won = isinstance(done[0 if private_first else 1], list)
     assert (await storage.thread(SCOPE, "race", reader=BOBS) is None) is alice_won
     assert await storage.thread(SCOPE, "race", reader=ALICES) is not None
+
+
+# ─── What a chat says is the chat's ───
+
+
+def test_every_type_of_event_has_a_row_in_the_table_of_whose_mark_it_takes() -> None:
+    from artifactr.core.events import _KNOWN_TAGS
+
+    assert set(EVENT_RULE) == set(_KNOWN_TAGS) - {"unknown"}, "a new type needs a row, and a rule"
+    assert {t for t, rule in EVENT_RULE.items() if rule == "item"} == {
+        "artifact_created",
+        "artifact_changed",
+        "artifact_archived",
+        "proposal_created",
+        "proposal_resolved",
+    }
+
+
+async def _tool_result_about_a_shared_file(storage: Storage) -> None:
+    await _written(storage)
+    result = ToolReturned(
+        run_id=HER_RUN,
+        thread_id=HER_THREAD,
+        tool_call_id="c1",
+        status="ok",
+        summary="PRIVATE-summary",
+        tool_name="read_file",
+        artifact_id=THE_FILE,
+    )
+    called = ToolCalled(
+        run_id=HER_RUN,
+        thread_id=HER_THREAD,
+        tool_call_id="c1",
+        tool_name="read_file",
+        artifact_id=THE_FILE,
+    )
+    for fact in (called, result):
+        async with storage.transaction(SCOPE, reader=ALICES) as tx:
+            state = await tx.load(needs(fact, actor=AGENT))
+            made = record(fact, state, actor=AGENT, whole="PRIVATE whole text the agent read")
+            await tx.save(made, actor=AGENT)
+
+
+@pytest.mark.parametrize("sees", READERS)
+async def test_a_tool_result_in_a_private_chat_is_the_chats_though_it_names_a_shared_file(
+    storage: Storage, sees: Sees
+) -> None:
+    await _tool_result_about_a_shared_file(storage)
+    reader = sees.reader
+    types = {e.event.type for e in await storage.read(SCOPE, reader=reader)}
+    assert ({"tool_called", "tool_returned"} <= types) is sees.private
+    said = await storage.said(SCOPE, HER_THREAD, reader=reader, limit=50)
+    assert any(h.kind == "result" for h in said) is sees.private
+    ranked = await storage.search(SCOPE, HER_THREAD, search_of("whole"), reader=reader, limit=9)
+    assert bool(ranked) is sees.private
+    typed = await storage.search(
+        SCOPE, HER_THREAD, search_of("agent read", as_typed=True), reader=reader, limit=9
+    )
+    assert bool(typed) is sees.private
+
+
+# ─── The write rule reaches what a transaction writes beside entities ───
+
+
+async def test_history_cannot_be_appended_to_a_chat_its_writer_cannot_read(
+    storage: Storage,
+) -> None:
+    await _written(storage)
+    with pytest.raises(NotFound) as refused:
+        async with storage.transaction(SCOPE, reader=BOBS) as tx:
+            await tx.append_history(HER_THREAD, b"INJECTED-BY-BOB")
+    assert "INJECTED" not in str(refused.value)
+    assert await storage.history(SCOPE, HER_THREAD, reader=ALICES) == []
+    async with storage.transaction(SCOPE, reader=ALICES) as tx:
+        await tx.append_history(HER_THREAD, b"hers")
+    assert [c.messages for c in await storage.history(SCOPE, HER_THREAD, reader=ALICES)] == [
+        b"hers"
+    ]
+
+
+async def test_a_revision_of_a_file_its_writer_cannot_read_is_not_found(storage: Storage) -> None:
+    await _written(storage)
+    command = _edit(THE_FILE)
+    async with storage.transaction(SCOPE, reader=KEEPER) as tx:
+        made = commit(command, await tx.load(needs(command, actor=ACTOR)), actor=ACTOR)
+    revision = made.revisions[0].model_copy(update={"artifact_id": HER_FILE, "version": 2})
+    forged = dataclasses.replace(made, artifacts=(), events=(), said=(), revisions=(revision,))
+    with pytest.raises(NotFound):
+        async with storage.transaction(SCOPE, reader=BOBS) as tx:
+            await tx.save(forged, actor=ACTOR)
+    assert [r.version for r in await storage.revisions(SCOPE, HER_FILE, reader=ALICES)] == [1]
+
+
+async def test_a_message_id_that_is_private_to_someone_is_used_for_no_one_else(
+    storage: Storage,
+) -> None:
+    await _written(storage)
+    answers: dict[str, str] = {}
+    for used in ("m1", "m2"):  # hers, and one used in the shared chat
+        post = PostMessage(thread_id=THE_THREAD, message_id=used, content="x")
+        with pytest.raises(AlreadyExists) as refused:
+            await _do(storage, post, reader=BOBS, actor=BOB)
+        answers[used] = f"{type(refused.value).__name__}: {refused.value}".replace(used, "ID")
+    assert answers["m1"] == answers["m2"], "hers is refused as any used id is"
+    async with storage.transaction(SCOPE, reader=BOBS) as tx:
+        used = (await tx.load(Needs(messages=frozenset({"m1", "m2", "nope"})))).messages
+    assert used == {"m1": False, "m2": True, "nope": False}, "hers is not used, as far as he reads"
+    async with storage.transaction(SCOPE, reader=ALICES) as tx:
+        used = (await tx.load(Needs(messages=frozenset({"m1", "m2"})))).messages
+    assert used == {"m1": True, "m2": True}
+
+
+@pytest.mark.parametrize("which", ["ranked", "typed", "window"])
+async def test_a_chat_the_reader_may_not_read_is_answered_at_once_as_one_that_is_missing(
+    storage: Storage, which: str
+) -> None:
+    """Asked first of its row alone, so the time says nothing of it, nor of its length."""
+    await _written(storage)
+    asked: list[str] = []
+    if isinstance(storage, SqlStorage):
+        bind = storage._sessions.kw["bind"]
+
+        @event.listens_for(bind.sync_engine, "before_cursor_execute")
+        def _count(*args: object) -> None:
+            asked.append(str(args[2]))
+
+    async def ask(thread: str) -> object:
+        if which == "window":
+            return await storage.said(SCOPE, thread, reader=BOBS, limit=9)
+        return await storage.search(
+            SCOPE,
+            thread,
+            search_of("secret", as_typed=which == "typed"),
+            reader=BOBS,
+            limit=9,
+        )
+
+    asked.clear()
+    assert await ask(HER_THREAD) == []
+    hers, asked[:] = len(asked), []
+    assert await ask("a thread there is not") == []
+    assert hers == len(asked), "as many statements as for one that is missing"
+    if isinstance(storage, SqlStorage):
+        assert [q for q in asked if "artifactr_said" in q] == [], "the said rows are not asked"
+
+
+async def test_what_is_read_after_a_save_in_the_same_transaction_is_read_as_the_reader_does(
+    storage: Storage,
+) -> None:
+    """A save looks up owners as a keeper does; the reader's own settings are back after it."""
+    await _written(storage)
+    command = CreateThread(thread_id="mine")
+    async with storage.transaction(SCOPE, reader=BOBS) as tx:
+        await tx.save(
+            commit(command, await tx.load(needs(command, actor=BOB)), actor=BOB), actor=BOB
+        )
+        loaded = await tx.load(Needs(threads=frozenset({HER_THREAD, "mine"})))
+    assert loaded.threads[HER_THREAD] is None
+    assert loaded.threads["mine"] is not None
+
+
+NARROWED = [
+    pytest.param(ALICES.inside(HER_THREAD), True, id="her, within her own chat"),
+    pytest.param(ALICES.inside(THE_THREAD), False, id="her, within a shared chat"),
+    pytest.param(ALICES.inside(HER_THREAD).inside(THE_THREAD), False, id="her, within both"),
+    pytest.param(ALICES.inside("ghost"), False, id="her, within a chat that isn't there"),
+    pytest.param(BOBS.inside(HER_THREAD), False, id="someone else, within her chat"),
+    pytest.param(KEEPER.inside(HER_THREAD), True, id="a keeper within her chat"),
+    pytest.param(KEEPER.inside(THE_THREAD), False, id="a keeper within a shared chat"),
+    pytest.param(NOBODY.inside(HER_THREAD), False, id="nobody, within her chat"),
+]
+
+
+@pytest.mark.parametrize(("reader", "reads_hers"), NARROWED)
+async def test_a_reader_narrowed_to_chats_reads_hers_only_if_each_is_hers(
+    storage: Storage, reader: Reader, *, reads_hers: bool
+) -> None:
+    await _written(storage)
+    threads = {t.id for t in await storage.threads(SCOPE, reader=reader)}
+    assert (HER_THREAD in threads) is reads_hers
+    files = {a.id for a in await storage.artifacts(SCOPE, reader=reader)}
+    assert (HER_FILE in files) is reads_hers
+    assert (len(await storage.read(SCOPE, reader=reader)) > 6) is reads_hers
+    said = await storage.said(SCOPE, HER_THREAD, reader=reader, limit=9)
+    assert bool(said) is reads_hers
+    found = await storage.search(SCOPE, HER_THREAD, search_of("secret"), reader=reader, limit=9)
+    assert bool(found) is reads_hers

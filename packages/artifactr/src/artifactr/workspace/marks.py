@@ -8,10 +8,13 @@ command or setting does yet.
 
 - **An entity** (an artifact, a proposal or a thread) keeps its mark once stored; a new one has the
   mark it is given. A run has its thread's.
-- **What is written about an entity is as private as it is:** a revision is its artifact's, and an
-  event is its subject's, the artifact's or the proposal's, or else its thread's. What a thread
-  says, does and is asked in is the thread's: the history, what was said, the runs and their
-  events.
+- **What a chat says is the chat's.** The events of a thread and of a run in it (messages, tool
+  calls and results, runs, summaries, focus, mode, settings, feedback, application events) are as
+  private as the thread, whatever they name; so are the history, what was said, the runs and the
+  message ids it uses. A tool's result about a shared file is the chat's, not the file's.
+- **Only what is about an item itself is the item's:** a revision is its artifact's, and the events
+  that create, change or archive an artifact, or create or resolve a proposal, are the artifact's
+  or the proposal's, or else the thread's (:data:`EVENT_RULE` says which for every type).
 - **A change that a private chat made to something shared** is public, and says where it came
   from: its ``origin`` is the person whose private chat did it, so that what only that chat knew
   can be left out.
@@ -19,13 +22,14 @@ command or setting does yet.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Final
+from typing import Final, Literal
 
 from artifactr.core import (
     AlreadyExists,
     ArtifactId,
     CommitResult,
     Envelope,
+    MessageId,
     NotFound,
     ProposalId,
     RunId,
@@ -34,6 +38,7 @@ from artifactr.core import (
 from artifactr.workspace.reader import Seen
 
 __all__ = [
+    "EVENT_RULE",
     "NOTHING_PRIVATE",
     "Marks",
     "Owners",
@@ -43,6 +48,34 @@ __all__ = [
     "refuse",
     "touched",
 ]
+
+
+EVENT_RULE: Final[Mapping[str, Literal["item", "thread"]]] = {
+    "thread_created": "thread",
+    "thread_mode_changed": "thread",
+    "thread_renamed": "thread",
+    "thread_setting_changed": "thread",
+    "thread_compacted": "thread",
+    "focus_changed": "thread",
+    "message_posted": "thread",
+    "artifact_created": "item",
+    "artifact_changed": "item",
+    "artifact_archived": "item",
+    "proposal_created": "item",
+    "proposal_resolved": "item",
+    "run_started": "thread",
+    "tool_called": "thread",
+    "tool_returned": "thread",
+    "run_paused": "thread",
+    "deferred_answered": "thread",
+    "run_ended": "thread",
+    "feedback_given": "thread",
+    "app_event": "thread",
+}
+"""Whose mark each type of event takes: ``item``, the artifact's or proposal's it is about, or
+``thread``, its thread's, whatever it names. A type that isn't here (an unknown one) takes its
+thread's, which is the safer; a test fails for a type of :data:`~artifactr.core.Event` that has no
+row."""
 
 
 @dataclass(frozen=True)
@@ -74,6 +107,7 @@ class Owners:
     proposals: dict[ProposalId, str | None] = field(default_factory=dict[ProposalId, str | None])
     threads: dict[ThreadId, str | None] = field(default_factory=dict[ThreadId, str | None])
     runs: dict[RunId, str | None] = field(default_factory=dict[RunId, str | None])
+    messages: dict[MessageId, str | None] = field(default_factory=dict[MessageId, str | None])
 
 
 @dataclass(frozen=True)
@@ -84,6 +118,7 @@ class Touched:
     proposals: frozenset[ProposalId]
     threads: frozenset[ThreadId]
     runs: frozenset[RunId]
+    messages: frozenset[MessageId] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -94,6 +129,7 @@ class Marks:
     proposals: Mapping[ProposalId, str | None]
     threads: Mapping[ThreadId, str | None]
     runs: Mapping[RunId, str | None]
+    messages: Mapping[MessageId, str | None]
     artifact_origin: Mapping[ArtifactId, str | None]
     """For each artifact the save writes: the person whose private chat changed it, if one did."""
     proposal_origin: Mapping[ProposalId, str | None]
@@ -131,6 +167,7 @@ def touched(result: CommitResult) -> Touched:
         proposals=frozenset(proposals),
         threads=frozenset(threads),
         runs=frozenset(r.id for r in result.runs),
+        messages=frozenset(result.messages),
     )
 
 
@@ -142,8 +179,10 @@ def refuse(result: CommitResult, owners: Owners, privately: Privately, seen: See
     nothing of what the row is. A keeper reads, and so writes, everything.
 
     Raises:
-        AlreadyExists: If it writes an entity whose stored row is private to someone else.
-        NotFound: If something it writes names a thread, artifact or proposal that is.
+        AlreadyExists: If it writes an entity or a message id whose stored row is private to
+            someone else.
+        NotFound: If something it writes, an event, a revision, a proposal or a run, names a
+            thread, artifact or proposal that is.
         ValueError: If it makes a row private to anyone but this transaction's own reader.
     """
     if seen.everyone:
@@ -153,6 +192,7 @@ def refuse(result: CommitResult, owners: Owners, privately: Privately, seen: See
         ("proposal", owners.proposals, [p.id for p in result.proposals]),
         ("thread", owners.threads, [t.id for t in result.threads]),
         ("run", owners.runs, [r.id for r in result.runs]),
+        ("message", owners.messages, list(result.messages)),
     ):
         for entity_id in written:
             if entity_id in stored and not seen.reads(stored[entity_id]):
@@ -160,6 +200,7 @@ def refuse(result: CommitResult, owners: Owners, privately: Privately, seen: See
     names = [(_subjects(e), _thread_of(e)) for e in result.events]
     names += [((None, None), p.thread_id) for p in result.proposals]
     names += [((None, None), r.thread_id) for r in result.runs]
+    names += [((r.artifact_id, None), None) for r in result.revisions]
     for (artifact_id, proposal_id), thread_id in names:
         for kind, entity_id, stored in (
             ("artifact", artifact_id, owners.artifacts),
@@ -172,6 +213,18 @@ def refuse(result: CommitResult, owners: Owners, privately: Privately, seen: See
         _own(person, seen)
     for person in privately.threads.values():
         _own(person, seen)
+
+
+def refuse_history(thread_id: ThreadId, owners: Owners, seen: Seen) -> None:
+    """Refuse to append history to a thread that is private to someone else than the reader.
+
+    It says what is said of a thread that is missing, as :func:`refuse` does for what names one.
+
+    Raises:
+        NotFound: If the thread is stored, and private to someone the reader isn't.
+    """
+    if thread_id in owners.threads and not seen.reads(owners.threads[thread_id]):
+        raise NotFound("thread", thread_id)
 
 
 def _own(person: str, seen: Seen) -> None:
@@ -200,25 +253,30 @@ def derive(
     }
     events: list[tuple[str | None, str | None]] = []
     changed_by: dict[ArtifactId, str | None] = {}
+    said_in: dict[MessageId, str | None] = {}
     for envelope in envelopes:
         artifact_id, proposal_id = _subjects(envelope.event)
         thread = threads[envelope.thread_id] if envelope.thread_id is not None else None
-        if artifact_id is None and proposal_id is None:
-            private, origin = thread, None  # about its thread: as private as it is
-        else:
+        if EVENT_RULE.get(envelope.event.type) == "item":
             private = _first(
                 artifacts[artifact_id] if artifact_id is not None else None,
                 proposals[proposal_id] if proposal_id is not None else None,
             )
             origin = None if private is not None else thread
+        else:
+            private, origin = thread, None  # what a chat says is the chat's, whatever it names
         events.append((private, origin))
-        if artifact_id is not None:
+        if EVENT_RULE.get(envelope.event.type) == "item" and artifact_id is not None:
             changed_by.setdefault(artifact_id, origin)
+        message_id = getattr(envelope.event, "message_id", None)
+        if isinstance(message_id, str):
+            said_in[message_id] = private
     return Marks(
         artifacts=artifacts,
         proposals=proposals,
         threads=threads,
         runs=runs,
+        messages={i: _mark(i, owners.messages, said_in) for i in result.messages},
         artifact_origin={a.id: changed_by.get(a.id) for a in result.artifacts},
         proposal_origin={
             p.id: _origin(proposals[p.id], threads[p.thread_id] if p.thread_id else None)
@@ -232,7 +290,9 @@ def derive(
     )
 
 
-def _mark(entity_id: str, stored: Mapping[str, str | None], new: Mapping[str, str]) -> str | None:
+def _mark(
+    entity_id: str, stored: Mapping[str, str | None], new: Mapping[str, str | None]
+) -> str | None:
     """A stored entity keeps its mark; a new one has the one it is given."""
     return stored[entity_id] if entity_id in stored else new.get(entity_id)
 

@@ -44,6 +44,7 @@ from artifactr.workspace.marks import (
     Privately,
     derive,
     refuse,
+    refuse_history,
     touched,
 )
 from artifactr.workspace.reader import Reader, Seen, lookup_needed, resolve
@@ -185,7 +186,18 @@ class _Transaction:
                 )
                 for i in needs.runs
             },
-            messages={i: i in pending.messages or i in data.messages for i in needs.messages},
+            messages={i: self._used(pending, i) for i in needs.messages},
+        )
+
+    def _used(self, pending: _Data, message_id: MessageId) -> bool:
+        """Whether the id is used, as the reader reads it.
+
+        A message id that is private to someone else isn't, to this reader.
+        """
+        if message_id in pending.messages:
+            return self._seen.reads(pending.owners.messages[message_id])
+        return message_id in self._data.messages and self._seen.reads(
+            self._data.owners.messages[message_id]
         )
 
     def _stored(self, result: CommitResult) -> Owners:
@@ -208,6 +220,7 @@ class _Transaction:
             ),
             (made.threads, owners.threads, pending.owners.threads, self._data.owners.threads),
             (made.runs, owners.runs, pending.owners.runs, self._data.owners.runs),
+            (made.messages, owners.messages, pending.owners.messages, self._data.owners.messages),
         ):
             for entity_id in ids:
                 if entity_id in earlier:
@@ -241,6 +254,11 @@ class _Transaction:
         return envelopes
 
     async def append_history(self, thread_id: ThreadId, messages: bytes) -> None:
+        owners = Owners()
+        for stored in (self._data.owners.threads, self._pending().owners.threads):
+            if thread_id in stored:
+                owners.threads[thread_id] = stored[thread_id]
+        refuse_history(thread_id, owners, self._seen)
         self._history.append((thread_id, messages))
 
     async def save_cursor(self, name: str, seq: int) -> None:
@@ -293,6 +311,7 @@ def _apply(data: _Data, result: CommitResult, marks: Marks) -> None:
         data.runs[run.id] = run
         data.owners.runs[run.id] = marks.runs[run.id]
     data.messages.update(result.messages)
+    data.owners.messages.update(marks.messages)
 
 
 class InMemoryStorage:

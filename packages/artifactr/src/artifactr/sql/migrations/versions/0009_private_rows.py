@@ -37,6 +37,7 @@ PRIVATE = (
     "artifactr_events",
     "artifactr_history",
     "artifactr_said",
+    "artifactr_messages",
 )
 """The tables whose rows can be private."""
 

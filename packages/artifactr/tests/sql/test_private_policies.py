@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from artifactr.core import CreateArtifact, CreateThread, Needs, UserActor, commit, needs
 from artifactr.sql import SqlStorage
+from artifactr.sql.tables import ThreadRow
 from artifactr.workspace import Privately, Reader, Scope
 from tests.databases import row_level_security
 
@@ -144,6 +145,25 @@ async def test_a_readers_settings_do_not_reach_the_next_transaction_on_a_connect
         await one.dispose()
 
 
+async def test_the_readers_settings_are_back_after_a_save_looks_up_who_owns_what_it_writes(
+    application: AsyncEngine,
+) -> None:
+    """The lookup is made as a keeper; after it the transaction is the reader's again."""
+    storage = SqlStorage(application, row_level_security=True)
+    command = CreateThread(thread_id="mine")
+    async with storage.transaction(SCOPE, reader=Reader(person="bob")) as tx:
+        await tx.save(
+            commit(command, await tx.load(needs(command, actor=ACTOR)), actor=ACTOR), actor=ACTOR
+        )
+        settings = await tx._session.execute(
+            text(
+                "SELECT current_setting('lattice.reader', true),"
+                " nullif(current_setting('lattice.keeper', true), '')"
+            )
+        )
+        assert settings.one() == ("bob", None)
+
+
 async def test_an_update_or_delete_of_a_row_hidden_from_the_reader_changes_none(
     application: AsyncEngine,
 ) -> None:
@@ -215,3 +235,24 @@ async def test_only_a_keeper_deletes_a_revision(application: AsyncEngine) -> Non
 # ─── The migration, on a database that holds rows ───
 
 SELECT_PRIVATE = text("SELECT count(*) FROM artifactr_threads WHERE private_to IS NOT NULL")
+
+
+async def test_what_the_database_refuses_says_nothing_of_the_row_it_was_given(
+    application: AsyncEngine,
+) -> None:
+    """A write that gets past ``refuse``, here by going round it, raises with no parameters."""
+    storage = SqlStorage(application, row_level_security=True)
+    secret = {"title": "PRIVATE-PARAMETER"}
+    with pytest.raises(DBAPIError) as refused:
+        async with storage.transaction(SCOPE, reader=Reader(person="bob")) as tx:
+            tx._session.add(
+                ThreadRow(
+                    tenant_id=SCOPE.tenant_id,
+                    workspace_id=SCOPE.workspace_id,
+                    id="stolen",
+                    position=99,
+                    body=secret,
+                    private_to="alice",
+                )
+            )
+    assert "PRIVATE-PARAMETER" not in str(refused.value)

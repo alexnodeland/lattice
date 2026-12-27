@@ -39,6 +39,7 @@ PRIVATE_TABLES: tuple[str, ...] = (
     "artifactr_events",
     "artifactr_history",
     "artifactr_said",
+    "artifactr_messages",
 )
 """The tables whose rows can be private to a person, in a ``private_to`` column (ADR-0124)."""
 
@@ -151,7 +152,7 @@ class RunRow(EntityRow):
     body: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
-class MessageRow(ScopedRow):
+class MessageRow(PrivateRow):
     """A message id used in a workspace. What the message says is only in the log."""
 
     __tablename__ = "artifactr_messages"

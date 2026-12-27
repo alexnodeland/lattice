@@ -39,9 +39,9 @@ from sqlalchemy import (
     union_all,
     update,
 )
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 from sqlalchemy.sql.selectable import TextualSelect
 
 from artifactr.core import (
@@ -97,6 +97,7 @@ from artifactr.workspace.marks import (
     Touched,
     derive,
     refuse,
+    refuse_history,
     touched,
 )
 from artifactr.workspace.reader import Reader, Seen, lookup_needed, resolve
@@ -173,7 +174,9 @@ class _Transaction:
         if not message_ids:
             return {}
         rows = await self._session.scalars(
-            _scoped(MessageRow, self._scope).where(MessageRow.id.in_(message_ids))
+            _scoped(MessageRow, self._scope).where(
+                MessageRow.id.in_(message_ids), *_readable(MessageRow, self._seen)
+            )
         )
         used = {row.id for row in rows}
         return {i: i in used for i in message_ids}
@@ -203,6 +206,7 @@ class _Transaction:
             "proposal": made.proposals,
             "thread": made.threads,
             "run": made.runs,
+            "message": made.messages,
         }
         unknown = {k: {i for i in ids if (k, i) not in self._known} for k, ids in wanted.items()}
         if any(unknown.values()):
@@ -213,6 +217,7 @@ class _Transaction:
             ("proposal", owners.proposals),
             ("thread", owners.threads),
             ("run", owners.runs),
+            ("message", owners.messages),
         ):
             for entity_id in wanted[kind]:
                 if (kind, entity_id) in self._known:
@@ -221,18 +226,19 @@ class _Transaction:
 
     async def _ask_as_keeper(self, unknown: dict[str, set[str]]) -> None:
         """Read whom the entities it names are private to; those it doesn't find aren't stored."""
-        models: dict[str, type[EntityRow]] = {
-            "artifact": ArtifactRow,
-            "proposal": ProposalRow,
-            "thread": ThreadRow,
-            "run": RunRow,
+        models: dict[str, tuple[type[PrivateRow], InstrumentedAttribute[str]]] = {
+            "artifact": (ArtifactRow, ArtifactRow.id),
+            "proposal": (ProposalRow, ProposalRow.id),
+            "thread": (ThreadRow, ThreadRow.id),
+            "run": (RunRow, RunRow.id),
+            "message": (MessageRow, MessageRow.id),
         }
         query = union_all(
             *(
-                select(literal(kind), models[kind].id, models[kind].private_to).where(
-                    models[kind].tenant_id == self._scope.tenant_id,
-                    models[kind].workspace_id == self._scope.workspace_id,
-                    models[kind].id.in_(sorted(ids)),
+                select(literal(kind), models[kind][1], models[kind][0].private_to).where(
+                    models[kind][0].tenant_id == self._scope.tenant_id,
+                    models[kind][0].workspace_id == self._scope.workspace_id,
+                    models[kind][1].in_(sorted(ids)),
                 )
                 for kind, ids in unknown.items()
                 if ids
@@ -300,7 +306,8 @@ class _Transaction:
         for thread_id, private in marks.threads.items():
             self._known["thread", thread_id] = private
         self._session.add_all(
-            MessageRow(**self._key, id=message_id) for message_id in result.messages
+            MessageRow(**self._key, id=message_id, private_to=marks.messages[message_id])
+            for message_id in result.messages
         )
         self._session.add_all(
             RevisionRow(
@@ -330,6 +337,10 @@ class _Transaction:
 
     @awaited_to_the_end
     async def append_history(self, thread_id: ThreadId, messages: bytes) -> None:
+        owners = await self._stored(
+            Touched(frozenset(), frozenset(), frozenset({thread_id}), frozenset())
+        )
+        refuse_history(thread_id, owners, self._seen)
         self._history.append((thread_id, messages))
 
     @awaited_to_the_end
@@ -562,6 +573,11 @@ class SqlStorage:
             yield transaction
             head = await to_the_end(transaction.finish())
             await to_the_end(session.commit())
+        except DBAPIError as error:
+            # What the database refuses may name a row the reader can't read, and the statement's
+            # parameters are that row's own: they are left out of what the error says.
+            error.hide_parameters = True
+            raise
         finally:
             await to_the_end(session.close())
         async with self._committed:
@@ -853,6 +869,8 @@ class SqlStorage:
         place the table is read.
         """
         async with self._reading(scope, reader) as (session, seen):
+            if not await _chat_is_read(session, scope, thread_id, seen):
+                return []
             if search.as_typed:
                 return await self._typed(session, seen, scope, thread_id, search, limit, after)
             if not search.words:
@@ -914,6 +932,8 @@ class SqlStorage:
     ) -> list[Heard]:
         """Return what was said in a thread in the window ``after_seq < seq < before_seq``."""
         async with self._reading(scope, reader) as (session, seen):
+            if not await _chat_is_read(session, scope, thread_id, seen):
+                return []
             query = _said_query(scope, thread_id, seen).where(SaidRow.seq > after_seq)
             if before_seq is not None:
                 query = query.where(SaidRow.seq < before_seq)
@@ -1042,6 +1062,28 @@ class SqlStorage:
         """What a query finds, which is built once it is known what the reader reads."""
         async with self._reading(scope, reader) as (session, seen):
             return (await session.scalars(build(seen))).all()
+
+
+async def _chat_is_read(
+    session: AsyncSession, scope: Scope, thread_id: ThreadId, seen: Seen
+) -> bool:
+    """Whether the reader may read the thread, asked first of its row alone.
+
+    What a search takes to answer must not tell someone who knows a thread's id that it exists,
+    or how long it is: where they may not read it, the answer is as quick as for one that isn't
+    there. A keeper reads every thread, and is not asked.
+    """
+    if seen.everyone:
+        return True
+    found = await session.scalar(
+        select(ThreadRow.id).where(
+            ThreadRow.tenant_id == scope.tenant_id,
+            ThreadRow.workspace_id == scope.workspace_id,
+            ThreadRow.id == thread_id,
+            *_readable(ThreadRow, seen),
+        )
+    )
+    return found is not None
 
 
 def _said_query(scope: Scope, thread_id: ThreadId, seen: Seen) -> Select[SaidRow, EventRow]:

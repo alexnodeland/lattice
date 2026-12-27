@@ -56,3 +56,22 @@ def test_only_sqlite_is_given_the_functions_it_scores_and_lowers_with(
     engine = create_async_engine(url)
     SqlStorage(engine)
     assert event.contains(engine.sync_engine.pool, "checkout", _sqlite_functions) is functions
+
+
+@pytest.mark.parametrize("dialect", ["postgresql", "sqlite"])
+@pytest.mark.parametrize("seen", [Seen(), Seen(person="alice"), Seen(everyone=True)])
+def test_the_ranked_page_is_kept_to_what_the_reader_reads_and_to_its_limit(
+    dialect: str, seen: Seen
+) -> None:
+    ranked = _postgres(False, seen) if dialect == "postgresql" else _sqlite(False, seen)
+    sql = str(ranked)
+    column = "private_to" if dialect == "postgresql" else "s.private_to"
+    assert sql.endswith("LIMIT :limit")
+    if seen.everyone:
+        assert "private_to" not in sql, "a keeper is shown every row"
+        assert ":reader" not in sql
+    elif seen.person is None:
+        assert f" AND {column} IS NULL" in sql
+        assert ":reader" not in sql
+    else:
+        assert f" AND ({column} IS NULL OR {column} = :reader)" in sql

@@ -4,6 +4,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from artifactr.core import (
@@ -17,6 +18,7 @@ from artifactr.core import (
     commit,
 )
 from artifactr.sql import SqlStorage, migrate
+from artifactr.sql.tables import ThreadRow
 from artifactr.workspace import Reader, Scope, Workspace, Workspaces
 from tests.artifact_types import Checklist, Item, Note
 
@@ -151,3 +153,21 @@ async def test_stored_data_keeps_its_key_order(engine: AsyncEngine) -> None:
     await ws.create(Checklist(items=items), artifact_id="c1")
     stored = await ws.get(Checklist, "c1")
     assert list(stored.data.items) == ["zeta", "b", "alpha_long"]
+
+
+@pytest.mark.usefixtures("schema")
+async def test_what_the_database_refuses_leaves_the_parameters_out_of_its_error(
+    engine: AsyncEngine,
+) -> None:
+    storage = SqlStorage(engine)
+    secret = {"title": "PRIVATE-PARAMETER"}
+    twice = [
+        ThreadRow(
+            tenant_id="t", workspace_id="w", id="same", position=number, body=secret, private_to="a"
+        )
+        for number in (1, 2)
+    ]
+    with pytest.raises(DBAPIError) as refused:
+        async with storage.transaction(SCOPE, reader=Reader(everyone=True)) as tx:
+            tx._session.add_all(twice)
+    assert "PRIVATE-PARAMETER" not in str(refused.value)

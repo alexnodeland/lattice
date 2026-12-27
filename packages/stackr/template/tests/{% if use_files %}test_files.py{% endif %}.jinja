@@ -30,7 +30,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
 
-from artifactr import InMemoryStorage, UserActor, Workspaces
+from artifactr import InMemoryStorage, UserActor, Workspace, Workspaces
 from artifactr.core import Actor, TenantId, artifact_types
 {%- if use_diagrams %}
 from artifactr.excalidraw import Diagram
@@ -150,12 +150,21 @@ async def test_a_workspace_a_person_opened_is_tended_for_a_while_after(
     now = time.monotonic()
     clock.monotonic = lambda: now
     files = Files(WORDCRAFT, integrations=Defaults(), transport=workers())
+    assert files.native is not None
+    collect, everyones = files.native.collect, list[bool]()
+
+    async def collects(ws: Workspace) -> int:
+        everyones.append(ws.reader.everyone)
+        return await collect(ws)
+
+    monkeypatch.setattr(files.native, "collect", collects)
     assert await files.tend_once() == Tended(), "nothing to tend before it is asked to"
     workspaces = _tended(files)
     await workspaces.open(TENANT, "main", actor=ALICE)
     later = now + TENDED.total_seconds() - 1
     clock.monotonic = lambda: later
     assert await files.tend_once() == Tended(workspaces=1)
+    assert everyones == [True], "by a keeper: what a private chat alone names is still in use"
     after = now + TENDED.total_seconds() + 1
     clock.monotonic = lambda: after
     assert await files.tend_once() == Tended(), "tending's own open kept it no longer"

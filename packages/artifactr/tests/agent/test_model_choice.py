@@ -287,7 +287,7 @@ async def test_a_model_a_resumed_run_was_using_and_may_no_longer_falls_back(
 
 
 async def test_a_notice_planned_again_is_posted_once(ws: Workspace, thread: Thread) -> None:
-    runner = ws.as_actor(SystemActor(name="runner"))
+    runner = ws.acting_in(SystemActor(name="runner"), thread.id)
     for _ in range(2):
         await _notify(runner, thread.id, "Once.", message_id="notice-model-r1-3")
     assert await _notices(ws) == ["Once."]

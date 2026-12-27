@@ -576,7 +576,7 @@ class Runner[AppDepsT]:
         await _check_starting(workspace, thread_id)
         refusal = await self._refusal(workspace, message)
         posted = await workspace.commit(message, refusal=refusal)
-        return _sent(posted, await self._ask(_runner(workspace), thread_id, posted.seq))
+        return _sent(posted, await self._ask(_runner(workspace, thread_id), thread_id, posted.seq))
 
     async def ask(self, workspace: Workspace, thread_id: ThreadId) -> RunHandle | None:
         """Ask for the thread's next turn, for whatever its log has that no turn has taken.
@@ -590,7 +590,7 @@ class Runner[AppDepsT]:
             Forbidden: If ``authorize`` refuses the turn it would start.
         """
         await _check_starting(workspace, thread_id)
-        runner = _runner(workspace)
+        runner = _runner(workspace, thread_id)
         return await self._ask(runner, thread_id, await runner.head_seq())
 
     async def answer(self, workspace: Workspace, command: AnswerDeferred) -> Sent:
@@ -608,8 +608,9 @@ class Runner[AppDepsT]:
             InvalidState: If the approval was settled already, or the Runner keeps no store.
             NotFound: If the store has no such approval.
         """
-        runner = _runner(workspace)  # the sender is asked as it answers, not as it reads runs
-        run = await runner.run(command.run_id)
+        # The sender is asked as it answers, not as it reads runs. The run says which thread it is.
+        run = await workspace.lend(_RUNNER).run(command.run_id)
+        runner = _runner(workspace, run.thread_id)
         request = _open(run, command.tool_call_id)
         if (
             request is not None
@@ -653,7 +654,7 @@ class Runner[AppDepsT]:
         try:
             await self._approvals.answer(approval, answer, subject=Subject(id=actor.id))
         except NotPending as settled:  # answered first, expired or withdrawn: the thread takes it
-            await self._settle(_runner(workspace), run.id, request, settled.approval)
+            await self._settle(_runner(workspace, run.thread_id), run, request, settled.approval)
             await self.resume(workspace, run.id)
             raise InvalidState(str(settled)) from None
         except NotAnAnswerer as refused:
@@ -677,7 +678,7 @@ class Runner[AppDepsT]:
                 continue
             if approval not in self._follows:
                 follower = asyncio.create_task(
-                    self._settle_when_answered(store, runner, run.id, request, approval),
+                    self._settle_when_answered(store, runner, run, request, approval),
                     context=contextvars.Context(),
                 )
                 self._follows[approval] = follower
@@ -686,7 +687,7 @@ class Runner[AppDepsT]:
         self,
         store: Approvals,
         runner: Workspace,
-        run_id: RunId,
+        run: Run,
         request: DeferredRequest,
         approval: str,
     ) -> None:
@@ -694,19 +695,19 @@ class Runner[AppDepsT]:
         try:
             async for seen in store.watch(approval):
                 if seen.state != "pending":
-                    await self._settle(runner, run_id, request, seen)
-                    await self.resume(runner, run_id)
+                    await self._settle(runner, run, request, seen)
+                    await self.resume(runner, run.id)
         except Exception:
             logger.exception(
                 "following approval %s of run %s failed; an answer in its thread resumes it",
                 approval,
-                run_id,
+                run.id,
             )
         finally:
             self._follows.pop(approval, None)
 
     async def _settle(
-        self, runner: Workspace, run_id: RunId, request: DeferredRequest, approval: Approval
+        self, runner: Workspace, run: Run, request: DeferredRequest, approval: Approval
     ) -> None:
         """Commit in the thread how the store settled the approval a request waits on.
 
@@ -717,7 +718,7 @@ class Runner[AppDepsT]:
         """
         given = approval.answer
         command = AnswerDeferred(
-            run_id=run_id,
+            run_id=run.id,
             tool_call_id=request.tool_call_id,
             answer=_settled(approval),
             approved=approval.state == "approved",
@@ -728,7 +729,7 @@ class Runner[AppDepsT]:
             try:
                 if person is None:
                     raise Forbidden("no one to answer it as")
-                await runner.as_actor(UserActor(id=person)).commit(command)
+                await runner.acting_in(UserActor(id=person), run.thread_id).commit(command)
             except Forbidden:
                 await runner.commit(command)
 
@@ -741,7 +742,7 @@ class Runner[AppDepsT]:
         that no turn has taken, it does nothing.
         """
         run = await workspace.run(run_id)
-        runner = _runner(workspace)
+        runner = _runner(workspace, run.thread_id)
         return await self._ask(runner, run.thread_id, await runner.head_seq())
 
     async def recover(self, workspace: Workspace) -> list[RunHandle]:
@@ -750,7 +751,9 @@ class Runner[AppDepsT]:
         Call it for each workspace as the application starts. A process that died holding a
         thread, or between an ask and its claim, left what was asked for no one to take
         (ADR-0070). A thread whose dead holder's claim has not lapsed yet is looked at again
-        once it could have. It acts as the Runner, as a hand-over does, and asks nothing of the
+        once it could have. Give it a keeper's handle
+        (:meth:`~artifactr.workspace.Workspaces.keeper`), which finds what was left in every
+        chat. It acts as the Runner, as a hand-over does, and asks nothing of the
         handle's actor; a thread hidden from the Runner is not swept. A thread whose turn fails
         to start is logged, and the others are still taken. A closed runner takes none. Returns
         the runs it started.
@@ -762,12 +765,16 @@ class Runner[AppDepsT]:
         claim lapses, is swept again once, ``look_again_after`` later; a live holder's is left
         to it, as it records its own run's end.
         """
-        runner = _runner(workspace)
-        taken = [await self._take_or_log(runner, thread.id) for thread in await runner.threads()]
-        for run in await runner.runs(status="running"):
+        listing = workspace.lend(_RUNNER)
+        taken = [
+            await self._take_or_log(_runner(listing, thread.id), thread.id)
+            for thread in await listing.threads()
+        ]
+        for run in await listing.runs(status="running"):
+            runner = _runner(listing, run.thread_id)
             await self._sweep(runner, run.id, run.thread_id, again=True)
-        for run in await runner.runs(status="paused"):
-            self._follow(runner, run)
+        for run in await listing.runs(status="paused"):
+            self._follow(_runner(listing, run.thread_id), run)
         return [handle for handle in taken if handle is not None]
 
     async def _sweep(
@@ -859,6 +866,8 @@ class Runner[AppDepsT]:
             Forbidden: If the caller may not compact it.
             InvalidState: If there is nothing to clear, or nothing new since the last compaction.
         """
+        # What it finds is kept in the thread, so it is found as the thread's own work is.
+        workspace = workspace.acting_in(workspace.actor, command.thread_id)
         thread = await workspace.thread(command.thread_id)
         await workspace.check(Access(action=_COMPACT, thread_id=thread.id))
         runs = await workspace.runs(thread_id=thread.id)
@@ -880,7 +889,7 @@ class Runner[AppDepsT]:
             )
         )
         if written is not None and not written.lines:
-            await _runner(workspace).save_cursor(_unkept(thread), what.newest_old)
+            await _runner(workspace, thread.id).save_cursor(_unkept(thread), what.newest_old)
         cut = what.cut(written, await carried(workspace, thread, ids))
         if cut is None:
             assert written is not None, "with no summary asked for, clearing was found above"
@@ -926,7 +935,7 @@ class Runner[AppDepsT]:
         cut, back = Cut(tokens_before=0, tokens_after=0), None
         if was is not None and was.compaction_id == command.of:
             if command.to is not None:
-                back = await _runner(workspace).version(thread_id, command.to)
+                back = await _runner(workspace, thread_id).version(thread_id, command.to)
                 if back is None:
                     raise NotFound("compaction", command.to)
             cut = await self._measured(workspace, thread_id, was, restored(back, command))
@@ -945,7 +954,8 @@ class Runner[AppDepsT]:
         await workspace.check(Access(action=_COMPACT, thread_id=thread_id))
         if not isinstance(workspace.actor, UserActor):
             raise Forbidden("what a thread's agent reads of it is changed by a person")
-        return workspace.actor, (await _runner(workspace).thread(thread_id)).compaction
+        thread = await _runner(workspace, thread_id).thread(thread_id)
+        return workspace.actor, thread.compaction
 
     async def _measured(
         self, workspace: Workspace, thread_id: ThreadId, was: Compaction, version: Compaction
@@ -982,7 +992,7 @@ class Runner[AppDepsT]:
             due = compaction_due(context, message=message)
             if due is not None:
                 recording = Access(action="artifactr:record", thread_id=thread_id)
-                await _runner(workspace).check(recording)
+                await _runner(workspace, thread_id).check(recording)
                 full = await self._fullness(workspace, thread_id, turn.prompt, turn.model)
                 await self._compact_itself(turn, session, context, due, full, message)
         except Exception:
@@ -1016,7 +1026,7 @@ class Runner[AppDepsT]:
             start_tokens=due.start,
             maximum_tokens=due.maximum,
         )
-        await _runner(session.workspace).commit(
+        await _runner(session.workspace, thread.id).commit(
             command,
             cut=cut.model_copy(update={"automatic": went_by}),
             claim=session.delivered.claim,
@@ -1046,7 +1056,7 @@ class Runner[AppDepsT]:
         """
         if due.leaves_room(what.cleared):
             return what.clearing
-        workspace, runner = session.workspace, _runner(session.workspace)
+        workspace, runner = session.workspace, _runner(session.workspace, thread.id)
         asks = what.covers is not None and due.leaves_room(what.at_best)
         if full is None:
             asks = asks and what.grown_since(await runner.cursor(_tried(thread))) >= due.tenth
@@ -1100,10 +1110,10 @@ class Runner[AppDepsT]:
         thread_id = message.thread_id
         agent = AgentActor(thread_id=thread_id, on_behalf_of=acting_for(workspace.actor))
         try:
-            answers, _ = await self._answers(_runner(workspace), agent, message.model)
+            answers, _ = await self._answers(_runner(workspace, thread_id), agent, message.model)
             model = None if answers is None else message.model
             full = await self._fullness(
-                workspace.as_actor(agent), thread_id, message.content, model
+                workspace.acting_in(agent, thread_id), thread_id, message.content, model
             )
             if full is None or not full.refuses or await self._busy(workspace, thread_id):
                 return None
@@ -1138,14 +1148,14 @@ class Runner[AppDepsT]:
             return None
         thread, saved = await acting.thread(thread_id), await acting.history(thread_id)
         what = Compactable(thread, saved, context, message=message)
-        unkept = await _runner(acting).cursor(_unkept(thread))
+        unkept = await _runner(acting, thread_id).cursor(_unkept(thread))
         return what.fullness(usage, context, message, unkept=unkept)
 
     async def _busy(self, workspace: Workspace, thread_id: ThreadId) -> bool:
         """Whether a message joins a turn that is under way, or answers a paused one."""
         if self.running(thread_id) is not None:
             return True
-        runner = _runner(workspace)
+        runner = _runner(workspace, thread_id)
         return bool(
             await runner.runs(thread_id=thread_id, status="running")
             or await runner.runs(thread_id=thread_id, status="paused")
@@ -1188,7 +1198,7 @@ class Runner[AppDepsT]:
         if command.key != "context-max" or not isinstance(value, int):
             return None
         agent = AgentActor(thread_id=thread_id, on_behalf_of=acting_for(workspace.actor))
-        acting = workspace.as_actor(agent)
+        acting = workspace.acting_in(agent, thread_id)
         try:
             usage, context = await acting.kept_context(thread_id, model=command.model)
             if usage.compacted or context.limits is None or context.limits.unread:
@@ -1198,7 +1208,7 @@ class Runner[AppDepsT]:
                 return None
             thread, saved = await acting.thread(thread_id), await acting.history(thread_id)
             what = Compactable(thread, saved, context, least=True)
-            unkept = await _runner(workspace).cursor(_unkept(thread))
+            unkept = await _runner(workspace, thread_id).cursor(_unkept(thread))
         except NotFound:
             return None  # the commit says so
         except Exception:
@@ -1249,7 +1259,7 @@ class Runner[AppDepsT]:
         )
         history = repair_messages([message for chunk in chunks for message in chunk])
         hidden = await hidden_from(session.workspace, history)
-        withheld = await _naming(session.workspace)
+        withheld = await _naming(session.workspace, session.thread_id)
         sent = view(history, thread.compaction, hidden)
         at = boundary_index(sent, covers.run_id)
         if at is None:
@@ -1493,7 +1503,7 @@ class Runner[AppDepsT]:
         claim: what can't be read is logged, and the turn has lattice-core's default, and nothing
         used.
         """
-        runner = _runner(workspace)
+        runner = _runner(workspace, thread_id)
         try:
             person = _person_of(turn.on_behalf_of)
             limit = await runner.turn_requests(person)
@@ -1552,7 +1562,7 @@ class Runner[AppDepsT]:
                 return await self._allowed(workspace, claim, turn)
             if untaken:
                 reply = untaken[0]
-                replier = workspace.as_actor(reply.actor)
+                replier = workspace.acting_in(reply.actor, thread_id)
                 try:
                     replied = await _reply(
                         replier, run, reply, cursor=(_taken(thread_id), reply.seq), claim=claim
@@ -1605,7 +1615,7 @@ class Runner[AppDepsT]:
             on_behalf_of=turn.on_behalf_of,
         )
         try:
-            await workspace.as_actor(agent).check(_starting(thread_id))
+            await workspace.acting_in(agent, thread_id).check(_starting(thread_id))
         except Forbidden as refused:
             if turn.trigger == "resume":
                 ended = RunEnded(
@@ -1634,7 +1644,7 @@ class Runner[AppDepsT]:
         thread_id = agent.thread_id
         assert isinstance(turn.prompt, str), "a new turn's prompt is its message"
         try:
-            acting = workspace.as_actor(agent)
+            acting = workspace.acting_in(agent, thread_id)
             full = await self._fullness(acting, thread_id, turn.prompt, turn.model)
         except Exception:
             logger.exception(
@@ -1679,7 +1689,7 @@ class Runner[AppDepsT]:
             return None, model_not_chosen(name, inherited=inherited)
         use = Access(action=USE_MODEL, thread_id=agent.thread_id, model=name)
         try:
-            await runner.as_actor(agent).check(use)
+            await runner.acting_in(agent, agent.thread_id).check(use)
         except Forbidden:
             return None, model_not_allowed(name, inherited=inherited)
         try:
@@ -1728,7 +1738,7 @@ class Runner[AppDepsT]:
                     await asyncio.gather(stopping, return_exceptions=True)
         finally:
             self._hand_over(
-                _runner(session.workspace),
+                _runner(session.workspace, session.thread_id),
                 session.thread_id,
                 taken=turn.taken,
                 asked=turn.asked,
@@ -2006,15 +2016,15 @@ async def _check_starting(workspace: Workspace, thread_id: ThreadId) -> None:
         Forbidden: If ``authorize`` refuses it.
     """
     acting = AgentActor(thread_id=thread_id, on_behalf_of=acting_for(workspace.actor))
-    await workspace.as_actor(acting).check(_starting(thread_id))
+    await workspace.acting_in(acting, thread_id).check(_starting(thread_id))
 
 
-def _runner(workspace: Workspace) -> Workspace:
-    """A handle on the same workspace for the Runner's own work, checked as the Runner."""
-    return workspace.as_actor(_RUNNER)
+def _runner(workspace: Workspace, thread_id: ThreadId) -> Workspace:
+    """A handle on the same workspace for the Runner's own work in a thread, checked as it."""
+    return workspace.acting_in(_RUNNER, thread_id)
 
 
-async def _naming(workspace: Workspace) -> dict[ArtifactId, Collection[str]]:
+async def _naming(workspace: Workspace, thread_id: ThreadId) -> dict[ArtifactId, Collection[str]]:
     """The artifacts hidden from whom a summary is written for, each with the ids that name it.
 
     A call that proposed one returned the proposal's id alone, and who may not see the artifact
@@ -2025,7 +2035,7 @@ async def _naming(workspace: Workspace) -> dict[ArtifactId, Collection[str]]:
     if not hidden:
         return {}
     try:
-        ids = await known(_runner(workspace))
+        ids = await known(_runner(workspace, thread_id))
     except Forbidden:
         logger.warning(
             "the runner may not read the artifacts and proposals of workspace %s, so a summary "

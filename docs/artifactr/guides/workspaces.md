@@ -35,7 +35,9 @@ An actor is who does something, and every event is attributed to one:
 | `SystemActor(name="system")` | Your application itself, for automated changes |
 | `EvaluatorActor(name, version)` | A judge whose verdicts are recorded as feedback; it can only give feedback ([Evaluation](evaluation.md)) |
 
-`ws.as_actor(actor)` returns a handle on the same workspace acting as someone else. The agent layer uses it to act as the agent; you can use it for system jobs. Each method of a handle asks the `authorize` hook `Workspaces` holds, as the handle's actor, before it reads or writes ([Authentication and authorization](serving.md#authentication-and-authorization)).
+`ws.as_actor(actor)` returns a handle on the same workspace acting as someone else. For an agent, or anyone else at work in a thread, use `ws.acting_in(actor, thread_id)`, as the agent layer does. Each method of a handle asks the `authorize` hook `Workspaces` holds, as the handle's actor, before it reads or writes ([Authentication and authorization](serving.md#authentication-and-authorization)).
+
+The two differ in whose private chats and files the handle will read, once a chat can be made private ([ADR-0122](../adr/0122-a-handle-says-whose-private-chats-it-reads-apart-from-whom-it-acts-as.md)): `acting_in` keeps your own while the work is in a chat that is private to you, and `as_actor` drops them for anyone but you. `ws.reader` says which. For your application's own jobs over a whole workspace, such as deleting files nothing names, open a keeper's handle with `workspaces.keeper(tenant_id, workspace_id, actor=...)`, which will read everyone's. Never hand one to a person, an agent or a client.
 
 ## Commands and outcomes
 

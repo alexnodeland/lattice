@@ -527,10 +527,11 @@ async def test_a_person_cannot_make_a_file_or_a_proposal_private_to_someone_else
     created = CreateArtifact(artifact_id="f", kind="note", data={}, thread_id="mine")
     with pytest.raises(ValueError, match="own reader"):
         await _do(storage, created, Privately(artifacts={"f": "alice"}), reader=BOBS, actor=BOB)
+    await _do(storage, CreateArtifact(artifact_id=THE_FILE, kind="note", data={}))
     propose = ProposeChange(proposal_id="p", change=_edit(THE_FILE))
     with pytest.raises(ValueError, match="own reader"):
         await _do(storage, propose, Privately(proposals={"p": "alice"}), reader=BOBS, actor=BOB)
-    assert await storage.artifacts(SCOPE, reader=KEEPER) == []
+    assert [a.id for a in await storage.artifacts(SCOPE, reader=KEEPER)] == [THE_FILE]
 
 
 async def test_a_subscription_reads_a_log_longer_than_a_page_in_pages(

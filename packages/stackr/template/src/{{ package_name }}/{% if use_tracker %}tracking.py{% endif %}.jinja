@@ -49,6 +49,9 @@ from {{ package_name }}.database import Database
 from {{ package_name }}.settings import TrackerSettings
 from {{ package_name }}.telemetry import TelemetryHandle
 
+WEBHOOK = "/relayr/v1/trackers/{tenant}/{tracker}"
+"""Where a tracker's webhook is, which signs its call and so is no one's sign-in."""
+
 FILE_DEAD_LETTER = "{{ package_name }}:file-dead-letter"
 
 file_dead_letter = Rule(
@@ -134,6 +137,8 @@ class Tracking:
             self._http = httpx.AsyncClient()
             connect = {{ tracker }}(self._http)
         self._telemetry = telemetry
+        self.public = (WEBHOOK,)
+        """The paths of its routes that take a body from no one signed in."""
         self.trackers = Trackers(
             ledger,
             connect=connect,

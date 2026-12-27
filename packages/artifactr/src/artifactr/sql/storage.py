@@ -799,7 +799,7 @@ class SqlStorage:
                 return found.order_by(EventRow.seq.desc()).limit(last)
             return found.order_by(EventRow.seq).limit(limit)
 
-        async def shared_and_own(session: AsyncSession, person: str) -> list[EventRow]:
+        async def shared_and_own(session: AsyncSession, seen: Seen) -> list[EventRow]:
             # Two ranges of two indexes, the shared rows and the person's own, each for as many as
             # are wanted: the keys of both are found, and cut again, in ONE statement, so one
             # snapshot. Two would each see what is committed when it starts (PostgreSQL's READ
@@ -809,7 +809,7 @@ class SqlStorage:
             # of it is others'.
             halves = (
                 window(EventRow.seq, EventRow.private_to.is_(None)).subquery(),
-                window(EventRow.seq, EventRow.private_to == person).subquery(),
+                window(EventRow.seq, EventRow.private_to == seen.person).subquery(),
             )
             keys = union_all(*(select(half.c.seq) for half in halves)).subquery()
             wanted = (
@@ -820,13 +820,16 @@ class SqlStorage:
                 )
             ).all()
             # The rows of those keys are read by their keys, a second statement of the session,
-            # which can miss none: what the first found is committed. As one statement
+            # which can miss none: what the first found is committed. It asks again who may read
+            # them, as it sees what is committed since. As one statement
             # (``seq IN (SELECT ...)``) the planner may run the keys again for each row of the
             # workspace's log, as a nested loop, which is the generic plan a prepared statement
             # gets from its fifth use: 25 ms for a page that takes 0.3.
             rows: list[EventRow] = []
             for at in range(0, len(wanted), _PAGE):
-                one = _scoped(EventRow, scope).where(EventRow.seq.in_(wanted[at : at + _PAGE]))
+                one = _scoped(EventRow, scope).where(
+                    EventRow.seq.in_(wanted[at : at + _PAGE]), *_readable(EventRow, seen)
+                )
                 rows.extend((await session.scalars(one)).all())
             return sorted(rows, key=lambda row: row.seq, reverse=last is not None)
 
@@ -835,7 +838,7 @@ class SqlStorage:
                 found = window(EventRow, *_readable(EventRow, seen))
                 rows = list((await session.scalars(found)).all())
             else:
-                rows = await shared_and_own(session, seen.person)
+                rows = await shared_and_own(session, seen)
         envelopes = [Envelope.model_validate(row.envelope) for row in rows]
         return envelopes if last is None else envelopes[::-1]
 

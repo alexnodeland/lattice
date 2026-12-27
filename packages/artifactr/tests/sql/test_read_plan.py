@@ -3,7 +3,7 @@
 A person's page of the log is the shared rows and their own, two ranges of two indexes. Asked as
 ``seq IN (SELECT ...)``, the planner could run both ranges again for each row of the workspace's
 log, which the generic plan of a prepared statement does from its fifth use: a page of 100 took
-25 ms for 1,200 events, and more with every event the log held. These tests ask PostgreSQL for
+25 ms for 1,200 events, where it had taken 3. These tests ask PostgreSQL for
 the plan of every statement a read runs, as the generic plan a prepared statement gets, and fail
 on its shape: a time would pass on a small log and fail on a slow machine.
 """

@@ -29,6 +29,7 @@ test("each type of change reads as a sentence", () => {
     [{ type: "tenant_deleted" }, "deleted the tenant"],
     [{ type: "member_added", member: ci }, "added ci (service principal)"],
     [{ type: "member_removed", member: bob }, "removed bob (person)"],
+    [{ type: "password_changed", user: "bob" }, "changed the password of bob (person)"],
     [
       { type: "group_defined", group: "ops", members: [bob, ci] },
       "set ops' members to bob (person), ci (service principal)",

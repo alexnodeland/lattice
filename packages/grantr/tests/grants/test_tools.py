@@ -9,6 +9,7 @@ from grantr.core import (
     Invalid,
     MemberAdded,
     MemberRemoved,
+    PasswordChanged,
     Resource,
     Revoked,
     ServicePrincipal,
@@ -95,3 +96,13 @@ async def test_ownership_is_handed_over_and_the_last_owner_is_kept(grants: Grant
 async def test_the_deployments_roles_are_not_the_tenants_to_grant(grants: Grants) -> None:
     with pytest.raises(Invalid, match="grant_operator"):
         await grants.tool_grant("acme", "operator", on=DEPLOYMENT, to=BOB)
+
+
+async def test_a_changed_password_is_recorded_by_no_one_and_the_password_is_not(
+    grants: Grants,
+) -> None:
+    entry = await grants.tool_record_password_changed(BOB.id)
+    assert entry.by is None
+    assert entry.tenant is None
+    assert entry.event == PasswordChanged(user=BOB.id)
+    assert "password" not in entry.event.model_dump_json().replace("password_changed", "")

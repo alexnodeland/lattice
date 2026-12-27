@@ -60,6 +60,7 @@ from grantr.core import (
     MemberAdded,
     MemberRemoved,
     Membership,
+    PasswordChanged,
     PersonSettingSet,
     PersonSettingState,
     PersonSettingsView,
@@ -676,6 +677,14 @@ class Grants:
                 raise Invalid(f"{user} is an operator already")
             await tx.add_grant(grant)
             return await record(None, None, Granted(grant=grant))
+
+    async def tool_record_password_changed(self, user: UserId) -> AuditEntry:
+        """Record that the deployment's own tools changed a user's password; made by no one.
+
+        The password itself is Supabase Auth's, and is never here.
+        """
+        async with self._change(None) as (_tx, record):
+            return await record(None, None, PasswordChanged(user=user))
 
     async def tool_revoke_operator(self, user: UserId) -> AuditEntry:
         """Stop a user being an operator, for the deployment's own tools; made by no one.

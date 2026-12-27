@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.1](https://github.com/alexnodeland/lattice/compare/stackr-v0.22.0...stackr-v0.22.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **ci:** the nightly image check reads an exact version, and a busy site passes after a push ([#1952](https://github.com/alexnodeland/lattice/issues/1952)) ([75d159e](https://github.com/alexnodeland/lattice/commit/75d159ed0d622a28c0199cd3f7de5b1ac1b38a8e))
+
 ## [0.22.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.21.0...stackr-v0.22.0) (2026-12-27)
 
 

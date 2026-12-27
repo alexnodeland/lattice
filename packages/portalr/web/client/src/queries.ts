@@ -78,6 +78,8 @@ export const keys = {
       [...keys.artifactr.workspace(tenant, ws), "threads", "tail", thread, last] as const,
     compaction: (tenant: string, ws: string, thread: string, seq: number) =>
       [...keys.artifactr.workspace(tenant, ws), "threads", "compaction", thread, seq] as const,
+    search: (tenant: string, ws: string, thread: string, words: string) =>
+      [...keys.artifactr.workspace(tenant, ws), "threads", "search", thread, words] as const,
     artifacts: (tenant: string, ws: string) =>
       [...keys.artifactr.workspace(tenant, ws), "artifacts", "list"] as const,
     artifact: (tenant: string, ws: string, artifact: string) =>
@@ -430,6 +432,34 @@ export function createQueries(api: Api) {
           },
           staleTime: 0,
           gcTime: 0,
+        }),
+      /**
+       * What was said in a thread that has all of `words`, best first, a page at a time (artifactr
+       * ADR-0121), as the reader may read it. Keyed by the words, so an answer to older ones is
+       * never shown for newer; the words are one to 500 characters, which the caller holds to.
+       */
+      search: (tenant: string, ws: string, thread: string, words: string) =>
+        infiniteQueryOptions({
+          queryKey: keys.artifactr.search(tenant, ws, thread, words),
+          initialPageParam: null as string | null,
+          queryFn: ({ pageParam }) =>
+            body(
+              api.artifactr.GET(
+                "artifactr.search_thread",
+                "/workspaces/{workspace_id}/threads/{thread_id}/search",
+                {
+                  ...named(tenant),
+                  params: {
+                    path: { workspace_id: ws, thread_id: thread },
+                    // openapi-fetch leaves out what is null.
+                    query: { q: words, before: pageParam },
+                  },
+                },
+              ),
+            ),
+          getNextPageParam: (page) => page.next ?? undefined,
+          // What was said stays what it was: a search is read again only when asked for again.
+          staleTime: 60_000,
         }),
       artifacts: (tenant: string, ws: string) =>
         queryOptions({

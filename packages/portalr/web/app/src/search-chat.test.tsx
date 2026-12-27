@@ -636,7 +636,7 @@ test("the way back to the search can be put away, and goes when something is sen
     await expect.element(back).toBeVisible();
   };
   await go();
-  await screen.getByRole("button", { name: "Stop offering the way back to the search" }).click();
+  await screen.getByRole("button", { name: "Stop offering this way back" }).click();
   await expect.element(back).not.toBeInTheDocument();
   await go();
   await screen.getByRole("textbox", { name: "Message" }).fill("Thanks");

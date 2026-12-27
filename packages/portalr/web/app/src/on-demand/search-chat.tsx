@@ -240,7 +240,7 @@ export function SearchHost({
             variant="secondary"
             size="sm"
             className="as-afloat pointer-events-auto min-w-11"
-            aria-label="Stop offering the way back to the search"
+            aria-label="Stop offering this way back"
             onClick={search.dismiss}
           >
             <span aria-hidden="true">×</span>

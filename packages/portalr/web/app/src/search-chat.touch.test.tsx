@@ -40,7 +40,7 @@ test("the menu opens the search as a sheet, of fingers' sizes, and a choice give
   expect(screen.getByRole("dialog").elements()).toHaveLength(0);
   const back = screen.getByRole("button", { name: "Back to the search" });
   expect(back.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-  const put = screen.getByRole("button", { name: "Stop offering the way back to the search" });
+  const put = screen.getByRole("button", { name: "Stop offering this way back" });
   expect(put.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   expect(put.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
   await back.click();

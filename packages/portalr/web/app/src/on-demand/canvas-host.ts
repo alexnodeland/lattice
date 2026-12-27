@@ -111,6 +111,9 @@ export function useCanvasHost(place: NonNullable<AppHost["place"]>): CanvasHost 
                 place.workspace,
                 place.signed.streamSession(place.tenant),
               ),
+            ...(place.signed.renew === undefined
+              ? {}
+              : { renew: () => place.signed.renew?.() ?? Promise.resolve(false) }),
           },
           id,
           heard,

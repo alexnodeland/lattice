@@ -37,6 +37,14 @@ The reference is generated from lattice-core's docstrings and type annotations. 
       show_root_heading: false
       show_root_toc_entry: false
 
+## lattice_core.recheck
+
+::: lattice_core.recheck
+
+## lattice_core.outage
+
+::: lattice_core.outage
+
 ## lattice_core.limits
 
 ::: lattice_core.limits

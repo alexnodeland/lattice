@@ -192,7 +192,7 @@ function Runs() {
         <SectionTitle>Automations' runs</SectionTitle>
         <Connection
           snapshot={automation}
-          onReconnect={reflexr.reconnect}
+          onReconnect={reflexr.connectNow}
           waiting="the workspace's automations"
         />
         <RunList
@@ -215,7 +215,7 @@ function Runs() {
         <SectionTitle>The agent's turns</SectionTitle>
         <Connection
           snapshot={turns}
-          onReconnect={artifactr.reconnect}
+          onReconnect={artifactr.connectNow}
           waiting="the workspace's turns"
         />
         <RunList

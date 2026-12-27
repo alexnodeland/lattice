@@ -312,7 +312,7 @@ function Chat() {
         There's no chat here by that name, or it isn't one you can see.
       </NotFoundPage>
     ) : (
-      <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the chat" />
+      <Connection snapshot={snapshot} onReconnect={stream.connectNow} waiting="the chat" />
     );
   }
   if (!allowed.has("artifactr:read_threads")) {
@@ -636,7 +636,7 @@ function Chat() {
         }
       />
       <div className="mx-auto flex w-full max-w-190 flex-1 flex-col gap-6">
-        <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the chat" />
+        <Connection snapshot={snapshot} onReconnect={stream.connectNow} waiting="the chat" />
         {(mayRead || searching.open) && (
           <SearchChat
             search={searching}

@@ -5,7 +5,7 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Collection, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine
 from datetime import datetime
 from typing import Annotated, Any, Final, Literal, cast
 
@@ -57,6 +57,19 @@ from artifactr.telemetry import Telemetry
 from artifactr.telemetry.attributes import CLOSE_CODE, TENANT_ID, WORKSPACE_ID
 from artifactr.telemetry.metrics import STREAM_CONNECTIONS, STREAM_DISCONNECTS
 from artifactr.workspace import Workspace
+from lattice_core.outage import log_failure
+from lattice_core.recheck import (
+    INTERVAL,
+    TRY_AGAIN,
+    TRY_AGAIN_REASON,
+    Ending,
+    Lost,
+    fit,
+    is_unreadable,
+    retry_after,
+    time_for,
+    until_lost,
+)
 
 logger = logging.getLogger("artifactr.fastapi")
 
@@ -144,6 +157,7 @@ class Stream:
         telemetry: Telemetry,
         presence: PresenceChannel | None = None,
         recheck: float = RECHECK,
+        rights_recheck: float | None = INTERVAL,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._ws = websocket
@@ -153,6 +167,14 @@ class Stream:
         self._hello_timeout = hello_timeout
         self._outbox: asyncio.Queue[str] = asyncio.Queue(maxsize=outbox_size)
         self._overflowed = False
+        self._ended = False
+        """Set once the right to read is lost: nothing more goes into the outbox or to the peers."""
+        self._writer: asyncio.Task[None] | None = None
+        self._followed: set[ThreadId] | None = None
+        """The threads whose events this connection is sent, as the client named them: ``None``
+        for every thread. One the person may no longer read is taken out of it."""
+        self._known: set[ThreadId] = set()
+        """The followed chats this connection could read when it last asked."""
         self._tasks: set[asyncio.Task[None]] = set()
         self._watched: dict[RunId, int] = {}
         """Each run forwarded, by the latest turn: the ``seq`` of its ``run_started``, or 0."""
@@ -163,6 +185,7 @@ class Stream:
         # Without a channel, the connection is alone in its rooms: it is told of no one.
         self._presence = presence if presence is not None else LocalPresence()
         self._recheck = recheck
+        self._rights_recheck = rights_recheck
         self._clock = clock
         self._peer = uuid.uuid4().hex
         """This connection, as its peers know it: opaque, and new each time it connects."""
@@ -204,30 +227,53 @@ class Stream:
 
     async def _close(self, code: int, reason: str) -> None:
         self._close_code = self._close_code or code
-        await self._ws.close(code=code, reason=reason)
+        await self._ws.close(code=code, reason=fit(reason))
+
+    def _opening(self) -> float:
+        """Seconds the first reads of who may read may take: what a check may take."""
+        return time_for(self._rights_recheck or INTERVAL)
+
+    async def _try_again(self, why: BaseException) -> None:
+        """Close for what could not be read just now, and log why, once."""
+        if isinstance(why, HTTPException):
+            logger.warning("who may read this could not be read: HTTP %d", why.status_code)
+        else:
+            log_failure(logger, "who may read this could not be read", why)
+        await self._close(TRY_AGAIN, TRY_AGAIN_REASON)
 
     async def _session(self) -> None:
         try:
-            workspace = await self._open_workspace(self._ws, self._workspace_id)
+            async with asyncio.timeout(self._opening()):
+                workspace = await self._open_workspace(self._ws, self._workspace_id)
         except HTTPException as refused:  # by the resolver: 4401 unauthenticated, 4400, 4403
-            await self._close(4000 + refused.status_code, str(refused.detail))
+            if is_unreadable(refused.status_code):
+                await self._try_again(refused)
+            else:
+                await self._close(4000 + refused.status_code, str(refused.detail))
             return
         except Forbidden as refused:
             await self._close(4403, refused.message)
+            return
+        except Exception as unread:  # the grants, or the store they read, can't answer just now
+            await self._try_again(unread)
             return
         self._tenancy[TENANT_ID] = workspace.tenant_id
         hello = await self._hello()
         if hello is None:
             return
         try:
-            head = await workspace.head_seq()
-            plan = resume(hello, head_seq=head)
-            running = await workspace.runs(status="running")
+            async with asyncio.timeout(self._opening()):
+                head = await workspace.head_seq()
+                plan = resume(hello, head_seq=head)
+                running = await workspace.runs(status="running")
         except Forbidden as refused:  # it may not read the log, or the runs
             await self._close(4403, refused.message)
             return
         except (UnsupportedProtocol, ValidationFailed) as refused:
             await self._close(4400, refused.message)
+            return
+        except Exception as unread:  # the store can't be read just now
+            await self._try_again(unread)
             return
         # Each followed run's latest turn: where its run_started is, and when it was. Each is
         # read back from its run's thread, all at once; a run the client doesn't follow isn't.
@@ -251,9 +297,12 @@ class Stream:
         )
         self._connected = True
         self._telemetry.add(STREAM_CONNECTIONS, 1, self._tenancy)
-        self._spawn(self._write())
+        self._followed = None if hello.threads is None else set(hello.threads)
+        self._writer = self._spawn(self._write())
+        if self._rights_recheck is not None:
+            self._spawn(self._guard())
         if hello.events:
-            self._spawn(self._follow(workspace, plan.replay_after, head, hello.threads))
+            self._spawn(self._follow(workspace, plan.replay_after, head))
             # Runs running as the client joined are watched from this list, each as the turn
             # its latest run_started began, so that run_started, if the log has it after
             # head_seq, is the same turn and not watched twice; later turns as they start.
@@ -275,14 +324,12 @@ class Stream:
             await self._close(4400, "the first frame must be hello")
             return None
 
-    async def _follow(
-        self, workspace: Workspace, after: int, head: int, threads: Collection[ThreadId] | None
-    ) -> None:
+    async def _follow(self, workspace: Workspace, after: int, head: int) -> None:
         # Replay the log up to head a page at a time, then follow it from head. Replay ends at
         # head, not at the last envelope sent: what is hidden from the client leaves gaps.
         while after < head:
             page = await workspace.read(
-                after_seq=after, before_seq=head + 1, threads=threads, limit=REPLAY_PAGE
+                after_seq=after, before_seq=head + 1, threads=self._followed, limit=REPLAY_PAGE
             )
             for envelope in page:
                 self._put(EventFrame(**dict(envelope)))
@@ -291,7 +338,7 @@ class Stream:
             after = page[-1].seq
         self._put(ReplayComplete(up_to_seq=head))
         async for envelope in workspace.subscribe(after_seq=head):
-            if delivered_to(envelope, threads):
+            if delivered_to(envelope, self._followed):
                 self._put(EventFrame(**dict(envelope)))
                 if isinstance(envelope.event, RunStarted):
                     run, thread = envelope.event.run_id, envelope.event.thread_id
@@ -388,6 +435,8 @@ class Stream:
 
         async def forward() -> None:
             async for frame in self._runner.watch(run_id):
+                if self._followed is not None and thread_id not in self._followed:
+                    return
                 hidden = await workspace.hidden()
                 if thread_id in hidden.threads:
                     return
@@ -434,10 +483,80 @@ class Stream:
                 return
             except Exception as error:
                 # Its rights can't be read: it fails closed, never watching on unchecked.
-                logger.warning("a watch's rights couldn't be read: %s", type(error).__name__)
+                log_failure(logger, "a watch's rights couldn't be read", error)
                 self._end(artifact_id)
                 return
             self._watches[artifact_id].rights = rights
+
+    async def _guard(self) -> None:
+        """Ask again, on a timetable, whether this person may still read what the stream carries.
+
+        It ends the connection within about :data:`~lattice_core.recheck.INTERVAL` seconds of the
+        right being lost, as :func:`~lattice_core.recheck.until_lost` has it: at once for a right
+        that is gone (4401 or 4403), and for one that cannot be read, only after a few tries in a
+        row (1013, which a client answers by connecting again).
+        """
+        interval = self._rights_recheck or INTERVAL
+        ending = await until_lost(
+            self._may_still_read,
+            interval=interval,
+            retry=retry_after(interval),
+            may_take=time_for(interval),
+        )
+        await self._lose(ending)
+
+    async def _may_still_read(self) -> None:
+        """Open the workspace again, as the connection did, and read what it was let read.
+
+        The handle is opened by the same function, from the same connection, so who is asking
+        is asked again (a token that has ended, a key that was turned off, a member removed), and
+        it reads as the first did. It is used to ask, and for nothing else: the connection goes
+        on with the handle it has. A thread the person may no longer read is no longer followed.
+
+        Raises:
+            Lost: If who is asking is no longer known (4401), or they may not read (4403).
+        """
+        try:
+            fresh = await self._open_workspace(self._ws, self._workspace_id)
+            await fresh.head_seq()
+            for thread_id in sorted(self._followed or ()):
+                try:
+                    await fresh.thread(thread_id)
+                except Forbidden:
+                    raise
+                except Rejection:
+                    # One that was there to read and no longer is, is no longer followed. One that
+                    # never was may yet be made, and a chat of another's looks just like it: it
+                    # stays followed, and delivery, which goes through the reader, sends none of
+                    # it, so nothing says which of the two it is.
+                    if thread_id in self._known:
+                        self._followed = (self._followed or set()) - {thread_id}
+                else:
+                    self._known.add(thread_id)
+        except HTTPException as refused:
+            if is_unreadable(refused.status_code):
+                # The answer could not be had now, which is not an answer: tried again.
+                raise OSError(
+                    f"who is asking could not be read: {refused.status_code}"
+                ) from refused
+            raise Lost(4000 + refused.status_code, str(refused.detail)) from refused
+        except Forbidden as refused:
+            raise Lost(4403, refused.message) from refused
+
+    async def _lose(self, ending: Ending) -> None:
+        """End the connection for a right lost: nothing more is queued, what waits is dropped.
+
+        What the socket is already sending goes; what is in the outbox, and the peers' frames
+        waiting to follow it, does not.
+        """
+        self._ended = True
+        while not self._outbox.empty():
+            self._outbox.get_nowait()
+        self._peers.clear()
+        for task in self._tasks:
+            if task is not self._writer and task is not asyncio.current_task():
+                task.cancel()
+        await self._close(ending.code, ending.message)
 
     def _end(self, artifact_id: ArtifactId) -> None:
         """End a watch the watcher may no longer hold: every peer leaves it, and so does it.
@@ -467,6 +586,8 @@ class Stream:
         The channel tells each peer's frames in the order it said them, so the latest told is
         the latest said.
         """
+        if self._ended:
+            return
         key = (frame.peer, frame.artifact_id)
         watch = self._watches.get(frame.artifact_id)
         if watch is not None:
@@ -479,6 +600,8 @@ class Stream:
         self._wake.set()
 
     def _put(self, frame: BaseModel) -> None:
+        if self._ended:
+            return
         try:
             self._outbox.put_nowait(frame.model_dump_json())
         except asyncio.QueueFull:
@@ -500,6 +623,8 @@ class Stream:
         :data:`LIVE_WAIT` seconds is slow after all, and is closed (4429). The channel sheds a
         watcher's oldest frames meanwhile.
         """
+        if self._ended:
+            return
         text = frame.model_dump_json()
         size = self._outbox.maxsize
         limit = size - size // OUTBOX_RESERVE if size > 0 else float("inf")  # 0: unbounded
@@ -517,6 +642,8 @@ class Stream:
     async def _write(self) -> None:
         """Send events first, then presence; presence never fills the outbox, nor closes it."""
         while True:
+            if self._ended:
+                return
             if self._overflowed:
                 await self._close(4429, "the client is not keeping up")
                 return
@@ -530,10 +657,11 @@ class Stream:
                 self._wake.clear()
                 await self._wake.wait()
 
-    def _spawn(self, work: Coroutine[Any, Any, None]) -> None:
+    def _spawn(self, work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
         task = asyncio.create_task(work)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        return task
 
 
 _PAGE = 100

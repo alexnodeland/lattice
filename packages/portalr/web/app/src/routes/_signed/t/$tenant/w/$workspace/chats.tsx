@@ -143,7 +143,7 @@ function Chats() {
           )}
         </div>
       )}
-      <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the workspace" />
+      <Connection snapshot={snapshot} onReconnect={stream.connectNow} waiting="the workspace" />
       {live && all.length === 0 && (
         <EmptyState title="No chats yet">Write to the agent on Home to start one.</EmptyState>
       )}

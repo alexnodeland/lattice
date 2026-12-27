@@ -1,3 +1,4 @@
+import { RENEW_EVERY } from "@portalr/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ghostsNow, type Heard, watchPresence } from "./presence";
 
@@ -185,5 +186,127 @@ test("a connection refused for good isn't asked again", () => {
   socket.close(4404);
   vi.advanceTimersByTime(10_000);
   expect(Socket.made.at(-1)).toBe(socket);
+  presence.close();
+});
+
+test("told 4401, a canvas asks for a fresh token once and watches again with it", async () => {
+  const renew = vi.fn(async () => true);
+  const presence = watchPresence(
+    { url: () => "ws://portal.test/stream", renew },
+    "d1",
+    (now) => heard.push(now),
+    (url) => new Socket(url) as unknown as WebSocket,
+  );
+  const first = Socket.made.at(-1) as Socket;
+  first.opened();
+  first.frame({ type: "replay_complete", up_to_seq: 0 });
+  first.close(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(renew).toHaveBeenCalledOnce();
+  expect(Socket.made).toHaveLength(2);
+  const second = Socket.made.at(-1) as Socket;
+  second.opened();
+  second.close(4401); // refused again before it was live: final
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(renew).toHaveBeenCalledOnce();
+  expect(Socket.made).toHaveLength(2);
+  presence.close();
+});
+
+test("a server that goes live and says 4401 again is renewed after a minute, and not before", async () => {
+  const renew = vi.fn(async () => true);
+  const presence = watchPresence(
+    { url: () => "ws://portal.test/stream", renew },
+    "d1",
+    () => undefined,
+    (url) => new Socket(url) as unknown as WebSocket,
+  );
+  const live = () => {
+    const socket = Socket.made.at(-1) as Socket;
+    socket.opened();
+    socket.frame({ type: "replay_complete", up_to_seq: 0 });
+    return socket;
+  };
+  live().close(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(renew).toHaveBeenCalledOnce();
+  live().close(4401); // live again, and 4401 again, within the minute: final
+  await vi.advanceTimersByTimeAsync(RENEW_EVERY - 1_000);
+  expect(renew).toHaveBeenCalledOnce();
+  expect(Socket.made).toHaveLength(2);
+  presence.close();
+  Socket.made = [];
+  const later = watchPresence(
+    { url: () => "ws://portal.test/stream", renew },
+    "d1",
+    () => undefined,
+    (url) => new Socket(url) as unknown as WebSocket,
+  );
+  live().close(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(renew).toHaveBeenCalledTimes(2);
+  live();
+  await vi.advanceTimersByTimeAsync(RENEW_EVERY);
+  (Socket.made.at(-1) as Socket).close(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(renew).toHaveBeenCalledTimes(3);
+  later.close();
+});
+
+test("a clock set back is not a floor that stays shut for the canvas either", async () => {
+  const renew = vi.fn(async () => true);
+  const presence = watchPresence(
+    { url: () => "ws://portal.test/stream", renew },
+    "d1",
+    () => undefined,
+    (url) => new Socket(url) as unknown as WebSocket,
+  );
+  const live = () => {
+    const socket = Socket.made.at(-1) as Socket;
+    socket.opened();
+    socket.frame({ type: "replay_complete", up_to_seq: 0 });
+    return socket;
+  };
+  live().close(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  vi.setSystemTime(Date.now() - 3_600_000);
+  live().close(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(renew).toHaveBeenCalledTimes(2);
+  presence.close();
+});
+
+test("told 4401 with no token to be had, or after the canvas was closed, it does not watch again", async () => {
+  for (const [renewed, closes] of [
+    [false, false],
+    [true, true],
+  ] as const) {
+    Socket.made = [];
+    const presence = watchPresence(
+      { url: () => "ws://portal.test/stream", renew: async () => renewed },
+      "d1",
+      () => undefined,
+      (url) => new Socket(url) as unknown as WebSocket,
+    );
+    const socket = Socket.made.at(-1) as Socket;
+    socket.opened();
+    socket.close(4401);
+    if (closes) presence.close();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(Socket.made).toHaveLength(1);
+    presence.close();
+  }
+});
+
+test("a renewal that fails is no token", async () => {
+  const presence = watchPresence(
+    { url: () => "ws://portal.test/stream", renew: () => Promise.reject(new Error("offline")) },
+    "d1",
+    () => undefined,
+    (url) => new Socket(url) as unknown as WebSocket,
+  );
+  (Socket.made.at(-1) as Socket).close(4401);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(Socket.made).toHaveLength(1);
   presence.close();
 });

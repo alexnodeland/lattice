@@ -201,7 +201,7 @@ function Artifact() {
           {` · by ${author(latest.actor, me)}`}
           {latest.archived && " · archived"}
         </p>
-        <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the workspace" />
+        <Connection snapshot={snapshot} onReconnect={stream.connectNow} waiting="the workspace" />
         {open.length > 0 && (
           <section aria-labelledby="open" className="flex flex-col gap-3">
             <SectionTitle id="open">Open proposals</SectionTitle>

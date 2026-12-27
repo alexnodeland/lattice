@@ -123,7 +123,7 @@ function Rules() {
       />
       <Connection
         snapshot={automation}
-        onReconnect={automationStream.reconnect}
+        onReconnect={automationStream.connectNow}
         waiting="the latest changes to the automations"
       />
       {rules.length === 0 ? (

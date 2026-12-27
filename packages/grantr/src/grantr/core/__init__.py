@@ -45,7 +45,7 @@ from grantr.core.connections import (
     ConnectionId,
     connection_id,
 )
-from grantr.core.errors import Forbidden, GrantrError, Invalid, Stale
+from grantr.core.errors import Forbidden, GrantrError, Invalid, Stale, StoreUnreadable
 from grantr.core.grants import Grant, Membership, Visibility, memberships
 from grantr.core.ids import PRINCIPAL_ID, TENANT_ID, PrincipalId, TenantId, UserId, WorkspaceId
 from grantr.core.integrations import IntegrationSetting, IntegrationState, effective
@@ -169,6 +169,7 @@ __all__ = [
     "SettingState",
     "SettingsView",
     "Stale",
+    "StoreUnreadable",
     "Subject",
     "TenantCreated",
     "TenantDeleted",

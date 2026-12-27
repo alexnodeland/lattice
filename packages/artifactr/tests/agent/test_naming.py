@@ -73,6 +73,39 @@ MARKER: ContextVar[str | None] = ContextVar("MARKER", default=None)
 """A value a test sets around a turn, which the naming job must not inherit."""
 
 
+PATIENCE = 60.0
+"""Seconds a test waits for what must happen: only one that fails waits so long, as a busy machine
+may take many times what a quiet one does."""
+
+
+class Deadline:
+    """The naming jobs' deadline, which falls when a test says so and not by the clock.
+
+    By the clock, a short one could fall on a busy machine before the job came to what the test
+    is about.
+    """
+
+    length = timedelta(hours=1)
+    """What to give ``Naming(deadline=)``: longer than any test, and no other timeout's."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self._running: list[asyncio.Timeout] = []
+        real = asyncio.timeout
+
+        def timeout(delay: float | None) -> asyncio.Timeout:
+            made = real(delay)
+            if delay == self.length.total_seconds():
+                self._running.append(made)
+            return made
+
+        monkeypatch.setattr(asyncio, "timeout", timeout)
+
+    def falls(self) -> None:
+        """The deadline of the one job that runs is now."""
+        [running] = self._running
+        running.reschedule(asyncio.get_running_loop().time())
+
+
 class Names:
     """The naming model: it answers each request with the next of its answers, and records them.
 
@@ -200,7 +233,7 @@ async def test_the_agent_hears_nothing_of_it_so_its_requests_are_the_same_byte_f
             **({} if naming is None else {"naming": naming}),
         )
         handle = started(await runner.send(ws, thread.id, SAYS))
-        await asyncio.wait_for(gate.entered.wait(), timeout=2)
+        await asyncio.wait_for(gate.entered.wait(), timeout=PATIENCE)
         await runner.drain()  # the job has asked, and the chat is named, mid-turn
         assert (await ws.thread(thread.id)).stand_in is (naming is None)
         gate.release.set()
@@ -243,7 +276,7 @@ async def test_a_person_who_renames_while_the_model_asks_keeps_their_name(
         make_agent(Script(say("Done."))), model_for=names.lookup, naming=Naming(model="small")
     )
     await started(await runner.send(ws, thread.id, SAYS)).wait()
-    await asyncio.wait_for(names.entered.wait(), timeout=2)
+    await asyncio.wait_for(names.entered.wait(), timeout=PATIENCE)
     await ws.commit(RenameThread(thread_id=thread.id, title="Mine"))
     names.release.set()
     await settled(thread.id, runner)
@@ -306,7 +339,7 @@ async def test_a_name_a_person_gave_first_is_kept_in_the_count_and_the_span_says
         **seen.options,
     )
     await started(await runner.send(ws, thread.id, SAYS)).wait()
-    await asyncio.wait_for(names.entered.wait(), timeout=2)
+    await asyncio.wait_for(names.entered.wait(), timeout=PATIENCE)
     await ws.commit(RenameThread(thread_id=thread.id, title="Mine"))
     names.release.set()
     await settled(thread.id, runner)
@@ -341,7 +374,7 @@ async def test_a_person_who_saves_the_name_as_it_stands_while_the_model_asks_sti
         make_agent(Script(say("Done."))), model_for=names.lookup, naming=Naming(model="small")
     )
     await started(await runner.send(ws, thread.id, SAYS)).wait()
-    await asyncio.wait_for(names.entered.wait(), timeout=2)
+    await asyncio.wait_for(names.entered.wait(), timeout=PATIENCE)
     await ws.commit(RenameThread(thread_id=thread.id, title=FIRST_LINE))
     names.release.set()
     await settled(thread.id, runner)
@@ -465,19 +498,24 @@ async def test_a_model_that_spends_its_tokens_thinking_leaves_the_first_line_and
 
 
 async def test_a_hanging_model_is_given_up_on_at_its_deadline_and_the_turn_never_waits(
-    ws: Workspace, runners: MakeRunner, caplog: pytest.LogCaptureFixture
+    ws: Workspace,
+    runners: MakeRunner,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    deadline = Deadline(monkeypatch)
     thread = await _chat(ws)
     names = Names("Never")
     names.release = asyncio.Event()  # never set
-    naming = Naming(model="small", deadline=timedelta(seconds=0.05))
+    naming = Naming(model="small", deadline=deadline.length)
     runner = runners(make_agent(Script(say("Done."))), model_for=names.lookup, naming=naming)
     with caplog.at_level(logging.WARNING, logger="artifactr.agent"):
         handle = started(await runner.send(ws, thread.id, SAYS))
         assert (await handle.wait()).output == "Done.", "the turn ends before the job does"
-        assert names.entered.is_set() or await asyncio.wait_for(names.entered.wait(), 2)
+        await asyncio.wait_for(names.entered.wait(), timeout=PATIENCE)
+        deadline.falls()
         # Without its deadline the job would wait for ever: that is a failure, not a hang.
-        await asyncio.wait_for(settled(thread.id, runner), timeout=5)
+        await asyncio.wait_for(settled(thread.id, runner), timeout=PATIENCE)
     assert (await ws.thread(thread.id)).title == FIRST_LINE
     assert "took too long" in caplog.text
 
@@ -583,7 +621,7 @@ async def test_a_message_while_a_job_asks_starts_no_second_one(
         naming=Naming(model="small"),
     )
     await started(await runner.send(ws, thread.id, SAYS)).wait()
-    await asyncio.wait_for(names.entered.wait(), timeout=2)
+    await asyncio.wait_for(names.entered.wait(), timeout=PATIENCE)
     await started(await runner.send(ws, thread.id, "and with pandas?")).wait()
     assert len(names.requests) == 1
     names.release.set()
@@ -603,7 +641,7 @@ async def test_closing_the_runner_cancels_a_job_that_asks(
         make_agent(Script(say("Done."))), model_for=names.lookup, naming=Naming(model="small")
     )
     await started(await runner.send(ws, thread.id, SAYS)).wait()
-    await asyncio.wait_for(names.entered.wait(), timeout=2)
+    await asyncio.wait_for(names.entered.wait(), timeout=PATIENCE)
     await runner.aclose()
     assert (await ws.thread(thread.id)).title == FIRST_LINE
 
@@ -853,7 +891,7 @@ async def test_a_runner_that_closes_before_the_turns_answer_ends_starts_no_job_a
         naming=Naming(model="small", after_answer=True),
     )
     handle = started(await runner.send(ws, thread.id, SAYS))
-    await asyncio.wait_for(gate.entered.wait(), timeout=2)
+    await asyncio.wait_for(gate.entered.wait(), timeout=PATIENCE)
     await runner.aclose()
     await asyncio.gather(handle.task, return_exceptions=True)
     assert names.requests == []

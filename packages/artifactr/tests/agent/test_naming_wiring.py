@@ -46,7 +46,9 @@ from tests.agent.conftest import (
 from tests.agent.test_naming import (
     FIRST_LINE,
     MARKER,
+    PATIENCE,
     SAYS,
+    Deadline,
     Names,
     Observed,
     Port,
@@ -321,26 +323,34 @@ async def test_the_agents_own_words_and_notices_are_never_read(
 class Stuck(SettingsDefaults):
     """Settings whose read of ``chat:name`` never returns, as a store that waits on a lock."""
 
+    def __init__(self) -> None:
+        super().__init__()
+        self.waits = asyncio.Event()
+
     @override
     async def values(
         self, tenant_id: str, workspace_id: str | None, person_id: str | None, keys: Sequence[str]
     ) -> Mapping[str, Any]:
         if CHAT_NAME in keys:
+            self.waits.set()
             await asyncio.Event().wait()
         return await super().values(tenant_id, workspace_id, person_id, keys)
 
 
 async def test_a_job_that_waits_on_storage_is_given_up_at_its_deadline_too(
-    runners: MakeRunner, caplog: pytest.LogCaptureFixture
+    runners: MakeRunner, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ws = await Workspaces(InMemoryStorage(), limits=Limits(Stuck())).open("t", "w", actor=ALICE)
+    deadline, stuck = Deadline(monkeypatch), Stuck()
+    ws = await Workspaces(InMemoryStorage(), limits=Limits(stuck)).open("t", "w", actor=ALICE)
     thread = await _chat(ws)
     names = Names("Convert CSV to JSON")
-    naming = Naming(model="small", deadline=timedelta(seconds=0.05))
+    naming = Naming(model="small", deadline=deadline.length)
     runner = runners(make_agent(Script(say("Done."))), model_for=names.lookup, naming=naming)
     with caplog.at_level(logging.WARNING, logger="artifactr.agent"):
         await started(await runner.send(ws, thread.id, SAYS)).wait()
-        await asyncio.wait_for(settled(thread.id, runner), timeout=5)
+        await asyncio.wait_for(stuck.waits.wait(), timeout=PATIENCE)
+        deadline.falls()
+        await asyncio.wait_for(settled(thread.id, runner), timeout=PATIENCE)
     assert "took too long" in caplog.text
     assert names.requests == []
 
@@ -357,8 +367,8 @@ async def test_closing_the_runner_cancels_the_job_that_asks_and_nothing_starts_a
         naming=Naming(model="small", deadline=timedelta(minutes=5)),
     )
     await started(await runner.send(ws, thread.id, SAYS)).wait()
-    await asyncio.wait_for(names.entered.wait(), timeout=2)
-    await asyncio.wait_for(runner.aclose(), timeout=5)  # not by waiting out the deadline
+    await asyncio.wait_for(names.entered.wait(), timeout=PATIENCE)
+    await asyncio.wait_for(runner.aclose(), timeout=PATIENCE)  # not by waiting out the deadline
     assert names.cancelled, "the model's request was cancelled, not left asking"
     names.release.set()
     await asyncio.sleep(0.1)
@@ -378,7 +388,7 @@ async def test_a_turn_that_ends_after_the_runner_closed_starts_no_job(
     )
     gate.entered, gate.release = asyncio.Event(), asyncio.Event()
     handle = started(await runner.send(ws, thread.id, SAYS))
-    await asyncio.wait_for(gate.entered.wait(), timeout=2)
+    await asyncio.wait_for(gate.entered.wait(), timeout=PATIENCE)
     await runner.aclose()
     await asyncio.gather(handle.task, return_exceptions=True)
     await asyncio.sleep(0.1)
@@ -389,8 +399,20 @@ async def test_a_turn_that_ends_after_the_runner_closed_starts_no_job(
 
 
 async def test_a_message_that_joined_the_turn_is_named_from_once_the_turn_ends(
-    ws: Workspace, gate: Gate, app_tools: Any, runners: MakeRunner
+    ws: Workspace,
+    gate: Gate,
+    app_tools: Any,
+    runners: MakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    enqueue, delivered = RunContext.enqueue, asyncio.Event()
+
+    def deliver(ctx: RunContext[Any], *content: Any, **options: Any) -> str | None:
+        queued = enqueue(ctx, *content, **options)
+        delivered.set()
+        return queued
+
+    monkeypatch.setattr(RunContext, "enqueue", deliver)
     thread = await _chat(ws, "hi")
     names = Names("NONE", "Plan a Lisbon trip")
     runner = runners(
@@ -400,11 +422,11 @@ async def test_a_message_that_joined_the_turn_is_named_from_once_the_turn_ends(
     )
     gate.entered, gate.release = asyncio.Event(), asyncio.Event()
     handle = started(await runner.send(ws, thread.id, "hi"))
-    await asyncio.wait_for(gate.entered.wait(), timeout=2)
+    await asyncio.wait_for(gate.entered.wait(), timeout=PATIENCE)
     await runner.drain()  # the first job asked, and was given nothing to name it by
     assert (await ws.thread(thread.id)).title == "hi"
     await ws.commit(PostMessage(thread_id=thread.id, content="plan a lisbon trip"))
-    await asyncio.sleep(0.2)  # the turn's watcher delivers it
+    await asyncio.wait_for(delivered.wait(), timeout=PATIENCE)  # by the turn's watcher
     gate.release.set()
     await handle.wait()
     await settled(thread.id, runner)
@@ -571,10 +593,10 @@ async def test_a_message_that_comes_while_the_job_asks_has_it_ask_once_more_when
         naming=Naming(model="small"),
     )
     await started(await runner.send(ws, thread.id, "hi")).wait()
-    await asyncio.wait_for(names.entered.wait(), timeout=2)  # the first job is asking
+    await asyncio.wait_for(names.entered.wait(), timeout=PATIENCE)  # the first job is asking
     await started(await runner.send(ws, thread.id, "plan a lisbon trip")).wait()
     names.release.set()
-    await asyncio.wait_for(settled(thread.id, runner), timeout=5)
+    await asyncio.wait_for(settled(thread.id, runner), timeout=PATIENCE)
     assert (await ws.thread(thread.id)).title == "Plan a Lisbon trip"
     assert len(names.requests) == 2
     assert "plan a lisbon trip" in names.asked(1)
@@ -594,10 +616,10 @@ async def test_a_person_who_names_the_chat_while_the_job_asks_is_counted_kept(
         **seen.options,
     )
     await started(await runner.send(ws, thread.id, SAYS)).wait()
-    await asyncio.wait_for(names.entered.wait(), timeout=2)
+    await asyncio.wait_for(names.entered.wait(), timeout=PATIENCE)
     await ws.commit(RenameThread(thread_id=thread.id, title="Mine"))
     names.release.set()
-    await asyncio.wait_for(settled(thread.id, runner), timeout=5)
+    await asyncio.wait_for(settled(thread.id, runner), timeout=PATIENCE)
     assert (await ws.thread(thread.id)).title == "Mine"
     assert seen.outcomes() == {"kept": 1}
 
@@ -605,9 +627,11 @@ async def test_a_person_who_names_the_chat_while_the_job_asks_is_counted_kept(
 async def test_a_name_saved_just_before_the_deadline_is_counted_named(
     ws: Workspace, runners: MakeRunner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    deadline = Deadline(monkeypatch)
     seen = Observed()
     thread = await _chat(ws)
     saved: dict[str, bool] = {"yes": False}
+    hung = asyncio.Event()
     commit, read = Workspace.commit, Workspace.thread
 
     async def committing(self: Workspace, command: Any, **options: Any) -> Any:
@@ -616,21 +640,23 @@ async def test_a_name_saved_just_before_the_deadline_is_counted_named(
         return result
 
     async def reading(self: Workspace, thread_id: str) -> Any:
-        if saved["yes"] and not saved.get("hung"):
-            saved["hung"] = True
+        if saved["yes"] and not hung.is_set():
+            hung.set()
             await asyncio.Event().wait()  # the job's read after its save never returns
         return await read(self, thread_id)
 
     runner = runners(
         make_agent(Script(say("Done."))),
         model_for=Names("Convert CSV to JSON").lookup,
-        naming=Naming(model="small", deadline=timedelta(seconds=0.1)),
+        naming=Naming(model="small", deadline=deadline.length),
         **seen.options,
     )
     monkeypatch.setattr(Workspace, "commit", committing)
     monkeypatch.setattr(Workspace, "thread", reading)
     await started(await runner.send(ws, thread.id, SAYS)).wait()
-    await asyncio.wait_for(settled(thread.id, runner), timeout=5)
+    await asyncio.wait_for(hung.wait(), timeout=PATIENCE)
+    deadline.falls()
+    await asyncio.wait_for(settled(thread.id, runner), timeout=PATIENCE)
     monkeypatch.undo()
     assert seen.outcomes() == {"named": 1}
     assert (await ws.thread(thread.id)).title == "Convert CSV to JSON"

@@ -60,6 +60,7 @@ extend-include = [
   "scripts/tracker-check",
   "scripts/setup",
   "scripts/render-app",
+  "scripts/provision",
   "scripts/check-published",
 ]
 

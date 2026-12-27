@@ -13,9 +13,13 @@ import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from _env import ROOT, read_env
+from _env import LINE, ROOT, read_env
 from _published import APPS, PARTS, Part, Published, generate, required, write
 from _setup_env import Resolved, resolve, write_private
+from _wiring import Flags, values_of
+
+APPLICATION = "lattice"
+"""The application's name: its package, its database role (`lattice_app`) and its tenant."""
 
 ENV_BLOCK = """
 # --- set by `setup`: the parts that are on, and what follows from them ---------
@@ -23,8 +27,38 @@ ENV_BLOCK = """
 COMPOSE_PROFILES=
 STACKR_TRACES_EXPORTERS=
 STACKR_GATEWAY_TELEMETRY=
+# Who ran `setup`: the `setup` service of compose.yaml runs as them, so its files stay theirs.
+SETUP_USER=
+# The image lattice, `provision` and `setup` run as, when it isn't this release's (a local build).
+LATTICE_IMAGE=
+
+# --- lattice's own keys, made by `setup` -----------------------------------------
+# The password of the database role it works as, and its key and the portal's on the model
+# gateway, which `provision` registers there. The gateway's master key stays with the gateway.
+LATTICE_DB_PASSWORD=generate:hex
+LATTICE_GATEWAY_KEY=generate:token:sk-
+LATTICE_PORTAL_KEY=generate:token:sk-
+# What lattice reads from the stack, which Compose fills `app/stackr.env` from: made from the
+# settings above and the parts that are on.
+STACK_DATABASE_URL=
+STACK_DATABASE_ADMIN_URL=
+STACK_AUTH_JWKS_URL=
+STACK_AUTH_ADMIN_URL=
 """
-"""Where the three settings that follow from the parts go in `.env`."""
+"""Where the settings that follow from the parts, and lattice's own keys, go in `.env`."""
+
+APP_ENV = "app.env"
+"""lattice's own settings, beside `.env`: what it reads from the stack, and its keys, and nothing
+else of the stack's secrets."""
+
+KEYS = {"LITELLM_API_KEY": "LATTICE_GATEWAY_KEY", "PORTAL_LITELLM_KEY": "LATTICE_PORTAL_KEY"}
+"""Each key the application reads, and the setting of `.env` that holds the value `setup` made."""
+
+APP_SETTINGS_HEADER = """\
+# lattice's own settings, written by `setup`: what it reads from the stack, and its keys. Setting
+# these again is `setup`'s: it keeps any line it doesn't write, such as your own. Compose reads this
+# file for the application and `admin`, and no other service.
+"""
 
 EXPORTERS = ("otlp_grpc/tempo", "otlp_http/langfuse")
 """The Collector's trace exporters: Tempo always, and Langfuse when it runs. stackr's Makefile
@@ -89,23 +123,88 @@ def profiles_on(env: dict[str, str]) -> list[str]:
 
 
 def follows_from(profiles: list[str]) -> dict[str, str]:
-    """The settings that follow from which parts are on, as `make up` sets them."""
+    """The settings that follow from which parts are on, as `make up` sets them, and from who runs
+    `setup` and which image."""
     exporters = EXPORTERS if "model-traces" in profiles else EXPORTERS[:1]
-    return {
+    follows = {
         # The file runs on plain PostgreSQL, never local Supabase: what reads .env
         # (scripts/wire-app) takes the adapter from here.
         "STACKR_DATABASE": "postgres",
         "COMPOSE_PROFILES": ",".join(profiles),
         "STACKR_TRACES_EXPORTERS": f"[{', '.join(exporters)}]",
         "STACKR_GATEWAY_TELEMETRY": "true" if "monitoring" in profiles else "false",
+        "SETUP_USER": f"{os.getuid()}:{os.getgid()}",
+    }
+    if os.environ.get("LATTICE_IMAGE"):
+        # The image `setup` runs in says what it is (the build names it), so a folder it writes
+        # starts that image and no other.
+        follows["LATTICE_IMAGE"] = os.environ["LATTICE_IMAGE"]
+    return follows
+
+
+def _values(text: str) -> dict[str, str]:
+    matches = (LINE.match(line.strip()) for line in text.splitlines())
+    return {match["key"]: match["value"] for match in matches if match}
+
+
+def wiring(stack: dict[str, str], current: dict[str, str], profiles: list[str]) -> dict[str, str]:
+    """What the application reads from the stack, as `wire-app` writes it, for the parts on."""
+    flags = Flags(
+        analytics="analytics" in profiles,
+        umami="analytics" in profiles,
+        langfuse_project="model-traces" in profiles,
+        local=False,
+    )
+    return values_of(APPLICATION, current, stack, flags, password=stack["LATTICE_DB_PASSWORD"]) | {
+        name: stack[setting] for name, setting in KEYS.items()
     }
 
 
 def make_env(folder: Path, stackr: Path, profiles: list[str]) -> Resolved:
     """`.env`'s next text: `.env.example`'s, with every secret made once and kept after, and the
-    settings that follow from the parts."""
+    settings that follow from the parts. The settings `STACK_*` are what lattice reads from the
+    stack (`_wiring.py`), which Compose fills `stackr.env` from."""
     existing = read_env(folder / ".env") | follows_from(profiles)
-    return resolve((stackr / ".env.example").read_text() + ENV_BLOCK, existing)
+    example = (stackr / ".env.example").read_text() + ENV_BLOCK
+    first = resolve(example, existing)
+    stack = _values(first.text)
+    current = read_env(folder / APP_ENV)
+    wired = wiring(stack, current, profiles)
+    # Every key the example has is made by now; what is computed is added over it, and the next
+    # pass keeps the secrets the first made.
+    computed = {name: value for name, value in wired.items() if name.startswith("STACK_")}
+    second = resolve(example, stack | computed)
+    second.added, second.generated = first.added, first.generated
+    return second
+
+
+def app_env(folder: Path, resolved: Resolved, profiles: list[str]) -> str:
+    """`app.env`'s next text: the application's own settings, with any line of the person's kept."""
+    stack = _values(resolved.text)
+    current = read_env(folder / APP_ENV)
+    wired = wiring(stack, current, profiles)
+    ours = {name: value for name, value in wired.items() if not name.startswith("STACK_")}
+    # What `setup` ever writes, with every part on: a line of that which isn't written now is one
+    # of a part that was taken out, and goes. Any other line is the person's.
+    ever = wiring(stack, current, [part.name for part in PARTS])
+    kept = {name: value for name, value in current.items() if name not in ever}
+    lines = [f"{name}={value}" for name, value in ours.items()]
+    if kept:
+        mine = (f"{name}={value}" for name, value in kept.items())
+        lines += ["", "# Yours, kept as they are:", *mine]
+    bad = sorted(name for name, value in ours.items() if "$" in value or "\n" in value)
+    if bad:
+        raise SetupError(f"{', '.join(bad)} has `$` or a line break, which .env can't hold")
+    return APP_SETTINGS_HEADER + "\n".join(lines) + "\n"
+
+
+def write_envs(folder: Path, stackr: Path, profiles: list[str]) -> Resolved:
+    """Write `.env` and `app.env`, each for its owner alone."""
+    result = make_env(folder, stackr, profiles)
+    text = app_env(folder, result, profiles)
+    write_private(folder / ".env", result.text)
+    write_private(folder / APP_ENV, text)
+    return result
 
 
 def write_all(folder: Path, stackr: Path = ROOT) -> Report:
@@ -113,9 +212,8 @@ def write_all(folder: Path, stackr: Path = ROOT) -> Report:
     report = Report()
     profiles = profiles_on(read_env(folder / ".env"))
     write(generate(stackr), folder)
-    result = make_env(folder, stackr, profiles)
     created = not (folder / ".env").exists()
-    write_private(folder / ".env", result.text)
+    result = write_envs(folder, stackr, profiles)
     report.said.append(f"wrote {folder / 'compose.yaml'} and {folder / 'config'}")
     report.said.append(f"{'made' if created else 'kept'} {folder / '.env'}, mode 0600")
     if result.generated:
@@ -141,7 +239,7 @@ def add(folder: Path, names: list[str], stackr: Path = ROOT) -> Report:
     report = Report()
     if new:
         profiles = [part.name for part in PARTS if part.name in {*on, *new}]
-        write_private(folder / ".env", make_env(folder, stackr, profiles).text)
+        write_envs(folder, stackr, profiles)
         report.said.append(f"added {', '.join(new)}")
         if "monitoring" in new:
             report.said.append(GATEWAY_RESTART)
@@ -175,7 +273,7 @@ def remove(folder: Path, names: list[str], stackr: Path = ROOT) -> Report:
         report.said.append(f"not on: {', '.join(part.name for part in wanted)}")
         return report
     after = [name for name in on if name not in going]
-    write_private(folder / ".env", make_env(folder, stackr, after).text)
+    write_envs(folder, stackr, after)
     report.said.append(f"removed {', '.join(going)}; its data stays in its volumes")
     if "monitoring" in going:
         report.said.append(GATEWAY_RESTART)
@@ -197,7 +295,7 @@ def listing(folder: Path) -> Report:
     """Every part, whether it is on here, and what it is."""
     report = Report()
     on = profiles_on(read_env(folder / ".env"))
-    report.said.append("always on: PostgreSQL, GoTrue, Valkey, LiteLLM")
+    report.said.append("always on: PostgreSQL, GoTrue, Valkey, LiteLLM, lattice")
     width = max(len(part.name) for part in PARTS)
     for part in PARTS:
         state = "on " if part.name in on else "off"
@@ -235,6 +333,13 @@ def check(folder: Path, stackr: Path = ROOT) -> Report:
     else:
         report.said.append(".env is yours alone (0600)")
     env = read_env(env_path)
+    own = folder / APP_ENV
+    if not own.is_file():
+        report.problems.append(f"{APP_ENV} is missing: run setup")
+    elif own.stat().st_mode & 0o077 or own.stat().st_uid != os.getuid():
+        report.problems.append(f"{APP_ENV} holds keys: it must be yours alone, chmod 600")
+    else:
+        report.said.append(f"{APP_ENV} is yours alone (0600)")
     unknown = [name for name in profiles_on(env) if name not in known()]
     if unknown:
         report.problems.append(f"COMPOSE_PROFILES names {', '.join(unknown)}, which are not parts")

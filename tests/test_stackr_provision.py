@@ -1,0 +1,513 @@
+"""lattice's side of an install with no clone: `setup` makes every key and `app.env`; `provision`
+registers them. The settings the application reads from the stack are one definition
+(`_wiring.py`), which `wire-app` writes on this machine and `setup` writes for the published
+file."""
+
+import importlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import stat
+import subprocess
+import sys
+import urllib.error
+from email.message import Message
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+STACKR = Path(__file__).parent.parent / "packages" / "stackr"
+SCRIPTS = STACKR / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+_wiring = importlib.import_module("_wiring")
+_gateway = importlib.import_module("_gateway")
+_setup = importlib.import_module("_setup")
+_published = importlib.import_module("_published")
+_env = importlib.import_module("_env")
+
+
+def command(name: str) -> ModuleType:
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), str(SCRIPTS / name))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    assert spec is not None
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+provision = command("provision")
+setup = command("setup")
+create_tenant = command("create-tenant")
+
+STACK = {
+    "STACKR_DATABASE": "postgres",
+    "POSTGRES_ADMIN_PASSWORD": "admin-pw",
+    "POSTGRES_PORT": "55432",
+    "STACKR_BIND": "127.0.0.1",
+    "AUTH_PUBLIC_URL": "http://localhost:9999",
+    "AUTH_SERVICE_ROLE_KEY": "role-key",
+    "AUTH_PORT": "9999",
+    "LANGFUSE_PUBLIC_KEY": "pk",
+    "LANGFUSE_SECRET_KEY": "sk",
+    "LANGFUSE_INIT_PROJECT_ID": "project",
+    "CLICKHOUSE_ANALYTICS_WRITER_PASSWORD": "writer",
+    "CLICKHOUSE_ANALYTICS_PASSWORD": "reader",
+    "CLICKHOUSE_HTTP_PORT": "8123",
+    "UMAMI_WEBSITE_ID": "site",
+    "UMAMI_PORTALR_PASSWORD": "umami",
+}
+
+
+# --- _wiring: one definition, two writers ---------------------------------------------------
+
+
+def test_the_application_reads_the_stack_as_the_published_file_has_it() -> None:
+    values = _wiring.values_of("lattice", {}, STACK, _wiring.Flags(local=False), password="role-pw")
+    assert (
+        values["STACK_DATABASE_URL"]
+        == "postgresql+asyncpg://lattice_app:role-pw@postgres:5432/postgres"
+    )
+    assert values["STACK_DATABASE_ADMIN_URL"].startswith(
+        "postgresql+asyncpg://postgres:admin-pw@postgres"
+    )
+    assert values["STACK_AUTH_JWKS_URL"] == "http://gotrue:9999/.well-known/jwks.json"
+    assert values["PORTAL_SUPABASE_KEY"] == _wiring.PUBLISHABLE
+    assert values["PORTAL_SUPABASE_URL"] == "/", "without it the portal is off"
+    # Nothing as this machine reaches the stack, which there is no command here to use.
+    assert not {"DATABASE_URL", "AUTH_JWKS_URL", "AUTH_ADMIN_URL", "PORTAL_ANALYTICS_URL"} & set(
+        values
+    )
+
+
+def test_the_local_commands_get_the_addresses_of_this_machine_too() -> None:
+    values = _wiring.values_of(
+        "my-app", {"PORTAL_SUPABASE_KEY": "mine"}, STACK, _wiring.Flags(analytics=True)
+    )
+    assert values["DATABASE_URL"].startswith("postgresql+asyncpg://my_app_app:")
+    assert values["DATABASE_URL"].endswith("@127.0.0.1:55432/postgres")
+    assert values["AUTH_JWKS_URL"] == "http://127.0.0.1:9999/.well-known/jwks.json"
+    assert values["PORTAL_ANALYTICS_URL"] == "http://127.0.0.1:8123"
+    assert values["PORTAL_SUPABASE_KEY"] == "mine"
+    assert "PORTAL_SUPABASE_URL" not in values, "the application's own .env has it"
+
+
+def test_the_role_keeps_its_password_unless_one_is_given() -> None:
+    kept = {"STACK_DATABASE_URL": "postgresql+asyncpg://lattice_app:kept@postgres:5432/postgres"}
+    assert (
+        ":kept@" in _wiring.values_of("lattice", kept, STACK, _wiring.Flags())["STACK_DATABASE_URL"]
+    )
+    given = _wiring.values_of("lattice", kept, STACK, _wiring.Flags(), password="given")
+    assert ":given@" in given["STACK_DATABASE_URL"]
+
+
+def test_what_is_on_beside_it_is_what_it_reads() -> None:
+    values = _wiring.values_of(
+        "lattice",
+        {},
+        STACK,
+        _wiring.Flags(analytics=True, umami=True, langfuse_project=True, local=False),
+    )
+    assert values["PORTAL_ANALYTICS_WRITER_PASSWORD"] == "writer"
+    assert values["PORTAL_UMAMI_PASSWORD"] == "umami"
+    assert values["PORTAL_UMAMI_WEBSITE_ID"] == "site"
+    assert values["PORTAL_LANGFUSE_PROJECT"] == "project"
+    assert "PORTAL_ANALYTICS_URL" not in values
+
+
+def test_on_local_supabase_gotrues_addresses_are_emptied() -> None:
+    values = _wiring.values_of(
+        "lattice", {}, STACK | {"STACKR_DATABASE": "supabase"}, _wiring.Flags()
+    )
+    assert values["STACK_AUTH_JWKS_URL"] == values["STACK_AUTH_ADMIN_URL"] == ""
+    assert "supabase_db_stackr-supabase" in values["STACK_DATABASE_URL"]
+    assert "AUTH_ISSUER" not in values
+
+
+# --- _gateway: the keys a person prepared ---------------------------------------------------
+
+
+def refused(code: int, message: str) -> urllib.error.HTTPError:
+    body = io.BytesIO(json.dumps({"error": {"message": message}}).encode())
+    return urllib.error.HTTPError("http://gateway", code, message, Message(), body)
+
+
+class FakeGateway:
+    """A proxy that remembers the keys it is given, by alias, and the teams."""
+
+    script = "provision"
+
+    def __init__(self) -> None:
+        self.keys: dict[str, str] = {}
+        self.teams: set[str] = set()
+        self.users: set[str] = set()
+        self.calls: list[tuple[str, str]] = []
+        self.team_bodies: list[dict[str, Any]] = []
+
+    def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        self.calls.append((method, path))
+        if path.startswith("/key/info"):
+            key = path.split("key=", 1)[1]
+            if key not in self.keys.values():
+                raise refused(404, "no such key")
+            return {"key": key}
+        if path.startswith("/team/info"):
+            if path.split("=", 1)[1] not in self.teams:
+                raise refused(404, "no such team")
+            return {}
+        if path == "/team/new":
+            assert body is not None
+            self.teams.add(body["team_id"])
+            self.team_bodies.append(body)
+            return {}
+        if path.startswith("/user/info"):
+            if "portalr" not in self.users:
+                raise refused(404, "no such user")
+            return {}
+        if path == "/user/new":
+            self.users.add("portalr")
+            return {}
+        assert body is not None
+        if path == "/key/delete":
+            for alias in body["key_aliases"]:
+                self.keys.pop(alias, None)
+            return {}
+        if body["key_alias"] in self.keys:
+            raise refused(400, f"Key with alias '{body['key_alias']}' already exists.")
+        key = body.get("key", "sk-made-by-the-proxy")
+        self.keys[body["key_alias"]] = key
+        return {"key": key}
+
+
+def test_a_prepared_key_is_registered_at_its_own_value_and_once() -> None:
+    gateway = FakeGateway()
+    said: list[str] = []
+    tenant = _gateway.Tenant("lattice")
+    assert _gateway.create_tenant(gateway, tenant, said.append, key="sk-prepared") == "sk-prepared"
+    assert gateway.keys == {"lattice-default": "sk-prepared"}
+    # Again: the proxy knows it, and nothing is asked of it but that.
+    gateway.calls.clear()
+    assert _gateway.create_tenant(gateway, tenant, said.append, key="sk-prepared") is None
+    assert all(method == "GET" for method, _ in gateway.calls)
+    assert any("registered already" in line for line in said)
+
+
+def test_a_key_under_the_alias_at_another_value_is_replaced_by_the_prepared_one() -> None:
+    gateway = FakeGateway()
+    gateway.teams.add("tenant-lattice")
+    gateway.keys["lattice-default"] = "sk-old"
+    _gateway.create_tenant(gateway, _gateway.Tenant("lattice"), lambda _: None, key="sk-prepared")
+    assert gateway.keys == {"lattice-default": "sk-prepared"}
+
+
+def test_the_gateway_failing_to_say_whether_it_knows_a_key_stops_it() -> None:
+    class Unwell(FakeGateway):
+        def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+            if path.startswith("/key/info"):
+                raise refused(500, "unwell")
+            return super().call(method, path, body)
+
+    with pytest.raises(SystemExit, match="reading a key: unwell"):
+        _gateway.registered(Unwell(), "sk-x")
+
+
+def test_replacing_an_alias_that_cannot_be_deleted_stops_it() -> None:
+    class Stuck(FakeGateway):
+        def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+            if path == "/key/delete":
+                raise refused(500, "stuck")
+            return super().call(method, path, body)
+
+    with pytest.raises(SystemExit, match="replacing key lattice-default: stuck"):
+        _gateway.create_tenant(Stuck(), _gateway.Tenant("lattice"), lambda _: None, key="sk-p")
+
+
+def test_a_key_that_is_not_in_the_proxy_yet_and_whose_alias_is_free_is_made() -> None:
+    class NoAlias(FakeGateway):
+        def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+            if path == "/key/delete":
+                raise refused(404, "no such alias")
+            return super().call(method, path, body)
+
+    gateway = NoAlias()
+    assert _gateway.create_tenant(gateway, _gateway.Tenant("lattice"), lambda _: None, key="sk-p")
+
+
+def test_the_portal_key_is_prepared_the_same_way() -> None:
+    gateway = FakeGateway()
+    assert _gateway.provision(gateway, lambda _: None, key="sk-portal") == "sk-portal"
+    assert gateway.keys == {"portal-spend-read": "sk-portal"}
+    assert _gateway.provision(gateway, lambda _: None, key="sk-portal") is None
+    gateway.keys["portal-spend-read"] = "sk-other"
+    assert _gateway.provision(gateway, lambda _: None, key="sk-portal") == "sk-portal"
+    assert gateway.keys == {"portal-spend-read": "sk-portal"}
+
+
+def test_create_tenant_still_makes_a_key_the_proxy_chooses(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    gateway = FakeGateway()
+    monkeypatch.setattr(create_tenant, "Gateway", lambda *_: gateway)
+    monkeypatch.setattr(create_tenant, "ROOT", tmp_path)
+    (tmp_path / ".env").write_text("LITELLM_MASTER_KEY=sk-m\nLITELLM_PORT=4400\n")
+    monkeypatch.setattr(
+        create_tenant,
+        "settings",
+        lambda: {"LITELLM_MASTER_KEY": "sk-m", "LITELLM_PORT": "4400", "STACKR_BIND": "127.0.0.1"},
+    )
+    monkeypatch.setattr(sys, "argv", ["create-tenant", "acme", "--max-budget", "5", "--quiet"])
+    assert create_tenant.main() == 0
+    assert capsys.readouterr().out == "sk-made-by-the-proxy\n"
+    assert gateway.team_bodies[0]["max_budget"] == 5.0
+    # Run again: the key's alias is taken, and there is nothing to print.
+    assert create_tenant.main() == 0
+    assert capsys.readouterr().out == ""
+
+
+# --- provision ------------------------------------------------------------------------------
+
+ENV = {
+    "LITELLM_MASTER_KEY": "sk-master",
+    "LITELLM_API_KEY": "sk-app",
+    "PORTAL_LITELLM_KEY": "sk-portal",
+    "DATABASE_URL": "postgresql+asyncpg://lattice_app:pw@postgres:5432/postgres",
+    "DATABASE_ADMIN_URL": "postgresql+asyncpg://postgres:admin@postgres:5432/postgres",
+    "PATH": os.environ.get("PATH", ""),
+}
+
+
+def fake_admin(tmp_path: Path, *, fails: bool = False) -> str:
+    """A stand-in for `lattice-admin` that records the environment it was run with."""
+    path = tmp_path / "lattice-admin"
+    path.write_text(
+        "#!/bin/sh\n"
+        f'env > "{tmp_path}/seen"\n'
+        f'echo "$@" > "{tmp_path}/args"\n'
+        + ('echo "the database refused: InvalidPasswordError" >&2\nexit 1\n' if fails else "")
+    )
+    path.chmod(0o755)
+    return str(path)
+
+
+def test_provision_makes_the_role_and_registers_both_keys_and_leaves_the_master_with_the_gateway(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gateway = FakeGateway()
+    assert provision.run(ENV, fake_admin(tmp_path), lambda url, key: gateway) == 0
+    assert gateway.keys == {"lattice-default": "sk-app", "portal-spend-read": "sk-portal"}
+    assert (tmp_path / "args").read_text() == "db-roles\n"
+    seen = (tmp_path / "seen").read_text()
+    assert "DATABASE_ADMIN_URL=" in seen
+    assert "sk-master" not in seen
+    assert "sk-app" not in seen
+    said = capsys.readouterr().out
+    assert "sk-" not in said
+    assert "database role is ready" in said
+
+
+def test_provision_run_again_changes_nothing(tmp_path: Path) -> None:
+    gateway = FakeGateway()
+    admin = fake_admin(tmp_path)
+    provision.run(ENV, admin, lambda url, key: gateway)
+    before = dict(gateway.keys), set(gateway.teams)
+    gateway.calls.clear()
+    assert provision.run(ENV, admin, lambda url, key: gateway) == 0
+    assert (dict(gateway.keys), set(gateway.teams)) == before
+    assert not [call for call in gateway.calls if call[0] == "POST" and "/new" in call[1]]
+
+
+def test_provision_allows_mock_replies_only_when_asked(tmp_path: Path) -> None:
+    plain, asked = FakeGateway(), FakeGateway()
+    provision.run(ENV, fake_admin(tmp_path), lambda url, key: plain)
+    provision.run(
+        ENV | {"PROVISION_ALLOW_MOCK_RESPONSES": "1"}, fake_admin(tmp_path), lambda u, k: asked
+    )
+    assert "allow_client_mock_response" not in plain.team_bodies[0]["metadata"]
+    assert asked.team_bodies[0]["metadata"]["allow_client_mock_response"] is True
+
+
+@pytest.mark.parametrize("missing", sorted(provision.REQUIRED))
+def test_a_setting_that_setup_makes_and_is_missing_is_named(missing: str, tmp_path: Path) -> None:
+    env = {name: value for name, value in ENV.items() if name != missing}
+    with pytest.raises(SystemExit, match=f"{missing} isn't set: run `setup`"):
+        provision.run(env, fake_admin(tmp_path), lambda url, key: FakeGateway())
+
+
+def test_no_lattice_admin_or_a_refusing_database_or_a_bad_tenant_stops_it(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="lattice-admin isn't on the PATH"):
+        provision.run(ENV, None, lambda url, key: FakeGateway())
+    with pytest.raises(SystemExit, match="the database role: the database refused"):
+        provision.run(ENV, fake_admin(tmp_path, fails=True), lambda url, key: FakeGateway())
+    with pytest.raises(SystemExit, match="PROVISION_TENANT must be"):
+        provision.run(
+            ENV | {"PROVISION_TENANT": "Bad Name"}, fake_admin(tmp_path), lambda u, k: FakeGateway()
+        )
+
+
+def test_main_reads_the_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    gateway = FakeGateway()
+    made: list[tuple[str, str]] = []
+
+    def make(url: str, key: str) -> FakeGateway:
+        made.append((url, key))
+        return gateway
+
+    monkeypatch.setattr(provision, "Gateway", lambda url, key, script: make(url, key))
+    monkeypatch.setattr(provision.shutil, "which", lambda name: fake_admin(tmp_path))
+    for name, value in ENV.items():
+        monkeypatch.setenv(name, value)
+    assert provision.main() == 0
+    assert made == [("http://litellm:4000", "sk-master")]
+
+
+# --- setup: every key, and the application's own file ---------------------------------------
+
+
+@pytest.fixture
+def folder(tmp_path: Path) -> Path:
+    path = tmp_path / "lattice"
+    assert setup.main(["--dir", str(path), "--stackr", str(STACKR)]) == 0
+    return path
+
+
+def run(folder: Path, *args: str) -> int:
+    return int(setup.main(["--dir", str(folder), "--stackr", str(STACKR), *args]))
+
+
+def test_setup_makes_the_applications_keys_and_gives_it_a_file_of_its_own(folder: Path) -> None:
+    env = _env.read_env(folder / ".env")
+    own = _env.read_env(folder / "app.env")
+    assert env["LATTICE_GATEWAY_KEY"].startswith("sk-")
+    assert env["LATTICE_PORTAL_KEY"].startswith("sk-")
+    assert env["LATTICE_GATEWAY_KEY"] != env["LATTICE_PORTAL_KEY"]
+    assert own["LITELLM_API_KEY"] == env["LATTICE_GATEWAY_KEY"]
+    assert own["PORTAL_LITELLM_KEY"] == env["LATTICE_PORTAL_KEY"]
+    assert stat.S_IMODE((folder / "app.env").stat().st_mode) == 0o600
+    # The role's password is the one setup made, in the URL Compose gives the application.
+    assert f":{env['LATTICE_DB_PASSWORD']}@postgres" in env["STACK_DATABASE_URL"]
+    assert env["SETUP_USER"] == f"{os.getuid()}:{os.getgid()}"
+
+
+def test_the_gateways_master_key_and_the_stacks_secrets_are_not_in_the_applications_file(
+    folder: Path,
+) -> None:
+    env = _env.read_env(folder / ".env")
+    text = (folder / "app.env").read_text()
+    for name in (
+        "LITELLM_MASTER_KEY",
+        "LITELLM_SALT_KEY",
+        "POSTGRES_ADMIN_PASSWORD",
+        "REDIS_PASSWORD",
+    ):
+        assert env[name] not in text, name
+    assert "LITELLM_MASTER_KEY" not in text
+
+
+def test_setup_again_keeps_the_keys_and_what_a_person_added_to_the_applications_file(
+    folder: Path,
+) -> None:
+    before = (folder / ".env").read_text()
+    with (folder / "app.env").open("a") as out:
+        out.write("PORTAL_BRAND_DIR=brand/mine\n")
+    assert run(folder) == 0
+    assert (folder / ".env").read_text() == before
+    kept = _env.read_env(folder / "app.env")
+    assert kept["PORTAL_BRAND_DIR"] == "brand/mine"
+    assert kept["LITELLM_API_KEY"] == _env.read_env(folder / ".env")["LATTICE_GATEWAY_KEY"]
+    assert (folder / "app.env").read_text().count("LITELLM_API_KEY=") == 1
+
+
+def test_a_part_that_is_added_is_read_by_the_application(folder: Path) -> None:
+    assert "PORTAL_ANALYTICS_PASSWORD" not in _env.read_env(folder / "app.env")
+    assert run(folder, "add", "analytics", "model-traces") == 0
+    own = _env.read_env(folder / "app.env")
+    env = _env.read_env(folder / ".env")
+    assert own["PORTAL_ANALYTICS_PASSWORD"] == env["CLICKHOUSE_ANALYTICS_PASSWORD"]
+    assert own["PORTAL_LANGFUSE_PROJECT"] == env["LANGFUSE_INIT_PROJECT_ID"]
+    assert run(folder, "remove", "analytics", "model-traces") == 0
+    assert "PORTAL_ANALYTICS_PASSWORD" not in _env.read_env(folder / "app.env")
+
+
+def test_the_image_setup_runs_in_is_the_one_compose_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LATTICE_IMAGE", "lattice:local")
+    path = tmp_path / "lattice"
+    assert run(path) == 0
+    assert _env.read_env(path / ".env")["LATTICE_IMAGE"] == "lattice:local"
+    # `docker compose run setup` has no such variable, and must not forget it.
+    monkeypatch.delenv("LATTICE_IMAGE")
+    assert run(path, "add", "vikunja") == 0
+    assert _env.read_env(path / ".env")["LATTICE_IMAGE"] == "lattice:local"
+
+
+def test_a_value_compose_would_read_as_a_variable_is_refused(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setitem(_setup.KEYS, "LITELLM_API_KEY", "LATTICE_GATEWAY_KEY")
+    env = _env.read_env(folder / ".env")
+    text = (folder / ".env").read_text().replace(env["LATTICE_GATEWAY_KEY"], "sk-$oops")
+    (folder / ".env").write_text(text)
+    assert run(folder) == 2
+    assert "LITELLM_API_KEY has `$`" in capsys.readouterr().err
+
+
+def test_check_wants_the_applications_file_and_for_its_owner_alone(
+    folder: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(folder, "check") == 0
+    assert "app.env is yours alone" in capsys.readouterr().out
+    (folder / "app.env").chmod(0o644)
+    assert run(folder, "check") == 1
+    assert "app.env holds keys" in capsys.readouterr().err
+    (folder / "app.env").unlink()
+    assert run(folder, "check") == 1
+    assert "app.env is missing" in capsys.readouterr().err
+
+
+def test_the_gateways_master_key_goes_to_provision_and_not_to_the_application() -> None:
+    compose = _published.generate(STACKR).compose["services"]
+    assert "LITELLM_MASTER_KEY" in compose["provision"]["environment"]
+    for name, service in compose.items():
+        if name in {"provision", "litellm", "db-init", "langfuse-web", "langfuse-worker"}:
+            continue
+        assert "LITELLM_MASTER_KEY" not in json.dumps(service.get("environment", {})), name
+    assert "env_file" in compose["app"]
+
+
+def test_setup_has_a_service_that_runs_it_as_the_one_who_ran_it_and_never_gets_dockers_socket() -> (
+    None
+):
+    service = _published.generate(STACKR).compose["services"]["setup"]
+    assert service["profiles"] == ["setup"]
+    assert service["entrypoint"] == ["setup"]
+    assert service["user"] == "${SETUP_USER:?run setup}"
+    assert service["network_mode"] == "none"
+    assert service["volumes"] == ["./:/setup"]
+    assert service["read_only"] is True
+    assert service["cap_drop"] == ["ALL"]
+    text = json.dumps(service)
+    assert "docker.sock" not in text
+    assert "privileged" not in text
+
+
+def test_a_compose_file_whose_every_service_runs_lattice_names_one_image() -> None:
+    compose = _published.generate(STACKR).compose["services"]
+    images = {compose[name]["image"] for name in ("app", "provision", "setup", "admin")}
+    assert images == {_published.lattice_image(_published.stackr_version(STACKR))}
+
+
+def test_the_help_of_the_commands_names_what_they_are(tmp_path: Path) -> None:
+    done = subprocess.run(
+        [sys.executable, str(SCRIPTS / "provision")],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ["PATH"]},
+        check=False,
+    )
+    assert done.returncode != 0
+    assert "isn't set: run `setup`" in done.stderr

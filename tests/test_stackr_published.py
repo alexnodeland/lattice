@@ -16,6 +16,7 @@ STACKR = Path(__file__).parent.parent / "packages" / "stackr"
 sys.path.insert(0, str(STACKR / "scripts"))
 
 published = importlib.import_module("_published")
+the_setup = importlib.import_module("_setup")
 
 HEALTH = "healthcheck"
 
@@ -42,6 +43,8 @@ def test_the_published_file_has_every_service_of_stackrs_but_the_smoke_tests_too
         tracked = yaml.safe_load((STACKR / "trackers" / tracker / "compose.yaml").read_text())
         assert set(tracked["services"]) <= set(services(made))
     assert "app" in services(made)
+    assert set(published.ADDED) <= set(services(made))
+    assert not set(published.ADDED) & set(own)
 
 
 def own() -> dict[str, tuple[dict[str, Any], str]]:
@@ -72,6 +75,8 @@ def expected_networks(service: dict[str, Any], origin: str) -> set[str]:
 def test_each_service_agrees_with_stackrs_own_in_what_the_brief_names(made: Any) -> None:
     differing: set[tuple[str, str]] = set()
     for name, service in services(made).items():
+        if name in published.ADDED:
+            continue
         stackrs, origin = own()[name]
         for field in published.COMPARED:
             if field == "networks":
@@ -102,6 +107,8 @@ def test_each_trackers_services_are_on_the_trackers_own_network_and_the_proxy_re
     made: Any,
 ) -> None:
     for name, service in services(made).items():
+        if name in published.ADDED:
+            continue
         source = made.sources[name]
         if source.origin in published.TRACKER_NETWORKS:
             assert source.origin in service["networks"], name
@@ -116,16 +123,19 @@ def test_every_part_that_can_be_added_has_services_and_every_one_that_cannot_has
     for service in services(made).values():
         used |= profiles(service)
     for part in published.PARTS:
-        if part.blocked and part.name != "app":
+        if part.blocked:
             assert part.name not in used, part.name
         else:
             assert part.name in used, part.name
-    assert used <= {part.name for part in published.PARTS}
+    assert used - set(published.TOOL_PROFILES) <= {part.name for part in published.PARTS}
+    assert {name for name in used if name in published.TOOL_PROFILES} == set(
+        published.TOOL_PROFILES
+    )
 
 
 def test_the_core_has_no_profile_and_is_what_lattice_cannot_run_without(made: Any) -> None:
     core = {name for name, service in services(made).items() if not profiles(service)}
-    assert core == {"postgres", "db-init", "gotrue", "redis", "litellm"}
+    assert core == {"postgres", "db-init", "gotrue", "redis", "litellm", "provision", "app"}
 
 
 def test_a_service_two_parts_share_is_on_for_each(made: Any) -> None:
@@ -148,7 +158,7 @@ def test_nothing_is_built_and_every_image_but_two_is_pinned_by_digest(made: Any)
     unpinned = {
         name for name, service in services(made).items() if "@sha256:" not in service["image"]
     }
-    assert unpinned == {"grafana", "app"}
+    assert unpinned == {"grafana", "app", *published.ADDED}
     assert all("build" not in service for service in services(made).values())
     grafana = services(made)["grafana"]["image"]
     assert grafana == f"{published.GRAFANA_IMAGE}:{published.stackr_version(STACKR)}"
@@ -169,9 +179,12 @@ def test_the_files_the_services_mount_are_under_config_and_were_copied_from_stac
     made: Any,
 ) -> None:
     mounted = 0
-    for service in services(made).values():
+    for name, service in services(made).items():
         for volume in service.get("volumes", []):
-            if volume.startswith("."):
+            if volume == "./:/setup":
+                # The one that is the folder itself: `setup`'s own service, which writes it.
+                assert name == "setup"
+            elif volume.startswith("."):
                 mounted += 1
                 assert volume.startswith("./config/"), volume
         for entry in service.get("env_file", []):
@@ -205,8 +218,8 @@ def test_a_path_with_a_variable_takes_the_folder_or_the_files_its_fixed_part_nam
 
 def test_the_application_has_its_own_settings_and_none_of_the_stacks(made: Any) -> None:
     app = services(made)["app"]
-    assert app["image"] == published.APP_IMAGE
-    assert app["profiles"] == ["app"]
+    assert app["image"] == published.lattice_image(published.stackr_version(STACKR))
+    assert "profiles" not in app
     assert app["env_file"] == [{"path": "./app.env", "required": False}, "./config/app/stackr.env"]
     assert "build" not in app
 
@@ -221,7 +234,7 @@ def test_stackrs_text_that_differs_is_rewritten_everywhere(made: Any) -> None:
 
 
 def test_every_setting_the_file_requires_is_one_the_env_example_makes_or_names(made: Any) -> None:
-    example = (STACKR / ".env.example").read_text()
+    example = (STACKR / ".env.example").read_text() + the_setup.ENV_BLOCK
     keys = set(re.findall(r"^([A-Z_0-9]+)=", example, flags=re.MULTILINE))
     required = published.required(made.compose)
     assert len(required) > 25
@@ -353,7 +366,9 @@ def test_a_one_off_job_is_waited_for_so_that_up_wait_does_not_refuse_it(made: An
     jobs = {
         name
         for name, service in services(made).items()
-        if service.get("restart") == "no" and "healthcheck" not in service
+        if service.get("restart") == "no"
+        and "healthcheck" not in service
+        and not set(service.get("profiles", [])) & set(published.TOOL_PROFILES)
     }
     assert jobs
     assert jobs <= waited
@@ -362,12 +377,16 @@ def test_a_one_off_job_is_waited_for_so_that_up_wait_does_not_refuse_it(made: An
 def test_the_dependencies_added_are_the_ones_listed_and_nothing_else_differs(made: Any) -> None:
     added: dict[str, set[str]] = {}
     for name, service in services(made).items():
+        if name in published.ADDED:
+            continue
         mine = set(dependencies(service))
         stackrs = set(dependencies(own()[name][0]))
         assert stackrs <= mine, name
         if mine - stackrs:
             added[name] = mine - stackrs
-    assert added == {waiter: {job} for job, (waiter, _) in published.ONE_SHOT_WAITERS.items()}
+    waiting = {waiter: {job} for job, (waiter, _) in published.ONE_SHOT_WAITERS.items()}
+    # The application waits for `provision`, which makes its database role and its keys.
+    assert added == waiting | {"app": {"provision"}}
 
 
 def test_no_service_waits_for_itself_through_the_others(made: Any) -> None:

@@ -109,7 +109,7 @@ COPY --link --from=render --chmod=a=rX /app/brand /brand
 COPY --link --chmod=a=rX packages/stackr /opt/lattice/packages/stackr
 COPY --link --chmod=a=rX packages/artifactr/deploy/grafana/dashboards /opt/lattice/packages/artifactr/deploy/grafana/dashboards
 COPY --link --chmod=a=rX packages/reflexr/deploy/grafana/dashboards /opt/lattice/packages/reflexr/deploy/grafana/dashboards
-COPY --link --chmod=a=rx packages/stackr/deploy/lattice/setup /usr/local/bin/setup
+COPY --link --chmod=a=rx packages/stackr/deploy/lattice/setup packages/stackr/deploy/lattice/provision /usr/local/bin/
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
@@ -118,6 +118,11 @@ ENV PATH="/app/.venv/bin:$PATH" \
     APP_PORT=8000 \
     OTEL_PYTHON_FASTAPI_EXCLUDED_URLS=healthz \
     PORTAL_UI_DIR=/ui
+# The name this image goes by, which `setup` writes into the folder it makes, so that Compose starts
+# this image and no other (docker build --build-arg LATTICE_IMAGE=lattice:local); empty for a
+# release's, which compose.yaml names by its version.
+ARG LATTICE_IMAGE=""
+ENV LATTICE_IMAGE=${LATTICE_IMAGE}
 WORKDIR /setup
 USER app
 EXPOSE 8000

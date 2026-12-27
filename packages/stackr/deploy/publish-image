@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Publishes one of stackr's thin images (ADR-0035) from deploy/image-archive's two archives: each
-# architecture's as REPOSITORY:VERSION-ARCH, then both under REPOSITORY:VERSION, an index that
+# architecture's as REPOSITORY:VERSION-ARCH, then both under REPOSITORY:VERSION (and, for
+# lattice's image, REPOSITORY:latest), an index that
 # carries the image's description, source and licence. It prints REPOSITORY:VERSION@DIGEST.
 # release.yml runs it against GHCR, logged in as its job; CI's dry run against a registry on its
 # own loopback, in plain HTTP (INSECURE=1).
@@ -28,8 +29,12 @@ for arch in amd64 arm64; do
   skopeo copy --quiet ${tls[@]+"${tls[@]}"} --digestfile "$work/$arch" \
     "oci-archive:$archives/stackr-$image-$arch.tar" "docker://$repository:$version-$arch" >&2
 done
-docker buildx imagetools create --tag "$repository:$version" \
-  --annotation "index:org.opencontainers.image.description=stackr's $image, for its AWS recipe" \
+# lattice's own image is the one a person pulls with no tag, so a release also moves `latest`: not
+# a prerelease's, which is no one's default.
+latest=()
+[[ $image == lattice && $version != *-* ]] && latest=(--tag "$repository:latest")
+docker buildx imagetools create --tag "$repository:$version" ${latest[@]+"${latest[@]}"} \
+  --annotation "index:org.opencontainers.image.description=$("$(dirname "$0")/image-archive" --describe "$image")" \
   --annotation "index:org.opencontainers.image.source=https://github.com/alexnodeland/lattice" \
   --annotation "index:org.opencontainers.image.licenses=MIT" \
   --annotation "index:org.opencontainers.image.version=$version" \

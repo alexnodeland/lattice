@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Render lattice's own application from the template, as the image `lattice` is built from it.
+
+Usage: scripts/render-app render DEST --libraries DIR
+       scripts/render-app paths APP
+       scripts/render-app requirements APP --wheels DIR
+
+`render` writes the application the template makes with `APP_ANSWERS` (`_published.py`) into DEST,
+which must not exist yet. The template is stackr's own `copier.yml` and `template/`, and the
+libraries are taken from DIR (lattice's `packages/`), not from GitHub at a commit:
+`libraries_path`, which scripts/check-app sets too. Copier renders from a directory with no
+`.git`, which is what a Docker build has.
+
+The rest is for an installer that ignores `[tool.uv.sources]` (`uv pip install`, which makes the
+libraries editable installs of the checkout when it does read them). `paths` prints each
+directory to build a wheel of: lattice's libraries (those the rendered `pyproject.toml` has a
+path source for) and the application. `requirements` prints the application's requirements,
+each of those as `NAME[extras] @ file://WHEELS/NAME-VERSION-...whl`, from the wheels DIR holds
+(`uv build --wheel --out-dir DIR`), and its other dependencies as they are.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import tomllib
+import warnings
+from pathlib import Path
+from typing import Any
+
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
+
+from _env import ROOT
+from _published import APP_ANSWERS
+
+
+def render(destination: Path, libraries: Path) -> None:
+    """Render the application into `destination`."""
+    from copier import run_copy
+
+    with warnings.catch_warnings():
+        # A source with no version control has no release to render, which Copier says.
+        warnings.simplefilter("ignore")
+        run_copy(
+            str(ROOT),
+            destination,
+            data={**APP_ANSWERS, "libraries_path": str(libraries)},
+            defaults=True,
+            quiet=True,
+            unsafe=False,
+        )
+
+
+def _pyproject(application: Path) -> dict[str, Any]:
+    return tomllib.loads((application / "pyproject.toml").read_text())
+
+
+def paths(application: Path) -> list[Path]:
+    """The directories to build wheels of: each library's source, and the application."""
+    sources = _pyproject(application)["tool"]["uv"]["sources"]
+    return [Path(source["path"]) for source in sources.values()] + [application]
+
+
+def _wheel(wheels: Path, name: str) -> Path:
+    found = [
+        wheel
+        for wheel in sorted(wheels.glob("*.whl"))
+        if canonicalize_name(wheel.name.split("-")[0]) == canonicalize_name(name)
+    ]
+    if len(found) != 1:
+        raise SystemExit(f"render-app: {len(found)} wheels of {name} in {wheels}, not one")
+    return found[0]
+
+
+def requirements(application: Path, wheels: Path) -> list[str]:
+    """The application's requirements, with lattice's libraries and itself as wheels."""
+    pyproject = _pyproject(application)
+    sources = pyproject["tool"]["uv"]["sources"]
+    lines: list[str] = []
+    for text in pyproject["project"]["dependencies"]:
+        requirement = Requirement(text)
+        if requirement.name not in sources:
+            lines.append(text)
+            continue
+        extras = f"[{','.join(sorted(requirement.extras))}]" if requirement.extras else ""
+        wheel = _wheel(wheels, requirement.name)
+        lines.append(f"{requirement.name}{extras} @ {wheel.resolve().as_uri()}")
+    name = pyproject["project"]["name"]
+    return [*lines, f"{name} @ {_wheel(wheels, str(name)).resolve().as_uri()}"]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    renders = commands.add_parser("render", help="render the application")
+    renders.add_argument("destination", type=Path)
+    renders.add_argument("--libraries", type=Path, required=True, help="lattice's packages/")
+    for name, help_text in (("paths", "what to build"), ("requirements", "what to install")):
+        command = commands.add_parser(name, help=help_text)
+        command.add_argument("application", type=Path)
+    commands.choices["requirements"].add_argument("--wheels", type=Path, required=True)
+    args = parser.parse_args()
+    match args.command:
+        case "render":
+            if args.destination.exists():
+                print(f"render-app: {args.destination} is there already", file=sys.stderr)
+                return 2
+            render(args.destination, args.libraries)
+        case "paths":
+            print("\n".join(str(path) for path in paths(args.application)))
+        case _:
+            print("\n".join(requirements(args.application, args.wheels)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

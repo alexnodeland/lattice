@@ -3,7 +3,7 @@
 # CI run the same versions from lattice's uv.lock.
 [project]
 name = "stackr"
-version = "0.20.0"
+version = "0.21.0"
 description = "The infrastructure template for artifactr, reflexr and evalr."
 readme = "README.md"
 license = "MIT"
@@ -20,6 +20,19 @@ dev = [
   "ruff>=0.16.9",
   "shellcheck-py>=0.11.0.1",
   "yamllint>=1.38.0",
+]
+# What `setup` runs on, in the `lattice` image (deploy/lattice): the published Compose file's
+# generator and the secrets' (scripts/_published.py, _setup.py, _setup_env.py, _auth_keys.py).
+setup = [
+  "cryptography>=50.0.2",
+  "jinja2>=3.1",
+  "pyjwt>=2.15.1",
+  "pyyaml>=6.0.3",
+]
+# What renders lattice's own application from the template, in the same image's build
+# (scripts/render-app).
+render = [
+  "copier>=9.18",
 ]
 # The AWS recipe's auth-keys one-off task (scripts/auth-keys), in stackr-auth-keys' image.
 auth-keys = [
@@ -46,6 +59,8 @@ extend-include = [
   "scripts/auth-keys",
   "scripts/tracker-check",
   "scripts/setup",
+  "scripts/render-app",
+  "scripts/provision",
   "scripts/check-published",
 ]
 

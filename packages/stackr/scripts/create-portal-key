@@ -28,69 +28,12 @@ from __future__ import annotations
 
 import argparse
 import sys
-import urllib.error
-from collections.abc import Callable
 
 from _env import ROOT, published_host, settings
-from _gateway import Gateway, error_message
-
-USER = "portalr"
-KEY_ALIAS = "portal-spend-read"
-ROUTES = ["/team/info", "/team/list", "/team/daily/activity", "/tag/daily/activity"]
-"""The routes portalr's readers call (portalr.readers.litellm and usage)."""
-
+from _gateway import KEY_ALIAS, Gateway, provision
 
 NO_KEY = 3
 """The exit status of `--quiet` when no key was made: the key exists and `--rotate` wasn't asked."""
-
-
-def provision(gateway: Gateway, say: Callable[[str], None], *, rotate: bool = False) -> str | None:
-    """Make the user and the key, where they aren't; return the new key, or None if one was there.
-
-    With `rotate`, a key that is there is deleted by its alias first, and another is made."""
-    try:
-        gateway.call("GET", f"/user/info?user_id={USER}")
-        say(f"create-portal-key: user {USER} exists; kept as it is")
-    except urllib.error.HTTPError as error:
-        message = error_message(error)
-        if error.code not in {400, 404}:
-            raise SystemExit(f"create-portal-key: reading user {USER}: {message}") from error
-        try:
-            gateway.call(
-                "POST",
-                "/user/new",
-                {"user_id": USER, "user_role": "proxy_admin_viewer", "auto_create_key": False},
-            )
-        except urllib.error.HTTPError as creating:
-            message = error_message(creating)
-            raise SystemExit(f"create-portal-key: creating user {USER}: {message}") from creating
-        say(f"create-portal-key: created user {USER}, the proxy's view-only admin")
-    if rotate:
-        try:
-            gateway.call("POST", "/key/delete", {"key_aliases": [KEY_ALIAS]})
-        except urllib.error.HTTPError as error:
-            message = error_message(error)
-            if error.code != 404:
-                raise SystemExit(
-                    f"create-portal-key: deleting key {KEY_ALIAS}: {message}"
-                ) from error
-        else:
-            say(f"create-portal-key: deleted key {KEY_ALIAS}; the one it was stops working")
-    try:
-        created = gateway.call(
-            "POST",
-            "/key/generate",
-            {"key_alias": KEY_ALIAS, "user_id": USER, "allowed_routes": ROUTES},
-        )
-    except urllib.error.HTTPError as error:
-        message = error_message(error)
-        if error.code == 400 and "already exists" in message:
-            say(
-                f"create-portal-key: key {KEY_ALIAS} exists; its value can't be read back: --rotate"
-            )
-            return None
-        raise SystemExit(f"create-portal-key: creating key {KEY_ALIAS}: {message}") from error
-    return str(created["key"])
 
 
 def main() -> int:

@@ -60,6 +60,7 @@ from grantr.core import (
     MemberAdded,
     MemberRemoved,
     Membership,
+    PasswordChanged,
     PersonSettingSet,
     PersonSettingState,
     PersonSettingsView,
@@ -657,6 +658,112 @@ class Grants:
                 # Last, so the deployment log's lock is held for as short a time as it can be.
                 entries.append(await self._record_creation(record, tenant, owner, None))
             return entries
+
+    # ─── the deployment's tools, in process and made by no one ───────────────
+
+    async def tool_grant_operator(self, user: UserId) -> AuditEntry:
+        """Make a user an operator, for the deployment's own tools (ADR-0021).
+
+        Like :meth:`first_operator`, which runs when there is none, it runs in process and its
+        audit entry is made by no one: no surface reaches it, and the one who runs the
+        deployment's tools holds the server and its database, which is what makes them one.
+
+        Raises:
+            Invalid: If the user is an operator already.
+        """
+        grant = Grant(tenant=None, role="operator", on=DEPLOYMENT, to=User(id=user))
+        async with self._change(None) as (tx, record):
+            if await tx.has(grant):
+                raise Invalid(f"{user} is an operator already")
+            await tx.add_grant(grant)
+            return await record(None, None, Granted(grant=grant))
+
+    async def tool_record_password_changed(self, user: UserId) -> AuditEntry:
+        """Record that the deployment's own tools changed a user's password; made by no one.
+
+        The password itself is Supabase Auth's, and is never here.
+        """
+        async with self._change(None) as (_tx, record):
+            return await record(None, None, PasswordChanged(user=user))
+
+    async def tool_revoke_operator(self, user: UserId) -> AuditEntry:
+        """Stop a user being an operator, for the deployment's own tools; made by no one.
+
+        Raises:
+            Invalid: If the user isn't one.
+        """
+        grant = Grant(tenant=None, role="operator", on=DEPLOYMENT, to=User(id=user))
+        async with self._change(None) as (tx, record):
+            if not await tx.has(grant):
+                raise Invalid(f"{user} isn't an operator")
+            await tx.remove_grant(grant)
+            return await record(None, None, Revoked(grant=grant))
+
+    async def tool_add_member(self, tenant: TenantId, member: Member) -> AuditEntry:
+        """Add a member to a tenant, for the deployment's own tools; made by no one.
+
+        Raises:
+            Invalid: If there is no such tenant, it is a member already, or it is the
+                application's own principal.
+        """
+        if member == self._application:
+            raise Invalid("the application's principal is no tenant's member")
+        async with self._change(tenant) as (tx, record):
+            if not await tx.tenant(tenant):
+                raise Invalid(f"there is no tenant {tenant}")
+            if await self._is_member(tx, tenant, member):
+                raise Invalid(f"{member} is a member already")
+            await tx.add_grant(Grant(tenant=tenant, role=MEMBER, on=TENANT, to=member))
+            return await record(tenant, None, MemberAdded(member=member))
+
+    async def tool_remove_member(self, tenant: TenantId, member: Member) -> AuditEntry:
+        """Remove a member from a tenant, with its grants, for the deployment's own tools.
+
+        Made by no one.
+
+        Raises:
+            Invalid: If it isn't a member, or is the tenant's last member holding ``owner``.
+        """
+        async with self._change(tenant) as (tx, record):
+            if not await self._is_member(tx, tenant, member):
+                raise Invalid(f"{member} isn't a member")
+            await self._keeps_an_owner(tx, tenant, leaving=member)
+            await tx.remove_member(tenant, member)
+            return await record(tenant, None, MemberRemoved(member=member))
+
+    async def tool_grant(
+        self, tenant: TenantId, role: str, *, on: Resource, to: Grantee
+    ) -> AuditEntry:
+        """Grant a role on a resource, for the deployment's own tools; made by no one.
+
+        Raises:
+            Invalid: If the role can't be granted there, the grantee isn't a member, or holds the
+                role already; ``member`` is given by :meth:`tool_add_member`.
+        """
+        grant = self._grant(tenant, role, on, to)
+        async with self._change(tenant) as (tx, record):
+            await self._grantable(tx, tenant, grant)
+            if await tx.has(grant):
+                raise Invalid(f"{to} holds {role} there already")
+            await tx.add_grant(grant)
+            return await record(tenant, None, Granted(grant=grant))
+
+    async def tool_revoke(
+        self, tenant: TenantId, role: str, *, on: Resource, to: Grantee
+    ) -> AuditEntry:
+        """Revoke a grant, for the deployment's own tools; made by no one.
+
+        Raises:
+            Invalid: If there is no such grant, or it leaves no member holding ``owner``.
+        """
+        grant = self._grant(tenant, role, on, to)
+        async with self._change(tenant) as (tx, record):
+            if not await tx.has(grant):
+                raise Invalid(f"{to} doesn't hold {role} there")
+            if (grant.role, grant.on) == ("owner", TENANT):
+                await self._keeps_an_owner(tx, tenant, losing=[grant])
+            await tx.remove_grant(grant)
+            return await record(tenant, None, Revoked(grant=grant))
 
     async def delete_tenant(self, tenant: TenantId, *, by: Subject) -> AuditEntry:
         """Delete a tenant, and everything grantr holds for it but its audit log.

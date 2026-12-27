@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.20.0...stackr-v0.21.0) (2026-12-27)
+
+
+### Features
+
+* **stackr:** the application knows who is asking before it reads a request's body ([#1937](https://github.com/alexnodeland/lattice/issues/1937)) ([2554f5b](https://github.com/alexnodeland/lattice/commit/2554f5b61761d81152cec4ff9a111d82352102e3))
+
 ## [0.20.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.19.0...stackr-v0.20.0) (2026-12-27)
 
 

@@ -49,5 +49,6 @@ ADR-0001 to ADR-0007 record the decisions D1 to D7 of [stackr RFC-0002](../../st
 | [0041](0041-a-diagrams-commits-bridged-as-its-elements-changed-and-comments-on-them.md) | A diagram's commits bridged as its elements changed, and comments on them | Accepted |
 | [0042](0042-relayrs-commands-the-tracker-connectors-reads-gated-by-reflexrs-actions.md) | relayr's commands: the tracker connector's reads, gated by reflexr's actions | Accepted |
 | [0043](0043-relayrs-provider-its-two-reads-asked-of-reflexrs-authorize-as-its-routes-ask-it.md) | relayr's provider: its two reads, asked of reflexr's `authorize` as its routes ask it | Accepted |
+| [0044](0044-a-limit-on-how-many-deliveries-are-read-at-once.md) | A limit on how many deliveries are read at once | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

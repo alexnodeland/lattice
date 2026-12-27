@@ -29,6 +29,7 @@ test("each type of change reads as a sentence", () => {
     [{ type: "tenant_deleted" }, "deleted the tenant"],
     [{ type: "member_added", member: ci }, "added ci (service principal)"],
     [{ type: "member_removed", member: bob }, "removed bob (person)"],
+    [{ type: "password_changed", user: "bob" }, "changed the password of bob (person)"],
     [
       { type: "group_defined", group: "ops", members: [bob, ci] },
       "set ops' members to bob (person), ci (service principal)",
@@ -359,7 +360,7 @@ test("each type of change reads as a sentence", () => {
 });
 
 test("the filter offers every type, and reads one back from the address", () => {
-  expect(TYPES).toHaveLength(27);
+  expect(TYPES).toHaveLength(28);
   expect(TYPES.find((type) => type.value === "tenant_created")?.label).toBe("Tenant created");
   expect(filterOf({ type: "granted" })).toEqual({ type: "granted" });
   expect(filterOf({ type: "nonsense" })).toEqual({});

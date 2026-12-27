@@ -1,0 +1,5 @@
+#!/bin/sh
+# `provision`, in the lattice image: the one-shot service of compose.yaml that registers what
+# `setup` made: the application's database role and its keys on the gateway. It runs on the
+# application's interpreter, which has `lattice-admin`, and reads its settings from the environment.
+exec /app/.venv/bin/python /opt/lattice/packages/stackr/scripts/provision "$@"

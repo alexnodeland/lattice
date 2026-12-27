@@ -1016,11 +1016,9 @@ cleanup_app() {
     gateway_call "$(master_key)" /user/delete -o /dev/null -H 'Content-Type: application/json' \
       --data '{"user_ids": ["portalr"]}' || true
   fi
-  if [[ -n ${app_user:-} ]]; then
-    auth_delete_user "$app_user" || true
-  fi
   local person
-  for person in ${portal_people[@]+"${portal_people[@]}"}; do
+  for person in "${app_user:-}" "${app_other_user:-}" ${portal_people[@]+"${portal_people[@]}"}; do
+    [[ -n $person ]] || continue
     auth_delete_user "$person" || true
   done
   # The application's tables, in its own schema on local Supabase's PostgreSQL, and its role:
@@ -1339,10 +1337,19 @@ ENV
   # grantr holds the tenants: one the user owns, and one they aren't in.
   # With GoTrue, the owner is named by email: the admin command finds them through its private
   # admin API, which the edge refuses on a single host.
-  local owner=$app_user
-  [[ $auth == gotrue ]] && owner=$run_id@stackr.local
+  # The other tenant's owner is a real account: the command refuses an id no one has.
+  local owner=$app_user other
+  if ! app_other_user=$(auth_create_user "{\"email\": \"$run_id-other@stackr.local\", \"password\": \"$password\""); then
+    log "FAIL: app: $auth didn't make the other tenant's owner"
+    return 1
+  fi
+  other=$app_other_user
+  if [[ $auth == gotrue ]]; then
+    owner=$run_id@stackr.local
+    other=$run_id-other@stackr.local
+  fi
   if ! app_admin tenant stackr-smoke "$owner" ||
-    ! app_admin tenant stackr-smoke-other "$run_id-someone-else"; then
+    ! app_admin tenant stackr-smoke-other "$other"; then
     log "FAIL: app: creating its tenants in grantr"
     return 1
   fi

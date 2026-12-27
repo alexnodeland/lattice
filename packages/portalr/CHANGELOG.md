@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.53.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.52.0...portalr-v0.53.0) (2026-12-27)
+
+
+### Features
+
+* **app:** a chat is renamed from the list of chats, by a menu on its row ([#1897](https://github.com/alexnodeland/lattice/issues/1897)) ([bd9681a](https://github.com/alexnodeland/lattice/commit/bd9681a8adde28ad94899749ed6169c999a24ce4))
+
 ## [0.52.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.51.0...portalr-v0.52.0) (2026-12-26)
 
 

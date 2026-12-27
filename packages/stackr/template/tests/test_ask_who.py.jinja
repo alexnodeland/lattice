@@ -26,7 +26,7 @@ from starlette.websockets import WebSocketDisconnect
 {%- if use_tracker %}
 
 from relayr.ledger import WorkspaceKey
-from relayr.trackers import FakeTracker, TrackerBinding, TrackerCredentials
+from relayr.trackers import FakeTracker, TrackerBinding, TrackerCredentials, TrackerFollowers
 {%- endif %}
 
 from {{ package_name }}.auth import AskWho, TokenVerifier, Unauthenticated, identified
@@ -424,8 +424,12 @@ PUBLIC: list[str] = [{% if use_tracker %}WEBHOOK{% endif %}{% if use_tracker and
 
 
 async def test_every_route_that_takes_a_body_refuses_one_unsigned_unread_but_the_public_ones(
-    served: FastAPI,
+    served: FastAPI,{% if use_tracker %} monkeypatch: pytest.MonkeyPatch{% endif %}
 ) -> None:
+{%- if use_tracker %}
+    # A delivery that could verify is read; relayr refuses the others unread, itself.
+    monkeypatch.setattr(TrackerFollowers, "expects", lambda *_: True, raising=False)
+{%- endif %}
     found = sorted(set(routes(served)))
     assert found, "the application has routes that take a body"
     for path, method in found:

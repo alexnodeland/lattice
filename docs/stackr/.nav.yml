@@ -10,6 +10,7 @@ nav:
   - Langfuse: guides/langfuse.md
   - The application template: guides/template.md
   - The combined system: guides/combined-system.md
+  - Install lattice: guides/install.md
   - The smoke tests: guides/smoke-tests.md
   - Validation and CI: guides/validation.md
   - Security: guides/security.md
@@ -84,6 +85,7 @@ nav:
     - adr/0052-diagrams-tended-every-hour-sweep-thinning-and-collection.md
     - adr/0053-run-everything-together.md
     - adr/0055-the-published-compose-file-and-setup.md
+    - adr/0056-lattice-s-image-setup-from-it-the-application-in-the-core-and-the-first-administrator.md
   - RFCs:
     - rfcs/README.md
     - rfcs/0001-v0.1-implementation-plan.md

@@ -220,20 +220,30 @@ async def test_a_window_of_the_log_counts_only_what_the_reader_reads(storage: St
     assert not [e for e in named if e.thread_id == HER_THREAD]
 
 
+async def _and_no_more(arrived: asyncio.Event) -> None:
+    """Wait until a listener has heard all it should, however busy the machine, and a moment
+    more, in which it would hear what it shouldn't."""
+    await asyncio.wait_for(arrived.wait(), timeout=60)
+    await asyncio.sleep(0.1)
+
+
 async def test_a_subscription_is_told_only_what_its_reader_may_read(storage: Storage) -> None:
     seqs = await _written(storage)
     shared = sorted(seq for name in ("ours", "b", "d", "file") for seq in seqs[name])
     heard: list[int] = []
+    arrived = asyncio.Event()
 
     async def listen() -> None:
         async for envelope in storage.subscribe(SCOPE, reader=BOBS):
             heard.append(envelope.seq)
+            if len(heard) == len(shared):
+                arrived.set()
             if envelope.seq >= later:
                 return
 
     later = 10_000
     task = asyncio.create_task(listen())
-    await asyncio.sleep(0.2)
+    await _and_no_more(arrived)
     assert heard == shared, "what is stored, past a private tail"
     private = Privately(threads={HER_THREAD: "alice"})
     await _do(storage, PostMessage(thread_id=HER_THREAD, message_id="m5", content="mm"), private)
@@ -606,13 +616,16 @@ async def test_a_subscription_reads_a_log_longer_than_a_page_in_pages(
     seqs = await _written(storage)
     shared = sorted(seq for name in ("ours", "b", "d", "file") for seq in seqs[name])
     heard: list[int] = []
+    arrived = asyncio.Event()
 
     async def listen() -> None:
         async for envelope in storage.subscribe(SCOPE, reader=BOBS):
-            heard[:] = [*heard, envelope.seq]
+            heard.append(envelope.seq)
+            if len(heard) == len(shared):
+                arrived.set()
 
     task = asyncio.create_task(listen())
-    await asyncio.sleep(0.3)
+    await _and_no_more(arrived)
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     assert heard == shared

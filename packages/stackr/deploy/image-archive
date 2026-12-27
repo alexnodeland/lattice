@@ -63,14 +63,28 @@ revision=$(git rev-parse HEAD)
 created=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)
 
 builder=stackr-image-archive-$$
+log=$(mktemp)
 docker buildx create --name "$builder" --driver docker-container --driver-opt "image=$buildkit" --bootstrap >/dev/null
-trap 'docker buildx rm "$builder" >/dev/null 2>&1 || true' EXIT
+trap 'docker buildx rm "$builder" >/dev/null 2>&1 || true; rm -f "$log"' EXIT
 cache=()
 [[ ${NO_CACHE:-} == 1 ]] && cache=(--no-cache)
 
+# A registry that answers with an error of its own, or not at all, is asked again twice, a while
+# later; what was built until then is in the builder's cache. Any other failure is the build's.
+busy='(: (429|5[0-9][0-9])( [A-Z]|$)|toomanyrequests|i/o timeout|TLS handshake timeout|connection reset by peer)'
+build() {
+  local wait
+  for wait in 15 60 ""; do
+    docker buildx build "$@" 2>&1 | tee "$log" >&2 && return
+    [[ -n $wait ]] && grep -qE "$busy" "$log" || return 1
+    echo "image-archive: a registry didn't answer; trying again in $wait seconds" >&2
+    sleep "$wait"
+  done
+}
+
 for image in "${images[@]}"; do
   description=$("$0" --describe "$image")
-  docker buildx build --builder "$builder" ${cache[@]+"${cache[@]}"} --platform "linux/$arch" \
+  build --builder "$builder" ${cache[@]+"${cache[@]}"} --platform "linux/$arch" \
     --file "packages/stackr/deploy/$image/Dockerfile" --provenance=false --sbom=false \
     --build-arg "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" \
     --label "org.opencontainers.image.version=$version" \

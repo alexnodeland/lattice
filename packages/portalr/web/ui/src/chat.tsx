@@ -40,6 +40,7 @@ import { Markdown } from "./markdown";
 import { Menu, type MenuItem } from "./menu";
 import { useRetrying } from "./on-demand";
 import { Questions, type QuestionsAnswer } from "./questions";
+import { saidAt, useRevealed } from "./reveal";
 import { SchemaForm } from "./schema-form";
 import { type Segment, SegmentedFilter } from "./segmented-filter";
 import { type Sent, Unsent, useSending } from "./sending";
@@ -275,6 +276,13 @@ export function Message({
   const body = useRef<HTMLDivElement>(null);
   const [long, setLong] = useState(false);
   const [whole, setWhole] = useState(false);
+  // A search that found words in it, past the fold, shows all of it.
+  const sought = useRevealed(sending ? undefined : message.seq);
+  useEffect(() => {
+    if (sought !== null) {
+      setWhole(true);
+    }
+  }, [sought]);
   useLayoutEffect(() => {
     const box = body.current;
     if (!box || whole) {
@@ -334,8 +342,10 @@ export function Message({
     <li
       aria-labelledby={name}
       aria-busy={sending || undefined}
+      // Where a search takes the reader to, which it focuses for a screen reader.
+      {...(!sending && { id: saidAt(message.seq), tabIndex: -1 })}
       className={cn(
-        "group flex flex-col gap-1",
+        "group flex flex-col gap-1 outline-none",
         // The reader's own sit at the end of the line, in at most 85% of it; the rest at its start
         // (portalr ADR-0081, as amended), in either direction of writing.
         mine

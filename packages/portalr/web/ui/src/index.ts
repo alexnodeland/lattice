@@ -133,6 +133,7 @@ export { Popover } from "./popover";
 export { Progress } from "./progress";
 export { Questions, type QuestionsAnswer } from "./questions";
 export { RailShell } from "./rail-shell";
+export { Revealing, type Sought, saidAt } from "./reveal";
 export {
   type Compare,
   type More,

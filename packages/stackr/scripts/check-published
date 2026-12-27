@@ -132,10 +132,11 @@ MARKERS: dict[str, tuple[str, list[str], list[str]]] = {
 run in, the command that writes a marker, and the one that reads it."""
 
 AMOUNT = re.compile(r"(?P<value>[\d.]+)(?P<unit>[A-Za-z]+)")
-RESTARTS = {"monitoring": {"litellm"}}
+RESTARTS = {"monitoring": {"litellm", "app"}, "analytics": {"app"}}
 """What adding a part restarts besides the part's own services, and why: `setup add monitoring`
 sets STACKR_GATEWAY_TELEMETRY=true, as `make up` does, so the gateway sends its traces to the
-Collector, and Compose recreates the gateway for its new environment."""
+Collector, and the application's telemetry is on (STACKR_APP_OTEL_DISABLED); `setup add analytics`
+gives the application its analytics settings. Compose recreates what has a new environment."""
 
 REPLY = "published-check-reply"
 """What the scripted model answers with: the gateway sends it instead of calling a model."""
@@ -449,7 +450,7 @@ def budget_of(project: Project, keys: dict[str, str]) -> float | None:
     """The application's team's budget, from the gateway (None: no limit, or no answer)."""
     status, answer = call(
         project.ports["LITELLM_PORT"],
-        "/team/info?team_id=tenant-lattice",
+        "/team/info?team_id=tenant-home",
         token=keys["LITELLM_MASTER_KEY"],
     )
     info = answer.get("team_info", answer) if isinstance(answer, dict) else {}
@@ -467,9 +468,126 @@ def set_budget(project: Project, value: str) -> None:
     path.write_text("\n".join(lines) + "\n")
 
 
+def sql(
+    project: Project, database: str, statement: str, *, role: str = "postgres", env: str = ""
+) -> subprocess.CompletedProcess[str]:
+    """A statement in PostgreSQL's own container, as the superuser or, with its password, a role."""
+    login = ["-U", role, "-h", "127.0.0.1"] if env else ["-U", role]
+    pass_in = ["-e", f"PGPASSWORD={env}"] if env else []
+    return project.compose(
+        "exec", "-T", *pass_in, "postgres", "psql", *login, "-d", database, "-tAc", statement
+    )
+
+
+def owner_is_not_the_superuser(project: Project, keys: dict[str, str]) -> None:
+    """The application's roles: the owner of its tables is no superuser, owns its own database
+    and reaches no other; the role it works as owns nothing and reaches no other either."""
+    flags = sql(
+        project,
+        "postgres",
+        "select rolname, rolsuper, rolcreatedb, rolcreaterole, rolbypassrls, rolreplication "
+        "from pg_roles where rolname in ('lattice_owner', 'lattice_app') order by 1",
+    ).stdout.split()
+    check(
+        "the owner and the application's role are made, and neither can do more than log in",
+        flags == ["lattice_app|f|f|f|f|f", "lattice_owner|f|f|f|f|f"],
+        str(flags),
+    )
+    owns = sql(
+        project,
+        "postgres",
+        "select pg_get_userbyid(datdba) from pg_database where datname = 'lattice'",
+    ).stdout.strip()
+    check("lattice's database is the owner's", owns == "lattice_owner", owns)
+    held = sql(
+        project,
+        "lattice",
+        "select count(*) from pg_tables where schemaname = 'public' "
+        "and tableowner not in ('lattice_owner')",
+    ).stdout.strip()
+    check("the tables in it are all the owner's", held == "0", held)
+    for role, password in (
+        ("lattice_owner", keys["LATTICE_OWNER_PASSWORD"]),
+        ("lattice_app", keys["LATTICE_DB_PASSWORD"]),
+    ):
+        for database, statement in (
+            ("auth", "select count(*) from auth.users"),
+            ("litellm", 'select count(*) from "LiteLLM_VerificationToken"'),
+            ("postgres", "select count(*) from pg_authid"),
+        ):
+            read = sql(project, database, statement, role=role, env=password)
+            check(
+                f"{role} can't read {database}: {statement.split(' from ')[1]}",
+                read.returncode != 0 and "permission denied" in read.stderr,
+                read.stderr.strip()[:200] or "it read it",
+            )
+
+
+def app_is_held(project: Project) -> None:
+    """The limits the record says, as Docker has them on the running container."""
+    ids = project.compose("ps", "-q", "app").stdout.split()
+    inspected = json.loads(project.run("docker", "inspect", *ids).stdout)[0]["HostConfig"]
+    check("the application's root is read-only", inspected["ReadonlyRootfs"] is True)
+    check("and it has no capabilities", inspected["CapDrop"] == ["ALL"], str(inspected["CapDrop"]))
+    check(
+        "and cannot gain privileges",
+        "no-new-privileges:true" in (inspected["SecurityOpt"] or []),
+        str(inspected["SecurityOpt"]),
+    )
+    check(
+        "and has a limit on processes", inspected["PidsLimit"] == 256, str(inspected["PidsLimit"])
+    )
+    check("and on memory", bool(inspected["Memory"]), str(inspected["Memory"]))
+    check("and a tmpfs for /tmp", "/tmp" in (inspected["Tmpfs"] or {}), str(inspected["Tmpfs"]))
+
+
+def portal_is_told_of_analytics(project: Project) -> None:
+    """The application has what the portal needs to count and to find itself, by name."""
+    names = (
+        "PORTAL_ANALYTICS_KEY",
+        "PORTAL_ANALYTICS_URL",
+        "PORTAL_ANALYTICS_WRITER_PASSWORD",
+        "PORTAL_ANALYTICS_PASSWORD",
+        "PORTAL_URL",
+        "PORTAL_APPS_URL",
+    )
+    empty = [
+        name
+        for name in names
+        if not project.compose("exec", "-T", "app", "printenv", name).stdout.strip()
+    ]
+    check("analytics: the application has every setting the portal reads", not empty, str(empty))
+
+
+def traces_hold_no_key(project: Project, keys: dict[str, str]) -> None:
+    """With monitoring on, what the gateway traces is in Tempo, and no key's text is in it."""
+    project.compose("run", "--rm", "-T", "provision")
+    names = ("LATTICE_GATEWAY_KEY", "LATTICE_PORTAL_KEY", "LITELLM_MASTER_KEY")
+    port = project.ports["TEMPO_PORT"]
+    seen: list[str] = []
+
+    def lookups_are_traced() -> bool:
+        _, found = call(port, "/api/search?limit=200")
+        seen.clear()
+        for item in found.get("traces", []) if isinstance(found, dict) else []:
+            _, trace = call(port, f"/api/traces/{item['traceID']}")
+            seen.append(json.dumps(trace))
+        return any("key/info" in text for text in seen)
+
+    eventually("monitoring: the gateway's lookups of keys are in Tempo", lookups_are_traced, 180)
+    check(
+        "and neither the application's key nor the portal's nor the master key is in a trace",
+        not any(keys[name] in text for name in names for text in seen),
+        f"{len(seen)} traces read",
+    )
+
+
 def application(project: Project) -> None:
     """lattice itself, as a person with the folder and nothing else would use it."""
     check("provision made the role and the keys, and finished", project.exited_zero("provision"))
+    keys = read_env(project.folder / ".env")
+    owner_is_not_the_superuser(project, keys)
+    app_is_held(project)
     first = secrets.token_urlsafe(18)
     made = project.run(
         *project.base("run", "--rm", "-T", "admin", "first-run", ADMIN, "--password-stdin"),
@@ -530,7 +648,6 @@ def application(project: Project) -> None:
         },
     )
     check("the key still works after provision ran again", status in {200, 201, 202}, f"{status}")
-    keys = read_env(project.folder / ".env")
     logs = project.compose("logs", "--no-color", "litellm").stdout
     check("the gateway's access log shows the lookups of keys", "GET /key/info" in logs)
     check(
@@ -571,6 +688,10 @@ def add_part(project: Project, part: str) -> None:
     check(f"setup add {part}", result.returncode == 0, result.stderr)
     if project.up(f"add {part}"):
         project.answers(part)
+        if part == "monitoring":
+            traces_hold_no_key(project, read_env(project.folder / ".env"))
+        if part == "analytics":
+            portal_is_told_of_analytics(project)
         running = project.containers()
         project.up(f"add {part}, again")
         again = project.containers()

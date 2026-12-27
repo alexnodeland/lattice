@@ -624,3 +624,19 @@ def test_the_portals_origins_follow_the_published_ports_and_one_set_in_env_stays
     (folder / ".env").write_text((folder / ".env").read_text() + "PORTAL_URL=https://x.y\n")
     assert run(folder) == 0
     assert _env.read_env(folder / "app.env")["PORTAL_URL"] == "https://x.y"
+
+
+def test_a_folder_an_older_setup_wrote_is_still_setups_own(tmp_path: Path) -> None:
+    """ADR-0055's `.env` had the stack's keys and none of lattice's own."""
+    path = tmp_path / "older"
+    assert run(path) == 0
+    kept = "".join(
+        line + "\n"
+        for line in (path / ".env").read_text().splitlines()
+        if not line.startswith(("LATTICE_", "STACK_"))
+    )
+    (path / ".env").write_text(kept)
+    (path / ".env").chmod(0o600)
+    assert not _setup.not_ours(path)
+    assert run(path) == 0
+    assert "LATTICE_DB_PASSWORD" in env_of(path)

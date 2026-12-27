@@ -89,9 +89,12 @@ tasks:
       - 'deploy/lattice/**/*'
       - 'scripts/render-app'
       - 'scripts/setup'
+      - 'scripts/provision'
       - 'scripts/_published.py'
       - 'scripts/_setup.py'
       - 'scripts/_setup_env.py'
+      - 'scripts/_wiring.py'
+      - 'scripts/_gateway.py'
       - 'scripts/_env.py'
       - 'template/**/*'
       - 'trackers/**/*'
@@ -204,6 +207,8 @@ tasks:
       - 'copier.yml'
       - '/packages/artifactr/deploy/grafana/**/*'
       - '/packages/reflexr/deploy/grafana/**/*'
+      # The guide's commands are the ones this runs: a page that changes them is run again.
+      - '/docs/stackr/guides/install.md'
       - '/uv.lock'
       - '/bun.lock'
     options:

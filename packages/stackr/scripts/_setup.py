@@ -259,7 +259,9 @@ def not_ours(folder: Path) -> list[str]:
     if compose.is_file() and not compose.read_text().startswith(COMPOSE_HEADER):
         found.append("compose.yaml")
     env = folder / ".env"
-    if env.is_file() and env.read_text().strip() and "LATTICE_DB_PASSWORD" not in read_env(env):
+    # `LITELLM_MASTER_KEY` is in `.env.example`, so in every `.env` `setup` has written, this
+    # version's and ADR-0055's.
+    if env.is_file() and env.read_text().strip() and "LITELLM_MASTER_KEY" not in read_env(env):
         found.append(".env")
     return found
 

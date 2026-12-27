@@ -408,3 +408,11 @@ def test_a_release_of_lattice_is_also_latest_so_the_name_alone_pulls(tmp_path: P
 def test_a_prerelease_and_the_thin_images_are_not_latest(tmp_path: Path) -> None:
     assert publish(tmp_path, "lattice", "1.2.3-rc.1") == ["reg/x:1.2.3-rc.1"]
     assert publish(tmp_path, "grafana", "1.2.3") == ["reg/x:1.2.3"]
+
+
+def test_a_change_to_the_install_guide_runs_the_install_job() -> None:
+    """The guide's commands are the ones `check-published` runs: moon's `install` and `published`
+    tasks share their inputs, and the page is one."""
+    tasks = yaml.safe_load((ROOT / "packages/stackr/moon.yml").read_text())["tasks"]
+    for task in ("install", "published"):
+        assert "/docs/stackr/guides/install.md" in tasks[task]["inputs"], task

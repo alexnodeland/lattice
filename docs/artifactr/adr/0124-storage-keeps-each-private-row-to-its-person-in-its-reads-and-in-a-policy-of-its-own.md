@@ -1,6 +1,6 @@
 # ADR-0124: Storage keeps each private row to its person, in its reads and in a policy of its own
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 

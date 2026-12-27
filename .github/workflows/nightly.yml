@@ -315,10 +315,14 @@ jobs:
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         # Most of the ~2,900 links are GitHub's, and sent all at once GitHub answers a few with a
         # 502 or 503. Pace them, a few at a time and five a second at most, and retry each failure
-        # for about a minute before counting it.
+        # for about a minute before counting it. On a push, a site that doesn't answer in time is
+        # reported and passes: one slow site in ten thousand links isn't the push's fault, and a run
+        # that is often red hides a real fault. A link that is answered with an error still fails,
+        # and at night a site that doesn't answer fails too, so one that has gone is found.
         with:
           args: >-
             --no-progress --exclude-loopback --host-concurrency 4 --host-request-interval 200ms
-            --max-retries 5 --retry-wait-time 10 './**/*.md'
+            --max-retries 5 --retry-wait-time 10
+            --accept-timeouts=${{ github.event_name == 'push' }} './**/*.md'
         env:
           GITHUB_TOKEN: ${{ github.token }}

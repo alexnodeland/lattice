@@ -211,6 +211,18 @@ async def test_a_public_route_takes_a_body_from_no_one_signed_in() -> None:
     assert door.asked == 1
 
 
+async def test_a_websockets_answer_is_not_kept_so_that_asking_again_is_asked_again() -> None:
+    connection = HTTPConnection({"type": "websocket", "headers": []})
+    asked = 0
+
+    async def count() -> int:
+        nonlocal asked
+        asked += 1
+        return asked
+
+    assert [await identified(connection, count) for _ in range(3)] == [1, 2, 3]
+
+
 async def test_what_the_check_fails_with_is_not_a_refusal_and_is_not_kept() -> None:
     async def down(connection: HTTPConnection) -> None:
         raise ConnectionError("the key server is down")

@@ -200,7 +200,13 @@ async def identified[T](connection: HTTPConnection, check: Callable[[], Awaitabl
 
     The door that answers 401 before the body is read asks first; the route that asks again
     gets the same answer, with no second check of a token or a key. An error is not kept.
+
+    A WebSocket's is not kept: it lives for hours, and a stream that asks again whether its person
+    may still read (with the same connection) must be told the answer now, not the one it was
+    opened with.
     """
+    if connection.scope["type"] != "http":
+        return await check()
     if IDENTIFIED not in connection.scope:
         connection.scope[IDENTIFIED] = await check()
     return cast(T, connection.scope[IDENTIFIED])

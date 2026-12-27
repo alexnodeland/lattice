@@ -12,7 +12,7 @@ still on Supabase's legacy JWT secret sign them with HS256. Either or both can b
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence{% if access != 'grantr' %}, Mapping{% endif %}
+from collections.abc import Awaitable, Callable, {% if access != 'grantr' %}Mapping, {% endif %}Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Self, cast
 

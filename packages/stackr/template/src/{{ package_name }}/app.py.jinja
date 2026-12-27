@@ -32,9 +32,7 @@ principal's key, and names its tenant (``access.py``){% endif %}.
 import contextlib
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager
-{%- if use_reflexr or access == 'grantr' %}
 from datetime import timedelta
-{%- endif %}
 from importlib.metadata import metadata
 from typing import Protocol
 

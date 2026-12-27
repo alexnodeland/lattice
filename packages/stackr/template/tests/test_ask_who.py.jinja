@@ -324,14 +324,7 @@ def concrete(path: str) -> str:
     return re.sub(r"\{[^}]*\}", "x", path)
 
 
-PUBLIC: list[str] = [
-{%- if use_tracker %}
-    WEBHOOK,
-{%- endif %}
-{%- if use_portal %}
-    *OPEN,
-{%- endif %}
-]
+PUBLIC: list[str] = [{% if use_tracker %}WEBHOOK{% endif %}{% if use_tracker and use_portal %}, {% endif %}{% if use_portal %}*OPEN{% endif %}]
 """What this variant's parts name as the routes that take a body from no one signed in."""
 
 

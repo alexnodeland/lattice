@@ -116,7 +116,7 @@ export { JsonView } from "./json-view";
 export { type LineReveal, LogList } from "./log-list";
 export { Markdown } from "./markdown";
 export { Lockup, type Ui } from "./marks";
-export { Menu, type MenuItem } from "./menu";
+export { Menu, type MenuItem, RowMenu } from "./menu";
 export { Ago, ago, Minute, Moment } from "./moment";
 export { factsOf, fileSize, nativeFile } from "./native-file";
 export { NewVersion, NewVersionOffer } from "./new-version";

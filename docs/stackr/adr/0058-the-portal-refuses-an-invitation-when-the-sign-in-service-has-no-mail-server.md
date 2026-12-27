@@ -2,7 +2,7 @@
 
 **Status:** Proposed
 **Date:** 2026-12-27
-**Deciders:** The owner
+**Deciders:** Alex Nodeland
 
 ## Context
 

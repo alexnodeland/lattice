@@ -139,6 +139,11 @@ class Session[AppDepsT]:
     deferred them: a segment stopped or failed before it paused on them withdraws them
     (ADR-0102)."""
 
+    offered: set[str] = field(default_factory=set[str], init=False, repr=False, compare=False)
+    """The tools that look the chat up which this run segment's requests offer, decided as it
+    starts, before the chat is compacted for the turn: all three once the chat has been
+    compacted, and none before (ADR-0121). The same in every request of the segment."""
+
     @property
     def on_behalf_of(self) -> UserActor | ExternalAgentActor | None:
         """Whom the run segment acts for: its agent's ``on_behalf_of``.

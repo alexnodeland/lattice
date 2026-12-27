@@ -13,8 +13,9 @@ from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, Final
 
 from pydantic import Field, JsonValue
-from pydantic_ai import CallDeferred, FunctionToolset, RunContext
+from pydantic_ai import CallDeferred, FunctionToolset, RunContext, ToolDefinition
 
+from artifactr.agent.conversation import read_text, search_text, summaries_text
 from artifactr.agent.enforced import own_capability
 from artifactr.agent.session import Session
 from artifactr.core import (
@@ -44,6 +45,9 @@ ARTIFACT_TOOLS: Final[Mapping[str, str]] = {
     "edit_text": "artifactr.edit_text",
     "archive_artifact": "artifactr.archive_artifact",
     "ask_user": "artifactr.ask_user",
+    "search_conversation": "artifactr.search_conversation",
+    "read_conversation": "artifactr.read_conversation",
+    "read_summaries": "artifactr.read_summaries",
 }
 """Each of :func:`artifact_tools`' tools, named as the capability it is, for lattice-core's
 ``Enforced``. All but ``ask_user`` are :class:`~artifactr.capabilities.ArtifactrProvider`'s
@@ -58,6 +62,25 @@ ASK_USER: Final[Capability] = own_capability(
 )
 """``ask_user`` as a capability, for lattice-core's ``OwnTools``: it asks the thread's own
 person, reads nothing and changes nothing, and so is a read that needs no approval."""
+
+SEARCH_CAPABILITIES: Final[tuple[Capability, ...]] = tuple(
+    own_capability(name, description, tier="read", action="artifactr:read_history")
+    for name, description in (
+        (
+            "artifactr.search_conversation",
+            "Find words anywhere in this conversation, even in tool results that were left out.",
+        ),
+        (
+            "artifactr.read_conversation",
+            "Read what was said around one thing in this conversation.",
+        ),
+        ("artifactr.read_summaries", "Read this conversation's summary and its earlier versions."),
+    )
+)
+"""The tools that look the agent's own chat up, as capabilities, for lattice-core's ``OwnTools``.
+
+Each is a read of the thread's own history as its person may read it, and reads nothing else:
+the chat already carries what it read, so a search of it needs no mark (RFC-0018)."""
 
 ARTIFACT_ARGUMENT: Final = "artifactr.artifact"
 """The key of a tool's metadata that says which argument names the artifact a call is about.
@@ -166,6 +189,45 @@ def artifact_tools(
         command = artifact.archive(thread_id=ctx.deps.thread_id)
         return describe_outcome(await ctx.deps.workspace.commit(command))
 
+    @toolset.tool(prepare=_offered)
+    async def search_conversation(
+        ctx: RunContext[Session[Any]], query: str, limit: int = 10, before: str | None = None
+    ) -> str:
+        """Find words anywhere in this conversation, even in tool results left out of it.
+
+        Words in any case, the last may be a beginning.
+
+        Args:
+            query: The words to look for, up to 500 characters.
+            limit: How many hits, up to 50.
+            before: The page's ``before`` that an earlier search gave, for the page after it.
+        """
+        found = await ctx.deps.workspace.search(
+            ctx.deps.thread_id, query, limit=limit, before=before
+        )
+        return search_text(found, query)
+
+    @toolset.tool(prepare=_offered)
+    async def read_conversation(
+        ctx: RunContext[Session[Any]], around: int, limit: int = 10, start: int = 0
+    ) -> str:
+        """Read what was said around a hit of search_conversation, in order.
+
+        It says where to go on if it is cut; a long one is read on from a character.
+
+        Args:
+            around: The number of the hit.
+            limit: How many things in all, up to 50.
+            start: The character of the hit to start from, counting from 0.
+        """
+        lines = await ctx.deps.workspace.said(ctx.deps.thread_id, around=around, limit=limit)
+        return read_text(lines, around, start, limit)
+
+    @toolset.tool(prepare=_offered)
+    async def read_summaries(ctx: RunContext[Session[Any]]) -> str:
+        """Read this conversation's summary in effect and the versions before it."""
+        return await summaries_text(ctx.deps.workspace, ctx.deps.thread_id)
+
     if ask:
 
         @toolset.tool_plain
@@ -188,6 +250,11 @@ def artifact_tools(
             raise CallDeferred(metadata={"kind": "question"})
 
     return toolset
+
+
+async def _offered(ctx: Context, tool: ToolDefinition) -> ToolDefinition | None:
+    """Offer a tool that looks the chat up only to a run segment that was started offering it."""
+    return tool if tool.name in ctx.deps.offered else None
 
 
 async def follow(ctx: RunContext[Session[Any]], artifact_id: ArtifactId) -> None:

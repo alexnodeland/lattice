@@ -16,12 +16,26 @@ import contextlib
 from collections.abc import AsyncGenerator, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Final, Literal
+from typing import Any, Final, Literal, cast
 
-from sqlalchemy import ColumnElement, Select, delete, func, insert, or_, select, update
+from sqlalchemy import (
+    BigInteger,
+    ColumnElement,
+    Float,
+    Select,
+    delete,
+    event,
+    func,
+    insert,
+    or_,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.selectable import TextualSelect
 
 from artifactr.core import (
     WORKSPACE_SCOPED,
@@ -37,6 +51,8 @@ from artifactr.core import (
     Run,
     RunId,
     RunStatus,
+    SaidKind,
+    Search,
     State,
     TenantId,
     Thread,
@@ -44,6 +60,7 @@ from artifactr.core import (
     Versioned,
     WorkspaceId,
     load_versioned,
+    score_of,
 )
 from artifactr.core.actors import Actor
 from artifactr.sql.tables import (
@@ -57,11 +74,12 @@ from artifactr.sql.tables import (
     ProposalRow,
     RevisionRow,
     RunRow,
+    SaidRow,
     ScopedRow,
     ThreadRow,
     WorkspaceRow,
 )
-from artifactr.workspace import HistoryChunk, Scope, dated, seal
+from artifactr.workspace import Heard, HistoryChunk, Match, Scope, dated, said_rows, seal
 from lattice_core.sql.sessions import awaited_to_the_end, lock_row, to_the_end
 from lattice_core.sql.tenancy import TENANT_KEY, TenantSession
 
@@ -166,6 +184,16 @@ class _Transaction:
                 body=revision.model_dump(mode="json"),
             )
             for revision in result.revisions
+        )
+        self._session.add_all(
+            SaidRow(
+                **self._key,
+                thread_id=envelope.thread_id,
+                seq=envelope.seq,
+                kind=said.kind,
+                text=said.text,
+            )
+            for envelope, said in said_rows(result, envelopes)
         )
         self._session.add_all(
             EventRow(
@@ -308,6 +336,10 @@ class SqlStorage:
             sync_session_class=TenantSession if row_level_security else Session,
         )
         self._clock = clock
+        self._dialect = engine.dialect.name
+        if self._dialect == "sqlite":
+            # On every checkout, as a connection the engine already made has none of them.
+            event.listen(engine.sync_engine.pool, "checkout", _sqlite_functions)
         self._poll_interval = poll_interval.total_seconds()
         self._heads: dict[Scope, int] = {}
         self._committed = asyncio.Condition()
@@ -532,6 +564,111 @@ class SqlStorage:
         ]
 
     @awaited_to_the_end
+    async def search(
+        self,
+        scope: Scope,
+        thread_id: ThreadId,
+        search: Search,
+        *,
+        limit: int,
+        after: tuple[float, int] | None = None,
+    ) -> list[Match]:
+        """Find what was said in a thread by words, best match first, the newer first among equals.
+
+        PostgreSQL asks its ``words`` column, SQLite its FTS5 table, for the page's ``seq`` and
+        score alone; what the text as typed finds is found in the text itself. The page's rows
+        are then read, text and envelope, by ``_heard``, the one place the table is read.
+        """
+        if search.as_typed:
+            return await self._typed(scope, thread_id, search, limit, after)
+        if not search.words:
+            return []
+        values: dict[str, object] = {
+            "tenant": scope.tenant_id,
+            "workspace": scope.workspace_id,
+            "thread": thread_id,
+            "query": _query(search.words, self._dialect),
+            "words": " ".join(search.words),
+            "limit": limit,
+        }
+        if after is not None:
+            values |= {"after_score": after[0], "after_seq": after[1]}
+        ranked = _RANKED[self._dialect]
+        async with self._session(scope.tenant_id) as session:
+            page = (await session.execute(ranked(after is not None), values)).all()
+        scores = {row.seq: row.score for row in page}
+        found = {
+            heard.envelope.seq: heard
+            for heard in await self._heard(
+                scope, self._said_query(scope, thread_id).where(SaidRow.seq.in_(scores))
+            )
+        }
+        return [Match(found[row.seq], row.score) for row in page]
+
+    async def _typed(
+        self,
+        scope: Scope,
+        thread_id: ThreadId,
+        search: Search,
+        limit: int,
+        after: tuple[float, int] | None,
+    ) -> list[Match]:
+        """What has the text as typed, anywhere in it, newest first."""
+        find, lower = ("strpos", "lower") if self._dialect == "postgresql" else ("instr", _LOWER)
+        query = self._said_query(scope, thread_id).where(
+            getattr(func, find)(getattr(func, lower)(SaidRow.text), search.typed.lower()) > 0
+        )
+        if after is not None:
+            query = query.where(SaidRow.seq < after[1])
+        rows = await self._heard(scope, query.order_by(SaidRow.seq.desc()).limit(limit))
+        return [Match(heard, 0.0) for heard in rows]
+
+    @awaited_to_the_end
+    async def said(
+        self,
+        scope: Scope,
+        thread_id: ThreadId,
+        *,
+        after_seq: int = 0,
+        before_seq: int | None = None,
+        limit: int,
+        last: bool = False,
+    ) -> list[Heard]:
+        """Return what was said in a thread in the window ``after_seq < seq < before_seq``."""
+        query = self._said_query(scope, thread_id).where(SaidRow.seq > after_seq)
+        if before_seq is not None:
+            query = query.where(SaidRow.seq < before_seq)
+        ordered = query.order_by(SaidRow.seq.desc() if last else SaidRow.seq).limit(limit)
+        found = await self._heard(scope, ordered)
+        return found[::-1] if last else found
+
+    @staticmethod
+    def _said_query(scope: Scope, thread_id: ThreadId) -> Select[SaidRow, EventRow]:
+        """What a thread said, each with its envelope: the one place a read starts from."""
+        return (
+            select(SaidRow, EventRow)
+            .join(
+                EventRow,
+                (EventRow.tenant_id == SaidRow.tenant_id)
+                & (EventRow.workspace_id == SaidRow.workspace_id)
+                & (EventRow.seq == SaidRow.seq),
+            )
+            .where(
+                SaidRow.tenant_id == scope.tenant_id,
+                SaidRow.workspace_id == scope.workspace_id,
+                SaidRow.thread_id == thread_id,
+            )
+        )
+
+    async def _heard(self, scope: Scope, query: Select[SaidRow, EventRow]) -> list[Heard]:
+        async with self._session(scope.tenant_id) as session:
+            rows = (await session.execute(query)).all()
+        return [
+            Heard(Envelope.model_validate(event.envelope), _kind(said.kind), said.text)
+            for said, event in rows
+        ]
+
+    @awaited_to_the_end
     async def acquire_lease(self, scope: Scope, key: str, holder: str, ttl: timedelta) -> bool:
         """Take or renew an exclusive lease. Return False if another holder has it."""
         # Normalized to UTC, because SQLite compares timestamps as text.
@@ -632,6 +769,75 @@ class SqlStorage:
     async def _all[R: ScopedRow](self, scope: Scope, query: Select[R]) -> Sequence[R]:
         async with self._session(scope.tenant_id) as session:
             return (await session.scalars(query)).all()
+
+
+def _query(words: Sequence[str], dialect: str) -> str:
+    """A query's words as the database reads them: all of them, the last as a beginning.
+
+    Each word is letters and digits alone, so nothing in it is syntax; it is quoted all the same.
+    """
+    if dialect == "postgresql":
+        return " & ".join(f"'{word}'" for word in words) + ":*"
+    return " ".join(f'"{word}"' for word in words) + "*"
+
+
+_LOWER: Final = "artifactr_lower"
+"""SQLite's own ``lower`` folds ASCII only: this is Python's, as memory's and the as-typed look
+of every storage are."""
+
+
+def _sqlite_functions(dbapi_connection: Any, _record: object, _proxy: object) -> None:
+    """Give a SQLite connection the two functions a search asks.
+
+    They are a row's score, from the row alone (``bm25`` depends on every row in the database),
+    and a full lower case.
+    """
+
+    def score(text: str, words: str) -> float:
+        return score_of(text, words.split())
+
+    dbapi_connection.create_function("artifactr_score", 2, score, deterministic=True)
+    dbapi_connection.create_function(_LOWER, 1, str.lower, deterministic=True)
+
+
+def _after(column: str) -> str:
+    return f"WHERE {column} < :after_score OR ({column} = :after_score AND seq < :after_seq)"
+
+
+def _postgres(after: bool) -> TextualSelect:
+    """The page of a search on PostgreSQL: ``seq`` and score, best first."""
+    return text(
+        "SELECT seq, score FROM ("
+        " SELECT seq, ts_rank(words, to_tsquery('simple', :query), 2)::float8 AS score"
+        " FROM artifactr_said"
+        " WHERE tenant_id = :tenant AND workspace_id = :workspace AND thread_id = :thread"
+        " AND words @@ to_tsquery('simple', :query)) AS ranked "
+        + (_after("score") if after else "")
+        + " ORDER BY score DESC, seq DESC LIMIT :limit"
+    ).columns(seq=BigInteger, score=Float)
+
+
+def _sqlite(after: bool) -> TextualSelect:
+    """The page of a search on SQLite: ``seq`` and score, best first."""
+    return text(
+        "WITH hits AS MATERIALIZED ("
+        " SELECT seq, artifactr_score(text, :words) AS score FROM artifactr_said_fts"
+        " WHERE artifactr_said_fts MATCH :query AND tenant_id = :tenant"
+        " AND workspace_id = :workspace AND thread_id = :thread) "
+        "SELECT seq, score FROM hits "
+        + (_after("score") if after else "")
+        + " ORDER BY score DESC, seq DESC LIMIT :limit"
+    ).columns(seq=BigInteger, score=Float)
+
+
+_RANKED: Final[dict[str, Callable[[bool], TextualSelect]]] = {
+    "postgresql": _postgres,
+    "sqlite": _sqlite,
+}
+
+
+def _kind(kind: str) -> SaidKind:
+    return cast("SaidKind", kind)
 
 
 def _delivered_to(threads: Collection[ThreadId]) -> ColumnElement[bool]:

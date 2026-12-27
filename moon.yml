@@ -39,6 +39,8 @@ tasks:
     command: 'uv run pytest --durations=10'
     inputs:
       - '**/*.py'
+      # Every page, whose relative links test_links.py follows.
+      - '**/*.md'
       - 'packages/*/scripts/*'
       - '**/pyproject.toml'
       - '**/moon.yml'

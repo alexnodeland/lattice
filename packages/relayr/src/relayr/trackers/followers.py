@@ -177,6 +177,25 @@ class TrackerFollowers:
         await self._poll(workspace, target, nudged=False)
         return True
 
+    def expects(self, tenant_id: str, tracker: str, headers: Mapping[str, str]) -> bool:
+        """Whether a webhook could verify, from what a request says before its body is read.
+
+        It names the tracker this process follows, for a tenant that has a follower here which has
+        read its credentials, and it carries a header with ``signature`` in its name, as
+        `Tracker.nudge` asks of an adapter. It checks nothing a body or a secret would: a request
+        that fails this is refused, and counted with the others, as it would have been after its
+        body was read.
+        """
+        known = tracker == self._tracker and any("signature" in name.lower() for name in headers)
+        known = known and any(
+            self._trackers.connected(workspace) is not None
+            for workspace in self._trackers.bindings
+            if workspace.tenant_id == tenant_id
+        )
+        if not known:
+            self._telemetry.count(NUDGES_REFUSED, {})
+        return known
+
     async def nudge(
         self, tenant_id: str, tracker: str, headers: Mapping[str, str], body: bytes
     ) -> bool:

@@ -82,6 +82,24 @@ def database(
     return urls
 
 
+def portal_auth(current: Mapping[str, str], *, postgres: bool) -> dict[str, str]:
+    """Where the portal asks the sign-in service to invite people and name them, and under what.
+
+    On the postgres adapter that is GoTrue alone, at its root (the prefix `/`: an empty value
+    counts as unset). An address a person set for themselves, with its prefix, is kept; and on
+    local Supabase the one this wrote for GoTrue is emptied, so a file wired for the other adapter
+    doesn't keep it, and a person's own is left."""
+    url = current.get("STACK_PORTAL_AUTH_URL", "")
+    if url and url != GOTRUE:
+        return {
+            "STACK_PORTAL_AUTH_URL": url,
+            "STACK_PORTAL_AUTH_PREFIX": current.get("STACK_PORTAL_AUTH_PREFIX", ""),
+        }
+    if postgres:
+        return {"STACK_PORTAL_AUTH_URL": GOTRUE, "STACK_PORTAL_AUTH_PREFIX": "/"}
+    return {"STACK_PORTAL_AUTH_URL": "", "STACK_PORTAL_AUTH_PREFIX": ""}
+
+
 def values_of(
     name: str,
     current: Mapping[str, str],
@@ -118,12 +136,9 @@ def values_of(
             "AUTH_SERVICE_ROLE_KEY": stack["AUTH_SERVICE_ROLE_KEY"],
             "STACK_AUTH_JWKS_URL": f"{GOTRUE}/.well-known/jwks.json",
             "STACK_AUTH_ADMIN_URL": GOTRUE,
-            # GoTrue alone has no gateway in front of it: the invitations and the names of people
-            # are asked of it at its root.
-            "STACK_PORTAL_AUTH_URL": GOTRUE,
-            "STACK_PORTAL_AUTH_PREFIX": "/",
             "PORTAL_SUPABASE_KEY": current.get("PORTAL_SUPABASE_KEY") or PUBLISHABLE,
         }
+        values |= portal_auth(current, postgres=True)
         if not flags.local:
             # This origin passes the sign-in calls on (the template's own `.env.example` says so
             # for a person's copy); with it unset, the portal is off.
@@ -133,12 +148,8 @@ def values_of(
             here = f"http://{published_host(dict(stack))}:{stack['AUTH_PORT']}"
             values |= {"AUTH_JWKS_URL": f"{here}/.well-known/jwks.json", "AUTH_ADMIN_URL": here}
     else:
-        values |= {
-            "STACK_AUTH_JWKS_URL": "",
-            "STACK_AUTH_ADMIN_URL": "",
-            "STACK_PORTAL_AUTH_URL": "",
-            "STACK_PORTAL_AUTH_PREFIX": "",
-        }
+        values |= {"STACK_AUTH_JWKS_URL": "", "STACK_AUTH_ADMIN_URL": ""}
+        values |= portal_auth(current, postgres=False)
     if flags.analytics:
         values |= {
             "PORTAL_ANALYTICS_WRITER_PASSWORD": stack["CLICKHOUSE_ANALYTICS_WRITER_PASSWORD"],

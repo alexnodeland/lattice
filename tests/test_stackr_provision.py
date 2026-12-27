@@ -862,8 +862,34 @@ def test_on_gotrue_alone_the_portals_invitations_go_to_its_root_not_the_gateway(
     local = _wiring.values_of(
         "lattice", {}, STACK | {"STACKR_DATABASE": "supabase"}, _wiring.Flags()
     )
-    assert local["STACK_PORTAL_AUTH_URL"] == ""
-    assert local["STACK_PORTAL_AUTH_PREFIX"] == ""
+    assert local["STACK_PORTAL_AUTH_URL"] == local["STACK_PORTAL_AUTH_PREFIX"] == ""
+
+
+def test_an_address_a_person_gave_the_portal_is_kept_with_its_prefix() -> None:
+    mine = {
+        "STACK_PORTAL_AUTH_URL": "https://auth.example.com",
+        "STACK_PORTAL_AUTH_PREFIX": "/v1",
+    }
+    for adapter in ("postgres", "supabase"):
+        values = _wiring.values_of(
+            "lattice", mine, STACK | {"STACKR_DATABASE": adapter}, _wiring.Flags()
+        )
+        assert values["STACK_PORTAL_AUTH_URL"] == "https://auth.example.com", adapter
+        assert values["STACK_PORTAL_AUTH_PREFIX"] == "/v1", adapter
+    bare = {"STACK_PORTAL_AUTH_URL": "https://auth.example.com"}
+    kept = _wiring.values_of("lattice", bare, STACK, _wiring.Flags())
+    assert kept["STACK_PORTAL_AUTH_PREFIX"] == "", "none given: the application's default"
+
+
+def test_the_gotrue_address_this_wrote_is_emptied_on_local_supabase() -> None:
+    wrote = _wiring.values_of("lattice", {}, STACK, _wiring.Flags())
+    again = _wiring.values_of(
+        "lattice",
+        {name: value for name, value in wrote.items() if name.startswith("STACK_PORTAL_")},
+        STACK | {"STACKR_DATABASE": "supabase"},
+        _wiring.Flags(),
+    )
+    assert again["STACK_PORTAL_AUTH_URL"] == again["STACK_PORTAL_AUTH_PREFIX"] == ""
 
 
 def test_stackr_env_defaults_the_prefix_to_the_gateways_and_an_empty_one_too() -> None:

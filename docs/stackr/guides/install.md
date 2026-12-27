@@ -76,7 +76,7 @@ AUTH_SMTP_PASSWORD=a-password
 AUTH_SMTP_SENDER=lattice@example.com
 ```
 
-Without `AUTH_SMTP_HOST` the invitation is refused and no one is made. The portal asks the sign-in service at its own address (`PORTAL_AUTH_URL`, with `PORTAL_AUTH_PREFIX` for what comes before its paths): `setup` writes both for this install, and the prefix is `/`, as GoTrue alone serves its paths at its root, where Supabase's gateway puts them under `/auth/v1`. An invitation to someone who has an account sends nothing and adds them to the tenant. `add-person` needs no mail server, and is what to use until you have one.
+Without `AUTH_SMTP_HOST` the portal still answers that the person is invited, makes their account and adds them to the tenant, and no email is sent: they can't know. Set the mail server first, or use `add-person` ([ADR-0058](../adr/0058-the-portal-refuses-an-invitation-when-the-sign-in-service-has-no-mail-server.md) proposes that the portal refuse instead). With it set, the portal also names people by email where it shows them. The portal asks the sign-in service at its own address (`PORTAL_AUTH_URL`, with `PORTAL_AUTH_PREFIX` for what comes before its paths): `setup` writes both for this install, and the prefix is `/`, as GoTrue alone serves its paths at its root, where Supabase's gateway puts them under `/auth/v1`. An invitation to someone who has an account sends nothing and adds them to the tenant. `add-person` needs no mail server, and is what to use until you have one.
 
 CI tries it: `scripts/check-published` starts a mail catcher beside the install, sets `AUTH_SMTP_*` as above, invites someone through the portal's route, and reads the email from the catcher.
 

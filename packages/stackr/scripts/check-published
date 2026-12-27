@@ -42,6 +42,7 @@ project's name alone. Needs Docker with Compose; it pulls the images the parts n
 from __future__ import annotations
 
 import argparse
+import base64
 import functools
 import json
 import os
@@ -911,6 +912,13 @@ def put_env(project: Project, values: dict[str, str]) -> None:
     path.write_text("\n".join(lines) + "\n")
 
 
+def subject_of(token: str) -> str:
+    """The `sub` of a token, read from its payload (its signature is GoTrue's to check)."""
+    payload = token.split(".")[1]
+    payload += "=" * (-len(payload) % 4)
+    return str(json.loads(base64.urlsafe_b64decode(payload))["sub"])
+
+
 def invitation(project: Project, token: str) -> None:
     """The guide's invitation, for real: the portal asks GoTrue to invite someone, and GoTrue
     sends the email to a mail server of the guide's kind (`AUTH_SMTP_*`), here a mail catcher on
@@ -922,6 +930,17 @@ def invitation(project: Project, token: str) -> None:
         "{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}",
         project.compose("ps", "--quiet", "gotrue").stdout.strip(),
     ).stdout.split()
+    status, answer = call(
+        project.ports["APP_PORT"],
+        "/portalr/v1/invites",
+        token=token,
+        body={"email": "dave@example.com"},
+    )
+    check(
+        "with no mail server the invitation still makes the member (ADR-0058 proposes a refusal)",
+        status == 201 and isinstance(answer, dict) and "user" in answer,
+        f"{status} {str(answer)[:200]}",
+    )
     port = free_port()
     caught = project.run(
         "docker",
@@ -976,6 +995,13 @@ def invitation(project: Project, token: str) -> None:
         project.ports["APP_PORT"], "/portalr/v1/invites", token=token, body={"email": address}
     )
     check("inviting them again succeeds and changes nothing", again == 201, f"{again}")
+    me = subject_of(token)
+    status, answer = call(project.ports["APP_PORT"], f"/portalr/v1/people?id={me}", token=token)
+    check(
+        "the portal names the first administrator by their email, from GoTrue's admin API",
+        status == 200 and answer == {"people": {me: ADMIN}},
+        f"{status} {str(answer)[:200]}",
+    )
 
 
 def backup_and_second_install(project: Project, first: str) -> None:

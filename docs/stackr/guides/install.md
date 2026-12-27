@@ -1,8 +1,5 @@
 # Install lattice
 
-!!! note "Works from the next release"
-    This page describes the install of [ADR-0056](../adr/0056-lattice-s-image-setup-from-it-the-application-in-the-core-and-the-first-administrator.md), which is on `main` and not in a release yet. Until then, build the image from a clone (below) and use `lattice:local` where the page says `ghcr.io/alexnodeland/lattice`, and leave out `--pull always` and `docker compose pull`, which have nowhere to pull `lattice:local` from and fail.
-
 From an empty folder, with Docker and nothing else: no clone, no `make`.
 
 ## 1. Write the folder
@@ -14,7 +11,7 @@ docker run --rm --pull always --network none --user "$(id -u):$(id -g)" -v "$PWD
 
 `--pull always` makes Docker fetch the newest release, and not use an older one it has kept. `setup` writes `compose.yaml`, `config/`, `.env` and `app.env`, and makes every key and password, and a name for the Compose project (`COMPOSE_PROJECT_NAME`, `lattice-` and six hex digits) that it never changes. The two env files are yours alone (mode 600): keep them out of Git and backups you share. It runs with no network, and the files it writes belong to you, not to root.
 
-From a clone, build the image first, and name it so that `setup` writes the name in:
+To try a change from a clone instead of the release, build the image first, and name it so that `setup` writes the name in:
 
 ```bash
 docker build -f packages/stackr/deploy/lattice/Dockerfile --build-arg LATTICE_IMAGE=lattice:local -t lattice:local .
@@ -64,7 +61,21 @@ docker compose run --rm admin remove-person friend@example.com
 
 That ends their access to the tenant and every role they held in it; their account stays. Then run `docker compose restart app`, which closes any page they still have open.
 
-The portal's own invitation, which emails a link, does not work in this install yet: it needs an outgoing mail server for the sign-in service (`AUTH_SMTP_HOST`, `AUTH_SMTP_PORT`, `AUTH_SMTP_USER`, `AUTH_SMTP_PASSWORD` and `AUTH_SMTP_SENDER` in `.env`), and the portal asks for it at an address that the sign-in service alone doesn't serve. Use `add-person` until then.
+## Invite a person by email
+
+The portal's invitation emails a link, and for that the sign-in service needs an outgoing mail server of yours: lattice doesn't run one. Put its address in `.env`, then run `docker compose up --detach` so the sign-in service starts again with it:
+
+```bash
+AUTH_SMTP_HOST=smtp.example.com
+AUTH_SMTP_PORT=587
+AUTH_SMTP_USER=lattice
+AUTH_SMTP_PASSWORD=a-password
+AUTH_SMTP_SENDER=lattice@example.com
+```
+
+Without `AUTH_SMTP_HOST` the portal still answers that the person is invited, makes their account and adds them to the tenant, and no email is sent: they can't know. Set the mail server first, or use `add-person` ([ADR-0058](../adr/0058-the-portal-refuses-an-invitation-when-the-sign-in-service-has-no-mail-server.md) proposes that the portal refuse instead). With it set, the portal also names people by email where it shows them. The portal asks the sign-in service at its own address (`PORTAL_AUTH_URL`, with `PORTAL_AUTH_PREFIX` for what comes before its paths): `setup` writes both for this install, and the prefix is `/`, as GoTrue alone serves its paths at its root, where Supabase's gateway puts them under `/auth/v1`. An invitation to someone who has an account sends nothing and adds them to the tenant. `add-person` needs no mail server, and is what to use until you have one.
+
+CI tries it: `scripts/check-published` starts a mail catcher beside the install, sets `AUTH_SMTP_*` as above, invites someone through the portal's route, and reads the email from the catcher.
 
 ## Add and remove parts
 

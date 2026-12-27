@@ -837,7 +837,7 @@ def test_only_the_databases_the_stack_makes_are_closed_to_the_owner() -> None:
 @pytest.mark.parametrize(
     "words",
     [
-        "leave out `--pull always` and `docker compose pull`",
+        "docker run --rm --pull always --network none",
         "Open the portal at <http://127.0.0.1:8800/portalr/app/>",
         "set `APP_BIND` in `.env`",
         "docker compose restart app`, which closes any page they still have open",
@@ -853,3 +853,67 @@ def test_the_guide_says_what_the_review_found_it_lacked(words: str) -> None:
 def test_the_guide_no_longer_says_to_copy_the_old_project_name_into_a_new_folder() -> None:
     assert "copy the old `COMPOSE_PROJECT_NAME`" not in GUIDE.read_text()
     assert "six digits" not in GUIDE.read_text()
+
+
+def test_on_gotrue_alone_the_portals_invitations_go_to_its_root_not_the_gateway() -> None:
+    alone = _wiring.values_of("lattice", {}, STACK, _wiring.Flags())
+    assert alone["STACK_PORTAL_AUTH_URL"] == "http://gotrue:9999"
+    assert alone["STACK_PORTAL_AUTH_PREFIX"] == "/", "the root: an empty value counts as unset"
+    local = _wiring.values_of(
+        "lattice", {}, STACK | {"STACKR_DATABASE": "supabase"}, _wiring.Flags()
+    )
+    assert local["STACK_PORTAL_AUTH_URL"] == local["STACK_PORTAL_AUTH_PREFIX"] == ""
+
+
+def test_an_address_a_person_gave_the_portal_is_kept_with_its_prefix() -> None:
+    mine = {
+        "STACK_PORTAL_AUTH_URL": "https://auth.example.com",
+        "STACK_PORTAL_AUTH_PREFIX": "/v1",
+    }
+    for adapter in ("postgres", "supabase"):
+        values = _wiring.values_of(
+            "lattice", mine, STACK | {"STACKR_DATABASE": adapter}, _wiring.Flags()
+        )
+        assert values["STACK_PORTAL_AUTH_URL"] == "https://auth.example.com", adapter
+        assert values["STACK_PORTAL_AUTH_PREFIX"] == "/v1", adapter
+    bare = {"STACK_PORTAL_AUTH_URL": "https://auth.example.com"}
+    kept = _wiring.values_of("lattice", bare, STACK, _wiring.Flags())
+    assert kept["STACK_PORTAL_AUTH_PREFIX"] == "", "none given: the application's default"
+
+
+def test_the_gotrue_address_this_wrote_is_emptied_on_local_supabase() -> None:
+    wrote = _wiring.values_of("lattice", {}, STACK, _wiring.Flags())
+    again = _wiring.values_of(
+        "lattice",
+        {name: value for name, value in wrote.items() if name.startswith("STACK_PORTAL_")},
+        STACK | {"STACKR_DATABASE": "supabase"},
+        _wiring.Flags(),
+    )
+    assert again["STACK_PORTAL_AUTH_URL"] == again["STACK_PORTAL_AUTH_PREFIX"] == ""
+
+
+def test_stackr_env_defaults_the_prefix_to_the_gateways_and_an_empty_one_too() -> None:
+    line = next(
+        line
+        for line in (STACKR / "template/stackr.env").read_text().splitlines()
+        if line.startswith("PORTAL_AUTH_PREFIX=")
+    )
+    assert line == "PORTAL_AUTH_PREFIX=${STACK_PORTAL_AUTH_PREFIX:-/auth/v1}"
+
+
+def test_the_mail_settings_the_guide_has_a_person_write_are_the_ones_gotrue_reads() -> None:
+    text = GUIDE.read_text()
+    block = re.search(r"```bash\n(AUTH_SMTP_HOST=.*?)```", text, re.S)
+    assert block is not None
+    names = {line.split("=", 1)[0] for line in block.group(1).splitlines()}
+    assert names == {f"AUTH_SMTP_{each}" for each in ("HOST", "PORT", "USER", "PASSWORD", "SENDER")}
+    gotrue = json.dumps(_published.generate(STACKR).compose["services"]["gotrue"])
+    for name in names:
+        assert name in gotrue, f"{name}: the sign-in service reads it"
+
+
+def test_the_guide_no_longer_says_it_waits_for_a_release() -> None:
+    """stackr v0.22.0 is released with the installer, and its image can be pulled."""
+    text = GUIDE.read_text()
+    assert "not in a release yet" not in text
+    assert "Works from the next release" not in text

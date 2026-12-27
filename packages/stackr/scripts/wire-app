@@ -19,8 +19,9 @@ stack, as the app profile reaches it:
   the app profile and on this machine, the service role's key, and a placeholder publishable
   key, since GoTrue asks for none. On local
   Supabase, GoTrue's addresses are emptied, so a file wired for the other adapter doesn't keep
-  them. Invitations need Supabase's gateway, which GoTrue alone hasn't, so PORTAL_AUTH_URL is
-  left as it is.
+  them. The portal asks GoTrue at its root to invite people and to name them (PORTAL_AUTH_URL
+  and PORTAL_AUTH_PREFIX, from STACK_PORTAL_AUTH_URL and STACK_PORTAL_AUTH_PREFIX): an address a
+  person set is kept, with its prefix, and the one this wrote is emptied on local Supabase.
 - With --analytics, the analytics profile's two ClickHouse passwords, and ClickHouse on the
   loopback for `make serve` (the app profile reaches it by name: stackr.env).
 - With --umami, portalr's website and its user's password in Umami (ADR-0050).

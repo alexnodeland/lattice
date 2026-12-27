@@ -460,38 +460,52 @@ One protocol, `Storage`, covers everything a workspace persists ([ADR-0019](adr/
 
 ```python
 class Transaction(Protocol):
-    async def load(self, needs: Needs) -> State: ...
+    async def load(self, needs: Needs) -> State: ...  # only what the reader reads
     async def save(
-        self, result: CommitResult, *, actor: Actor, traceparent: str | None = None
+        self,
+        result: CommitResult,
+        *,
+        actor: Actor,
+        traceparent: str | None = None,
+        privately: Privately = NOTHING_PRIVATE,  # nothing in artifactr makes a row private yet
     ) -> list[Envelope]: ...  # assigns seq
     async def append_history(self, thread_id: ThreadId, messages: bytes) -> None: ...
     async def save_cursor(self, name: str, seq: int) -> None: ...  # with the transaction
     async def holds_lease(self, key: str, holder: str) -> bool: ...  # kept until it ends
 
 
-class Storage(Protocol):
-    def transaction(self, scope: Scope) -> AbstractAsyncContextManager[Transaction]: ...
+class Storage(Protocol):  # every method takes `reader: Reader`, keyword-only, with no default
+    def transaction(
+        self, scope: Scope, *, reader: Reader
+    ) -> AbstractAsyncContextManager[Transaction]: ...
     async def workspaces(
-        self, tenant_id: TenantId, *, after: WorkspaceId | None = None, limit: int = 100
+        self, tenant_id: TenantId, *, reader: Reader, after: WorkspaceId | None = None, limit: int = 100
     ) -> list[WorkspaceId]: ...
     async def read(
         self,
         scope: Scope,
         *,
+        reader: Reader,
         after_seq: int = 0,
         before_seq: int | None = None,
         threads: Collection[ThreadId] | None = None,
         limit: int | None = None,
         last: int | None = None,
     ) -> list[Envelope]: ...
-    def subscribe(self, scope: Scope, *, after_seq: int = 0) -> AsyncIterator[Envelope]: ...
-    async def acquire_lease(self, scope: Scope, key: str, holder: str, ttl: timedelta) -> bool: ...
+    def subscribe(
+        self, scope: Scope, *, reader: Reader, after_seq: int = 0
+    ) -> AsyncIterator[Envelope]: ...
+    async def acquire_lease(
+        self, scope: Scope, key: str, holder: str, ttl: timedelta, *, reader: Reader
+    ) -> bool: ...
     # renews only while the lease is still holder's, expired or not; never takes one
-    async def renew_lease(self, scope: Scope, key: str, holder: str, ttl: timedelta) -> bool: ...
-    async def save_cursor(self, scope: Scope, name: str, seq: int) -> None: ...
-    # forgets earlier revisions, never the current one; maintenance's, not a command's
+    async def renew_lease(
+        self, scope: Scope, key: str, holder: str, ttl: timedelta, *, reader: Reader
+    ) -> bool: ...
+    async def save_cursor(self, scope: Scope, name: str, seq: int, *, reader: Reader) -> None: ...
+    # forgets earlier revisions, never the current one; a keeper's (reader.everyone), not a command's
     async def drop_revisions(
-        self, scope: Scope, artifact_id: ArtifactId, versions: Collection[int]
+        self, scope: Scope, artifact_id: ArtifactId, versions: Collection[int], *, reader: Reader
     ) -> int: ...
 
     # plus reads: artifact(s), revisions, thread(s), proposal(s), run, head_seq, history, cursor,
@@ -508,6 +522,7 @@ class Storage(Protocol):
 - **Cursors** record how far a named consumer of the log has got, such as a feedback mirror. A cursor only moves forward, so a consumer running in several processes cannot move it back ([ADR-0046](adr/0046-telemetry-that-composes-across-libraries.md)).
 - **What was said** is a row for each message, notice, tool result and answer to the agent's questions (a person's answer to `ask_user`; `ask_form`'s are not kept), in the transaction that writes the envelope (`artifactr_said`, [ADR-0121](adr/0121-what-was-said-in-a-chat-is-kept-as-rows-searched-by-its-words-and-the-agent-looks-it-up-once-compacted.md)). `search(scope, thread_id, query, ...)` finds a thread's rows by their words, best first, and `said(...)` reads the rows around one; each row is read through its envelope, so what a reader may not see is left out and never counted. PostgreSQL has a generated `tsvector`, SQLite an FTS5 table kept by a trigger; no GIN index, which row-level security would stop PostgreSQL using. A result's row has all the text a tool returned (up to 100,000 characters), not the log's 2,000.
 - **History** is opaque bytes (pydantic-ai `ModelMessage`s serialized by the agent layer), appended in the same transaction as the run fact that ends each run segment.
+- **A row may be private to a person** ([ADR-0124](adr/0124-storage-keeps-each-private-row-to-its-person-in-its-reads-and-in-a-policy-of-its-own.md)). Every method takes the reader of the handle that asks ([ADR-0122](adr/0122-a-handle-says-whose-private-chats-it-reads-apart-from-whom-it-acts-as.md)), and a read leaves out what is private to anyone else: the thread, its log, history, what was said, runs, and the files and proposals it made. A window counts only what the reader reads, a subscription moves past a private tail, and search neither finds nor ranks a row it can't read. `private_to` is on each of those tables, and `origin_private_to` on the artifacts, revisions, proposals and events a private chat changed in a shared place. A save works every mark out in one pure function (`artifactr.workspace.marks.derive`), so the storages agree, and refuses to write over a row its reader can't read: `AlreadyExists` for an id that is another's private row, `NotFound` for what names one, `ValueError` for marking a row private to anyone but its own reader. What a chat says is the chat's, whatever it names (`marks.EVENT_RULE` has a row for each type of event); a write that names or appends to a row its reader can't read is refused as for one that is missing. On PostgreSQL, with row-level security on, a restrictive policy on each table says the same as a second line. **Nothing makes a row private yet**: no command, setting or API; only the storage's own tests.
 
 Two implementations ship:
 

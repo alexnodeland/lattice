@@ -1,6 +1,6 @@
 """A thread from before turns from the log starts where it stood at the upgrade (ADR-0055).
 
-Each test builds a workspace at SQL migration 0004: a thread whose agent has run, then a
+Each test builds a workspace as it was at SQL migration 0004: a thread whose agent has run, then a
 message lost to #29. It then migrates, as a deploy does, and touches the thread.
 """
 
@@ -52,7 +52,7 @@ def an_older_release() -> Iterator[None]:
 
     The tables of that release don't have the table those rows go in.
     """
-    with patch("artifactr.sql.storage.said_rows", return_value=[]):
+    with patch("artifactr.sql.storage._said_rows", return_value=[]):
         yield
 
 
@@ -67,8 +67,7 @@ class Before:
 
 async def _before_the_upgrade(engine: AsyncEngine, gate: Gate, *, pauses: bool = False) -> Before:
     """Build a thread as artifactr left it before ADR-0055, then migrate, as a deploy does."""
-    async with engine.begin() as connection:
-        await connection.run_sync(lambda c: command.upgrade(_alembic_config(c), "0004"))
+    await migrate(engine)
     with an_older_release():
         ws = await Workspaces(SqlStorage(engine)).open("t", "w", actor=ALICE)
         thread = await ws.create_thread("Launch")
@@ -82,6 +81,8 @@ async def _before_the_upgrade(engine: AsyncEngine, gate: Gate, *, pauses: bool =
         else:
             await make_agent(Script(say("Drafted."))).run("Plan the launch", deps=session)
         await ws.post_message(thread.id, LOST)
+    async with engine.begin() as connection:  # the schema it left, which the deploy then upgrades
+        await connection.run_sync(lambda c: command.downgrade(_alembic_config(c), "0004"))
     await migrate(engine)
     elsewhere = await ws.create_thread("Elsewhere")  # the workspace goes on in other threads
     await ws.post_message(elsewhere.id, "Over there")
@@ -156,12 +157,12 @@ async def test_a_downgrade_and_a_second_upgrade_carry_nothing_out_again(
     runner = runners(make_agent(script))
     await started(await runner.send(ws, thread.id, "one")).wait()
     await settled(thread.id, runner)
-    async with engine.begin() as connection:
-        await connection.run_sync(lambda c: command.downgrade(_alembic_config(c), "0004"))
     with an_older_release():
         await ws.post_message(thread.id, "two")  # the older release carries it out, and saves
         session = Session.start(ws, thread.id, app=gate)  # history but no position
         await make_agent(script).run("two", deps=session)
+    async with engine.begin() as connection:  # the schema that release has
+        await connection.run_sync(lambda c: command.downgrade(_alembic_config(c), "0004"))
     await migrate(engine)  # upgraded again
     await started(await runner.send(ws, thread.id, "three")).wait()
     await settled(thread.id, runner)

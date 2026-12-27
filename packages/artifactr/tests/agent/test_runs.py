@@ -34,7 +34,7 @@ from artifactr.core import (
     ToolCalled,
     ToolReturned,
 )
-from artifactr.workspace import InMemoryStorage, Scope, Workspace, Workspaces
+from artifactr.workspace import InMemoryStorage, Reader, Scope, Workspace, Workspaces
 from tests.agent.conftest import (
     ALICE,
     Gate,
@@ -368,7 +368,7 @@ async def _left_by_a_holder(
     left = ws.acting_in(AgentActor(thread_id=thread.id, run_id="run_left"), thread.id)
     await left.record(RunStarted(run_id="run_left", thread_id=thread.id))
     scope = Scope(tenant_id=ws.tenant_id, workspace_id=ws.workspace_id)
-    assert await storage.acquire_lease(scope, f"thread:{thread.id}", holder, ttl)
+    assert await storage.acquire_lease(scope, f"thread:{thread.id}", holder, ttl, reader=Reader())
     return clock, storage, ws, thread
 
 
@@ -465,12 +465,17 @@ class SlowRunningReads(InMemoryStorage):
 
     @override
     async def runs(
-        self, scope: Scope, *, thread_id: ThreadId | None = None, status: RunStatus | None = None
+        self,
+        scope: Scope,
+        *,
+        reader: Reader,
+        thread_id: ThreadId | None = None,
+        status: RunStatus | None = None,
     ) -> list[Run]:
         if status == "running":
             self.reading.set()
             await self.go.wait()
-        return await super().runs(scope, thread_id=thread_id, status=status)
+        return await super().runs(scope, thread_id=thread_id, status=status, reader=reader)
 
 
 async def test_a_start_cancelled_while_abandoning_releases_the_claim(gate: Gate) -> None:
@@ -506,10 +511,17 @@ class StaleRunningReads(InMemoryStorage):
 
     @override
     async def runs(
-        self, scope: Scope, *, thread_id: ThreadId | None = None, status: RunStatus | None = None
+        self,
+        scope: Scope,
+        *,
+        reader: Reader,
+        thread_id: ThreadId | None = None,
+        status: RunStatus | None = None,
     ) -> list[Run]:
         stale = status == "running"
-        return await super().runs(scope, thread_id=thread_id, status=None if stale else status)
+        return await super().runs(
+            scope, thread_id=thread_id, status=None if stale else status, reader=reader
+        )
 
 
 async def test_a_run_that_ended_meanwhile_is_left_as_it_ended(gate: Gate) -> None:

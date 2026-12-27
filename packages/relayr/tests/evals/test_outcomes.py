@@ -9,7 +9,7 @@ import artifactr.core as a
 import reflexr
 import reflexr.core
 import reflexr.workspace as r
-from artifactr.workspace import Scope
+from artifactr.workspace import Reader, Scope
 from relayr.evals import RULES, Outcomes, ProposalRates, proposal_rates
 from relayr.evals.outcomes import _how
 from relayr.events import ArtifactCreated, ProposalResolved
@@ -210,7 +210,10 @@ async def test_an_edit_is_scored_against_the_kept_version_before_it() -> None:
     [proposal] = await ws.proposals()
     await ws.commit(a.RespondToProposal(proposal_id=proposal.id, decision="accept"))  # 3
     await ws.commit((await ws.get(Note, "art_note")).edit(lambda n: setattr(n, "text", "x")))
-    assert await storage.drop_revisions(Scope(*KEY), "art_note", [2]) == 1
+    assert (
+        await storage.drop_revisions(Scope(*KEY), "art_note", [2], reader=Reader(everyone=True))
+        == 1
+    )
     assert await _how(ws, proposal) == "accepted", "against version 1, the kept one before"
 
 

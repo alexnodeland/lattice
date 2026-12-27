@@ -15,7 +15,7 @@ from pydantic_ai import DeferredToolRequests, ModelResponse, TextPart
 
 from artifactr.agent import Runner, Session
 from artifactr.core import AnswerDeferred, RunStatus, Thread
-from artifactr.workspace import Scope, Workspace
+from artifactr.workspace import Reader, Scope, Workspace
 from tests.agent.conftest import (
     Gate,
     HeldStorage,
@@ -134,12 +134,17 @@ class SlowPausedCheck(HeldStorage):
 
     @override
     async def runs(
-        self, scope: Scope, *, thread_id: Any = None, status: RunStatus | None = None
+        self,
+        scope: Scope,
+        *,
+        reader: Reader,
+        thread_id: Any = None,
+        status: RunStatus | None = None,
     ) -> Any:
         if status == "paused" and self.held_runs is not None:
             gate, self.held_runs = self.held_runs, None
             await gate.wait()
-        return await super().runs(scope, thread_id=thread_id, status=status)
+        return await super().runs(scope, thread_id=thread_id, status=status, reader=reader)
 
 
 # ─── 5. a message committed directly, without Runner.send, now starts a turn ─────

@@ -62,7 +62,7 @@ from artifactr.telemetry.attributes import (
     USER_ID,
     WORKSPACE_ID,
 )
-from artifactr.workspace import InMemoryStorage, Scope, Workspace, Workspaces
+from artifactr.workspace import InMemoryStorage, Reader, Scope, Workspace, Workspaces
 from tests.agent.conftest import asking, in_words
 from tests.artifact_types import Checklist, Note
 from tests.telemetry.conftest import Recorder, attributes, trace_id
@@ -209,7 +209,7 @@ async def test_an_unexpected_failure_is_an_error(
 ) -> None:
     storage = InMemoryStorage()
 
-    def broken(scope: Scope) -> Any:
+    def broken(scope: Scope, *, reader: Reader) -> Any:
         raise RuntimeError("the database is down")
 
     monkeypatch.setattr(storage, "transaction", broken)

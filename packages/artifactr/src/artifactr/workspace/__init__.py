@@ -9,6 +9,7 @@ in one storage transaction.
 
 from artifactr.workspace.gate import KeyOf, integration_gate
 from artifactr.workspace.limits import Limits, WindowOf
+from artifactr.workspace.marks import NOTHING_PRIVATE, Privately
 from artifactr.workspace.memory import InMemoryStorage
 from artifactr.workspace.reader import Reader
 from artifactr.workspace.storage import (
@@ -45,6 +46,7 @@ __all__ = [
     "ACTIONS",
     "DIRECT_WRITES",
     "MAX_COUNT",
+    "NOTHING_PRIVATE",
     "Access",
     "ArtifactBusy",
     "ArtifactLease",
@@ -61,6 +63,7 @@ __all__ = [
     "Limits",
     "Match",
     "OnOpen",
+    "Privately",
     "Reader",
     "Scope",
     "Storage",

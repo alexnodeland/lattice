@@ -37,37 +37,45 @@ export const PAUSE = 300;
 /** The most characters a search takes, as the server holds it. */
 export const LONGEST = 500;
 
-/** Paired emphasis (`*a*`, `**a**`, `_a_`, `__a__`) and code (`` `a` ``), opener and closer. */
-const PAIRED =
-  /(?<![\w*])(\*{1,3})(?=\S)([\s\S]+?)(?<=\S)\1(?!\*)|(?<![\w_])(_{1,3})(?=\S)([\s\S]+?)(?<=\S)\3(?![\w_])|(`+)([\s\S]+?)\5/gu;
+/**
+ * Strong emphasis (`**a**`) where Markdown would read it: opened at a start, or after a space or an
+ * opening bracket, before a word; closed after a word, before a space, punctuation or the end.
+ * `f(**a, **b)`, `**kwargs` and `src/*.ts` are code as it was written, not emphasis.
+ */
+const STRONG = /(?<![^\s([{])\*\*(?=[^\s*])(?:(?!\*\*)[\s\S])+?(?<=[^\s*])\*\*(?![^\s\p{P}])/gu;
+
+/** Code between ticks, whose inside is left as it was written. */
+const CODE = /(`+)[\s\S]+?\1/gu;
 
 /** A heading's marks at the start of a line. */
 const HEADING = /^#{1,6}[ \t]+/gmu;
 
 /**
- * Which UTF-16 units of an extract are Markdown's marks and not words: a heading's `#`s, and the
- * marks of emphasis and code that come in pairs, however nested. A mark with no pair (`2 ** 3`, a
- * lone `*`, one the extract's end cut off) is text, and stays. The text is still drawn as text.
+ * Which UTF-16 units of an extract are Markdown's marks and not words: a heading's `#`s, the ticks
+ * round code, and the marks of strong emphasis where it is plain. Nothing else is touched: a
+ * single `*`, underscores, and marks with no pair stay, since what was said matters more than how
+ * it looks. The text is still drawn as text.
  */
 function marksOf(text: string): readonly boolean[] {
   const marks = text.split("").map(() => false);
   for (const heading of text.matchAll(HEADING)) {
     marks.fill(true, heading.index, heading.index + heading[0].length);
   }
-  const within = (from: number, to: number) => {
-    for (const pair of text.slice(from, to).matchAll(PAIRED)) {
-      const open = pair[1] ?? pair[3] ?? pair[5] ?? "";
-      const inner = pair[2] ?? pair[4] ?? pair[6] ?? "";
-      const at = from + pair.index;
-      marks.fill(true, at, at + open.length);
-      marks.fill(true, at + open.length + inner.length, at + 2 * open.length + inner.length);
-      // Code holds its marks as text; the rest is read again for pairs inside it.
-      if (pair[5] === undefined) {
-        within(at + open.length, at + open.length + inner.length);
-      }
-    }
-  };
-  within(0, text.length);
+  // Code is hidden from the search for emphasis, which then can't reach into it.
+  let plain = text;
+  for (const code of text.matchAll(CODE)) {
+    const ticks = (code[1] ?? "").length;
+    marks.fill(true, code.index, code.index + ticks);
+    marks.fill(true, code.index + code[0].length - ticks, code.index + code[0].length);
+    plain =
+      plain.slice(0, code.index) +
+      "x".repeat(code[0].length) +
+      plain.slice(code.index + code[0].length);
+  }
+  for (const strong of plain.matchAll(STRONG)) {
+    marks.fill(true, strong.index, strong.index + 2);
+    marks.fill(true, strong.index + strong[0].length - 2, strong.index + strong[0].length);
+  }
   return marks;
 }
 
@@ -201,6 +209,7 @@ export function SearchHost({
   thread,
   log,
   compacting,
+  allowed,
   onDenied,
   parts,
 }: {
@@ -210,14 +219,15 @@ export function SearchHost({
   thread: string;
   log: readonly Entry[];
   compacting: Compacting | null;
+  allowed: boolean;
   onDenied: () => void;
   parts: SearchParts & { readonly Dialog: typeof Dialog };
 }) {
   useGoing(search.visit);
   return (
     <>
-      {search.back && (
-        <div className="pointer-events-none sticky top-16 z-10 -mb-3 flex justify-center">
+      {search.back && allowed && (
+        <div className="pointer-events-none sticky top-16 z-10 -mb-3 flex justify-center gap-1">
           <parts.Button
             variant="secondary"
             size="sm"
@@ -226,15 +236,26 @@ export function SearchHost({
           >
             Back to the search
           </parts.Button>
+          <parts.Button
+            variant="secondary"
+            size="sm"
+            className="as-afloat pointer-events-auto"
+            aria-label="Stop offering the way back to the search"
+            onClick={search.dismiss}
+          >
+            <span aria-hidden="true">×</span>
+          </parts.Button>
         </div>
       )}
       <parts.Dialog
         open={search.open}
         onOpenChange={(next) => (next ? search.show() : search.hide())}
         title="Search this chat"
+        finalFocus={search.from}
       >
         <ChatSearch
-          {...{ tenant, workspace, thread, compacting, parts, onDenied }}
+          {...{ tenant, workspace, thread, compacting, parts, onDenied, allowed }}
+          fresh={log.length}
           where={(hit) => placeOf(log, hit)}
           typed={search.typed}
           onTyped={search.type}
@@ -263,6 +284,8 @@ function ChatSearch({
   where,
   onGo,
   onDenied,
+  allowed,
+  fresh,
   compacting,
   back,
   parts,
@@ -278,6 +301,10 @@ function ChatSearch({
   onGo: (hit: Found, id: string) => void;
   /** The server says the reader may no longer read the chat: it asks what they may do again. */
   onDenied: () => void;
+  /** Whether grantr still says the reader may read what was said. */
+  allowed: boolean;
+  /** How much the chat holds: when it grows, an empty answer is asked for again. */
+  fresh: number;
   /** Whether the chat is being compacted as someone here asked. */
   compacting: Compacting | null;
   /** The `seq` of the result last gone to: the focus goes back to it. */
@@ -299,12 +326,34 @@ function ChatSearch({
     ),
   );
   const status = (search.error as { status?: number } | null)?.status;
-  const denied = search.isError && (status === 401 || status === 403);
+  const refused = search.isError && (status === 401 || status === 403);
+  const denied = refused || !allowed;
+  const empty = words !== "" && search.isSuccess && !search.isFetching && hits.length === 0;
+  // A refusal, and an answer of nothing, ask once whether the reader may still read the chat: a
+  // chat restricted while this is open has nothing to find for them, and that isn't "nothing said".
+  const ask = useRef(onDenied);
+  ask.current = onDenied;
+  useEffect(() => {
+    if (refused || empty) {
+      ask.current();
+    }
+  }, [refused, empty, words]);
+  // Nothing found, and something said since: look again. A list with results isn't moved.
+  const before = useRef(fresh);
+  useEffect(() => {
+    if (before.current !== fresh) {
+      before.current = fresh;
+      if (empty) {
+        void search.refetch();
+      }
+    }
+  }, [fresh, empty, search.refetch]);
+  const gone = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (denied) {
-      onDenied();
+      gone.current?.focus();
     }
-  }, [denied, onDenied]);
+  }, [denied]);
   // A hit that the chat doesn't draw says so where it is chosen, and the dialog stays.
   const [nowhere, setNowhere] = useState<number | null>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -347,73 +396,93 @@ function ChatSearch({
       onGo(hit, place.id);
     }
   };
-  const wrong = search.error !== null && !denied;
+  const wrong = search.isError && hits.length === 0;
+  const waiting =
+    words !== typed.trim() || search.isPending || (hits.length === 0 && search.isFetching);
+  const mode = denied
+    ? "denied"
+    : typed.trim() === ""
+      ? "idle"
+      : search.fetchStatus === "paused"
+        ? "offline"
+        : wrong
+          ? "wrong"
+          : waiting
+            ? "waiting"
+            : hits.length === 0
+              ? "none"
+              : "list";
   return (
     // The arrows move among the rows, each a button that Tab reaches too.
-    <div ref={frame} className="flex flex-col gap-3">
-      <parts.TextField
-        ref={field}
-        label={<span className="sr-only">Search this chat</span>}
-        type="search"
-        value={typed}
-        maxLength={LONGEST}
-        autoComplete="off"
-        autoFocus={back === null}
-        placeholder="Words that were said"
-        className="max-w-none"
-        onChange={(event) => {
-          setNowhere(null);
-          onTyped(event.currentTarget.value);
-        }}
-      />
-      {compacting === "doing" && (
-        <p role="status" className="text-muted text-sm">
-          This chat is being compacted. Everything said in it can still be searched.
+    <div ref={frame} className="flex min-w-0 flex-col gap-3">
+      {mode !== "denied" && (
+        <parts.TextField
+          ref={field}
+          label={<span className="sr-only">Search this chat</span>}
+          type="search"
+          value={typed}
+          maxLength={LONGEST}
+          autoComplete="off"
+          autoFocus={back === null}
+          placeholder="Words that were said"
+          className="max-w-none"
+          onChange={(event) => {
+            setNowhere(null);
+            onTyped(event.currentTarget.value);
+          }}
+        />
+      )}
+      {/* One region that stays, and says what changed, so it is announced as it does. */}
+      <div role="status" className="flex flex-col gap-3 text-sm empty:hidden">
+        {compacting === "doing" && mode !== "denied" && (
+          <p className="text-muted">
+            This chat is being compacted. Everything said in it can still be searched.
+          </p>
+        )}
+        {mode === "offline" && <p>You're offline. The search will go on when you're back.</p>}
+        {mode === "none" && (
+          <p className="text-muted">
+            Nothing found for "{words}". Every word has to be in it; the last may be a beginning.
+          </p>
+        )}
+        {mode === "list" && (
+          <span className="sr-only">
+            {hits.length} found{search.hasNextPage ? ", with more to show" : ""}
+          </span>
+        )}
+        {mode === "list" && nowhere !== null && (
+          <p>That isn't shown in the chat, so there is nowhere to go to.</p>
+        )}
+      </div>
+      {mode === "denied" && (
+        <p ref={gone} tabIndex={-1} role="alert" className="text-sm">
+          You can't read this chat any more, so it can't be searched.
         </p>
       )}
-      {typed.trim() === "" ? (
+      {mode === "idle" && (
         <p className="text-muted text-sm">
           Searches everything said in this chat, including what its summaries left out.
         </p>
-      ) : denied ? (
-        <p role="alert" className="text-sm">
-          You can't read this chat any more, so it can't be searched.
-        </p>
-      ) : search.fetchStatus === "paused" ? (
-        <p role="status" className="text-sm">
-          You're offline. The search will go on when you're back.
-        </p>
-      ) : wrong ? (
+      )}
+      {mode === "wrong" && (
         <div className="flex flex-col items-start gap-2">
           <parts.FailureAlert error={search.error} lead="The search didn't work." />
           <parts.Button variant="secondary" size="sm" onClick={() => void search.refetch()}>
             Try again
           </parts.Button>
         </div>
-      ) : words !== typed.trim() || search.isPending ? (
-        <parts.Reading>Searching…</parts.Reading>
-      ) : hits.length === 0 ? (
-        <p role="status" className="text-muted text-sm">
-          Nothing found for "{words}". Every word has to be in it; the last may be a beginning.
-        </p>
-      ) : (
+      )}
+      {mode === "waiting" && <parts.Reading>Searching…</parts.Reading>}
+      {mode === "list" && (
         <>
-          <p role="status" className="sr-only">
-            {hits.length} found{search.hasNextPage ? ", with more to show" : ""}
-          </p>
-          {nowhere !== null && (
-            <p role="status" className="text-sm">
-              That isn't shown in the chat, so there is nowhere to go to.
-            </p>
-          )}
           <ul ref={list} aria-label="What was found" className="flex flex-col gap-1.5">
             {hits.map((hit) => (
-              <li key={hit.seq} className="flex flex-col">
+              <li key={hit.seq} className="flex min-w-0 flex-col">
                 <parts.Button
                   variant="ghost"
                   data-hit={hit.seq}
                   onClick={() => choose(hit)}
-                  className="h-auto w-full flex-col items-start justify-start gap-1 whitespace-normal rounded-(--radius-4) px-3 py-2 text-start font-normal"
+                  className="h-auto w-full min-w-0 flex-col items-start justify-start gap-1 whitespace-normal rounded-(--radius-4) px-3 py-2 text-start font-normal"
                 >
                   <span className="flex flex-wrap items-center gap-x-1.5 text-muted text-xs">
                     <span className="font-semibold text-fg">{author(whoOf(hit), me, names)}</span>
@@ -426,7 +495,8 @@ function ChatSearch({
                       </>
                     )}
                   </span>
-                  <span className="whitespace-pre-wrap break-words text-fg text-sm">
+                  {/* Isolated, so that what is in one can't reorder what follows it; it breaks anywhere. */}
+                  <span className="min-w-0 max-w-full whitespace-pre-wrap text-fg text-sm [overflow-wrap:anywhere] [unicode-bidi:isolate]">
                     {piecesOf(hit.extract, hit.matches).map(({ text, found }, at) =>
                       found ? (
                         <mark
@@ -446,9 +516,18 @@ function ChatSearch({
             ))}
           </ul>
           {search.isFetchNextPageError && (
-            <parts.FailureAlert error={search.error} lead="More couldn't be read." />
+            <div className="flex flex-col items-start gap-2">
+              <parts.FailureAlert error={search.error} lead="More couldn't be read." />
+              <parts.Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void search.fetchNextPage()}
+              >
+                Try again
+              </parts.Button>
+            </div>
           )}
-          {search.hasNextPage && (
+          {search.hasNextPage && !search.isFetchNextPageError && (
             <parts.Button
               variant="secondary"
               size="sm"

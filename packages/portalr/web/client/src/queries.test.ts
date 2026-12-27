@@ -231,6 +231,14 @@ test("a search reads what was said by its words, a page at a time, keyed by the 
   expect(options.queryKey).not.toEqual(
     queries.artifactr.search("acme", "ws_1", "thr_1", "dvořák").queryKey,
   );
+  // Two chats never share what was found in them, nor two workspaces or tenants.
+  const key = (tenant: string, ws: string, thread: string) =>
+    JSON.stringify(queries.artifactr.search(tenant, ws, thread, "invoice").queryKey);
+  expect(key("acme", "ws_1", "thr_2")).not.toBe(key("acme", "ws_1", "thr_1"));
+  expect(key("acme", "ws_2", "thr_1")).not.toBe(key("acme", "ws_1", "thr_1"));
+  expect(key("other", "ws_1", "thr_1")).not.toBe(key("acme", "ws_1", "thr_1"));
+  // More is said all the time: what was found is old at once, and a refusal gets one more try.
+  expect(options).toMatchObject({ staleTime: 0, retry: 1 });
 });
 
 test("grantr says who the caller is in the tenant a read names, or lists them all", async () => {

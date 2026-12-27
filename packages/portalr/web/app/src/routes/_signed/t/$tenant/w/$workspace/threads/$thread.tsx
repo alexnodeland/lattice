@@ -351,6 +351,8 @@ function Chat() {
       });
   /** Post a message, under `messageId` where it has one already: a retry's, or one unsent. */
   const send = async (content: string, messageId?: string) => {
+    // Sending something is moving on from the search: its way back isn't offered any more.
+    searching.dismiss();
     const sent = await post(
       content,
       (message_id) =>
@@ -620,7 +622,7 @@ function Chat() {
       />
       <div className="mx-auto flex w-full max-w-190 flex-1 flex-col gap-6">
         <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the chat" />
-        {mayRead && (
+        {(mayRead || searching.open) && (
           <SearchChat
             search={searching}
             tenant={tenant}
@@ -628,6 +630,7 @@ function Chat() {
             thread={id}
             log={log}
             compacting={compacting}
+            allowed={mayRead}
             onDenied={() => void queryClient.invalidateQueries({ queryKey: checks.queryKey })}
           />
         )}

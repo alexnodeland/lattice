@@ -16,7 +16,7 @@ import {
   TextField,
   useLoaded,
 } from "@portalr/ui";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Compacting } from "./chat-standing";
 import type { Entry } from "./thread-log";
 
@@ -54,23 +54,47 @@ const NOTHING: Held = {
   returning: false,
 };
 
+/** The most characters a search takes, as artifactr holds it; the part's field takes as many. */
+const LONGEST = 500;
+
+/**
+ * What has the focus now, for it to go back to when the search closes: the menu's button for what
+ * was chosen in a menu, and the message box if nothing has it.
+ */
+function focusedNow(): HTMLElement | null {
+  const focus = document.activeElement;
+  const menu = focus?.closest('[role="menu"]')?.getAttribute("aria-labelledby");
+  const there = menu ? document.getElementById(menu) : focus;
+  return there instanceof HTMLElement && there !== document.body
+    ? there
+    : document.querySelector<HTMLElement>('textarea[placeholder="Message"]');
+}
+
 /** A chat's search: whether it is open, the words in it, and the visit its results sent the reader on. */
 export function useChatSearch(thread: string) {
   const [held, hold] = useState<Held>(NOTHING);
   const now = held.thread === thread ? held : { ...NOTHING, thread };
   const change = (next: Partial<Held>) => hold({ ...now, ...next });
+  const from = useRef<HTMLElement | null>(null);
   return {
     ...now,
+    /** Where the focus goes when it closes: what had it when it opened. */
+    from,
     /** Open it, with these words if there are any: what was typed stays otherwise. */
-    show: (typed?: string) =>
+    show: (typed?: string) => {
+      from.current = focusedNow();
       change({
         open: true,
         back: false,
         returning: false,
-        ...(typed !== undefined && { typed }),
-      }),
+        ...(typed !== undefined && { typed: typed.slice(0, LONGEST) }),
+      });
+    },
     /** Open it again at the result last gone to, which is where the focus starts. */
-    returnTo: () => change({ open: true, back: false, returning: true }),
+    returnTo: () => {
+      from.current = focusedNow();
+      change({ open: true, back: false, returning: true });
+    },
     hide: () => change({ open: false }),
     type: (typed: string) => change({ typed }),
     /** Take the reader to a result: it closes, and the way back to it is offered. */
@@ -88,7 +112,8 @@ export function opensSearch(event: KeyboardEvent): boolean {
     event.ctrlKey &&
     event.shiftKey &&
     !(event.metaKey || event.altKey) &&
-    event.key.toLowerCase() === "f" &&
+    // By the key it types or, on a layout where that isn't an F, by the place of the F.
+    (event.key.toLowerCase() === "f" || event.code === "KeyF") &&
     document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') === null
   );
 }
@@ -107,6 +132,7 @@ export function SearchChat({
   thread,
   log,
   compacting,
+  allowed,
   onDenied,
 }: {
   search: ChatSearch;
@@ -115,6 +141,8 @@ export function SearchChat({
   thread: string;
   log: readonly Entry[];
   compacting: Compacting | null;
+  /** Whether grantr says the reader may read what was said. */
+  allowed: boolean;
   onDenied: () => void;
 }) {
   const { module: host, failed, error } = useLoaded(loadSearch, search.open || search.back);
@@ -124,6 +152,7 @@ export function SearchChat({
         open={search.open}
         onOpenChange={(next) => (next ? search.show() : search.hide())}
         title="Search this chat"
+        finalFocus={search.from}
       >
         <div className="flex flex-col items-start gap-2">
           <FailureAlert error={error} />
@@ -137,7 +166,7 @@ export function SearchChat({
   return (
     host && (
       <host.SearchHost
-        {...{ search, tenant, workspace, thread, log, compacting, onDenied }}
+        {...{ search, tenant, workspace, thread, log, compacting, allowed, onDenied }}
         parts={PARTS}
       />
     )

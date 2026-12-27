@@ -8,8 +8,8 @@ import { onlineManager } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { axeViolations } from "../../ui/src/test/axe";
-import { open } from "./test/app";
-import { agent, chat, EMOJI, FILES, hit, LOG, seenSearch, TOTAL } from "./test/search";
+import { deliver, open } from "./test/app";
+import { agent, alice, at, chat, EMOJI, FILES, hit, LOG, seenSearch, TOTAL } from "./test/search";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -227,7 +227,7 @@ test("a failed read says how, never in the server's words, and can be tried agai
   await expect.element(dialog.getByText("Please move the")).toBeVisible();
 }, 30_000);
 
-test("someone no longer allowed to read the chat is told, and what they may do is asked again, so the search goes", async () => {
+test("someone no longer allowed to read the chat is told, grantr is asked again, and the focus is on what was said", async () => {
   await page.viewport(1280, 800);
   const revoked: string[] = [];
   const { dialog, field, fromMenu } = await chat({
@@ -240,8 +240,46 @@ test("someone no longer allowed to read the chat is told, and what they may do i
   });
   await fromMenu();
   await field.fill("invoice");
-  // Asked again, grantr says no: the search is no longer offered, and the dialog goes with it.
+  // The dialog stays, says so, and the field that can't be used is gone.
+  const said = dialog.getByText("You can't read this chat any more, so it can't be searched.");
+  await expect.element(said).toBeVisible();
+  await expect.element(said).toHaveFocus();
+  await expect.element(field).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
   await expect.element(dialog).not.toBeInTheDocument();
+  // And the page offers no search any more.
+  await userEvent.keyboard("{Control>}{Shift>}f{/Shift}{/Control}");
+  await expect.element(dialog).not.toBeInTheDocument();
+});
+
+test("an answer of nothing for a chat restricted meanwhile is not 'nothing found', but that it can't be read", async () => {
+  await page.viewport(1280, 800);
+  const revoked: string[] = [];
+  const { dialog, field, fromMenu } = await chat({
+    denied: revoked,
+    says: () => {
+      revoked.push("artifactr:read_history");
+      return Response.json({ hits: [], next: null });
+    },
+  });
+  await fromMenu();
+  await field.fill("invoice");
+  await expect
+    .element(dialog.getByText("You can't read this chat any more, so it can't be searched."))
+    .toBeVisible();
+  expect(dialog.element().textContent).not.toContain("Nothing found");
+});
+
+test("a 401 is a refusal as a 403 is: the reader can't read the chat", async () => {
+  await page.viewport(1280, 800);
+  const { dialog, field, fromMenu } = await chat({
+    says: () => Response.json({ detail: "no" }, { status: 401 }),
+  });
+  await fromMenu();
+  await field.fill("invoice");
+  await expect
+    .element(dialog.getByText("You can't read this chat any more, so it can't be searched."))
+    .toBeVisible();
 });
 
 test("a refusal that grantr doesn't confirm is told as it is, without the server's words", async () => {
@@ -431,4 +469,211 @@ test("the arrow keys move between the field and the results, and Tab reaches the
   // Up from the field goes nowhere.
   await userEvent.keyboard("{ArrowUp}");
   await expect.element(field).toHaveFocus();
+});
+
+test("a failed 'Show more' keeps what was shown, says so, and tries again", async () => {
+  await page.viewport(1280, 800);
+  let broken = true;
+  const { dialog, field, fromMenu } = await chat({
+    says: (_words, before) =>
+      before === null
+        ? Response.json({ hits: [FILES, TOTAL], next: "c1" })
+        : broken
+          ? Response.json({ detail: "boom" }, { status: 500 })
+          : Response.json({ hits: [hit(9, "The invoice again.", [[4, 11]])], next: null }),
+  });
+  await fromMenu();
+  await field.fill("invoice");
+  await dialog.getByRole("button", { name: "Show more" }).click();
+  await expect.element(dialog.getByText(/More couldn't be read\./)).toBeVisible({ timeout: 8000 });
+  // What was shown is still shown, and the server's words are not.
+  expect(dialog.getByRole("listitem").elements().length).toBe(2);
+  expect(dialog.element().textContent).not.toContain("boom");
+  broken = false;
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await expect.element(dialog.getByText("The invoice again.")).toBeVisible();
+  expect(dialog.getByRole("listitem").elements().length).toBe(3);
+  await expect.element(dialog.getByText(/More couldn't be read\./)).not.toBeInTheDocument();
+}, 30_000);
+
+test("what was said since is found: an open 'nothing found' looks again when the chat grows, and a search is read again when it is opened", async () => {
+  await page.viewport(1280, 800);
+  let said = false;
+  const { dialog, field, fromMenu } = await chat({
+    says: () => Response.json({ hits: said ? [FILES] : [], next: null }),
+  });
+  await fromMenu();
+  await field.fill("quokka");
+  await expect.element(dialog.getByText(/Nothing found for "quokka"/)).toBeVisible();
+  // Said while it is open: found without a keystroke.
+  said = true;
+  deliver(
+    at(8, alice, {
+      type: "message_posted",
+      thread_id: "thr_1",
+      message_id: "m9",
+      content: "A quokka.",
+    }),
+  );
+  await expect.element(dialog.getByRole("list", { name: "What was found" })).toBeVisible();
+  // Closed, and said again: opening it reads it again, and is not served from before.
+  await userEvent.keyboard("{Escape}");
+  const asked = seenSearch.length;
+  said = false;
+  await userEvent.keyboard("{Control>}{Shift>}f{/Shift}{/Control}");
+  await expect.poll(() => seenSearch.length).toBeGreaterThan(asked);
+  await expect.element(dialog.getByText(/Nothing found for "quokka"/)).toBeVisible();
+  expect(field.element()).toBeTruthy();
+});
+
+test("what the search shows isn't moved by what is said: a list with results stays as it is", async () => {
+  await page.viewport(1280, 800);
+  const { dialog, field, fromMenu } = await chat({
+    says: () => Response.json({ hits: [FILES, TOTAL], next: null }),
+  });
+  await fromMenu();
+  await field.fill("invoice");
+  await expect.element(dialog.getByRole("list", { name: "What was found" })).toBeVisible();
+  const asked = seenSearch.length;
+  deliver(
+    at(8, alice, {
+      type: "message_posted",
+      thread_id: "thr_1",
+      message_id: "m9",
+      content: "More.",
+    }),
+  );
+  await new Promise((done) => setTimeout(done, 600));
+  expect(seenSearch.length).toBe(asked);
+});
+
+test("going to a result waits for the dialog to be gone: nothing is focused or marked while it is there", async () => {
+  await page.viewport(1280, 800);
+  const { dialog, field, fromMenu } = await chat({
+    says: () => Response.json({ hits: [FILES], next: null }),
+  });
+  await fromMenu();
+  await field.fill("invoice");
+  const seen: boolean[] = [];
+  const watch = new MutationObserver(() => {
+    if (document.getElementById("said-2")?.dataset.found !== undefined) {
+      seen.push(document.querySelector('[role="dialog"]') !== null);
+    }
+  });
+  watch.observe(document.body, {
+    attributes: true,
+    subtree: true,
+    attributeFilter: ["data-found"],
+  });
+  await dialog.getByRole("list", { name: "What was found" }).getByRole("button").click();
+  await expect.poll(() => document.getElementById("said-2")?.dataset.found).toBe("");
+  watch.disconnect();
+  expect(seen).toEqual([false]);
+});
+
+test("a long unbroken word breaks inside the dialog, at the width of a small phone", async () => {
+  await page.viewport(320, 640);
+  const word = "x".repeat(300);
+  const { dialog, field } = await chat({
+    says: () => Response.json({ hits: [hit(2, `${word} invoice`, [[301, 308]])], next: null }),
+  });
+  await userEvent.keyboard("{Control>}{Shift>}f{/Shift}{/Control}");
+  await field.fill("invoice");
+  await expect.element(dialog.getByRole("list", { name: "What was found" })).toBeVisible();
+  const box = dialog.element() as HTMLElement;
+  expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+  const row = dialog.getByRole("listitem").element().getBoundingClientRect();
+  expect(row.right).toBeLessThanOrEqual(box.getBoundingClientRect().right);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+    document.documentElement.clientWidth,
+  );
+});
+
+test("closing gives the focus back to what had it: the message box, or the menu's button", async () => {
+  await page.viewport(1280, 800);
+  const { dialog, screen, fromMenu } = await chat();
+  const composer = screen.getByRole("textbox", { name: "Message" });
+  await composer.click();
+  await userEvent.keyboard("{Control>}{Shift>}f{/Shift}{/Control}");
+  await expect.element(dialog).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(composer).toHaveFocus();
+  await fromMenu();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: "The invoices", exact: true }))
+    .toHaveFocus();
+  // By the command: from the message box, and to it.
+  await composer.fill("/search quokka");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(dialog).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(composer).toHaveFocus();
+});
+
+test("/search takes at most what a search takes, and so does the field", async () => {
+  await page.viewport(1280, 800);
+  const { dialog, field, screen } = await chat();
+  await screen.getByRole("textbox", { name: "Message" }).fill(`/search ${"a".repeat(600)}`);
+  await userEvent.keyboard("{Enter}");
+  await expect.element(dialog).toBeVisible();
+  expect((field.element() as HTMLInputElement).value.length).toBe(500);
+  expect(field.element().getAttribute("maxlength")).toBe("500");
+});
+
+test("the way back to the search can be put away, and goes when something is sent", async () => {
+  await page.viewport(1280, 800);
+  const { dialog, screen, field, fromMenu } = await chat({
+    says: () => Response.json({ hits: [FILES], next: null }),
+  });
+  const back = screen.getByRole("button", { name: "Back to the search" });
+  const go = async () => {
+    await fromMenu();
+    await field.fill("invoice");
+    await dialog.getByRole("list", { name: "What was found" }).getByRole("button").click();
+    await expect.element(back).toBeVisible();
+  };
+  await go();
+  await screen.getByRole("button", { name: "Stop offering the way back to the search" }).click();
+  await expect.element(back).not.toBeInTheDocument();
+  await go();
+  await screen.getByRole("textbox", { name: "Message" }).fill("Thanks");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(back).not.toBeInTheDocument();
+});
+
+test("Ctrl+Shift+F opens it by the place of the F on a layout where the key types another letter", async () => {
+  await page.viewport(1280, 800);
+  const { dialog } = await chat();
+  document.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "А",
+      code: "KeyF",
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+    }),
+  );
+  await expect.element(dialog).toBeVisible();
+});
+
+test("one status region stays and changes what it says; an extract is an isolate", async () => {
+  await page.viewport(1280, 800);
+  const { dialog, field, fromMenu } = await chat({
+    says: (words) => Response.json({ hits: words === "invoice" ? [FILES] : [], next: null }),
+  });
+  await fromMenu();
+  const region = dialog.element().querySelector('[role="status"]');
+  expect(region).not.toBeNull();
+  await field.fill("zebra");
+  await expect.element(dialog.getByText(/Nothing found/)).toBeVisible();
+  expect(region?.textContent).toContain("Nothing found");
+  await field.fill("invoice");
+  await expect.element(dialog.getByRole("list", { name: "What was found" })).toBeVisible();
+  expect(dialog.element().querySelector('[role="status"]')).toBe(region);
+  expect(region?.textContent).toContain("1 found");
+  const extract = dialog.getByRole("listitem").element().querySelector("span[class*=bidi]");
+  expect(getComputedStyle(extract as Element).unicodeBidi).toBe("isolate");
 });

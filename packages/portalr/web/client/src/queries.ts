@@ -458,8 +458,10 @@ export function createQueries(api: Api) {
               ),
             ),
           getNextPageParam: (page) => page.next ?? undefined,
-          // What was said stays what it was: a search is read again only when asked for again.
-          staleTime: 60_000,
+          // More is said all the time, so what a search found is old as soon as it is read: it is
+          // read again each time it is opened, and a refusal gets one more try, not three.
+          staleTime: 0,
+          retry: 1,
         }),
       artifacts: (tenant: string, ws: string) =>
         queryOptions({

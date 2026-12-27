@@ -6,7 +6,7 @@
 import { expect } from "vitest";
 import { open, type Serve } from "./app";
 
-const at = (seq: number, actor: unknown, event: unknown) => ({
+export const at = (seq: number, actor: unknown, event: unknown) => ({
   type: "event",
   seq,
   id: `evt_${seq}`,
@@ -15,7 +15,7 @@ const at = (seq: number, actor: unknown, event: unknown) => ({
   actor,
   event,
 });
-const alice = { kind: "user", id: "alice" };
+export const alice = { kind: "user", id: "alice" };
 export const agent = { kind: "agent", id: "agent", run_id: "run_1" };
 const LONG = Array.from({ length: 80 }, (_, line) => `line ${line + 1}`).join("\n\n");
 export const LOG = [

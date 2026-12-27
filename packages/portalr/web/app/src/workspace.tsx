@@ -76,9 +76,7 @@ export function WorkspaceStreams({
     return {
       artifactr: new Stream(artifactr, { url: url(surfaces.artifactr) }),
       reflexr: new Stream(reflexr, { url: url(surfaces.reflexr) }),
-      posting: new PostingStore(`${tenant}/${workspace}`, (thread, words) =>
-        forgetWords(`${tenant}/`, thread, words),
-      ),
+      posting: new PostingStore((thread, words) => forgetWords(`${tenant}/`, thread, words)),
     };
   });
   const queryClient = useQueryClient();
@@ -110,6 +108,10 @@ export function WorkspaceStreams({
       stream.open();
     }
     const unwatch = signed.watch((change) => {
+      if (change !== "refreshed") {
+        // First: closing the streams settles what waits, and nothing of it may outlive the session.
+        streams.posting.end();
+      }
       for (const stream of each) {
         change === "refreshed" ? stream.reconnect() : stream.close();
       }

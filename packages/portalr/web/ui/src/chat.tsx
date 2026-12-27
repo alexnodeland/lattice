@@ -624,6 +624,7 @@ export function Composer({
   onFiles,
   keep = false,
   known,
+  held,
   draft,
 }: {
   /**
@@ -658,6 +659,12 @@ export function Composer({
    */
   known?: ReadonlySet<string>;
   /**
+   * The words of messages the chat already shows, on their way or not known to be sent: where the
+   * kept draft is the same (as a phone's keyboard leaves it, with a space after), the box starts
+   * empty, and the chat has them, in one place.
+   */
+  held?: readonly string[];
+  /**
    * Where the unsent words are kept for this tab, such as the tenant, the person and the thread:
    * they come back after a reload, as the one a new version asks for, and go as the person signs
    * out (portalr ADR-0058).
@@ -665,7 +672,10 @@ export function Composer({
   draft?: string;
 }) {
   const kept = draft && draftKey(draft);
-  const [text, setText] = useState(() => (kept && stored(kept)) || "");
+  const [text, setText] = useState(() => {
+    const was = (kept && stored(kept)) || "";
+    return held?.some((words) => words.trim() === was.trim()) ? "" : was;
+  });
   const hint = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const { pending, unsent, subject, send: sending, forget } = useSending();

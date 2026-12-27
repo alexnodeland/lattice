@@ -1,8 +1,9 @@
 /**
- * The messages being posted to a workspace's chats, kept above the pages of its chats so that one
- * outlives its page: leaving a chat for the list and coming back draws what is on its way, or is
- * not known to have been posted, and a reload keeps the ones whose outcome is unknown, in the
- * tab's storage, until it is.
+ * The messages being posted to a workspace's chats, kept in memory above the pages of its chats,
+ * so that one outlives its page: leaving a chat for the list and coming back draws what is on its
+ * way or is not known to have been posted. Nothing of it is kept in storage: it ends with the
+ * workspace's provider, or sooner, as the session does, and takes nothing more. After a reload the
+ * chat is read afresh, which says whether the message arrived.
  */
 
 import type { Artifactr } from "@portalr/client";
@@ -28,9 +29,6 @@ export interface Postings {
   readonly known: ReadonlySet<string>;
 }
 
-/** Where the entries whose outcome is unknown are kept, under a key `forgetDrafts` lets go of. */
-const KEPT = "portalr:draft:posting/";
-
 /** What a store needs of artifactr's stream, to see a message arrive in its chat. */
 export interface Hears {
   subscribe(listener: () => void): () => void;
@@ -38,22 +36,19 @@ export interface Hears {
 }
 
 export class PostingStore {
-  #now: Postings;
+  #now: Postings = { entries: [], known: new Set() };
+  #ended = false;
   readonly #listeners = new Set<() => void>();
-  readonly #key: string;
   readonly #forget: (thread: string, words: string) => void;
   #hears: Hears | null = null;
 
   /**
    * Args:
-   *     where: The tenant and the workspace it is for, by which the tab keeps its entries.
    *     forget: Let go of the words stored in a chat's box, where they are these: said once the
    *         message they were is posted.
    */
-  constructor(where: string, forget: (thread: string, words: string) => void) {
-    this.#key = `${KEPT}${where}`;
+  constructor(forget: (thread: string, words: string) => void) {
     this.#forget = forget;
-    this.#now = { entries: this.#load(), known: new Set() };
   }
 
   readonly subscribe = (listener: () => void) => {
@@ -68,10 +63,19 @@ export class PostingStore {
   /** Watch artifactr's stream, and let an entry go as its message arrives. */
   attach(hears: Hears): () => void {
     this.#hears = hears;
-    this.#sweep();
     return hears.subscribe(() => {
       this.#sweep();
     });
+  }
+
+  /**
+   * End it, as the session ends and before the streams close, which settles what waits: nothing
+   * is held or kept from then on, so no late answer shows a person another's words.
+   */
+  end(): void {
+    this.#ended = true;
+    this.#now = { entries: [], known: new Set() };
+    this.#changed();
   }
 
   /** Add an entry, or replace the one with its id. */
@@ -90,15 +94,18 @@ export class PostingStore {
 
   /** Note that a message is known to be posted, which ends the doubt about it. */
   learn(id: string): void {
-    this.#now = { ...this.#now, known: new Set(this.#now.known).add(id) };
-    this.#changed();
+    if (!this.#ended) {
+      this.#now = { ...this.#now, known: new Set(this.#now.known).add(id) };
+      this.#changed();
+    }
   }
 
   #set(change: (all: readonly Posting[]) => readonly Posting[]) {
-    this.#now = { ...this.#now, entries: change(this.#now.entries) };
-    this.#keep();
-    this.#changed();
-    this.#sweep();
+    if (!this.#ended) {
+      this.#now = { ...this.#now, entries: change(this.#now.entries) };
+      this.#changed();
+      this.#sweep();
+    }
   }
 
   #changed() {
@@ -124,32 +131,6 @@ export class PostingStore {
     for (const entry of seen) {
       this.#forget(entry.thread, entry.content);
     }
-    this.#keep();
     this.#changed();
-  }
-
-  #keep() {
-    const unsure = this.#now.entries.filter((entry) => !entry.done);
-    try {
-      if (unsure.length === 0) {
-        sessionStorage.removeItem(this.#key);
-      } else {
-        sessionStorage.setItem(this.#key, JSON.stringify(unsure));
-      }
-    } catch {
-      // storage refused: they live as long as the page
-    }
-  }
-
-  /** What an earlier page of this tab left: each is unsure now, whatever it was. */
-  #load(): readonly Posting[] {
-    try {
-      const read: unknown = JSON.parse(sessionStorage.getItem(this.#key) ?? "[]");
-      return Array.isArray(read)
-        ? read.map((each: Posting) => ({ ...each, unsent: true, done: false }))
-        : [];
-    } catch {
-      return [];
-    }
   }
 }

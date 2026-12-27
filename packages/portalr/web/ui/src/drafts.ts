@@ -49,7 +49,7 @@ export function forgetWords(start: string, thread: string, words: string): void 
       if (
         key.startsWith(draftKey(start)) &&
         key.endsWith(`/${thread}`) &&
-        sessionStorage.getItem(key) === words
+        sessionStorage.getItem(key)?.trim() === words.trim()
       ) {
         sessionStorage.removeItem(key);
       }

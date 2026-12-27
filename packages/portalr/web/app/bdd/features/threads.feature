@@ -173,3 +173,14 @@ Feature: Chats
     When they press Send again on it
     Then the assistant says "You said: hello"
     And the chat has their message "hello" once
+
+  Scenario: A message whose outcome is unknown is not handed to the next person who signs in
+    Given the server's first answer to a message is an error that names no command
+    When they start the chat "Handed"
+    And they post "private words"
+    Then they are told that it may not have been sent
+    When they sign out
+    And alice has signed in
+    And they open the workspace "notes"
+    And they open the chat "Handed"
+    Then the chat shows nothing of the message "private words"

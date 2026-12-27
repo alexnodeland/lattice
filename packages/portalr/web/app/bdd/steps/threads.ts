@@ -434,3 +434,11 @@ Then("the chat has their message {string} once", async ({ page }, message: strin
 Then("they are told that it may not have been sent", async ({ page }) => {
   await expect(page.getByRole("alert").getByText(/don't know whether that was sent/)).toBeVisible();
 });
+
+Then("the chat shows nothing of the message {string}", async ({ page }, message: string) => {
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/./);
+  await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("");
+  await expect(page.getByRole("log", { name: "Messages" }).getByText(message)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send again" })).toHaveCount(0);
+  await expect(page.getByText(message)).toHaveCount(0);
+});

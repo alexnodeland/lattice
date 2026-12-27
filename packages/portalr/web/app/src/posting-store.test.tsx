@@ -33,48 +33,20 @@ function stream() {
 
 afterEach(() => {
   sessionStorage.clear();
-  vi.restoreAllMocks();
 });
 
-test("what is on its way, or not known to be posted, is kept for a reload, each as unsure, and a done one is not", () => {
-  const first = new PostingStore("acme/notes", () => undefined);
-  first.put(entry("a", { unsent: true }));
-  first.put(entry("b"));
-  first.put(entry("c", { done: true }));
-  const second = new PostingStore("acme/notes", () => undefined);
-  expect(second.snapshot().entries).toEqual([
-    entry("a", { unsent: true }),
-    entry("b", { unsent: true }),
-  ]);
-  expect(new PostingStore("acme/other", () => undefined).snapshot().entries).toEqual([]);
-});
-
-test("entries are let go of in storage once none is unsure, and what is not a list is ignored", () => {
-  const store = new PostingStore("acme/notes", () => undefined);
-  store.put(entry("a"));
+test("nothing of it is kept in storage, whatever happens to it", () => {
+  const store = new PostingStore(() => undefined);
+  store.put(entry("a", { unsent: true }));
+  store.change("a", { done: true });
+  store.learn("a");
   store.change("a", null);
   expect(sessionStorage.length).toBe(0);
-  for (const bad of ["not json", '{"a":1}']) {
-    sessionStorage.setItem("portalr:draft:posting/acme/notes", bad);
-    expect(new PostingStore("acme/notes", () => undefined).snapshot().entries).toEqual([]);
-  }
-});
-
-test("a store whose storage is refused still holds its entries for the page", () => {
-  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-    throw new Error("refused");
-  });
-  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-    throw new Error("refused");
-  });
-  const store = new PostingStore("acme/notes", () => undefined);
-  store.put(entry("a"));
-  expect(store.snapshot().entries).toEqual([entry("a")]);
 });
 
 test("an entry whose message its chat has is let go of, learned, and its words forgotten, in a chat that is not open too", () => {
   const forgotten: [string, string][] = [];
-  const store = new PostingStore("acme/notes", (thread, words) => forgotten.push([thread, words]));
+  const store = new PostingStore((thread, words) => forgotten.push([thread, words]));
   const { hears, has } = stream();
   const stop = store.attach(hears);
   const heard = vi.fn();
@@ -93,7 +65,7 @@ test("an entry whose message its chat has is let go of, learned, and its words f
 });
 
 test("a message already in its chat as it is put is learned at once", () => {
-  const store = new PostingStore("acme/notes", () => undefined);
+  const store = new PostingStore(() => undefined);
   const { hears, has } = stream();
   has("thr_1", "a");
   store.attach(hears);
@@ -102,9 +74,32 @@ test("a message already in its chat as it is put is learned at once", () => {
   expect(store.snapshot().known.has("a")).toBe(true);
 });
 
-test("the stored words are forgotten only where they are the message's", async () => {
+test("once it has ended it holds nothing, and what comes late changes nothing and forgets nothing", () => {
+  const forgotten: string[] = [];
+  const store = new PostingStore((_thread, words) => forgotten.push(words));
+  const { hears, has } = stream();
+  store.attach(hears);
+  store.put(entry("a", { unsent: true }));
+  const heard = vi.fn();
+  store.subscribe(heard);
+  store.end();
+  expect(store.snapshot().entries).toEqual([]);
+  expect(heard).toHaveBeenCalledTimes(1);
+  // A send that settles as the streams close, and its message arriving after.
+  store.change("a", { unsent: true });
+  store.put(entry("b"));
+  store.learn("b");
+  has("thr_1", "b");
+  expect(store.snapshot().entries).toEqual([]);
+  expect(store.snapshot().known.size).toBe(0);
+  expect(forgotten).toEqual([]);
+  expect(heard).toHaveBeenCalledTimes(1);
+  expect(sessionStorage.length).toBe(0);
+});
+
+test("the stored words are forgotten where they are the message's, a trailing space or not, and nowhere else", async () => {
   const { forgetWords } = await import("@portalr/ui");
-  sessionStorage.setItem("portalr:draft:acme/alice/thr_1", "same");
+  sessionStorage.setItem("portalr:draft:acme/alice/thr_1", "same ");
   sessionStorage.setItem("portalr:draft:acme/alice/thr_2", "same");
   sessionStorage.setItem("portalr:draft:acme/bob/thr_1", "changed");
   forgetWords("acme/", "thr_1", "same");

@@ -12,6 +12,7 @@ import {
   createCommands,
   createQueries,
   createQueryClient,
+  type SessionChange,
   Signed,
 } from "@portalr/client";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -34,7 +35,24 @@ const CONFIG: Config = {
 
 /** alice, signed in, as Supabase Auth would say, without asking it. */
 class Alice extends Signed {
+  readonly #heard = new Set<(change: SessionChange) => void>();
   override signedIn = async () => "alice";
+  override watch(watcher: (change: SessionChange) => void) {
+    this.#heard.add(watcher);
+    return super.watch(watcher);
+  }
+
+  /** The session ends, as signing out does: the tab's drafts go first, then what watches hears. */
+  end() {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith("portalr:draft:")) {
+        sessionStorage.removeItem(key);
+      }
+    }
+    for (const watcher of this.#heard) {
+      watcher("ended");
+    }
+  }
 }
 
 /** Nobody signed in: the sign-in page's world. */
@@ -49,7 +67,7 @@ export type Serve = (request: Request, path: string) => Promise<Response | undef
  * What the stream says of a command: its rejection's type, or its type, message and fields, or
  * null to carry it out (a message posted is then in the log, its event before its result; "result-first"
  * sends it after, and "error-carried" carries it out and then sends an error that names no command,
- * as one that comes after the work); "close" closes the connection for good instead of answering, and "wait"
+ * as one that comes after the work; "quiet" sends no event at all, and "slow-forbidden" refuses it late); "close" closes the connection for good instead of answering, and "wait"
  * leaves it without an answer, as a server that is still at it does.
  */
 export type Answer = (
@@ -131,6 +149,21 @@ function socketAnswering(
       if (refused === "wait") {
         return;
       }
+      if (refused === "slow-forbidden") {
+        // A refusal that comes late, as one does where the person has gone to another page.
+        const rejection = { type: "forbidden", message: "forbidden" };
+        const result = {
+          type: "command_result",
+          command_id: frame.command_id,
+          ok: false,
+          rejection,
+        };
+        if (frame.command_id !== undefined) {
+          results.set(frame.command_id, result);
+        }
+        setTimeout(() => this.#emit(result), 400);
+        return;
+      }
       if (refused === "error") {
         // An error that names no command, as a server sends for a failure it can't attribute.
         this.#emit({ type: "error", message: "command failed on the server" });
@@ -141,7 +174,11 @@ function socketAnswering(
         | undefined;
       const message = post?.type === "post_message" ? post.message_id : undefined;
       const again = message !== undefined && posted.has(message);
-      const carried = refused === null || refused === "result-first" || refused === "error-carried";
+      const carried =
+        refused === null ||
+        refused === "quiet" ||
+        refused === "result-first" ||
+        refused === "error-carried";
       if (message !== undefined && carried && !again) {
         posted.add(message);
       }
@@ -161,7 +198,9 @@ function socketAnswering(
           },
         });
       const stand = (reason: unknown) =>
-        reason === "result-first" || reason === "error-carried" ? null : reason;
+        reason === "result-first" || reason === "error-carried" || reason === "quiet"
+          ? null
+          : reason;
       const rejection = again
         ? {
             type: "invalid_state",
@@ -277,14 +316,13 @@ export async function open(
     replay: world.replay ?? CONFIG.replay,
   };
   const api = createApi(config.surfaces, () => ({ token: "t0k3n" }));
+  const alice = new Alice(config, () => undefined);
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
     context: {
       config,
-      signed: world.signedOut
-        ? new Nobody(config, () => undefined)
-        : new Alice(config, () => undefined),
+      signed: world.signedOut ? new Nobody(config, () => undefined) : alice,
       api,
       queries: createQueries(api),
       commands: createCommands(api, () => undefined),
@@ -297,5 +335,5 @@ export async function open(
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { screen, router, fetched, queryClient };
+  return { screen, router, fetched, queryClient, signOut: () => alice.end() };
 }

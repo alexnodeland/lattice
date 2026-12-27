@@ -76,6 +76,7 @@ export function usePosting(thread: string) {
     content: string,
     send: (messageId: ArtifactrV1.MessageId, commandId: string) => Sent,
     id?: ArtifactrV1.MessageId,
+    here: () => boolean = () => true,
   ): Sent {
     const { entries: now } = store.snapshot();
     // One already on its way, or whose outcome is unknown: by its id where it has one, else the
@@ -97,8 +98,13 @@ export function usePosting(thread: string) {
       return { outcome: "done", ...subject };
     }
     if (sent.outcome === "refused") {
-      // An answer: its command id is no more use, as the server remembers its refusal.
-      store.change(message, unsure ? { unsent: true, command: crypto.randomUUID() } : null);
+      // An answer: its command id is no more use, as the server remembers its refusal. Where the
+      // composer that sent it is gone, nothing gives the words back: the chat draws it as not
+      // sent, to be sent again.
+      store.change(
+        message,
+        unsure || !here() ? { unsent: true, command: crypto.randomUUID() } : null,
+      );
     } else {
       store.change(message, { unsent: true });
     }

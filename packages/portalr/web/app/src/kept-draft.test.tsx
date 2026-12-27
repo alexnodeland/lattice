@@ -450,3 +450,121 @@ test("a message learned to be posted while its chat is not open clears the doubt
   expect(log.getByRole("button", { name: "Send again" }).elements()).toHaveLength(0);
   expect(screen.getByText(DOUBT).elements()).toHaveLength(0);
 });
+
+const BOX = (screen: Awaited<ReturnType<typeof open>>["screen"]) =>
+  screen.getByRole("textbox", { name: "Message" });
+const draftKeys = () =>
+  Object.keys(sessionStorage).filter((key) => key.startsWith("portalr:draft:"));
+
+test("the session ending with a message on its way leaves nothing of it, to the next person", async () => {
+  const { posts, answer } = posting("wait");
+  const { screen, signOut } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("alice's words");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await expect
+    .element(screen.getByRole("log", { name: "Messages" }).getByText("alice's words"))
+    .toBeVisible();
+  signOut();
+  await expect.poll(() => screen.getByText("alice's words").elements().length).toBe(0);
+  expect(draftKeys()).toEqual([]);
+  expect(JSON.stringify({ ...sessionStorage })).not.toContain("alice's words");
+});
+
+test("the session ending with the connection down leaves nothing of the unsent message", async () => {
+  const { posts, answer } = posting("close");
+  const { screen, signOut } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("lost words");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await expect
+    .element(
+      screen.getByRole("log", { name: "Messages" }).getByRole("button", { name: "Send again" }),
+    )
+    .toBeVisible();
+  signOut();
+  await expect.poll(() => screen.getByText("lost words").elements().length).toBe(0);
+  expect(draftKeys()).toEqual([]);
+});
+
+test("a late answer after the session has ended puts nothing back", async () => {
+  const { posts, answer } = posting("slow-forbidden");
+  const { screen, signOut } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("late words");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  signOut();
+  await new Promise((done) => setTimeout(done, 700));
+  expect(screen.getByText("late words").elements()).toHaveLength(0);
+  expect(JSON.stringify({ ...sessionStorage })).not.toContain("late words");
+});
+
+test("words kept in the box that are the message on its way are in one place: the chat, with the box empty", async () => {
+  const { posts, answer } = posting("wait");
+  const { screen, router } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("slow");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await router.navigate(GO("thr_2"));
+  // As a phone's keyboard leaves it, with a space after.
+  sessionStorage.setItem("portalr:draft:acme/alice/thr_1", "slow ");
+  await router.navigate(GO("thr_1"));
+  await expect
+    .element(screen.getByRole("log", { name: "Messages" }).getByText("slow"))
+    .toBeVisible();
+  await expect.element(BOX(screen)).toHaveValue("");
+});
+
+test("other words kept in the box stay there, beside a message on its way", async () => {
+  const { posts, answer } = posting("wait");
+  const { screen, router } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("slow");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await router.navigate(GO("thr_2"));
+  sessionStorage.setItem("portalr:draft:acme/alice/thr_1", "something else");
+  await router.navigate(GO("thr_1"));
+  await expect.element(BOX(screen)).toHaveValue("something else");
+});
+
+test("a message refused after its page is gone is kept, drawn as not sent, to send again", async () => {
+  const { posts, answer } = posting("slow-forbidden");
+  const { screen, router } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("kept words");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await router.navigate(GO("thr_2"));
+  await new Promise((done) => setTimeout(done, 700));
+  await router.navigate(GO("thr_1"));
+  const log = screen.getByRole("log", { name: "Messages" });
+  await expect.element(log.getByText("kept words")).toBeVisible();
+  await expect.element(log.getByRole("button", { name: "Send again" })).toBeVisible();
+});
+
+test("a message refused while its page is there keeps its words in the box, and nothing in the chat", async () => {
+  const { posts, answer } = posting("slow-forbidden");
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("boxed words");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await expect.element(BOX(screen)).toHaveValue("boxed words");
+  expect(
+    screen
+      .getByRole("log", { name: "Messages" })
+      .getByRole("button", { name: "Send again" })
+      .elements(),
+  ).toHaveLength(0);
+});
+
+test("words the server did, whose message the chat doesn't show yet, are done: the same words after are a message of their own", async () => {
+  const { posts, answer } = posting("quiet", "quiet");
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await BOX(screen).fill("again");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await BOX(screen).fill("again");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1]?.message).not.toEqual(posts[0]?.message);
+  expect(posts[1]?.id).not.toEqual(posts[0]?.id);
+});

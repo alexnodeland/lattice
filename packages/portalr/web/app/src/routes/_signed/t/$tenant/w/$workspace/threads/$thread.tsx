@@ -140,6 +140,15 @@ function Chat() {
   const { threads, runs, proposals, artifacts } = snapshot.state;
   const thread = threads[id];
   const { posting, post, known } = usePosting(id);
+  // The chat's page as the one a message was sent from: its composer is there to take its words
+  // back, and to say why, where it was refused.
+  const here = useRef<object | null>(null);
+  useEffect(() => {
+    here.current = {};
+    return () => {
+      here.current = null;
+    };
+  }, [id]);
   const wide = useSyncExternalStore(splitChanges, () => matchMedia(SPLIT).matches);
   const [paneOpen, setPaneOpen] = useStoredSetting(PANE);
   // The file someone put in the pane, and in which chat: another chat starts at its latest.
@@ -353,6 +362,7 @@ function Chat() {
   const send = async (content: string, messageId?: string) => {
     // Sending something is moving on from the search: its way back isn't offered any more.
     searching.dismiss();
+    const page = here.current;
     const sent = await post(
       content,
       (message_id, commandId) =>
@@ -367,6 +377,7 @@ function Chat() {
           commandId,
         ),
       messageId,
+      () => page !== null && here.current === page,
     );
     if (sent.outcome === "refused") {
       // Refused, perhaps since they may no longer post or read it: ask grantr again.
@@ -846,6 +857,7 @@ function Chat() {
               <Composer
                 onSend={send}
                 known={known}
+                held={posting.map((each) => each.content)}
                 onFiles={setDropped}
                 commands={chatCommands({
                   compacting,

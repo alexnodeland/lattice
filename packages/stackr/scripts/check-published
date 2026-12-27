@@ -299,6 +299,8 @@ class Project:
             event = json.loads(line)
             attributes = event["Actor"]["Attributes"]
             service = attributes.get("com.docker.compose.service", attributes.get("name"))
+            if attributes.get("com.docker.compose.oneoff") == "True":
+                continue  # `docker compose run`: the check reads its exit status where it asks
             if event["Action"] == "oom":
                 found.append(f"{service}: out of memory")
             elif attributes.get("exitCode") not in {"0", "137", "143"}:
@@ -387,7 +389,7 @@ class Project:
         # A scripted model: the gateway lets the team's keys ask for a reply it is told, and the
         # application asks for this one. Nothing in the file does that itself.
         override["services"]["provision"] = {"environment": {"PROVISION_ALLOW_MOCK_RESPONSES": "1"}}
-        override["services"]["app"]["environment"] = {"LITELLM_MOCK_RESPONSE": REPLY}
+        override["services"].setdefault("app", {})["environment"] = {"LITELLM_MOCK_RESPONSE": REPLY}
         (self.folder / "compose.override.yaml").write_text(yaml.safe_dump(override))
 
     def up(self, label: str) -> bool:

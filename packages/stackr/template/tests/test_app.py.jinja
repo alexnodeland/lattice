@@ -292,7 +292,8 @@ class Wire:
 
     def __init__(self, chunks: list[bytes], length: int | None) -> None:
         self.chunks = list(chunks)
-        self.headers = [(b"content-type", b"application/json")]
+        signed = bearer()["Authorization"].encode()
+        self.headers = [(b"content-type", b"application/json"), (b"authorization", signed)]
         if length is not None:
             self.headers.append((b"content-length", str(length).encode()))
         self.pulled = 0
@@ -377,12 +378,18 @@ def test_the_limit_is_the_environments(script: Script) -> None:
         assert client.post(COMMANDS, content=b"x" * 1001).status_code == 413
 
 
-@pytest.mark.parametrize("with_token", [False, True], ids=["without a token", "with a token"])
-def test_a_body_past_the_limit_is_refused(script: Script, with_token: bool) -> None:
+def test_a_body_past_the_limit_is_refused(script: Script) -> None:
+    with TestClient(app(script), headers=bearer()) as client:
+        assert client.post(COMMANDS, content=b"x" * (BODY + 1)).status_code == 413
+        assert client.post(COMMANDS, content=b"x").status_code == 422
+
+
+def test_a_body_from_no_one_signed_in_is_refused_unread(script: Script) -> None:
     with TestClient(app(script)) as client:
-        headers = bearer() if with_token else {}
-        assert client.post(COMMANDS, content=b"x" * (BODY + 1), headers=headers).status_code == 413
-        assert client.post(COMMANDS, content=b"x", headers=headers).status_code in (401, 422)
+        # The limit answers first from a length past it, and who is asking from any other.
+        assert client.post(COMMANDS, content=b"x" * (BODY + 1)).status_code == 413
+        assert client.post(COMMANDS, content=b"x").status_code == 401
+        assert client.post(COMMANDS, content=iter(pieces(BODY + 1))).status_code == 401
 
 
 def test_a_surface_mounted_beside_the_routes_has_the_limit_too(script: Script) -> None:

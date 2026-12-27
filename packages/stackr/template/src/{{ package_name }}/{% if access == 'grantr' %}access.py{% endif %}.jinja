@@ -74,6 +74,7 @@ from {{ package_name }}.auth import (
     TokenVerifier,
     Unauthenticated,
     bearer_token,
+    identified,
 )
 {%- if use_relayr %}
 from {{ package_name }}.chat_rules import BRIDGE_RULES
@@ -339,6 +340,9 @@ class Access:
             Unauthenticated: If it carries neither a valid token nor a valid key, or a key
                 anywhere but its ``Authorization`` header.
         """
+        return await identified(connection, lambda: self._identify(connection))
+
+    async def _identify(self, connection: HTTPConnection) -> Person | tuple[str, ServicePrincipal]:
         credential = bearer_token(connection)
         if not credential.startswith(KEY_PREFIX):
             return await self._verifier.verify(credential)

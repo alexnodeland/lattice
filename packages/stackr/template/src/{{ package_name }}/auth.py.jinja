@@ -12,13 +12,14 @@ still on Supabase's legacy JWT secret sign them with HS256. Either or both can b
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable{% if access != 'grantr' %}, Mapping{% endif %}
+from collections.abc import Awaitable, Callable, {% if access != 'grantr' %}Mapping, {% endif %}Sequence
 from dataclasses import dataclass
-from typing import Any, Self{% if access != 'grantr' %}, cast{% endif %}
+from typing import Any, Final, Self, cast
 
 import jwt
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse
+from starlette.routing import compile_path
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from {{ package_name }}.settings import AuthSettings
@@ -186,8 +187,29 @@ class TokenVerifier:
 
     async def authenticate(self, connection: HTTPConnection) -> Principal:
         """Verify the token a request or WebSocket carries."""
-        return await self.verify(bearer_token(connection))
+        return await identified(connection, lambda: self.verify(bearer_token(connection)))
 {%- endif %}
+
+
+IDENTIFIED: Final = "{{ package_name }}.identified"
+"""Where a request's scope keeps who it came from, once it has been asked."""
+
+
+async def identified[T](connection: HTTPConnection, check: Callable[[], Awaitable[T]]) -> T:
+    """Who a request comes from: `check`, run once, and its answer kept for the request.
+
+    The door that answers 401 before the body is read asks first; the route that asks again
+    gets the same answer, with no second check of a token or a key. An error is not kept.
+
+    A WebSocket's is not kept: it lives for hours, and a stream that asks again whether its person
+    may still read (with the same connection) must be told the answer now, not the one it was
+    opened with.
+    """
+    if connection.scope["type"] != "http":
+        return await check()
+    if IDENTIFIED not in connection.scope:
+        connection.scope[IDENTIFIED] = await check()
+    return cast(T, connection.scope[IDENTIFIED])
 
 
 def bearer_token(connection: HTTPConnection) -> str:
@@ -247,3 +269,118 @@ def _claim(claims: Mapping[str, Any], path: list[str]) -> object:
         value = cast(Mapping[str, object], value).get(key) if isinstance(value, Mapping) else None
     return value
 {%- endif %}
+
+
+class AskWho:
+    """An ASGI app that knows who is asking before it reads a request's body.
+
+    A request that carries a body, by its length or because it is chunked, is asked who it
+    comes from, once, and refused with 401 before any of the body is read, unless it is for a
+    public route: one of the paths in ``public``, which take a body from no one
+    signed in and have limits of their own. Everything else is passed on, with the answer kept
+    (``identified``), so the route's own check does not ask again. A body that stops arriving
+    for ``idle`` seconds is given up on, with 408: the wait between two chunks, not the whole.
+    A request with no body, and a WebSocket, are passed on as they are. So is a ``GET`` or a
+    ``HEAD``, but for its body, which means nothing there and is dropped: a proxy may mark every
+    request it passes on as having one, a page's too.
+
+    Args:
+        app: The app to guard.
+        identify: Says who a request comes from, or raises Unauthenticated: any error but that
+            is the route's to answer as it would have.
+        public: The paths, as routes name them (``/hooks/{id}``), that need no one signed in.
+        idle: The most seconds to wait for the next piece of a body.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        identify: Callable[[HTTPConnection], Awaitable[object]],
+        public: Sequence[str] = (),
+        idle: float = 30.0,
+    ) -> None:
+        self._app = app
+        self._identify = identify
+        self._public = tuple(compile_path(path)[0] for path in public)
+        self._idle = idle
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Refuse the request, or pass it on; whatever has no body passes on."""
+        if scope["type"] != "http" or not _has_body(scope):
+            await self._app(scope, receive, send)
+            return
+        if scope["method"] in {"GET", "HEAD"}:
+            await self._app(scope, _bodiless(receive), send)
+            return
+        if not any(pattern.fullmatch(scope["path"]) for pattern in self._public):
+            try:
+                await self._identify(HTTPConnection(scope))
+            except Unauthenticated as error:
+                await _refuse(scope, receive, send, 401, str(error), {"WWW-Authenticate": "Bearer"})
+                return
+        started = False
+        stalled = False
+        more = True
+
+        async def waited() -> Any:
+            nonlocal more, stalled
+            if stalled:
+                return {"type": "http.disconnect"}
+            if not more:
+                return await receive()  # the body is whole: the server's disconnect, no limit
+            try:
+                message = await asyncio.wait_for(receive(), self._idle)
+            except TimeoutError:
+                # Answered here, since a route that reads the body would turn an error into its
+                # own 400; the app is told the client went.
+                stalled = True
+                if not started:
+                    await _refuse(scope, receive, send, 408, "the body stopped arriving", {})
+                return {"type": "http.disconnect"}
+            more = message["type"] == "http.request" and bool(message.get("more_body"))
+            return message
+
+        async def sent(message: Any) -> None:
+            nonlocal started
+            if stalled:
+                return
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        await self._app(scope, waited, sent)
+
+
+def _bodiless(receive: Receive) -> Receive:
+    """What the server receives, with each piece of a body dropped as it arrives."""
+
+    async def received() -> Any:
+        message = await receive()
+        if message["type"] == "http.request":
+            return {"type": "http.request", "body": b"", "more_body": False}
+        return message
+
+    return received
+
+
+def _has_body(scope: Scope) -> bool:
+    """Whether a request may have a body.
+
+    Only one with no ``Transfer-Encoding`` and a length that is absent or 0 has none: whatever is
+    odd (``5, 5``, ``+5``, another coding) counts as one, and is asked.
+    """
+    names = [name for name, _ in scope["headers"]]
+    if b"transfer-encoding" in names:
+        return True
+    return any(
+        value.strip() != b"0" for name, value in scope["headers"] if name == b"content-length"
+    )
+
+
+async def _refuse(
+    scope: Scope, receive: Receive, send: Send, status: int, message: str, headers: dict[str, str]
+) -> None:
+    """Answer a request without reading its body, and end the connection after it."""
+    refusal = JSONResponse(
+        {"detail": message}, status_code=status, headers={"Connection": "close", **headers}
+    )
+    await refusal(scope, receive, send)

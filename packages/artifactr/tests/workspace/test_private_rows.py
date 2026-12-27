@@ -10,7 +10,7 @@ import inspect
 from dataclasses import dataclass
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import event, select, text
 
 from artifactr.core import (
     Actor,
@@ -480,3 +480,37 @@ def test_a_save_names_the_marks_of_what_it_writes() -> None:
         refuse(thread, Owners(threads={"t": "bob"}), NOTHING_PRIVATE, Seen(person="alice"))
     refuse(thread, Owners(threads={"t": "bob"}), NOTHING_PRIVATE, Seen(everyone=True))
     refuse(thread, Owners(threads={"t": "alice"}), NOTHING_PRIVATE, Seen(person="alice"))
+
+
+async def test_a_private_tail_makes_a_subscription_wait_and_not_spin(storage: Storage) -> None:
+    """With a thousand private events at the head, a subscriber looks again only when told."""
+    await _written(storage)
+    asked: list[str] = []
+    if isinstance(storage, SqlStorage):
+        bind = storage._sessions.kw["bind"]
+
+        @event.listens_for(bind.sync_engine, "before_cursor_execute")
+        def _count(*args: object) -> None:
+            asked.append(str(args[2]))
+
+    private = Privately(threads={HER_THREAD: "alice"})
+    async with storage.transaction(SCOPE, reader=KEEPER) as tx:
+        for number in range(1000):
+            post = PostMessage(thread_id=HER_THREAD, message_id=f"x{number}", content="more")
+            state = await tx.load(needs(post, actor=ACTOR))
+            await tx.save(commit(post, state, actor=ACTOR), actor=ACTOR, privately=private)
+    heard: list[int] = []
+
+    async def listen() -> None:
+        async for envelope in storage.subscribe(SCOPE, reader=BOBS):
+            heard[:] = [*heard, envelope.seq]
+
+    asked.clear()
+    task = asyncio.create_task(listen())
+    await asyncio.sleep(1.2)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    assert len(heard) == 4, "the shared ones, none of the thousand"
+    if isinstance(storage, SqlStorage):
+        reads = [q for q in asked if "artifactr_events" in q]
+        assert len(reads) <= 12, f"{len(reads)} reads of the log in 1.2 s: it spins"

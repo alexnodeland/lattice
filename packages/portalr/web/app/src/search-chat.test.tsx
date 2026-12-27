@@ -9,7 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { axeViolations } from "../../ui/src/test/axe";
 import { open } from "./test/app";
-import { agent, asks, chat, EMOJI, FILES, hit, LOG, seenSearch, TOTAL } from "./test/search";
+import { agent, chat, EMOJI, FILES, hit, LOG, seenSearch, TOTAL } from "./test/search";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -70,7 +70,8 @@ test("it searches as the words are typed, after a pause, and shows who, when, wh
     says: () => Response.json({ hits: [FILES, TOTAL], next: null }),
   });
   await fromMenu();
-  await field.fill("invoice");
+  await userEvent.click(field);
+  await userEvent.type(field, "invoice");
   await expect.element(dialog.getByRole("list", { name: "What was found" })).toBeVisible();
   // One read for what was typed, whole: not one for each key.
   expect(seenSearch.map((url) => url.searchParams.get("q"))).toEqual(["invoice"]);
@@ -194,18 +195,34 @@ test("a failed read says how, never in the server's words, and can be tried agai
   await expect.element(dialog.getByText("Please move the")).toBeVisible();
 }, 30_000);
 
-test("someone no longer allowed to read the chat is told, and what they may do is asked again", async () => {
+test("someone no longer allowed to read the chat is told, and what they may do is asked again, so the search goes", async () => {
+  await page.viewport(1280, 800);
+  const revoked: string[] = [];
+  const { dialog, field, fromMenu } = await chat({
+    denied: revoked,
+    says: () => {
+      // The reader's right is taken away as the search is read: grantr says so when asked again.
+      revoked.push("artifactr:read_history");
+      return Response.json({ detail: "no" }, { status: 403 });
+    },
+  });
+  await fromMenu();
+  await field.fill("invoice");
+  // Asked again, grantr says no: the search is no longer offered, and the dialog goes with it.
+  await expect.element(dialog).not.toBeInTheDocument();
+});
+
+test("a refusal that grantr doesn't confirm is told as it is, without the server's words", async () => {
   await page.viewport(1280, 800);
   const { dialog, field, fromMenu } = await chat({
     says: () => Response.json({ detail: "no" }, { status: 403 }),
   });
   await fromMenu();
-  const before = asks();
   await field.fill("invoice");
   await expect
     .element(dialog.getByText("You can't read this chat any more, so it can't be searched."))
     .toBeVisible();
-  await expect.poll(asks).toBeGreaterThan(before);
+  expect(dialog.element().textContent).not.toContain('"no"');
 });
 
 test("offline, it says so and goes on when the connection is back", async () => {

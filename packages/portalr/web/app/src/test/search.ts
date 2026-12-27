@@ -85,16 +85,10 @@ interface World {
   readonly denied?: readonly string[];
 }
 export const seenSearch: URL[] = [];
-let checked = 0;
-/** How many times grantr was asked what the reader may do. */
-export const asks = () => checked;
-
 export async function chat({ says, denied = [] }: World = {}, log: readonly unknown[] = LOG) {
   seenSearch.length = 0;
-  checked = 0;
   const serve: Serve = async (request, path) => {
     if (path === "/grantr/v1/checks") {
-      checked += 1;
       const asked: { action: string }[] = await request.json();
       return Response.json(
         asked.map(({ action }) => !(action.startsWith("grantr:") || denied.includes(action))),

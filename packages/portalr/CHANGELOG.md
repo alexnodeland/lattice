@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.56.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.55.0...portalr-v0.56.0) (2026-12-27)
+
+
+### Features
+
+* **core:** a limit on the size of a request's body and a WebSocket's message ([#1929](https://github.com/alexnodeland/lattice/issues/1929)) ([cdd4c60](https://github.com/alexnodeland/lattice/commit/cdd4c60d81e6d7d4cf7c16db1726823a5658d934))
+
 ## [0.55.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.54.0...portalr-v0.55.0) (2026-12-27)
 
 

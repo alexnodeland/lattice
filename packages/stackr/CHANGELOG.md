@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.19.0...stackr-v0.20.0) (2026-12-27)
+
+
+### Features
+
+* **core:** a limit on the size of a request's body and a WebSocket's message ([#1929](https://github.com/alexnodeland/lattice/issues/1929)) ([cdd4c60](https://github.com/alexnodeland/lattice/commit/cdd4c60d81e6d7d4cf7c16db1726823a5658d934))
+
 ## [0.19.0](https://github.com/alexnodeland/lattice/compare/stackr-v0.18.0...stackr-v0.19.0) (2026-12-27)
 
 

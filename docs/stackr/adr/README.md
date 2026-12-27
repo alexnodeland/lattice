@@ -59,5 +59,6 @@ Each record captures one decision: the context that forced it, the options consi
 | [0053](0053-run-everything-together.md) | Run everything together | Accepted, amended by portalr [0084](../../portalr/adr/0084-several-portal-origins-an-allow-list-aliases-and-a-union-policy.md) |
 | [0054](0054-prompt-cache-breakpoints-at-the-gateway.md) | Prompt-cache breakpoints at the gateway | Accepted |
 | [0055](0055-the-published-compose-file-and-setup.md) | The published Compose file, made from stackr's own, and `setup` | Accepted |
+| [0057](0057-who-is-asking-is-known-before-the-body-is-read.md) | Who is asking is known before the body is read | Proposed |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

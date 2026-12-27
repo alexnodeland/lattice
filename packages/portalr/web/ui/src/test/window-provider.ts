@@ -11,8 +11,8 @@ declare module "vitest/browser" {
 }
 
 /**
- * `playwright(options)`, in a window of `size` (the largest a test asks for) that `keepWindow`
- * only grows. A project that sets its own `contextOptions.viewport` still has it replaced: `size`.
+ * `playwright(options)`, in a window of `size` (the largest a test asks for) that nothing resizes.
+ * A project that sets its own `contextOptions.viewport` still has it replaced: `size`.
  */
 export function playwrightWindow(options: PlaywrightProviderOptions = {}, size: Size = WINDOW) {
   const provider = playwright({

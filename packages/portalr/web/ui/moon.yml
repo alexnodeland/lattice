@@ -47,7 +47,7 @@ tasks:
       # it printed as it went says at which test. The last time, every file but one had finished:
       # a screenshot file, whose tests resize the browser's window twice each. Chromium has been
       # reported to stop for good in a resize (vitest-dev/vitest#11243, microsoft/playwright#44939),
-      # so the window is now made once and never shrunk (src/test/window.ts), and only the frame
+      # so the window is now made once and never resized (src/test/window.ts), and only the frame
       # changes. That this was the fault is not proven: in a container on arm64 Linux it was not seen to
       # stall in 30 runs of the viewport-setting files (an hour) before the change, nor in 26 after.
       timeout: 600

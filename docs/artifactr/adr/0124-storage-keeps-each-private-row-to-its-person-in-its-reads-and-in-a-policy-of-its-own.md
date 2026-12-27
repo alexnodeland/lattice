@@ -25,11 +25,24 @@ A row that leaks is worse than a feature that is late. A chat's rows are many: t
 
 **3. The reader is resolved once per transaction**, as ADR-0122's table says, by reading the `private_to` of the threads it is within, as a keeper does. The result, what is *seen*, is one of: a person's own, everyone's, or nobody's.
 
-**4. Every read is filtered by it, and a window counts only what the reader reads.** `limit`, `last` and a page's size count rows the reader may read. A subscription moves its cursor to the head it looked at, so a private tail makes it neither spin nor wait; its page may be empty. Search ranks and finds only the rows the reader reads, so what others read can't be told by a score: on SQLite the ranking joins the full-text table to the row that has the mark.
+**4. Every read is filtered by it, and a window counts only what the reader reads.** A search asks first of the thread's own row whether the reader may read it, and answers at once, as it does for a thread that is missing, so its time says nothing of a thread's existence or length. `limit`, `last` and a page's size count rows the reader may read. A subscription moves its cursor to the head it looked at, so a private tail makes it neither spin nor wait; its page may be empty. Search ranks and finds only the rows the reader reads, so what others read can't be told by a score: on SQLite the ranking joins the full-text table to the row that has the mark.
 
-**5. A save refuses to write over what its reader can't read.** The ids a save writes are looked up first, as a keeper does, whatever the reader. A new entity whose id is the stored private row of someone else is `AlreadyExists`, as any taken id is. An event, a proposal or a run that names a thread, an artifact or a proposal that is someone else's private row is `NotFound`, as a missing one is, so the refusal tells nothing. A save that marks a row private to anyone but its own reader is a `ValueError`; a keeper may make a row private to anyone. Memory, SQLite and PostgreSQL do the same, and the check is made before any statement, so the transaction is never left aborted by a policy.
+**5. A save refuses to write over what its reader can't read, and what it tells.** The ids a save writes are looked up first, as a keeper does, whatever the reader. A new entity or message id that is the stored private row of someone else is `AlreadyExists`, as any taken id is. An event, a revision, a proposal or a run that names a thread, an artifact or a proposal that is someone else's private row is `NotFound`, as a missing one is, and so is appending history to such a thread. A save that marks a row private to anyone but its own reader is a `ValueError`; a keeper may make a row private to anyone. Memory, SQLite and PostgreSQL do the same, and the check is made before any statement, so a policy never aborts the transaction. What this tells the writer: that an id they name is taken, which any taken id tells, and nothing of whose it is or what it holds. A writer who knows or guesses an id can learn that a private row has it; ids that people can guess are therefore not to be used for private rows. Whatever the database still refuses (a race the check can't see) is raised with the statement's parameters left out of its text.
 
-**6. On PostgreSQL a restrictive policy on each such table says the same.** `private_to IS NULL`, or the transaction's reader, or a keeper. A transaction sets `lattice.reader` and `lattice.keeper` for itself with `set_config(..., true)`, so a pooled connection carries neither into the next. The revisions can be deleted by a keeper alone. The policy is a second line: it holds with a statement's own filter taken out, and so with a read written without one. The tests run each policy alone, as the application's role, and take each out in turn.
+**5a. What a chat says is the chat's.** The events of a thread and of a run in it take the **thread's** mark whatever they name: a tool's result about a shared file is the chat's, and what was said copies it. Only an event about an item itself takes the item's, with the origin where the item is shared. `artifactr.workspace.marks.EVENT_RULE` has a row for every type, and a test fails when a type has none:
+
+| Event | Takes the mark of |
+|---|---|
+| `thread_created`, `thread_mode_changed`, `thread_renamed`, `thread_setting_changed`, `thread_compacted`, `focus_changed`, `message_posted` | its thread |
+| `run_started`, `tool_called`, `tool_returned`, `run_paused`, `deferred_answered`, `run_ended` | its thread, though `tool_called` and `tool_returned` name an artifact |
+| `feedback_given`, `app_event` | its thread (public where it has none) |
+| `artifact_created`, `artifact_changed`, `artifact_archived` | its artifact; where that is shared, the event is too, with the thread's person as its origin |
+| `proposal_created`, `proposal_resolved` | its proposal's, or else its artifact's, with the origin |
+| a type not yet known | its thread |
+
+The history, what was said, the runs and the message ids a chat uses are the thread's, and a revision is its artifact's.
+
+**6. On PostgreSQL a restrictive policy on each such table says the same.** `private_to IS NULL`, or the transaction's reader, or a keeper. A transaction sets `lattice.reader` and `lattice.keeper` for itself with `set_config(..., true)`, so a pooled connection carries neither into the next. The revisions can be deleted by a keeper alone. The policy is a second line, where row-level security is on: it holds with a statement's own filter taken out, for the tables it is on; it can't know a row's mark if the row has none, and a storage without it relies on the filters alone. The tests run each policy alone, as the application's role, and take each out in turn.
 
 **7. What a reader can learn from `head_seq`, and from numbers.** `head_seq` is not filtered: it says how far the log is, never what is in it. A reader learns that something happened, and when, from it and from the gaps in their own `seq` numbers. Nothing of what was said, by whom, or in which chat.
 
@@ -51,6 +64,8 @@ The policy hides the row; the storage code has no filter. Rejected: SQLite and m
 
 ### Option C: Filters and a policy, with one function for the marks (chosen)
 
+A partial index on the shared rows of the log (`WHERE private_to IS NULL`) was tried on 300,000 events, 9 in 10 private. It answers a read as nobody (what an agent's handle is) in 0.04 ms where the key's index took 44 ms, but not one as a person, whose predicate is an `OR`: the same read as them took 41 ms and 96 ms with the index, within noise of each other or worse. It is not added; if readers as nobody over a mostly private log turn out to matter, it is a migration of its own.
+
 Costs a lookup of the ids a save writes, and a predicate on each read. On PostgreSQL 17 with 300 threads of 40 messages each, the thread list, a chat's log and a search cost the same within noise (the numbers are in the pull request).
 
 ## Trade-off analysis
@@ -67,6 +82,7 @@ Methods that take a reader and ignore it (leases, cursors) invite a reader who i
 ## Action items
 
 1. [x] The columns, filters, policies, the write rule, streams and search, on memory, SQLite and PostgreSQL; the migration, with a downgrade that refuses.
-2. [ ] `_transact` decides what is private, behind a setting of its own.
-3. [ ] The Runner reads a thread before it moves a cursor; no evaluator is given a private chat.
-4. [ ] The policy on the blobs, in the files' migrations.
+2. [ ] `collect` and `sweep_tombstones` refuse a handle whose reader is not everyone's once a row can be private (design correction 5): before anything can be made private. Neither can tell, so they refuse every such handle; today the template and docplan open a keeper for both.
+3. [ ] `_transact` decides what is private, behind a setting of its own.
+4. [ ] The Runner reads a thread before it moves a cursor; no evaluator is given a private chat.
+5. [ ] The policy on the blobs, in the files' migrations.

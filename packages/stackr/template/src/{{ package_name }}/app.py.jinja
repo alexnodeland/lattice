@@ -56,7 +56,7 @@ from relayr.trackers import Connect
 {% if access == 'grantr' -%}
 from {{ package_name }}.access import SWEEP, Access
 {% endif -%}
-from {{ package_name }}.auth import TokenVerifier
+from {{ package_name }}.auth import AskWho, TokenVerifier
 {%- if use_reflexr %}
 from {{ package_name }}.automation import STOP_GRACE, Automation
 {%- endif %}
@@ -92,6 +92,11 @@ from {{ package_name }}.tracking import Tracking
 TITLE = {{ project_name | tojson }}
 DISTRIBUTION = "{{ project_slug }}"
 
+BODY_IDLE = timedelta(seconds=30)
+"""How long a request's body may stop arriving before the request is given up on with 408: the
+wait between two pieces, so an honest upload that is slow is never cut. The files' uploads keep
+their own, in the ``Meter``."""
+
 DRAIN = 2
 """Seconds the server lets open requests finish when the application stops, before it cancels
 them and the lifespan shuts down. {% if use_reflexr %}``DRAIN``, the reactor's ``STOP_GRACE`` and the rest of the
@@ -120,6 +125,7 @@ def create_app(
     *,
     model: Model | None = None,
     telemetry: TelemetryHandle | None = None,
+    body_idle: timedelta = BODY_IDLE,
 {%- if access == 'grantr' %}
     grants: Grants | None = None,
     sweep: timedelta = SWEEP,
@@ -141,6 +147,8 @@ def create_app(
         settings: The settings; read from the environment by default.
         model: The agents' model; the gateway's model group by default. Tests pass a scripted
             one.
+        body_idle: How long a request's body may stop arriving before the request is given up on,
+            with 408: the wait between two pieces, not the body's whole time.
         telemetry: OpenTelemetry and Langfuse, as ``telemetry.configure`` sets them up; it
             traces the application's requests and its database's queries.
 {%- if access == 'grantr' %}
@@ -343,6 +351,15 @@ def create_app(
     )
     for part in parts:
         part.mount(app)
+    # Who is asking is known before a body is read: a request with one, from no one signed in,
+    # is refused 401, except to a route that takes a body from no one signed in. The last
+    # middleware added is the first to run.
+    app.add_middleware(
+        AskWho,
+        identify={% if access == 'grantr' %}access.identify{% else %}verifier.authenticate{% endif %},
+        public=[{% if use_tracker %}*tracking.public{% endif %}{% if use_tracker and use_portal %}, {% endif %}{% if use_portal %}*portal.public{% endif %}],
+        idle=body_idle.total_seconds(),
+    )
 
     @app.get("/")
     async def about() -> dict[str, str]:

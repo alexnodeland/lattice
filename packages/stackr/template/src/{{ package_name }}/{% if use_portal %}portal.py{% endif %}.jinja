@@ -80,6 +80,9 @@ SIGN_IN: Final = {"token": "POST", "user": "GET", "logout": "POST"}
 """Supabase Auth's calls the UIs make to sign in, stay signed in and sign out, by path: the only
 ones passed on, as stackr's edge passes them on a single host."""
 
+OPEN: Final = tuple(f"/auth/v1/{name}" for name, method in SIGN_IN.items() if method != "GET")
+"""The sign-in calls that take a body from no one signed in yet: public to ``AskWho``."""
+
 SENT: Final = ("apikey", "authorization", "content-type")
 """The headers of a sign-in call passed on to Supabase Auth."""
 
@@ -272,6 +275,8 @@ class Portal:
         self._database = database
         self._relay: Relay | None = None
         self._clients: list[httpx.AsyncClient] = []
+        self.public: list[str] = []
+        """The paths of its routes that take a body from no one signed in, once mounted."""
 
     @property
     def grants(self) -> Grants:
@@ -437,6 +442,7 @@ class Portal:
             client = httpx.AsyncClient(timeout=10)
             self._clients.append(client)
             app.include_router(sign_in(base.rstrip("/"), client))
+            self.public.extend(OPEN)
         tools = readers(self._settings, self._clients)
         relay = None
         if tools.analytics is not None and self._database is not None:

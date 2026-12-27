@@ -34,7 +34,7 @@ import artifactr.core as artifactr
 from artifactr import new_id
 {% endif -%}
 from grantr import TENANT as ON_TENANT
-from grantr import Agent, Grants, Resource, {% if use_reflexr %}RulePrincipal, {% endif %}ServicePrincipal, User
+from grantr import Agent, Grants, InMemoryStorage, Resource, {% if use_reflexr %}RulePrincipal, {% endif %}ServicePrincipal, User
 from grantr.testing import matrix
 {% if use_reflexr -%}
 from reflexr import core as reflexr
@@ -395,6 +395,22 @@ def test_a_stored_rule_outside_a_workspace_holds_nothing() -> None:
     stored = reflexr.AgentActor(rule="ops:stored", run_id="r1", name="stored")
     assert access(seeded()).reflexr_subject(TENANT, None, stored) == Agent()
 {%- endif %}
+
+
+@pytest.mark.parametrize(("read", "mcp", "tool"), PARTS)
+def test_a_store_that_cannot_be_read_is_answered_503_to_try_again_and_not_500(
+    read: str, mcp: str, tool: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def down(*_: object, **__: object) -> None:
+        raise ConnectionError("the grants store is down")
+
+    with TestClient(app(Script())) as client:
+        assert client.get(read, headers=signed()).status_code == 200
+        monkeypatch.setattr(InMemoryStorage, "grants", down)
+        answered = client.get(read, headers=signed())
+    assert answered.status_code == 503
+    assert answered.headers["retry-after"] == "5"
+    assert "grants" not in answered.text, "what the store said is not repeated"
 
 
 @pytest.mark.parametrize(("read", "mcp", "tool"), PARTS)

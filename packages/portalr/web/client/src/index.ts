@@ -110,6 +110,8 @@ export {
   type Classified,
   type Envelope,
   type Protocol,
+  RENEW_EVERY,
+  RENEW_EVERY_PRESSED,
   type Result,
   type Settled,
   type Snapshot,

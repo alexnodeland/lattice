@@ -34,6 +34,7 @@ from artifactr.fastapi.stream import RECHECK, Stream
 from artifactr.telemetry import Telemetry, annotate, attribution
 from artifactr.workspace import MAX_COUNT, WindowOf, Workspace, Workspaces
 from lattice_core.commands import calls, calls_none, carries_frames
+from lattice_core.recheck import INTERVAL, checked
 from lattice_core.refusals import Refused, refusals
 
 ResolveActor = Callable[[HTTPConnection], Awaitable[tuple[TenantId, Actor]]]
@@ -84,6 +85,7 @@ def artifactr_router(
     outbox_size: int = 1000,
     presence: PresenceChannel | None = None,
     watch_recheck: float = RECHECK,
+    stream_recheck: float | None = INTERVAL,
     window_of: WindowOf | None = None,
     tracer_provider: TracerProvider | None = None,
     meter_provider: MeterProvider | None = None,
@@ -101,6 +103,9 @@ def artifactr_router(
             between this process's own, which serves an application that runs one.
         watch_recheck: Seconds between reads of a watcher's rights, which a lost grant or an
             integration turned off ends a watch within.
+        stream_recheck: Seconds between the stream's own asks of who may still read it (ADR-0126),
+            which end it with 4401, 4403 or, for a right that couldn't be read, 1013. More than 0;
+            ``None`` turns it off, and the stream then asks only when it opens.
         window_of: What a model holds (ADR-0108), for a thread's fullness, where ``workspaces``
             wasn't given a ``Limits`` that says. Say it there: a chat's own maximum is then held
             to it as it is set, too (ADR-0113). Without either, every model's window is unknown,
@@ -108,10 +113,14 @@ def artifactr_router(
         tracer_provider: Where ``artifactr.stream`` spans go. Defaults to the global one.
         meter_provider: Where connection metrics go. Defaults to the global one.
 
+    Raises:
+        ValueError: If ``stream_recheck`` is 0 or less.
+
     The span of each REST request in a workspace (FastAPI's own, when it is instrumented) and
     each connection's ``artifactr.stream`` span are attributed to the tenant, workspace and
     actor.
     """
+    stream_recheck = checked(stream_recheck)
     router = APIRouter(responses=REFUSALS)
     telemetry = Telemetry(tracer_provider=tracer_provider, meter_provider=meter_provider)
     rooms = presence if presence is not None else LocalPresence()
@@ -324,6 +333,7 @@ def artifactr_router(
             telemetry=telemetry,
             presence=rooms,
             recheck=watch_recheck,
+            rights_recheck=stream_recheck,
         ).serve()
 
     return router

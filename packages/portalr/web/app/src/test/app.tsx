@@ -142,8 +142,8 @@ function socketAnswering(
         return;
       }
       if (refused === "close") {
-        // The connection ends for good, as the server refusing the session would end it.
-        this.onclose?.({ code: 4403 });
+        // The connection ends for good, as the server refusing what it was sent would end it.
+        this.onclose?.({ code: 4400 });
         return;
       }
       if (refused === "wait") {

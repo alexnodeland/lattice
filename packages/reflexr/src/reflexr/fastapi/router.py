@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.requests import HTTPConnection
 
 from lattice_core.commands import calls, carries_frames
+from lattice_core.recheck import INTERVAL, checked
 from lattice_core.refusals import Refused, refusals
 from reflexr.core import (
     Actor,
@@ -94,6 +95,7 @@ def reflexr_router(
     resolve_actor: ResolveActor,
     hello_timeout: float = 10.0,
     outbox_size: int = 1000,
+    stream_recheck: float | None = INTERVAL,
 ) -> APIRouter:
     """Build the router for publishing, reads, administration and the WebSocket stream.
 
@@ -104,10 +106,17 @@ def reflexr_router(
         resolve_actor: Authenticates each request and connection.
         hello_timeout: Seconds a new connection has to send ``hello``.
         outbox_size: Frames buffered for a slow connection before it is closed (4429).
+        stream_recheck: Seconds between a stream's asking again whether its person may still
+            read the workspace: it ends within about that time of their losing the right. More
+            than 0; ``None`` turns it off, and the stream then asks only when it opens.
+
+    Raises:
+        ValueError: If ``stream_recheck`` is 0 or less.
 
     Each REST request's span (FastAPI's own, when it is instrumented) and each connection's
     ``reflexr.stream`` span are attributed to the tenant, workspace and actor.
     """
+    stream_recheck = checked(stream_recheck)
     router = APIRouter(responses=REFUSALS)
 
     async def open_workspace(connection: HTTPConnection, workspace_id: WorkspaceId) -> Workspace:
@@ -298,6 +307,7 @@ def reflexr_router(
             open_workspace=open_workspace,
             hello_timeout=hello_timeout,
             outbox_size=outbox_size,
+            recheck=stream_recheck,
         ).serve()
 
     return router

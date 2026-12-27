@@ -19,6 +19,7 @@ function SigningIn() {
   const navigate = useNavigate();
   return (
     <SignIn
+      notice={signed.ended ? "Your session ended. Sign in again." : undefined}
       onSignIn={async (email, password) => {
         const { error } = await signed.auth.signInWithPassword({ email, password });
         if (error) {

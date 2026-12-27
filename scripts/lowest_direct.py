@@ -41,6 +41,16 @@ EXPECTED: dict[str, tuple[str, str]] = {
         " release after, once it is published",
         "cannot import name 'CHAT_NAME' from 'lattice_core.settings'",
     ),
+    "grantr": (
+        "it imports Unavailable from lattice_core.refusals, which the release of lattice-core-ai"
+        " after 0.28.0 is the first to have: its floor rises to it, once it is published",
+        "cannot import name 'Unavailable' from 'lattice_core.refusals'",
+    ),
+    "reflexr": (
+        "it imports lattice_core.recheck, which the release of lattice-core-ai after 0.28.0 is"
+        " the first to have: its floor rises to it, once it is published",
+        "No module named 'lattice_core.recheck'",
+    ),
 }
 """The packages whose floors are known to be too low: why, and what the import says when it fails
 so. A package goes on it, and comes off as its floor is raised (lattice ADR-0029)."""

@@ -119,7 +119,8 @@ reflexr's own events, alongside the application's:
 | Code | Meaning | Client should |
 |---|---|---|
 | `4400` | Bad `hello` or unsupported protocol; or `resolve_actor` refused it with a 400 | fix and reconnect |
-| `4401` | Not authenticated | re-authenticate |
+| `1013` | Who may read could not be read, as the stream opened or for a few checks in a row (the grants store was down) | reconnect and resume |
+| `4401` | Not authenticated, at the start or when the stream asks again: its token has ended or was turned off | get a fresh token, reconnect and resume |
 | `4403` | The actor may not open this workspace, or read its log; or `resolve_actor` refused it with `Forbidden` | stop |
 | `4408` | `hello` not received in time | reconnect |
 | `4429` | The client did not read frames fast enough | reconnect and resume |

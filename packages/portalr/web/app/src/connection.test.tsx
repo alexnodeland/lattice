@@ -50,8 +50,10 @@ test("a stream that closed offers to connect now, where the page can, and one co
       onReconnect={onReconnect}
     />,
   );
+  // A blink, or a token's renewal, is not mentioned: only a connection that stays down is.
+  expect(screen.container.textContent).toBe("");
   await expect
-    .element(screen.getByRole("status"))
+    .element(screen.getByRole("status"), { timeout: 4000 })
     .toHaveTextContent("Connecting again… What you send goes once it is connected.");
   // Before the log was ever read, connecting is reading.
   await screen.rerender(
@@ -61,6 +63,65 @@ test("a stream that closed offers to connect now, where the page can, and one co
     />,
   );
   await expect.element(screen.getByRole("status")).toHaveTextContent("Reading the workspace…");
+});
+
+test("a person without access is told so in plain words, and may check again", async () => {
+  const onReconnect = vi.fn();
+  const screen = await render(
+    <Connection
+      snapshot={{ state: null, seq: 3, status: "closed", error: null, noAccess: true }}
+      waiting="the workspace"
+      onReconnect={onReconnect}
+    />,
+  );
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("You don't have access to this workspace.Check again");
+  await screen.getByRole("button", { name: "Check again" }).click();
+  expect(onReconnect).toHaveBeenCalledOnce();
+});
+
+test("with no access, it connects once more when the page is seen again or the network returns, and not while hidden", async () => {
+  const onReconnect = vi.fn();
+  const screen = await render(
+    <Connection
+      snapshot={{ state: null, seq: 3, status: "closed", error: null, noAccess: true }}
+      waiting="the workspace"
+      onReconnect={onReconnect}
+    />,
+  );
+  window.dispatchEvent(new Event("online"));
+  expect(onReconnect).toHaveBeenCalledTimes(1);
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(onReconnect).toHaveBeenCalledTimes(2);
+  const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(onReconnect).toHaveBeenCalledTimes(2);
+  hidden.mockRestore();
+  // Once connecting again, it listens no more; and with nothing to connect with, it never did.
+  await screen.rerender(
+    <Connection
+      snapshot={{ state: null, seq: 3, status: "connecting", error: null }}
+      waiting="the workspace"
+      onReconnect={onReconnect}
+    />,
+  );
+  window.dispatchEvent(new Event("online"));
+  expect(onReconnect).toHaveBeenCalledTimes(2);
+});
+
+test("with no access and nothing to connect with, there is no button and nothing listens", async () => {
+  const screen = await render(
+    <Connection
+      snapshot={{ state: null, seq: 3, status: "closed", error: null, noAccess: true }}
+      waiting="the workspace"
+    />,
+  );
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("You don't have access to this workspace.");
+  expect(screen.getByRole("button").elements()).toHaveLength(0);
+  window.dispatchEvent(new Event("online"));
 });
 
 test("offline, the notice says so rather than blaming the connection", async () => {

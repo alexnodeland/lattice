@@ -2,7 +2,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { type ArtifactrStream, artifactr, type Workspace } from "./artifactr";
 import type * as v1 from "./generated/artifactr.v1";
 import { reflexr } from "./reflexr";
-import { COMMAND_BYTES, largestSent, Stream, type StreamOptions } from "./stream";
+import {
+  COMMAND_BYTES,
+  largestSent,
+  RENEW_EVERY,
+  RENEW_EVERY_PRESSED,
+  Stream,
+  type StreamOptions,
+} from "./stream";
 import { ScriptedServer } from "./test/server";
 import { until } from "./test/until";
 
@@ -377,6 +384,63 @@ test("after the server refuses the token, a reconnect with a fresh one goes live
   await until(stream, (s) => s.status === "live");
 });
 
+test("told 4401, a store with a way to renew asks for a fresh token and resumes with it, unseen", async () => {
+  let token = "old";
+  const renew = vi.fn(async () => {
+    token = "new";
+    return true;
+  });
+  server.append(message(1));
+  open({ url: () => `${server.url}?access_token=${token}`, renew });
+  await until(stream, (s) => s.status === "live" && s.seq === 1);
+  const statuses: string[] = [];
+  stream.subscribe(() => statuses.push(stream.snapshot().status));
+  server.drop(4401);
+  await server.hello(2);
+  await until(stream, (s) => s.status === "live");
+  expect(renew).toHaveBeenCalledOnce();
+  expect(server.hellos.map((hello) => hello.resume_after_seq)).toEqual([0, 1]);
+  expect(statuses).not.toContain("closed");
+});
+
+test("told 4401 with no fresh token to be had, a store ends as it always did", async () => {
+  open({ renew: async () => false });
+  await until(stream, (s) => s.status === "live");
+  server.drop(4401);
+  await until(stream, (s) => s.status === "closed");
+  expect(server.hellos).toHaveLength(1);
+});
+
+test("told 4401, a renewal that fails is no token either", async () => {
+  open({ renew: () => Promise.reject(new Error("offline")) });
+  await until(stream, (s) => s.status === "live");
+  server.drop(4401);
+  await until(stream, (s) => s.status === "closed");
+});
+
+test("a store closed while its renewal is out is not opened again by it", async () => {
+  let finish: (renewed: boolean) => void = () => undefined;
+  open({ renew: () => new Promise<boolean>((resolve) => (finish = resolve)) });
+  await until(stream, (s) => s.status === "live");
+  server.drop(4401);
+  await until(stream, (s) => s.status === "connecting");
+  stream.close();
+  finish(true);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(stream.snapshot().status).toBe("closed");
+  expect(server.hellos).toHaveLength(1);
+});
+
+test("told 1013, because who may read could not be read, a store connects again by itself", async () => {
+  server.append(message(1));
+  open();
+  await until(stream, (s) => s.status === "live" && s.seq === 1);
+  server.drop(1013);
+  await server.hello(2);
+  await until(stream, (s) => s.status === "live");
+  expect(server.hellos.map((hello) => hello.resume_after_seq)).toEqual([0, 1]);
+});
+
 test("a reconnect during the backoff connects at once, and only once", async () => {
   server.append(message(1));
   open();
@@ -450,12 +514,12 @@ function waitForNext(): number {
 }
 
 /** A store on a fake clock and fake sockets, with `Math.random` fixed at `random`. */
-function onFakes(random: number) {
+function onFakes(random: number, renew?: () => Promise<boolean>) {
   vi.useFakeTimers();
   vi.spyOn(Math, "random").mockReturnValue(random);
   vi.stubGlobal("WebSocket", FakeSocket);
   FakeSocket.all = [];
-  stream = new Stream(artifactr, { url: () => "ws://x" });
+  stream = new Stream(artifactr, { url: () => "ws://x", ...(renew ? { renew } : {}) });
   stream.open();
 }
 
@@ -495,6 +559,147 @@ test.each([4400, 4401, 4403])("a drop with %d is not retried, and leaves no time
   expect(vi.getTimerCount()).toBe(0);
   vi.advanceTimersByTime(60_000);
   expect(FakeSocket.all).toHaveLength(1);
+});
+
+test("a token refused again after a renewal ends the store, with one renewal and no loop", async () => {
+  const renew = vi.fn(async () => true);
+  onFakes(1, renew);
+  last().caughtUp();
+  last().drop(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(FakeSocket.all).toHaveLength(2);
+  last().drop(4401); // refused again before it was ever live
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(stream.snapshot().status).toBe("closed");
+  expect(renew).toHaveBeenCalledOnce();
+  expect(FakeSocket.all).toHaveLength(2);
+  stream.reconnect(); // the session's own refresh must not start the renewals again
+  last().drop(4401);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(stream.snapshot().status).toBe("closed");
+  expect(renew).toHaveBeenCalledOnce();
+  last().caughtUp();
+});
+
+test("a connection that went live may be renewed again, after a minute", async () => {
+  const renew = vi.fn(async () => true);
+  onFakes(1, renew);
+  for (let n = 1; n <= 3; n++) {
+    last().caughtUp();
+    await vi.advanceTimersByTimeAsync(RENEW_EVERY);
+    last().drop(4401);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(renew).toHaveBeenCalledTimes(n);
+  }
+});
+
+test("a server that goes live and says 4401 again is not renewed in a loop: the second within a minute is final", async () => {
+  const renew = vi.fn(async () => true);
+  onFakes(1, renew);
+  last().caughtUp();
+  last().drop(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(renew).toHaveBeenCalledOnce();
+  last().caughtUp();
+  await vi.advanceTimersByTimeAsync(RENEW_EVERY - 1);
+  last().drop(4401);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(renew).toHaveBeenCalledOnce();
+  expect(stream.snapshot().status).toBe("closed");
+  expect(FakeSocket.all).toHaveLength(2);
+});
+
+test("connecting now is a new start: it may renew once more, even within the minute", async () => {
+  const renew = vi.fn(async () => true);
+  onFakes(1, renew);
+  last().caughtUp();
+  last().drop(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  last().caughtUp();
+  last().drop(4401); // within the minute: final
+  await vi.advanceTimersByTimeAsync(0);
+  expect(stream.snapshot().status).toBe("closed");
+  await vi.advanceTimersByTimeAsync(RENEW_EVERY_PRESSED);
+  stream.connectNow();
+  last().caughtUp();
+  last().drop(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(renew).toHaveBeenCalledTimes(2);
+  expect(stream.snapshot().status).toBe("connecting");
+});
+
+test("pressing Connect now again and again connects every time, and renews at most every ten seconds", async () => {
+  const renew = vi.fn(async () => true);
+  onFakes(1, renew);
+  last().caughtUp();
+  last().drop(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(renew).toHaveBeenCalledTimes(1);
+  for (let press = 1; press <= 8; press++) {
+    await vi.advanceTimersByTimeAsync(5_000);
+    const before = FakeSocket.all.length;
+    stream.connectNow();
+    expect(FakeSocket.all.length).toBe(before + 1); // a press connects at once
+    last().caughtUp();
+    last().drop(4401);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  // Eight presses over 40 seconds: one renewal for each ten seconds, not one for each press.
+  expect(renew.mock.calls.length).toBeLessThanOrEqual(1 + Math.ceil(40_000 / RENEW_EVERY_PRESSED));
+  expect(renew.mock.calls.length).toBeLessThan(9);
+});
+
+test("a clock set back is not a floor that stays shut", async () => {
+  const renew = vi.fn(async () => true);
+  onFakes(1, renew);
+  last().caughtUp();
+  last().drop(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  vi.setSystemTime(Date.now() - 3_600_000);
+  last().caughtUp();
+  last().drop(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(renew).toHaveBeenCalledTimes(2);
+});
+
+test("the session's own refresh is not a new start: it doesn't lift the floor under renewals", async () => {
+  const renew = vi.fn(async () => true);
+  onFakes(1, renew);
+  last().caughtUp();
+  last().drop(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  stream.reconnect();
+  last().caughtUp();
+  last().drop(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(renew).toHaveBeenCalledOnce();
+  expect(stream.snapshot().status).toBe("closed");
+});
+
+test("after a renewal the next drop backs off from the start", async () => {
+  onFakes(1, async () => true);
+  for (let n = 0; n < 3; n++) {
+    last().caughtUp();
+    last().drop(1006);
+    waitForNext();
+  }
+  last().caughtUp();
+  last().drop(4401);
+  await vi.advanceTimersByTimeAsync(0);
+  last().drop(1006);
+  expect(waitForNext()).toBe(100);
+});
+
+test("a person who may no longer read is told so, and is not told to connect again", () => {
+  onFakes(1);
+  last().caughtUp();
+  last().drop(4403);
+  expect(stream.snapshot()).toMatchObject({ status: "closed", noAccess: true });
+  stream.connectNow();
+  expect(stream.snapshot()).toMatchObject({ status: "connecting", noAccess: false });
+  last().caughtUp();
+  last().drop(4400);
+  expect(stream.snapshot()).toMatchObject({ status: "closed", noAccess: false });
 });
 
 test("close() leaves no timer behind, mid-backoff or live", () => {

@@ -146,7 +146,7 @@ function Artifacts() {
               segments={[{ value: "all", label: "All", count: all.length }, ...groups]}
             />
           )}
-          <Connection snapshot={snapshot} onReconnect={stream.reconnect} waiting="the workspace" />
+          <Connection snapshot={snapshot} onReconnect={stream.connectNow} waiting="the workspace" />
           {snapshot.status === "live" && all.length === 0 && (
             <EmptyState title="No files yet">
               A file appears here when the agent makes one in a chat, when someone accepts a

@@ -77,7 +77,12 @@ export function invalidSaid(paths: readonly string[]): string {
  */
 export function sentenceOf(status: number, body: unknown, acting = false): string {
   const reason = REASONS.get(reasonOf(body) ?? "");
-  const byStatus = status >= 500 ? `The server had a problem.${AGAIN}` : STATUSES.get(status);
+  const byStatus =
+    status === 503
+      ? `The server can't answer just now.${AGAIN}`
+      : status >= 500
+        ? `The server had a problem.${AGAIN}`
+        : STATUSES.get(status);
   const read = reason ?? byStatus ?? GENERIC;
   return acting && read === FORBIDDEN ? NOT_ALLOWED : read;
 }

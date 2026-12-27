@@ -868,9 +868,12 @@ class Workspace:
             create_artifact(artifact, artifact_id=artifact_id, thread_id=thread_id)
         )
 
-    async def create_thread(self, title: str = "") -> Thread:
-        """Create a thread and return it."""
-        command = CreateThread(title=title)
+    async def create_thread(self, title: str = "", *, stand_in: bool = False) -> Thread:
+        """Create a thread and return it.
+
+        ``stand_in`` says that ``title`` only stands in until the chat is named (ADR-0123).
+        """
+        command = CreateThread(title=title, stand_in=stand_in)
         await self.commit(command)
         thread = await self._storage.thread(self._scope, command.thread_id, reader=self._reader)
         assert thread is not None, "a thread is there once it is created"
@@ -1407,6 +1410,21 @@ class Workspace:
         await self.check(Access(action="artifactr:read_runs"))
         scope = self._scope
         return await self._context.limits.turn_requests(scope.tenant_id, scope.workspace_id, person)
+
+    async def names_chats(self, person: str | None) -> bool:
+        """Return whether a new chat is named by itself, for ``person`` who started it (ADR-0123).
+
+        The setting ``chat:name``, as it is for them in this workspace; with no person, as it is
+        for the workspace.
+
+        Raises:
+            Forbidden: If the handle's actor may not read runs.
+            TypeError: If the settings' port answers with something that isn't on or off.
+        """
+        _check_text(person)
+        await self.check(Access(action="artifactr:read_runs"))
+        scope = self._scope
+        return await self._context.limits.names_chats(scope.tenant_id, scope.workspace_id, person)
 
     async def thread_context(
         self,

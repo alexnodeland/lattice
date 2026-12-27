@@ -12,6 +12,7 @@ import {
   createCommands,
   createQueries,
   createQueryClient,
+  type SessionChange,
   Signed,
 } from "@portalr/client";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -34,7 +35,24 @@ const CONFIG: Config = {
 
 /** alice, signed in, as Supabase Auth would say, without asking it. */
 class Alice extends Signed {
+  readonly #heard = new Set<(change: SessionChange) => void>();
   override signedIn = async () => "alice";
+  override watch(watcher: (change: SessionChange) => void) {
+    this.#heard.add(watcher);
+    return super.watch(watcher);
+  }
+
+  /** The session ends, as signing out does: the tab's drafts go first, then what watches hears. */
+  end() {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith("portalr:draft:")) {
+        sessionStorage.removeItem(key);
+      }
+    }
+    for (const watcher of this.#heard) {
+      watcher("ended");
+    }
+  }
 }
 
 /** Nobody signed in: the sign-in page's world. */
@@ -47,12 +65,15 @@ export type Serve = (request: Request, path: string) => Promise<Response | undef
 
 /**
  * What the stream says of a command: its rejection's type, or its type, message and fields, or
- * null to carry it out; "close" closes the connection for good instead of answering, and "wait"
+ * null to carry it out (a message posted is then in the log, its event before its result; "result-first"
+ * sends it after, and "error-carried" carries it out and then sends an error that names no command,
+ * as one that comes after the work; "quiet" sends no event at all, and "slow-forbidden" refuses it late); "close" closes the connection for good instead of answering, and "wait"
  * leaves it without an answer, as a server that is still at it does.
  */
-export type Answer = (command: {
-  type: string;
-}) =>
+export type Answer = (
+  command: { type: string },
+  commandId?: string,
+) =>
   | string
   | ({ readonly type: string; readonly message: string } & Readonly<Record<string, unknown>>)
   | null;
@@ -74,6 +95,11 @@ function socketAnswering(
   /** A stream whose replay never completes, as one still catching up on its history. */
   replaying?: "artifactr" | "reflexr",
 ) {
+  /** What the server has answered, by command id, across the connections the page makes. */
+  const results = new Map<string, unknown>();
+  /** The messages it has posted, by id, which it takes once whatever command posts them. */
+  const posted = new Set<string>();
+  let seq = 1000;
   return class {
     onopen: (() => void) | null = null;
     onmessage: ((message: { data: string }) => void) | null = null;
@@ -107,7 +133,14 @@ function socketAnswering(
         }
         return;
       }
-      const refused = answer(frame.command ?? { type: "" });
+      const refused = answer(frame.command ?? { type: "" }, frame.command_id);
+      // As the server does, every result is remembered by its command's id: the same id sent
+      // again gets the same answer, a refusal or not, whatever `answer` would say now.
+      const remembered = frame.command_id === undefined ? undefined : results.get(frame.command_id);
+      if (remembered !== undefined) {
+        this.#emit(remembered);
+        return;
+      }
       if (refused === "close") {
         // The connection ends for good, as the server refusing the session would end it.
         this.onclose?.({ code: 4403 });
@@ -116,13 +149,91 @@ function socketAnswering(
       if (refused === "wait") {
         return;
       }
-      const rejection = typeof refused === "string" ? { type: refused, message: refused } : refused;
-      this.#emit({
+      if (refused === "slow-forbidden") {
+        // A refusal that comes late, as one does where the person has gone to another page.
+        const rejection = { type: "forbidden", message: "forbidden" };
+        const result = {
+          type: "command_result",
+          command_id: frame.command_id,
+          ok: false,
+          rejection,
+        };
+        if (frame.command_id !== undefined) {
+          results.set(frame.command_id, result);
+        }
+        setTimeout(() => this.#emit(result), 400);
+        return;
+      }
+      if (refused === "error") {
+        // An error that names no command, as a server sends for a failure it can't attribute.
+        this.#emit({ type: "error", message: "command failed on the server" });
+        return;
+      }
+      const post = frame.command as
+        | { type: string; thread_id?: string; message_id?: string; content?: string }
+        | undefined;
+      const message = post?.type === "post_message" ? post.message_id : undefined;
+      const again = message !== undefined && posted.has(message);
+      const carried =
+        refused === null ||
+        refused === "quiet" ||
+        refused === "result-first" ||
+        refused === "error-carried";
+      if (message !== undefined && carried && !again) {
+        posted.add(message);
+      }
+      const event = () =>
+        this.#emit({
+          type: "event",
+          seq: ++seq,
+          id: `evt_${seq}`,
+          ts: "2026-10-20T00:00:00Z",
+          workspace_id: "notes",
+          actor: { kind: "user", id: "alice" },
+          event: {
+            type: "message_posted",
+            thread_id: post?.thread_id,
+            message_id: message,
+            content: post?.content,
+          },
+        });
+      const stand = (reason: unknown) =>
+        reason === "result-first" || reason === "error-carried" || reason === "quiet"
+          ? null
+          : reason;
+      const rejection = again
+        ? {
+            type: "invalid_state",
+            message: "already exists",
+            reason: "already_exists",
+            entity: "message",
+            id: message,
+          }
+        : (() => {
+            const left = stand(refused);
+            return typeof left === "string" ? { type: left, message: left } : left;
+          })();
+      const result = {
         type: "command_result",
         command_id: frame.command_id,
         ok: rejection === null,
         ...(rejection !== null && { rejection }),
-      });
+      };
+      if (frame.command_id !== undefined) {
+        results.set(frame.command_id, result); // as the server does, every result
+      }
+      if (rejection === null && message !== undefined && refused === null) {
+        event();
+      }
+      if (refused === "error-carried") {
+        event();
+        this.#emit({ type: "error", message: "command failed on the server" });
+        return;
+      }
+      this.#emit(result);
+      if (rejection === null && message !== undefined && refused === "result-first") {
+        event();
+      }
     }
 
     close() {}
@@ -205,14 +316,13 @@ export async function open(
     replay: world.replay ?? CONFIG.replay,
   };
   const api = createApi(config.surfaces, () => ({ token: "t0k3n" }));
+  const alice = new Alice(config, () => undefined);
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
     context: {
       config,
-      signed: world.signedOut
-        ? new Nobody(config, () => undefined)
-        : new Alice(config, () => undefined),
+      signed: world.signedOut ? new Nobody(config, () => undefined) : alice,
       api,
       queries: createQueries(api),
       commands: createCommands(api, () => undefined),
@@ -225,5 +335,5 @@ export async function open(
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { screen, router, fetched, queryClient };
+  return { screen, router, fetched, queryClient, signOut: () => alice.end() };
 }

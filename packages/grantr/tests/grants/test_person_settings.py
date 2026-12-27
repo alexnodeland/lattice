@@ -25,6 +25,7 @@ from grantr.core import (
 )
 from grantr.grants import Grants, InMemoryStorage, Storage
 from lattice_core.settings import (
+    CHAT_NAME,
     COMPACT_AT,
     COMPACT_AUTO,
     COMPACT_HOW,
@@ -324,6 +325,7 @@ async def test_a_person_sees_only_the_settings_they_may_set(storage: Storage) ->
     grants = await _grants(storage)
     keys = [s.key for s in (await grants.person_settings("acme", by=CAROL)).settings]
     assert keys == [
+        CHAT_NAME,
         COMPACT_AUTO,
         COMPACT_AT,
         COMPACT_HOW,

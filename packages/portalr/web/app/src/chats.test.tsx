@@ -155,6 +155,8 @@ test("a chat can be named before a word is written in it", async () => {
   await screen.getByRole("button", { name: "Start" }).click();
   await expect.poll(() => sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ type: "create_thread", title: "Sketch" });
+  // A name someone chose stands in for nothing: nothing replaces it.
+  expect(sent[0]).not.toHaveProperty("stand_in");
   await expect
     .poll(() => router.state.location.pathname)
     .toBe(`/t/acme/w/notes/threads/${sent[0]?.thread_id}`);

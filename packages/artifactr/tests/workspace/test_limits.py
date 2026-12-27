@@ -36,6 +36,7 @@ from artifactr.workspace import (
 )
 from lattice_core.context import UNKNOWN_WINDOW, ContextWindow
 from lattice_core.settings import (
+    CHAT_NAME,
     COMPACT_AT,
     COMPACT_AUTO,
     COMPACT_HOW,
@@ -497,3 +498,40 @@ async def test_a_turns_requests_are_a_number(answer: Any) -> None:
 
     with pytest.raises(TypeError, match=TURN_REQUESTS):
         await _limits(Odd()).turn_requests("t", "w", None)
+
+
+# ─── whether a new chat is named by itself (ADR-0123) ─────────────────────────
+
+
+async def test_naming_is_the_setting_for_the_person_who_started_the_chat() -> None:
+    port = Port({}, {"bob": {CHAT_NAME: False}})
+    limits = _limits(port)
+    assert await limits.names_chats("t", "w", "bob") is False
+    assert await limits.names_chats("t", "w", "alice") is True, "on, as lattice-core declares"
+    assert await limits.names_chats("t", "w", None) is True
+    assert port.asked == ["bob", "alice", None]
+    assert await _limits(Port({CHAT_NAME: False})).names_chats("t", "w", "bob") is False
+
+
+async def test_naming_is_on_where_nothing_says_and_off_where_the_store_cant_be_read() -> None:
+    assert await _limits().names_chats("t", "w", "bob") is True, "no port"
+    unknown = _limits(Port(unknown=[CHAT_NAME]))
+    assert await unknown.names_chats("t", "w", "bob") is True, "a port that has no such setting"
+
+    class Unread(Port):
+        @override
+        async def values(self, *_: Any) -> Mapping[str, Value]:
+            return FailedRead({CHAT_NAME: False})
+
+    assert await _limits(Unread()).names_chats("t", "w", "bob") is False
+
+
+@pytest.mark.parametrize("answer", ["yes", 1, None])
+async def test_naming_is_on_or_off(answer: Any) -> None:
+    class Odd(Port):
+        @override
+        async def values(self, *_: Any) -> Mapping[str, Value]:
+            return {CHAT_NAME: answer}
+
+    with pytest.raises(TypeError, match=CHAT_NAME):
+        await _limits(Odd()).names_chats("t", "w", None)

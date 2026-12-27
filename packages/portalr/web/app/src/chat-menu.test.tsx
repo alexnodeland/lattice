@@ -47,7 +47,11 @@ function grantr(may: (thread: string) => boolean | "fails") {
 const ofChats = (asked: readonly Check[]) =>
   asked.filter(({ resource }) => resource.kind === "thread");
 
-async function show(path: string, may: (thread: string) => boolean | "fails" = () => true) {
+async function show(
+  path: string,
+  may: (thread: string) => boolean | "fails" = () => true,
+  log: readonly unknown[] = LOG,
+) {
   const sent: Parameters<Answer>[0][] = [];
   const asking = grantr(may);
   const opened = await open(
@@ -57,7 +61,7 @@ async function show(path: string, may: (thread: string) => boolean | "fails" = (
       sent.push(command);
       return null;
     },
-    { artifactrLog: LOG },
+    { artifactrLog: log },
   );
   const { screen } = opened;
   const dialog = screen.getByRole("dialog", { name: "Rename the chat" });
@@ -121,6 +125,24 @@ test("Rename… opens the dialog with the chat's name, saves it, and the new nam
   await expect
     .element(list.getByRole("button", { name: "Options for Kitchen, again" }))
     .toBeInTheDocument();
+});
+
+test("a chat whose name only stands in is renamed from the list under the same words, as a person's choice", async () => {
+  const standing = at(4, {
+    type: "thread_created",
+    thread_id: "thr_4",
+    title: "plan the launch",
+    stand_in: true,
+  });
+  const { screen, sent, dialog, field } = await show(HOME, () => true, [...LOG, standing]);
+  await screen.getByRole("button", { name: "Options for plan the launch" }).click();
+  await screen.getByRole("menuitem", { name: "Rename…" }).click();
+  await expect.element(field).toHaveValue("plan the launch");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(renames(sent)).toEqual([
+    { type: "rename_thread", thread_id: "thr_4", title: "plan the launch" },
+  ]);
 });
 
 test("the focus goes back to the row's button when the dialog closes, whichever row it was", async () => {

@@ -63,6 +63,7 @@ test("a thread holds its title, mode, focus and messages", () => {
         feedback: [],
       },
     ],
+    standIn: false,
     active: 5,
     activeAt: "2026-10-12T00:00:00Z",
     resized: 0,
@@ -83,6 +84,26 @@ test("a renamed thread shows its new title, and is no more recent for it", () =>
     },
   );
   expect(state.threads.thr_1).toMatchObject({ title: "Launch plan", active: 2 });
+});
+
+test("a thread's title stands in until anyone renames it, to the same words too", () => {
+  const stands = { type: "thread_created", thread_id: "thr_1", title: "how do I", stand_in: true };
+  const state = replay(stands, { type: "thread_created", thread_id: "thr_2", title: "Chosen" });
+  expect(state.threads.thr_1?.standIn).toBe(true);
+  expect(state.threads.thr_2?.standIn).toBe(false);
+  const named = apply(
+    state,
+    envelope(
+      { type: "thread_renamed", thread_id: "thr_1", title: "how do I", previous: "how do I" },
+      9,
+    ),
+  );
+  expect(named.threads.thr_1).toMatchObject({ title: "how do I", standIn: false });
+});
+
+test("a thread's title is chosen where its log never said it stood in", () => {
+  const state = replay({ type: "thread_created", thread_id: "thr_1", title: "Old chat" });
+  expect(state.threads.thr_1?.standIn).toBe(false);
 });
 
 test("a thread keeps when it was last compacted, or its limits changed", () => {

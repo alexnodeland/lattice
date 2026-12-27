@@ -39,6 +39,8 @@ The proxy reaches servers on this machine through `host.docker.internal`, which 
 | `lmstudio` | `LM_STUDIO_API_BASE` | `http://host.docker.internal:1234/v1`, LM Studio's server |
 | `omlx/<model>` | `OMLX_API_BASE` | `http://host.docker.internal:4243/v1`, oMLX's OpenAI-compatible server |
 
+The `lmstudio`, `omlx/*` and upstream groups let `reasoning_effort` through (`allowed_openai_params`), which LiteLLM drops from a request otherwise: the application sends `reasoning_effort: none` with the request that names a new chat, so that a model that thinks doesn't spend its tokens on it. It does so only for a model it counts as local, so for `lmstudio` or an upstream `fast` it must be told: set `LITELLM_LOCAL_MODELS=fast` (or `lmstudio`, whichever `LITELLM_NAMING_MODEL` names) in the application, or the thinking stays on and a name can come back cut, which is then not saved. The application can't tell from the gateway that a group is served at home, so this is a setting and not a guess.
+
 An application from the template treats a local model differently in two ways: it waits longer for its first words, and sends its instructions as one system message, where a hosted model gets several. Some local models refuse more than one; Qwen3.5's server answers `System message must be at the beginning.` The application tells a local model by its name (`ollama/`, `lm_studio/`, `omlx/`, `llamacpp/`, `vllm/`, `local` and the like). If a group with another name, such as `lmstudio` or `default`, is served on your own hardware, name it in the application's `LITELLM_LOCAL_MODELS`.
 
 ### Getting a count from a local model
@@ -67,6 +69,8 @@ An application that uses such a server without this gateway has no count at all.
 | `STACKR_UPSTREAM_API_KEY` | Its key |
 | `STACKR_UPSTREAM_DEFAULT_MODEL`, `STACKR_UPSTREAM_FAST_MODEL` | Its models for `default` and `fast` |
 | `STACKR_UPSTREAM_CA` | If its certificate is signed by an authority of your own, that authority's PEM file, a path on this machine |
+
+The two may be the same model on one server, as on a machine at home, though the application sees two names. A new chat is named by `fast`, which would then compete with the first answer of `default` for that server: set `LITELLM_NAMING_AFTER_ANSWER=true` in the application, so that the name is asked for once the first answer has ended ([artifactr ADR-0123](../../artifactr/adr/0123-a-new-chat-is-named-by-a-small-model-beside-its-first-turn-and-never-over-a-persons-name.md)).
 
 Any other of its models is `upstream/<model>`. The aliases above stay, and so do the fallbacks: a group whose upstream fails falls back to the providers', which fail too without their keys. With `STACKR_UPSTREAM_CA` set, the proxy trusts that authority alone, so the providers' public certificates stop verifying: use it when the upstream is what you call. Run `make up` again after changing any of these.
 

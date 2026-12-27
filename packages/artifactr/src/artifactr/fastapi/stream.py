@@ -1,12 +1,13 @@
 """One WebSocket connection speaking the thread protocol."""
 
 import asyncio
+import json
 import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Collection, Coroutine
 from datetime import datetime
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, cast
 
 from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 from opentelemetry.trace import SpanKind
@@ -58,6 +59,23 @@ from artifactr.telemetry.metrics import STREAM_CONNECTIONS, STREAM_DISCONNECTS
 from artifactr.workspace import Workspace
 
 logger = logging.getLogger("artifactr.fastapi")
+
+
+def command_id_of(raw: str) -> str | None:
+    """Read the id of the command in a frame that could not be understood, if it has one.
+
+    The client then knows which of its commands the server's error is of, and need not treat
+    every command it has sent as unsure.
+    """
+    try:
+        frame: object = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(frame, dict):
+        return None
+    found = cast("dict[str, object]", frame).get("command_id")
+    return found if isinstance(found, str) else None
+
 
 REPLAY_PAGE: Final = 500
 """How many envelopes a stream replays from storage at a time."""
@@ -286,7 +304,12 @@ class Stream:
                 frame = _INBOUND.validate_json(raw)
             except ValidationError as error:
                 first = error.errors(include_url=False)[0]
-                self._put(ErrorFrame(message=f"not a command or presence frame: {first['msg']}"))
+                self._put(
+                    ErrorFrame(
+                        message=f"not a command or presence frame: {first['msg']}",
+                        command_id=command_id_of(raw),
+                    )
+                )
                 continue
             if isinstance(frame, Presence):
                 self._said(workspace, frame, len(raw))
@@ -343,7 +366,12 @@ class Stream:
             self._put(result)
         except Exception:
             logger.exception("command %s failed", frame.command_id)
-            self._put(ErrorFrame(message=f"command {frame.command_id} failed on the server"))
+            self._put(
+                ErrorFrame(
+                    message=f"command {frame.command_id} failed on the server",
+                    command_id=frame.command_id,
+                )
+            )
 
     def _watch(
         self, workspace: Workspace, run_id: RunId, thread_id: ThreadId, *, turn: int = 0

@@ -19,10 +19,10 @@ import { useStream } from "./workspace";
 type Place = { readonly tenant: string; readonly workspace: string };
 
 /** The chat the dialog is open for, as it was named when it was asked for. */
-type Renaming = { readonly id: string; readonly name: string };
+type Renaming = { readonly id: string; readonly name: string; readonly standIn: boolean };
 
 /** Before any dialog has been asked for. */
-const NONE: Renaming = { id: "", name: "" };
+const NONE: Renaming = { id: "", name: "", standIn: false };
 
 /** What the menu says in place of what it would offer: nothing known yet, nothing read, or nothing. */
 function unoffered(may: boolean | undefined, failed: boolean) {
@@ -90,7 +90,7 @@ export function useChatMenus({ tenant, workspace }: Place): {
   const back = useRef<HTMLElement | null>(null);
   const onRename = (chat: Artifactr.Thread, button: HTMLButtonElement | null) => {
     back.current = button;
-    setRenaming({ id: chat.id, name: chat.title });
+    setRenaming({ id: chat.id, name: chat.title, standIn: chat.standIn });
     setOpen(true);
   };
   return {
@@ -102,6 +102,7 @@ export function useChatMenus({ tenant, workspace }: Place): {
         open={open}
         onOpenChange={setOpen}
         name={renaming.name}
+        standIn={renaming.standIn}
         onRename={(title) => stream.send({ type: "rename_thread", thread_id: renaming.id, title })}
         finalFocus={back}
       />

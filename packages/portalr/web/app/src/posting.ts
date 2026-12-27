@@ -6,18 +6,13 @@
  * refused then, as no composer has its words.
  */
 
-import type { Artifactr, ArtifactrV1 } from "@portalr/client";
+import type { ArtifactrV1 } from "@portalr/client";
 import type { Sent } from "@portalr/ui";
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import type { Refusal } from "./on-demand/full-chat";
+import { usePostingStore } from "./workspace";
 
-/** A message the reader sent, by the id it was sent with, as the thread will have it. */
-export interface Posting {
-  readonly id: string;
-  readonly content: string;
-  /** Whether its answer never came: it may have been posted, or not. */
-  readonly unsent: boolean;
-}
+export type { Posting } from "./posting-store";
 
 /** The fields of the server's refusal, or null where a command wasn't refused with any. */
 function refusalOf(sent: Awaited<Sent>): Readonly<Record<string, unknown>> | null {
@@ -64,36 +59,60 @@ export const messageId = () => `msg_${crypto.randomUUID().replaceAll("-", "")}`;
 
 /**
  * The messages being posted to a thread that it doesn't have yet, and `post`, which shows one
- * while `send` posts it under the id it is given.
+ * while `send` posts it under the id and the command's id it is given. They are kept by the
+ * workspace (`PostingStore`), so a chat's page that is left and come back to draws them again.
+ *
+ * An entry is also where a message's command id is kept, while its outcome is unknown: the same
+ * words sent again in the same chat, whether the first is on its way or its answer never came, are
+ * the same message under the same command, which the server does once. Any answer lets the
+ * command id go (the server remembers a result by it, so the same one would be answered the same
+ * for ever); so does the message's being seen in the chat. `known` has the ids of messages learned
+ * to be posted, which an alert that said we didn't know is tied to.
  */
-export function usePosting(messages: readonly Artifactr.Message[] | undefined) {
-  const [posting, setPosting] = useState<readonly Posting[]>([]);
-  const posted = new Set(messages?.map(({ id }) => id));
-  const settle = (id: string, change: Partial<Posting> | null) =>
-    setPosting((all) =>
-      change === null
-        ? all.filter((each) => each.id !== id)
-        : all.map((each) => (each.id === id ? { ...each, ...change } : each)),
-    );
+export function usePosting(thread: string) {
+  const store = usePostingStore();
+  const { entries, known } = useSyncExternalStore(store.subscribe, store.snapshot);
   async function post(
     content: string,
-    send: (messageId: ArtifactrV1.MessageId) => Sent,
-    id: ArtifactrV1.MessageId = messageId(),
+    send: (messageId: ArtifactrV1.MessageId, commandId: string) => Sent,
+    id?: ArtifactrV1.MessageId,
+    here: () => boolean = () => true,
   ): Sent {
-    const again = posting.some((each) => each.id === id);
-    setPosting((all) => [...all.filter((each) => each.id !== id), { id, content, unsent: false }]);
-    const sent = await send(id);
-    if (alreadyPosted(sent, id)) {
-      // An earlier try, from here or another tab, posted it: it is on its way to the thread.
-      settle(id, { unsent: false });
-      return { outcome: "done" };
+    const { entries: now } = store.snapshot();
+    // One already on its way, or whose outcome is unknown: by its id where it has one, else the
+    // same words in this chat.
+    const found =
+      id === undefined
+        ? now.find((each) => each.thread === thread && !each.done && each.content === content)
+        : now.find((each) => each.id === id);
+    const message = found?.id ?? id ?? messageId();
+    const command = found?.command ?? crypto.randomUUID();
+    store.put({ id: message, thread, content, command, unsent: false, done: false });
+    const sent = await send(message, command);
+    const unsure = found?.unsent === true;
+    const subject = { subject: message };
+    if (alreadyPosted(sent, message) || sent.outcome === "done") {
+      // Done, or an earlier try, from here or another tab, did it: it is on its way to the thread.
+      store.change(message, { unsent: false, done: true });
+      store.learn(message);
+      return { outcome: "done", ...subject };
     }
     if (sent.outcome === "refused") {
-      settle(id, again ? { unsent: true } : null);
-    } else if (sent.outcome === "closed") {
-      settle(id, { unsent: true });
+      // An answer: its command id is no more use, as the server remembers its refusal. Where the
+      // composer that sent it is gone, nothing gives the words back: the chat draws it as not
+      // sent, to be sent again.
+      store.change(
+        message,
+        unsure || !here() ? { unsent: true, command: crypto.randomUUID() } : null,
+      );
+    } else {
+      store.change(message, { unsent: true });
     }
-    return sent;
+    return { ...sent, ...subject };
   }
-  return { posting: posting.filter(({ id }) => !posted.has(id)), post };
+  return {
+    posting: entries.filter((each) => each.thread === thread),
+    post,
+    known,
+  };
 }

@@ -302,6 +302,7 @@ class ArtifactWorkspace(AbstractCapability[Session[Any]]):
                     if not same_principal(envelope.actor, workspace.actor):
                         return  # one author per turn: the next turn acts for this one's
                     self._enqueue(ctx, event.content, seq=envelope.seq, steering=True)
+                    session.delivered.joined = True
                 elif notes := change_notes(
                     [envelope], viewer=workspace.actor, focus=focus, notices=self.notices
                 ):

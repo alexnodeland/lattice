@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { goTo } from "./app";
-import { started, Then, When } from "./fixtures";
+import { Given, started, Then, When } from "./fixtures";
 import { origin, session } from "./runs";
 
 /** Each message is named for who posted it: the reader's are "You", the agent's "Assistant". */
@@ -368,4 +368,77 @@ When("they take their words to a new chat", async ({ page }) => {
 Then("the new chat has their words", async ({ page }) => {
   await expect(box(page)).toHaveValue(LONG);
   await expect(box(page)).toBeFocused();
+});
+
+/**
+ * The server's first answer to a message is an error frame that names no command, and the message
+ * never reaches it: as one that failed on the server's side does, the portal can't tell if it was
+ * done. The stream is the page's own, which the test application serves.
+ */
+Given(
+  "the server's first answer to a message is an error that names no command",
+  async ({ page }) => {
+    let failing = true;
+    await page.routeWebSocket(/\/artifactr\/v1\/workspaces\/[^/]+\/stream/, (socket) => {
+      const server = socket.connectToServer();
+      socket.onMessage((message) => {
+        const frame = typeof message === "string" ? (JSON.parse(message) as Frame) : null;
+        if (failing && frame?.type === "command" && frame.command?.type === "post_message") {
+          failing = false;
+          socket.send(JSON.stringify({ type: "error", message: "command failed on the server" }));
+          return;
+        }
+        server.send(message);
+      });
+    });
+    // The page's stream is open already: it connects again through the route.
+    await page.reload();
+    await expect(page.getByRole("main")).toBeVisible();
+  },
+);
+
+interface Frame {
+  readonly type?: string;
+  readonly command?: { readonly type?: string };
+}
+
+When("they go back to the chat {string}", async ({ page }, title: string) => {
+  await page.getByRole("link", { name: title, exact: true }).first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+});
+
+Then(
+  "the chat has their message {string}, which may not have been sent",
+  async ({ page }, message: string) => {
+    const log = page.getByRole("log", { name: "Messages" });
+    await expect(log.getByText(message)).toBeVisible();
+    await expect(log.getByRole("button", { name: "Send again" })).toBeVisible();
+  },
+);
+
+When("they press Send again on it", async ({ page }) => {
+  await page
+    .getByRole("log", { name: "Messages" })
+    .getByRole("button", { name: "Send again" })
+    .click();
+});
+
+Then("the chat has their message {string} once", async ({ page }, message: string) => {
+  const log = page.getByRole("log", { name: "Messages" });
+  const theirs = log.getByRole("listitem", { name: "You", exact: true });
+  await expect(theirs).toHaveCount(1);
+  await expect(theirs).toContainText(message);
+  await expect(log.getByRole("button", { name: "Send again" })).toHaveCount(0);
+});
+
+Then("they are told that it may not have been sent", async ({ page }) => {
+  await expect(page.getByRole("alert").getByText(/don't know whether that was sent/)).toBeVisible();
+});
+
+Then("the chat shows nothing of the message {string}", async ({ page }, message: string) => {
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/./);
+  await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("");
+  await expect(page.getByRole("log", { name: "Messages" }).getByText(message)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send again" })).toHaveCount(0);
+  await expect(page.getByText(message)).toHaveCount(0);
 });

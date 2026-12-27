@@ -128,6 +128,16 @@ class GatewaySettings:
             lists. Nothing else is ever built, whatever a message names (artifactr ADR-0097).
         allowed_models: The models every tenant is offered, of ``models``: the ceiling each
             tenant's and workspace's ``models:allowed`` only narrows (lattice ADR-0030).
+{%- if use_artifactr %}
+        naming_model: The model that names a new chat from its first message, beside the turn
+            that answers it (artifactr ADR-0123): one of ``models``, ``fast`` by default; ``None``,
+            which ``LITELLM_NAMING_MODEL=none`` gives, names no chat. A person who may not use
+            it, in a workspace whose ``models:allowed`` leaves it out, has the chat keep its first
+            line: no other model is tried.
+        naming_after_answer: Whether naming waits for the turn's answer to end. For a machine
+            where ``default`` and ``fast`` are one model on one server, which two requests at
+            once compete for. Always so where the naming model is the agent's own.
+{%- endif %}
     """
 
     base_url: str = "http://localhost:4400"
@@ -145,6 +155,10 @@ class GatewaySettings:
     tool_seconds: float | None = 600.0
     models: tuple[ModelInfo, ...] = ALWAYS
     allowed_models: tuple[str, ...] = ("default", "fast")
+{%- if use_artifactr %}
+    naming_model: str | None = "fast"
+    naming_after_answer: bool = False
+{%- endif %}
 
     def __post_init__(self) -> None:
         ids = [model.id for model in self.models]
@@ -154,6 +168,22 @@ class GatewaySettings:
             raise ValueError("LITELLM_MODELS lists a model twice")
         if unknown := sorted(set(self.allowed_models) - set(ids)):
             raise ValueError(f"LITELLM_MODELS_ALLOWED names unlisted {', '.join(unknown)}")
+{%- if use_artifactr %}
+        if self.naming_model is not None and self.naming_model not in ids:
+            raise ValueError(f"LITELLM_NAMING_MODEL names an unlisted model: {self.naming_model}")
+{%- endif %}
+
+{%- if use_artifactr %}
+
+    @property
+    def names_after_answer(self) -> bool:
+        """Whether naming waits for the turn's answer.
+
+        So if it is asked to, or if the model that names is the agent's own, which one server
+        then answers both of.
+        """
+        return self.naming_after_answer or self.naming_model == self.model
+{%- endif %}
 
     @property
     def served_locally(self) -> frozenset[str]:
@@ -605,6 +635,10 @@ class Settings:
             allowed_models=_names(
                 env.get("LITELLM_MODELS_ALLOWED", ",".join(GatewaySettings.allowed_models))
             ),
+{%- if use_artifactr %}
+            naming_model=_naming_model(env),
+            naming_after_answer=env.get("LITELLM_NAMING_AFTER_ANSWER") == "true",
+{%- endif %}
         )
         return cls(
             service_name=env.get("OTEL_SERVICE_NAME", cls.service_name),
@@ -888,6 +922,17 @@ def _limits(env: Mapping[str, str]) -> Limits:
         )
     except ValueError as error:
         raise ValueError(f"BODY_LIMIT_BYTES and WS_MESSAGE_LIMIT_BYTES: {error}") from None
+{%- if use_artifactr %}
+
+
+def _naming_model(env: Mapping[str, str]) -> str | None:
+    """Read the model that names chats: ``fast`` if unset or empty, ``none`` for no chat named.
+
+    Compose passes a variable it has no value for as empty, which stays "the default".
+    """
+    name = env.get("LITELLM_NAMING_MODEL", "").strip()
+    return None if name.lower() == "none" else name or "fast"
+{%- endif %}
 
 
 def _wait(env: Mapping[str, str], name: str, default: float) -> float:

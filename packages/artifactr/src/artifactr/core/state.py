@@ -183,6 +183,10 @@ class Thread(BaseModel):
 
     id: ThreadId
     title: str = ""
+    stand_in: bool = False
+    """Whether the title only stands in until the chat is named (ADR-0123): any rename ends it.
+    A thread from before this was kept has it off, and is left as it is named."""
+
     mode: ThreadMode = "edit"
     focus: tuple[ArtifactId, ...] = ()
     compaction: Compaction | None = None
@@ -196,6 +200,11 @@ class Thread(BaseModel):
     """The person who started it, whose settings it follows where it has none of its own
     (ADR-0113); ``None`` for one an agent, a rule or the application started, which follows its
     workspace's, and for one from before this was kept whose starter wasn't found."""
+
+    @property
+    def standing_in(self) -> bool:
+        """Whether its name is one nobody chose: a stand-in, or none (ADR-0123)."""
+        return self.stand_in or not self.title
 
 
 class DeferredAnswer(BaseModel):

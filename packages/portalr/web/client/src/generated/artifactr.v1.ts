@@ -103,6 +103,7 @@ export type Changes = (JsonPatch | TextEdits) | null;
 export type Decision = "accept" | "reject";
 export type Reason = string | null;
 export type Type5 = "respond_to_proposal";
+export type StandIn = boolean;
 export type Title = string;
 export type Type6 = "create_thread";
 export type Content = string;
@@ -118,6 +119,7 @@ export type ArtifactIds = ArtifactId[];
 export type Type8 = "set_focus";
 export type Mode = "edit" | "suggest";
 export type Type9 = "set_thread_mode";
+export type OnlyIfStandingIn = boolean;
 export type Title1 = string;
 export type Type10 = "rename_thread";
 export type Key = "compact:auto" | "compact:at" | "compact:how" | "compact:keep" | "context-max";
@@ -408,6 +410,7 @@ export type Event =
   | FeedbackGiven
   | AppEvent
   | UnknownEvent;
+export type StandIn1 = boolean;
 export type Title2 = string;
 export type Type24 = "thread_created";
 export type Mode1 = "edit" | "suggest";
@@ -612,6 +615,7 @@ export type Rejection = {
   [k: string]: JsonValue;
 } | null;
 export type Type62 = "command_result";
+export type CommandId2 = string | null;
 export type Message = string;
 export type Type63 = "error";
 export type Actor1 = UserActor | AgentActor | ExternalAgentActor | SystemActor | EvaluatorActor;
@@ -843,6 +847,7 @@ export interface RespondToProposal {
  * via the `definition` "CreateThread".
  */
 export interface CreateThread {
+  stand_in?: StandIn;
   thread_id?: ThreadId;
   title?: Title;
   type: Type6;
@@ -890,6 +895,7 @@ export interface SetThreadMode {
  * via the `definition` "RenameThread".
  */
 export interface RenameThread {
+  only_if_standing_in?: OnlyIfStandingIn;
   thread_id: ThreadId;
   title: Title1;
   type: Type10;
@@ -1229,6 +1235,7 @@ export interface EvaluatorActor {
  * via the `definition` "ThreadCreated".
  */
 export interface ThreadCreated {
+  stand_in?: StandIn1;
   thread_id: ThreadId;
   title: Title2;
   type: Type24;
@@ -1913,6 +1920,7 @@ export interface Watching {
  * via the `definition` "ErrorFrame".
  */
 export interface ErrorFrame {
+  command_id?: CommandId2;
   message: Message;
   type: Type63;
 }

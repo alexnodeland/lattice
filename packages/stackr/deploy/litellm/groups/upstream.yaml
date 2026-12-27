@@ -10,12 +10,14 @@ model_list:
       custom_llm_provider: openai
       api_base: os.environ/STACKR_UPSTREAM_URL
       api_key: os.environ/STACKR_UPSTREAM_API_KEY
+      allowed_openai_params: [reasoning_effort]
   - model_name: fast
     litellm_params:
       model: os.environ/STACKR_UPSTREAM_FAST_MODEL
       custom_llm_provider: openai
       api_base: os.environ/STACKR_UPSTREAM_URL
       api_key: os.environ/STACKR_UPSTREAM_API_KEY
+      allowed_openai_params: [reasoning_effort]
   - model_name: upstream/*
     litellm_params:
       model: openai/*

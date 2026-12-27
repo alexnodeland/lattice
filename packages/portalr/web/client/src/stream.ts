@@ -41,7 +41,11 @@ export type Classified<Frame, R extends Result> =
   | { readonly kind: "replay_complete" }
   | { readonly kind: "event"; readonly envelope: Extract<Frame, Envelope> }
   | { readonly kind: "result"; readonly result: R }
-  | { readonly kind: "error"; readonly message: string }
+  | {
+      readonly kind: "error";
+      readonly message: string;
+      readonly commandId?: string | null | undefined;
+    }
   | { readonly kind: "other"; readonly frame: Frame };
 
 /**
@@ -50,11 +54,14 @@ export type Classified<Frame, R extends Result> =
  * - `done`: it was carried out, now or by an earlier try. For `post_message`, that means the
  *   message was posted, not that its turn ran.
  * - `refused`: the server refused it, with the rejection in `result`.
- * - `closed`: the store was closed before an answer came.
+ * - `closed`: the store was closed before an answer came, or the server sent an error it didn't
+ *   name a command in while this one was waiting. Either way it may have been carried out; with
+ *   `unsure`, the server's error, which is why it isn't known. Sent again under the same ids,
+ *   it is carried out once.
  */
 export type Settled<R extends Result> =
   | { readonly outcome: "done" | "refused"; readonly result: R }
-  | { readonly outcome: "closed" };
+  | { readonly outcome: "closed"; readonly unsure?: string };
 
 /** One protocol's part: its name, its frames, its reducer, and which commands create by id. */
 export interface Protocol<State, Frame, Command, R extends Result> {
@@ -390,6 +397,18 @@ export class Stream<State, Frame, Command, R extends Result, Hello> {
         return;
       case "error":
         this.#update({ error: classified.message });
+        // An error frame that names its command settles that one alone. One that names none, as
+        // a server older than the page sends for a frame it can't read, may be of any command
+        // sent and not yet answered, and a command that was carried out gets no result for it to
+        // wait for: each is settled as unsure, not as refused, which would say it wasn't done.
+        // A result that comes later finds no one waiting. Sent again under the same ids, it is
+        // carried out once (see `#settle`).
+        for (const [id, pending] of [...this.#pending]) {
+          if (pending.sent > 0 && (classified.commandId == null || classified.commandId === id)) {
+            this.#pending.delete(id);
+            pending.settle({ outcome: "closed", unsure: classified.message });
+          }
+        }
         return;
       case "other":
         // A run's frames come many a second: the state takes each at once, and what reads it

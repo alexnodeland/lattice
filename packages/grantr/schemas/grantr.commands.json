@@ -1677,6 +1677,7 @@
                 "tenant_deleted",
                 "member_added",
                 "member_removed",
+                "password_changed",
                 "group_defined",
                 "group_deleted",
                 "role_defined",

@@ -17,6 +17,7 @@ or asks Docker for anything: you run `docker compose` yourself.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -40,6 +41,16 @@ def run(args: argparse.Namespace) -> Report:
             return write_all(folder, stackr)
 
 
+def wrong_user(folder: Path, error: PermissionError) -> str:
+    """One line for a folder that isn't this user's: whose it is, and the `--user` that fits."""
+    owner = folder.stat()
+    return (
+        f"can't use {error.filename or folder}: the files in {folder} belong to"
+        f" {owner.st_uid}:{owner.st_gid} and this runs as {os.getuid()}:{os.getgid()}."
+        f' Run it with `--user "{owner.st_uid}:{owner.st_gid}"`, the owner of the folder'
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dir", type=Path, default=Path("."), help="the folder (default: here)")
@@ -56,6 +67,9 @@ def main(argv: list[str] | None = None) -> int:
         report = run(args)
     except SetupError as error:
         print(f"setup: {error}", file=sys.stderr)
+        return 2
+    except PermissionError as error:
+        print(f"setup: {wrong_user(args.dir.resolve(), error)}", file=sys.stderr)
         return 2
     for line in report.said:
         print(line)

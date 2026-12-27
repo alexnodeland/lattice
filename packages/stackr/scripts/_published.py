@@ -36,8 +36,14 @@ PROJECT = "lattice"
 GRAFANA_IMAGE = "ghcr.io/alexnodeland/stackr-grafana"
 """Grafana with its ClickHouse plugin, which stackr builds and the release publishes (ADR-0035)."""
 
-APP_IMAGE = "${LATTICE_IMAGE:-ghcr.io/alexnodeland/lattice:latest}"
-"""Where the application goes: an image named by a setting."""
+LATTICE_REPOSITORY = "ghcr.io/alexnodeland/lattice"
+"""lattice's own image, which the release publishes (deploy/image-archive says its name)."""
+
+
+def lattice_image(version: str) -> str:
+    """The image the application, `provision` and `setup` run: LATTICE_IMAGE where that is set (a
+    local build), or this release's, at stackr's own version, which the release tags it with."""
+    return f"${{LATTICE_IMAGE:-{LATTICE_REPOSITORY}:{version}}}"
 
 
 @dataclass(frozen=True)
@@ -56,11 +62,6 @@ PARTS = (
     Part("analytics", "Umami and ClickHouse: how people use the portal"),
     Part("vikunja", "A task board"),
     Part("plane", "A task board"),
-    Part(
-        "app",
-        "lattice itself, from the image LATTICE_IMAGE names",
-        "its image isn't published yet, and `provision` isn't built",
-    ),
     Part("model", "A language model on this machine", "its profile isn't built yet (#1124)"),
     Part(
         "office",
@@ -154,6 +155,14 @@ TRACKER_NETWORKS = ("vikunja", "plane")
 """A task tracker's own `default` network is a network of its own here, named for it: Plane's
 proxy finds its web, API and admin servers by aliases that no other service may share."""
 
+NOT_SET_UP = "run setup from the lattice image, as the install guide shows"
+"""What a setting the file needs says when `setup` hasn't made it: Compose reads every `${X:?}` of
+the file, `docker compose run setup` too, so the way out is the image's own `setup`, with `docker
+run`, which doesn't."""
+
+COMPOSE_HEADER = "# lattice's Compose file, written by `setup`"
+"""How the file `setup` writes begins, which tells it from one that someone else wrote."""
+
 REWRITES: tuple[tuple[str, str, str], ...] = (
     (
         r"\$\{STACKR_DB_HOST:-supabase_db_stackr-supabase\}",
@@ -163,13 +172,13 @@ REWRITES: tuple[tuple[str, str, str], ...] = (
     ),
     (
         r"\$\{STACKR_DB_ADMIN_PASSWORD:-postgres\}",
-        "${POSTGRES_ADMIN_PASSWORD:?run setup}",
+        "${POSTGRES_ADMIN_PASSWORD:?" + NOT_SET_UP + "}",
         "`make up` copies POSTGRES_ADMIN_PASSWORD into STACKR_DB_ADMIN_PASSWORD; "
         "Compose can name it directly.",
     ),
     (
         r"run make env",
-        "run setup",
+        NOT_SET_UP,
         "The command that makes the secrets is `setup`.",
     ),
 )
@@ -212,6 +221,18 @@ COMPARED = (
 """What the drift test holds the published file and stackr's own to, service by service."""
 
 DIFFERENCES: dict[tuple[str, str], str] = {
+    **{
+        ("app", key): "the published file holds the application to APP_LIMITS (ADR-0056)"
+        for key in (
+            "read_only",
+            "tmpfs",
+            "cap_drop",
+            "security_opt",
+            "pids_limit",
+            "mem_limit",
+            "memswap_limit",
+        )
+    },
     ("grafana", "image"): (
         "stackr builds Grafana with its ClickHouse plugin on each machine (`build:`, tagged "
         "`stackr-grafana:local`); the published file pulls the image the release publishes "
@@ -220,7 +241,8 @@ DIFFERENCES: dict[tuple[str, str], str] = {
     ),
     ("app", "image"): (
         "The template builds the application on each machine (`build: .`); the published file "
-        "names an image in LATTICE_IMAGE, which this slice doesn't publish."
+        "runs lattice's image, which the release publishes (deploy/lattice), at stackr's own "
+        "version unless LATTICE_IMAGE names another."
     ),
 }
 """Every difference between a service of the published file and its own in stackr's files, in the
@@ -243,6 +265,28 @@ APP_CONTEXT: dict[str, Any] = {
 }
 """The answers the template's `app` service is drawn with: lattice's own application, with no
 native files (their workers are the crafting apps' images, which aren't published yet)."""
+
+APP_ANSWERS: dict[str, Any] = {
+    "project_name": "lattice",
+    "libraries": "both",
+    "evals": True,
+    "bridge": True,
+    "tracker": "none",
+    "ui": True,
+    "native_files": False,
+    "access": "grantr",
+    "portal": True,
+    "hosting": "none",
+    "app_port": 8800,
+}
+"""The questions of the template's `copier.yml` that lattice's own application is rendered with,
+which `scripts/render-app` answers and the image is built from. `APP_CONTEXT` is the same
+application as the template's `compose.yaml.jinja` reads it; a test renders the template with
+these answers and holds the two to one another.
+
+The template takes one `tracker`, and its adapters' dependencies come with it: neither task
+board's is in the image until the template can hold both (#1625). Native files (and so diagrams)
+are off, since their workers are the crafting apps' images (#1624)."""
 
 VARIABLE = re.compile(r"\$\{[^}]*\}")
 REQUIRED = re.compile(r"\$\{(?P<name>[A-Za-z_][A-Za-z0-9_]*):\?")
@@ -284,7 +328,7 @@ class Published:
     def render(self) -> str:
         """The `compose.yaml` text."""
         header = (
-            "# lattice's Compose file, written by `setup` from stackr's own files: every service\n"
+            f"{COMPOSE_HEADER} from stackr's own files: every service\n"
             "# pinned as stackr pins it, each part behind its profile (COMPOSE_PROFILES in .env).\n"
             "# Don't edit it: `setup` writes it again on every update. Your changes belong in\n"
             "# compose.override.yaml, which setup never touches.\n\n"
@@ -349,7 +393,8 @@ def _rewrite(text: str) -> str:
 def profiles_of(source: Source) -> list[str]:
     """The published profiles of a service: its part's name, or its parts', or none for the core."""
     if source.name == "app":
-        return ["app"]
+        # lattice itself is part of the core: it starts with the rest.
+        return []
     if source.origin != "stackr":
         return [source.origin]
     parts = {part for profile in source.service["profiles"] for part in PROFILE_PARTS[profile]}
@@ -439,14 +484,16 @@ def _env_file(source: Source, copies: _Copies, entry: str | dict[str, Any]) -> s
     return published if isinstance(entry, str) else entry | {"path": published}
 
 
-def _service(source: Source, copies: _Copies, grafana: str) -> dict[str, Any]:
+def _service(source: Source, copies: _Copies, grafana: str, image: str) -> dict[str, Any]:
     service = _walk(dict(source.service), _rewrite)
     service.pop("build", None)
     service.pop("profiles", None)
     if source.name == "grafana":
         service["image"] = grafana
     if source.name == "app":
-        service["image"] = APP_IMAGE
+        service["image"] = image
+        # It starts once `provision` has made its database role and its keys.
+        service["depends_on"] = {"provision": {"condition": "service_completed_successfully"}}
     if profiles := profiles_of(source):
         service["profiles"] = profiles
     declared = service.get("networks")
@@ -483,12 +530,124 @@ def _network_names(service: dict[str, Any]) -> list[str]:
     return list(service.get("networks", ["default"]))
 
 
+TOOL_PROFILES = ("setup", "admin")
+"""The profiles of the commands a person runs with `docker compose run`: not parts, never on."""
+
+ADDED = ("provision", "setup", "admin")
+"""The services of the published file that stackr's own files don't have: `provision` and `setup`
+(the one-shot jobs of an install with no clone and no `make`) and `admin` (the first person in)."""
+
+SERVICE_LIMITS: dict[str, Any] = {
+    "restart": "no",
+    "read_only": True,
+    "cap_drop": ["ALL"],
+    "security_opt": ["no-new-privileges:true"],
+    "pids_limit": 128,
+    "mem_limit": "256m",
+    "memswap_limit": "256m",
+}
+"""What each added service is held to: nothing to write to, no capability, no new privilege."""
+
+
+APP_LIMITS: dict[str, Any] = {
+    "read_only": True,
+    "tmpfs": ["/tmp:size=64m,mode=1777"],
+    "cap_drop": ["ALL"],
+    "security_opt": ["no-new-privileges:true"],
+    "pids_limit": 256,
+    "mem_limit": "768m",
+    "memswap_limit": "768m",
+}
+"""What the application is held to, which it serves requests under: a root file system it can't
+write (its `/tmp` is memory), no capability, no new privilege, and a bound on processes and
+memory. The measured memory of a turn is in ADR-0056."""
+
+
+APP_ENVIRONMENT = {
+    "OTEL_SDK_DISABLED": "${STACKR_APP_OTEL_DISABLED:-true}",
+    # The portal's own origin and the one mini apps run on, which must agree with the address and
+    # the ports the application is published on: the ports are worked out when Compose starts,
+    # from `.env`'s own, so a person who changes one after `setup` has the right address; the
+    # host is `setup`'s, from APP_BIND. `PORTAL_URL` and `PORTAL_APPS_URL` in `.env` say
+    # otherwise, where the portal is served elsewhere.
+    "PORTAL_URL": "${PORTAL_URL:-http://${APP_ORIGIN_HOST:-127.0.0.1}:${APP_PORT:-8800}}",
+    "PORTAL_APPS_URL": "${PORTAL_APPS_URL:-http://${APP_ORIGIN_HOST:-127.0.0.1}:${APPS_PORT:-8801}}",
+}
+"""What the application is given beside `app.env`. Telemetry is its own only with monitoring on
+(`setup` writes the setting): with nothing to receive it, the SDK would retry on every stop, and the
+stop would end in a kill."""
+
+
+def added_services(image: str, app: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The services that are the published file's own, each running lattice's image.
+
+    - `provision` runs on every `up`, after PostgreSQL and the gateway answer and before the
+      application starts: the application's database role and its keys on the gateway, which
+      `setup` made. It is the only one that is given the gateway's master key, besides the gateway.
+    - `setup` is `docker compose run --rm setup add monitoring`: the same command as
+      `docker run ... setup`, on this folder. It is in a profile of its own, on no network, and
+      gets no Docker socket. It runs as SETUP_USER, whoever ran `setup` first, so every file it
+      writes is theirs.
+    - `admin` is the application's own command (`lattice-admin`), for the first person in:
+      `docker compose run --rm admin first-run EMAIL`. In a profile of its own, with the
+      application's settings and no ports.
+    """
+    return {
+        "provision": {
+            "image": image,
+            **SERVICE_LIMITS,
+            "entrypoint": ["provision"],
+            "environment": {
+                "LITELLM_MASTER_KEY": "${LITELLM_MASTER_KEY:?" + NOT_SET_UP + "}",
+                "LITELLM_API_KEY": "${LATTICE_GATEWAY_KEY:?" + NOT_SET_UP + "}",
+                "PORTAL_LITELLM_KEY": "${LATTICE_PORTAL_KEY:?" + NOT_SET_UP + "}",
+                "DATABASE_URL": "${STACK_DATABASE_URL:?" + NOT_SET_UP + "}",
+                # The superuser's, which no other service of lattice's is given.
+                "DATABASE_ADMIN_URL": "${STACK_DATABASE_SUPERUSER_URL:?" + NOT_SET_UP + "}",
+                "DATABASE_OWNER_URL": "${STACK_DATABASE_ADMIN_URL:?" + NOT_SET_UP + "}",
+                "PROVISION_TENANT": "${LATTICE_TENANT:-home}",
+                "LITELLM_BASE_URL": "http://litellm:4000",
+                "PROVISION_BUDGET": "${LATTICE_BUDGET:-}",
+            },
+            "networks": ["default"],
+            "depends_on": {
+                "postgres": {"condition": "service_healthy"},
+                "db-init": {"condition": "service_completed_successfully"},
+                "litellm": {"condition": "service_healthy"},
+            },
+        },
+        "setup": {
+            "image": image,
+            "profiles": ["setup"],
+            **SERVICE_LIMITS,
+            "entrypoint": ["setup"],
+            "user": "${SETUP_USER:?" + NOT_SET_UP + "}",
+            "network_mode": "none",
+            "volumes": ["./:/setup"],
+        },
+        "admin": {
+            "image": image,
+            "profiles": ["admin"],
+            **SERVICE_LIMITS,
+            "entrypoint": ["lattice-admin"],
+            "env_file": app["env_file"],
+            "environment": {"DEFAULT_TENANT": "${LATTICE_TENANT:-home}"},
+            "networks": ["default"],
+        },
+    }
+
+
 def generate(stackr: Path = ROOT) -> Published:
     """The published file, and the files `config/` is to hold, from stackr's own files."""
     copies = _Copies(stackr)
-    grafana = f"{GRAFANA_IMAGE}:{stackr_version(stackr)}"
+    version = stackr_version(stackr)
+    grafana = f"{GRAFANA_IMAGE}:{version}"
+    image = lattice_image(version)
     found = sources(stackr)
-    services = {source.name: _service(source, copies, grafana) for source in found}
+    services = {source.name: _service(source, copies, grafana, image) for source in found}
+    services["app"] |= APP_LIMITS
+    services["app"]["environment"] = {**services["app"]["environment"], **APP_ENVIRONMENT}
+    services |= added_services(image, services["app"])
     stack = _load(stackr / "compose.yaml")
     definitions: dict[str, Any] = {
         "default": {},

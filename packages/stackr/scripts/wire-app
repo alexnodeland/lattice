@@ -44,80 +44,29 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
-import secrets
 import sys
 import tempfile
 import tomllib
 from pathlib import Path
-from urllib.parse import quote, urlsplit
 
-from _env import LINE, ROOT, published_host, read_env, settings
-
-# Local Supabase's PostgreSQL, as the stack's services reach it, and its fixed admin password.
-SUPABASE_DB = ("supabase_db_stackr-supabase", "postgres")
-GOTRUE = "http://gotrue:9999"
-# Any name does: GoTrue alone asks for no publishable key, and the browser is given it.
-PUBLISHABLE = "sb_publishable_local"
-
-
-def database(stack: dict[str, str], postgres: bool, role: str, current: str) -> dict[str, str]:
-    """The database's URLs, by the stack's adapter: as the app profile reaches it, and on the
-    postgres adapter as this machine does too, for the local commands (`make first-run`)."""
-    host, admin = ("postgres", stack["POSTGRES_ADMIN_PASSWORD"]) if postgres else SUPABASE_DB
-    host = os.environ.get("STACKR_DB_HOST") or host
-    admin = quote(os.environ.get("STACKR_DB_ADMIN_PASSWORD") or admin, safe="")
-    password = urlsplit(current).password or secrets.token_hex(16)
-    urls = {
-        "STACK_DATABASE_URL": f"postgresql+asyncpg://{role}:{password}@{host}:5432/postgres",
-        "STACK_DATABASE_ADMIN_URL": f"postgresql+asyncpg://postgres:{admin}@{host}:5432/postgres",
-    }
-    if postgres:
-        here = f"{published_host(stack)}:{stack['POSTGRES_PORT']}"
-        urls |= {
-            "DATABASE_URL": f"postgresql+asyncpg://{role}:{password}@{here}/postgres",
-            "DATABASE_ADMIN_URL": f"postgresql+asyncpg://postgres:{admin}@{here}/postgres",
-        }
-    return urls
+from _env import LINE, ROOT, read_env, settings
+from _wiring import Flags, values_of
 
 
 def wired(app: Path, stack: dict[str, str], flags: argparse.Namespace) -> dict[str, str]:
     """What the application reads from the stack, by its adapter and the profiles asked for."""
     current = read_env(app / ".env")
     name = tomllib.loads((app / "pyproject.toml").read_text(encoding="utf-8"))["project"]["name"]
-    postgres = stack.get("STACKR_DATABASE") == "postgres"
-    role = f"{name.replace('-', '_')}_app"
-    values = {
-        "LANGFUSE_PUBLIC_KEY": stack["LANGFUSE_PUBLIC_KEY"],
-        "LANGFUSE_SECRET_KEY": stack["LANGFUSE_SECRET_KEY"],
-        **database(stack, postgres, role, current.get("STACK_DATABASE_URL", "")),
-    }
-    if flags.langfuse_project:
-        values["PORTAL_LANGFUSE_PROJECT"] = stack["LANGFUSE_INIT_PROJECT_ID"]
-    if postgres:
-        values |= {
-            "AUTH_ISSUER": stack["AUTH_PUBLIC_URL"],
-            "AUTH_SERVICE_ROLE_KEY": stack["AUTH_SERVICE_ROLE_KEY"],
-            "STACK_AUTH_JWKS_URL": f"{GOTRUE}/.well-known/jwks.json",
-            "STACK_AUTH_ADMIN_URL": GOTRUE,
-            # GoTrue as this machine reaches it, for the local commands.
-            "AUTH_JWKS_URL": f"http://{published_host(stack)}:{stack['AUTH_PORT']}/.well-known/jwks.json",
-            "AUTH_ADMIN_URL": f"http://{published_host(stack)}:{stack['AUTH_PORT']}",
-            "PORTAL_SUPABASE_KEY": current.get("PORTAL_SUPABASE_KEY") or PUBLISHABLE,
-        }
-    else:
-        values |= {"STACK_AUTH_JWKS_URL": "", "STACK_AUTH_ADMIN_URL": ""}
-    if flags.analytics:
-        values |= {
-            "PORTAL_ANALYTICS_URL": f"http://127.0.0.1:{stack['CLICKHOUSE_HTTP_PORT']}",
-            "PORTAL_ANALYTICS_WRITER_PASSWORD": stack["CLICKHOUSE_ANALYTICS_WRITER_PASSWORD"],
-            "PORTAL_ANALYTICS_PASSWORD": stack["CLICKHOUSE_ANALYTICS_PASSWORD"],
-        }
-    if flags.umami:
-        values |= {
-            "PORTAL_UMAMI_WEBSITE_ID": stack["UMAMI_WEBSITE_ID"],
-            "PORTAL_UMAMI_PASSWORD": stack["UMAMI_PORTALR_PASSWORD"],
-        }
-    return values
+    return values_of(
+        name,
+        current,
+        stack,
+        Flags(
+            analytics=flags.analytics,
+            umami=flags.umami,
+            langfuse_project=flags.langfuse_project,
+        ),
+    )
 
 
 def write(path: Path, values: dict[str, str]) -> None:

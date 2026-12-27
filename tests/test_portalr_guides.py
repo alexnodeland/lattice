@@ -249,7 +249,7 @@ def test_colour_blind_mode_is_a_setting_of_the_browser_in_the_account_menu() -> 
 
 def test_the_stacks_spend_key_and_sign_in_are_what_the_runbook_says() -> None:
     runbook = text("guides/operators.md")
-    script = (ROOT / "packages" / "stackr" / "scripts" / "create-portal-key").read_text()
+    script = (ROOT / "packages" / "stackr" / "scripts" / "_gateway.py").read_text()
     (listed,) = re.findall(r"^ROUTES = (\[.*\])$", script, flags=re.MULTILINE)
     routes = json.loads(listed)
     assert ", ".join(f"`{route}`" for route in routes[:-1]) + f" and `{routes[-1]}`" in runbook

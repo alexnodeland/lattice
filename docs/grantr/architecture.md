@@ -69,6 +69,7 @@ A custom role is a tenant's own set of actions, granted wherever `editor` can be
 | `served_tenants` | No one: every tenant, for the deployment's own in-process tools; no surface reaches it |
 | `served_audit` | No one: a tenant's audit entries after a `seq`, for the deployment's own in-process tools, such as a pass that acts on removals; no surface reaches it ([ADR-0037](adr/0037-the-deployments-own-tools-read-a-tenants-audit-log.md)) |
 | `provision_tenant` | The deployment's own tools, in process: a new tenant with its owner, and the admins it lacks ([ADR-0021](adr/0021-the-deployments-own-tools.md)) |
+| `tool_grant_operator`, `tool_revoke_operator`, `tool_add_member`, `tool_remove_member`, `tool_grant`, `tool_revoke`, `tool_record_password_changed` | The same tools' other changes, made by no one and checked for what they would be on a surface, and not for who asks ([ADR-0021](adr/0021-the-deployments-own-tools.md), amendment) |
 | `grant_operator`, `revoke_operator` | `grantr:grant_operator` on the deployment |
 | `create_tenant` | `grantr:create_tenant` on the deployment; its owner is made a member and an owner |
 | `delete_tenant` | `grantr:delete_tenant` |

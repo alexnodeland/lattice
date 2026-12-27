@@ -45,6 +45,10 @@ SETUP_USER=
 # `setup` writes the name of the image it runs in, or nothing, which is this release's.
 LATTICE_IMAGE=
 STACKR_APP_OTEL_DISABLED=true
+# Where the portal is opened, from APP_BIND: its address, or 127.0.0.1 where it listens on every
+# address (0.0.0.0). The portal's own origin and its mini apps' are built from it and the ports,
+# when Compose starts. Run `setup` again after changing APP_BIND.
+APP_ORIGIN_HOST=
 
 # --- lattice's own keys, made by `setup` -----------------------------------------
 # The password of the database role it works as, and its key and the portal's on the model
@@ -145,6 +149,9 @@ def available(parts: list[Part], asked: list[str]) -> None:
             raise SetupError(f"{part.name}{alias} can't be added yet: {part.blocked}.")
 
 
+LITTER = {".DS_Store", "Thumbs.db", "desktop.ini", ".directory"}
+"""What a file manager leaves in a folder: not a file of anybody's."""
+
 MARKER = ".written-by-setup"
 """A file `setup` leaves in `config/`, so that it knows the folder is its own."""
 
@@ -161,7 +168,16 @@ def profiles_on(env: dict[str, str]) -> list[str]:
     )
 
 
-def follows_from(profiles: list[str]) -> dict[str, str]:
+def runs_as(folder: Path) -> str:
+    """The user and group the files are to be: who runs `setup`, and when that is root, the
+    folder's owner, as `--user` would have made it."""
+    if os.getuid() != 0:
+        return f"{os.getuid()}:{os.getgid()}"
+    owner = folder.stat()
+    return f"{owner.st_uid}:{owner.st_gid}"
+
+
+def follows_from(profiles: list[str], folder: Path) -> dict[str, str]:
     """The settings that follow from which parts are on, as `make up` sets them, and from who runs
     `setup` and which image."""
     exporters = EXPORTERS if "model-traces" in profiles else EXPORTERS[:1]
@@ -172,7 +188,7 @@ def follows_from(profiles: list[str]) -> dict[str, str]:
         "COMPOSE_PROFILES": ",".join(profiles),
         "STACKR_TRACES_EXPORTERS": f"[{', '.join(exporters)}]",
         "STACKR_GATEWAY_TELEMETRY": "true" if "monitoring" in profiles else "false",
-        "SETUP_USER": f"{os.getuid()}:{os.getgid()}",
+        "SETUP_USER": runs_as(folder),
         # The image `setup` runs in says what it is (a local build names itself), so a folder it
         # writes starts that image; one that doesn't, a release's, empties it, so that an
         # upgrade starts the release's and not the local build the folder was first made with.
@@ -207,11 +223,20 @@ def wiring(stack: dict[str, str], current: dict[str, str], profiles: list[str]) 
     ) | {name: stack[setting] for name, setting in KEYS.items()}
 
 
+def origin_host(bind: str) -> str:
+    """Where a person opens a portal that listens on ``bind``: 127.0.0.1 for every address."""
+    bind = bind.strip() or "127.0.0.1"
+    if bind in ("0.0.0.0", "::", "[::]"):
+        return "127.0.0.1"
+    return f"[{bind}]" if ":" in bind and not bind.startswith("[") else bind
+
+
 def make_env(folder: Path, stackr: Path, profiles: list[str]) -> Resolved:
     """`.env`'s next text: `.env.example`'s, with every secret made once and kept after, and the
     settings that follow from the parts. The settings `STACK_*` are what lattice reads from the
     stack (`_wiring.py`), which Compose fills `stackr.env` from."""
-    existing = read_env(folder / ".env") | follows_from(profiles)
+    existing = read_env(folder / ".env") | follows_from(profiles, folder)
+    existing["APP_ORIGIN_HOST"] = origin_host(existing.get("APP_BIND", ""))
     if not existing.get("COMPOSE_PROJECT_NAME"):
         had = bool(read_env(folder / ".env"))
         existing["COMPOSE_PROJECT_NAME"] = "lattice" if had else f"lattice-{secrets.token_hex(3)}"
@@ -273,12 +298,17 @@ def not_ours(folder: Path, published: Published | None = None) -> list[str]:
     config = folder / "config"
     if config.is_dir() and not (config / MARKER).exists():
         # Without its mark, `config/` is `setup`'s only if an older `setup` wrote it beside its
-        # file, and then it holds nothing that isn't one of `setup`'s.
-        files = [path for path in config.rglob("*") if path.is_file()]
+        # file, and then it holds nothing that isn't one of `setup`'s but what a file manager
+        # leaves (`.DS_Store`).
+        files = [
+            path for path in sorted(config.rglob("*")) if path.is_file() and path.name not in LITTER
+        ]
         ours = set(_config_paths(folder, published)) if published is not None else set()
         older = compose.is_file() and compose.read_text().startswith(COMPOSE_HEADER)
-        if files and not (older and all(path in ours for path in files)):
-            found.append("config/")
+        strangers = files if not older else [path for path in files if path not in ours]
+        found += [str(path.relative_to(folder)) for path in strangers[:3]]
+        if len(strangers) > 3:
+            found.append(f"{len(strangers) - 3} more in config/")
     env = folder / ".env"
     # `LITELLM_MASTER_KEY` is in `.env.example`, so in every `.env` `setup` has written, this
     # version's and ADR-0055's.
@@ -318,10 +348,8 @@ def write_all(folder: Path, stackr: Path = ROOT) -> Report:
         report.said.append(f"made {len(result.generated)} secrets")
     report.said.append(f"parts on: {', '.join(profiles) or 'none'}")
     env = read_env(folder / ".env")
-    bind = env.get("APP_BIND") or "127.0.0.1"
     # 0.0.0.0 and :: are where it listens, not an address to open: this machine's is.
-    host = "127.0.0.1" if bind in ("0.0.0.0", "::", "[::]") else bind
-    address = f"http://{host}:{env.get('APP_PORT') or 8800}"
+    address = f"http://{origin_host(env.get('APP_BIND', ''))}:{env.get('APP_PORT') or 8800}"
     report.said.append("next: docker compose up --detach --wait")
     report.said.append("then: docker compose run --rm admin first-run YOU@EXAMPLE.COM")
     report.said.append(f"and sign in at {address}/portalr/app/")
@@ -338,7 +366,7 @@ def give_to_owner(folder: Path, published: Published) -> None:
     if os.getuid() != 0:
         return
     owner = folder.stat()
-    names = [folder / "compose.yaml", folder / ".env", folder / APP_ENV]
+    names = [folder / "compose.yaml", folder / ".env", folder / APP_ENV, folder / "config" / MARKER]
     for path in [*names, *_config_paths(folder, published)]:
         if path.exists():
             os.chown(path, owner.st_uid, owner.st_gid)

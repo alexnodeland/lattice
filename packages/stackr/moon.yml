@@ -184,7 +184,7 @@ tasks:
   # Online, and it starts a Compose project of its own, named at random, so not one of check's
   # dependencies (ADR-0055). It builds lattice's image, which CI's "install" job does too.
   install:
-    description: "Install lattice from an empty folder with its image, sign in, chat, and down and up"
+    description: "Install lattice from its image, sign in, chat, down and up, restore a backup in a second"
     command: 'uv run scripts/check-published --lattice-only'
     inputs: &published-inputs
       - 'scripts/check-published'

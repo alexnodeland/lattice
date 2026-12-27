@@ -48,6 +48,14 @@
 **/.git
 # What a person may have beside tracked files: a dump of a database, a secrets file, a state.
 **/.envrc
+**/.env~
+**/service-account*.json
+# A token file, by its usual names: not `token*`, which the portal's brand's `tokens.json` matches.
+**/token
+**/token.txt
+**/token.json
+**/token.y*ml
+**/*.token
 **/secrets.y*ml
 **/*.sql
 **/*.sql.*

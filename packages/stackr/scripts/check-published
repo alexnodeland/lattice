@@ -18,7 +18,9 @@ every network given a subnet of its own in 10.231-236.x.0/24, and every publishe
    in (`docker compose run admin first-run`, the password through standard input), signs in
    through GoTrue, loads the portal's page, sends a chat message to a scripted model through the
    gateway and reads the reply, runs `provision` again, takes everything `down`, starts it `up`
-   again, and finds the chat still there (--lattice-only goes on to 5 from here);
+   again, and finds the chat still there, makes the guide's backup, brings up a second install
+   beside it (a project name and ports of its own), restores the backup into that and finds the
+   chat there (--lattice-only goes on to 5 from here);
 2. `setup add monitoring`, then `vikunja`: starts each beside the running ones, and checks that
    the containers already running were not restarted;
 3. leaves a marker in each part's data, `setup remove`s the part, runs the command setup prints,
@@ -948,11 +950,8 @@ def backup_and_second_install(project: Project, first: str) -> None:
             second.answers("core")
             token = sign_in(second, first)
             check("the restored install has the chat", reply_in(second, token, "t1"))
-    check(
-        "no container of the second install ran out of memory or died",
-        not second.unexpected(),
-        str(second.unexpected()),
-    )
+    found = second.unexpected()  # once: it reads the record and empties it
+    check("no container of the second install ran out of memory or died", not found, str(found))
     second.teardown()
     say(f"the backup and the second install took {time.monotonic() - began:.0f} s")
 
@@ -1040,12 +1039,12 @@ def scenario(
         project.answers("core")
         check("db-init finished", project.exited_zero("db-init"))
         application(project)
+        backup_and_second_install(project, project.first_password)
         if lattice_only:
             nobody_was_killed(project)
             return
         time.sleep(30)
         project.sample("core", sample)
-        backup_and_second_install(project, project.first_password)
     if together:
         running = project.containers()
         for part in ("monitoring", "vikunja"):

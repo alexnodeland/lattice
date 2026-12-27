@@ -565,12 +565,13 @@ memory. The measured memory of a turn is in ADR-0056."""
 
 APP_ENVIRONMENT = {
     "OTEL_SDK_DISABLED": "${STACKR_APP_OTEL_DISABLED:-true}",
-    # The portal's own origin and the one mini apps run on, which must agree with the ports the
-    # application is published on: worked out when Compose starts, from `.env`'s own, so a person
-    # who changes a port after `setup` has the right address. `PORTAL_URL` and `PORTAL_APPS_URL`
-    # in `.env` say otherwise, where the portal is served elsewhere.
-    "PORTAL_URL": "${PORTAL_URL:-http://127.0.0.1:${APP_PORT:-8800}}",
-    "PORTAL_APPS_URL": "${PORTAL_APPS_URL:-http://127.0.0.1:${APPS_PORT:-8801}}",
+    # The portal's own origin and the one mini apps run on, which must agree with the address and
+    # the ports the application is published on: the ports are worked out when Compose starts,
+    # from `.env`'s own, so a person who changes one after `setup` has the right address; the
+    # host is `setup`'s, from APP_BIND. `PORTAL_URL` and `PORTAL_APPS_URL` in `.env` say
+    # otherwise, where the portal is served elsewhere.
+    "PORTAL_URL": "${PORTAL_URL:-http://${APP_ORIGIN_HOST:-127.0.0.1}:${APP_PORT:-8800}}",
+    "PORTAL_APPS_URL": "${PORTAL_APPS_URL:-http://${APP_ORIGIN_HOST:-127.0.0.1}:${APPS_PORT:-8801}}",
 }
 """What the application is given beside `app.env`. Telemetry is its own only with monitoring on
 (`setup` writes the setting): with nothing to receive it, the SDK would retry on every stop, and the

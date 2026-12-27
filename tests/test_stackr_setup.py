@@ -615,13 +615,38 @@ def test_the_portals_origins_are_worked_out_when_compose_starts_from_the_ports_i
 ) -> None:
     """A person sets a port after `setup`, so what `setup` writes can't have the address in it."""
     app = yaml.safe_load((folder / "compose.yaml").read_text())["services"]["app"]
-    assert app["environment"]["PORTAL_URL"] == "${PORTAL_URL:-http://127.0.0.1:${APP_PORT:-8800}}"
+    assert (
+        app["environment"]["PORTAL_URL"]
+        == "${PORTAL_URL:-http://${APP_ORIGIN_HOST:-127.0.0.1}:${APP_PORT:-8800}}"
+    )
     assert (
         app["environment"]["PORTAL_APPS_URL"]
-        == "${PORTAL_APPS_URL:-http://127.0.0.1:${APPS_PORT:-8801}}"
+        == "${PORTAL_APPS_URL:-http://${APP_ORIGIN_HOST:-127.0.0.1}:${APPS_PORT:-8801}}"
     )
     assert "PORTAL_URL" not in _env.read_env(folder / "app.env")
     assert "PORTAL_APPS_URL" not in _env.read_env(folder / "app.env")
+
+
+@pytest.mark.parametrize(
+    ("bind", "host"),
+    [
+        ("", "127.0.0.1"),
+        ("0.0.0.0", "127.0.0.1"),
+        ("::", "127.0.0.1"),
+        ("[::]", "127.0.0.1"),
+        ("192.168.1.5", "192.168.1.5"),
+        ("::1", "[::1]"),
+        ("[fd00::5]", "[fd00::5]"),
+    ],
+)
+def test_the_portals_host_is_the_address_it_listens_on_and_where_it_listens_on_all_this_machine(
+    tmp_path: Path, bind: str, host: str
+) -> None:
+    path = tmp_path / "lattice"
+    assert run(path) == 0
+    (path / ".env").write_text((path / ".env").read_text() + f"APP_BIND={bind}\n")
+    assert run(path) == 0
+    assert _env.read_env(path / ".env")["APP_ORIGIN_HOST"] == host
 
 
 def test_a_folder_an_older_setup_wrote_is_still_setups_own(tmp_path: Path) -> None:
@@ -698,7 +723,8 @@ def test_somebody_elses_config_folder_is_refused_and_setups_own_is_not(
     (tmp_path / "config" / "prometheus").mkdir(parents=True)
     (tmp_path / "config" / "prometheus" / "prometheus.yml").write_text("global: {}\n")
     assert run(tmp_path) == 2
-    assert "config/ in" in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert "config/prometheus/prometheus.yml in" in said, "it names the file it refuses for"
     assert (tmp_path / "config" / "prometheus" / "prometheus.yml").read_text() == "global: {}\n"
     assert not (tmp_path / "compose.yaml").exists()
 
@@ -707,6 +733,25 @@ def test_a_config_folder_an_older_setup_wrote_is_taken_and_marked(folder: Path) 
     (folder / "config" / _setup.MARKER).unlink()
     assert run(folder) == 0
     assert (folder / "config" / _setup.MARKER).is_file()
+
+
+def test_an_older_config_with_a_file_managers_litter_is_still_taken(folder: Path) -> None:
+    (folder / "config" / _setup.MARKER).unlink()
+    (folder / "config" / ".DS_Store").write_text("x")
+    assert run(folder) == 0
+    assert (folder / "config" / _setup.MARKER).is_file()
+
+
+def test_an_older_config_with_a_file_of_somebody_elses_is_refused_by_its_name(
+    folder: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (folder / "config" / _setup.MARKER).unlink()
+    for number in range(5):
+        (folder / "config" / f"mine{number}.yml").write_text("x")
+    assert run(folder) == 2
+    said = capsys.readouterr().err
+    assert "config/mine0.yml" in said
+    assert "2 more in config/" in said
 
 
 def test_run_as_root_the_files_go_to_the_folders_owner_and_not_root(
@@ -720,7 +765,9 @@ def test_run_as_root_the_files_go_to_the_folders_owner_and_not_root(
     assert run(folder) == 0
     owner = folder.stat()
     names = {path.name for path, _, _ in given}
-    assert {"compose.yaml", ".env", "app.env", "config"} <= names
+    assert {"compose.yaml", ".env", "app.env", "config", _setup.MARKER} <= names
+    assert any(path.is_dir() and path != folder / "config" for path, _, _ in given), "folders too"
+    assert _env.read_env(folder / ".env")["SETUP_USER"] == f"{owner.st_uid}:{owner.st_gid}"
     assert {(uid, gid) for _, uid, gid in given} == {(owner.st_uid, owner.st_gid)}
 
 

@@ -400,7 +400,10 @@ def test_provision_makes_the_role_and_registers_both_keys_and_leaves_the_master_
     gateway = FakeGateway()
     assert provision.run(ENV, fake_admin(tmp_path), lambda url, key: gateway) == 0
     assert gateway.keys == {"home-default": "sk-app", "portal-spend-read": "sk-portal"}
-    assert (tmp_path / "args").read_text() == "db-owner\ndb-roles\n"
+    assert (tmp_path / "args").read_text() == (
+        "db-owner --close auth --close litellm --close langfuse --close grafana --close umami\n"
+        "db-roles\n"
+    )
     for command in ("db-owner", "db-roles"):
         seen = (tmp_path / f"seen-{command}").read_text()
         assert "DATABASE_ADMIN_URL=" in seen
@@ -817,3 +820,36 @@ def test_the_application_runs_with_the_limits_the_record_says(folder: Path) -> N
     assert app["mem_limit"] == app["memswap_limit"]
     assert any(entry.startswith("/tmp") for entry in app["tmpfs"])
     assert "privileged" not in app
+
+
+def test_only_the_databases_the_stack_makes_are_closed_to_the_owner() -> None:
+    made = set(
+        re.findall(
+            r"CREATE DATABASE (\w+) OWNER",
+            (STACKR / "deploy/postgres/init.sql").read_text()
+            + (STACKR / "deploy/postgres/umami.sql").read_text(),
+        )
+    )
+    assert set(provision.STACK_DATABASES) <= made, "each is one `db-init` makes"
+    assert "lattice" not in provision.STACK_DATABASES
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "leave out `--pull always` and `docker compose pull`",
+        "Open the portal at <http://127.0.0.1:8800/portalr/app/>",
+        "set `APP_BIND` in `.env`",
+        "docker compose restart app`, which closes any page they still have open",
+        "six hex digits",
+        "adding the line if it isn't there",
+        "copy the old folder's `.env` and `app.env` (both",
+    ],
+)
+def test_the_guide_says_what_the_review_found_it_lacked(words: str) -> None:
+    assert words in GUIDE.read_text()
+
+
+def test_the_guide_no_longer_says_to_copy_the_old_project_name_into_a_new_folder() -> None:
+    assert "copy the old `COMPOSE_PROJECT_NAME`" not in GUIDE.read_text()
+    assert "six digits" not in GUIDE.read_text()

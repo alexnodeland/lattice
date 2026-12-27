@@ -59,9 +59,15 @@ def say(message: str) -> None:
     print(message, flush=True)
 
 
-def admin_command(admin: str, command: str, env: Mapping[str, str]) -> None:
+STACK_DATABASES = ("auth", "litellm", "langfuse", "grafana", "umami")
+"""The databases of the stack's own services, which `db-init` makes in this server: the owner of
+lattice's tables has no business in them, and nothing else is closed, as another server's other
+databases are not ours."""
+
+
+def admin_command(admin: str, command: str, env: Mapping[str, str], *arguments: str) -> None:
     """Run one of lattice-admin's commands with only the settings it is given."""
-    done = subprocess.run([admin, command], env=env, capture_output=True, text=True)
+    done = subprocess.run([admin, command, *arguments], env=env, capture_output=True, text=True)
     if done.returncode != 0:
         # lattice-admin says what the database said, never the statement or a password.
         raise SystemExit(f"{SCRIPT}: {command}: {(done.stderr or done.stdout).strip()}")
@@ -85,6 +91,7 @@ def database_roles(env: Mapping[str, str], admin: str) -> None:
             "DATABASE_OWNER_URL": env["DATABASE_OWNER_URL"],
             "PATH": path,
         },
+        *[argument for name in STACK_DATABASES for argument in ("--close", name)],
     )
     # The role is made in the application's own database, so as the same role, in that one.
     inside = make_url(admin_url).set(database=owner.database).render_as_string(hide_password=False)

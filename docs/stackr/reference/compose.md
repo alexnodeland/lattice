@@ -103,6 +103,12 @@ Traces, with its metrics generator for span metrics and service graphs.
 | Runs | `-config.file=/etc/tempo/tempo.yaml -config.expand-env=true` |
 | Restart | `unless-stopped` |
 
+??? note "Environment"
+
+    | Variable | Value |
+    |---|---|
+    | `GOMEMLIMIT` | `${TEMPO_GOMEMLIMIT:-400MiB}` |
+
 ### `prometheus`
 
 Metrics: OTLP from the Collector, remote write from Tempo, and scrapes of the stack's own services.

@@ -234,11 +234,24 @@ async def test_a_slow_body_is_not_cut_while_it_keeps_arriving() -> None:
     assert answered == [204]
 
 
+async def test_what_follows_a_whole_body_is_the_servers_own_and_waits_on_no_limit() -> None:
+    heard: list[str] = []
+
+    async def listening(scope: Scope, receive: Receive, send: Send) -> None:
+        await reading(scope, receive, send)
+        heard.append((await receive())["type"])
+
+    answer = await drive(AskWho(listening, Door(), idle=0.05), "/", headers=SIGNED)
+    assert (answer.status, heard) == (204, ["http.disconnect"])
+
+
 async def test_a_stall_after_the_answer_began_cannot_start_another() -> None:
     async def late(scope: Scope, receive: Receive, send: Send) -> None:
         await JSONResponse(None, status_code=200)(scope, receive, send)
         await receive()
         await receive()
+        assert (await receive())["type"] == "http.disconnect"
+        assert (await receive())["type"] == "http.disconnect"
 
     ask = AskWho(late, Door(), idle=0.05)
     answer = await drive(ask, "/", headers=SIGNED, pieces=[b"a"], stall=True)

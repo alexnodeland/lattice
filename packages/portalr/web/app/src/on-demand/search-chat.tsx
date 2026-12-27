@@ -8,15 +8,7 @@
  */
 
 import { type ArtifactrV1, useMe, usePeople } from "@portalr/client";
-import type {
-  Button,
-  callWords,
-  Dialog,
-  FailureAlert,
-  Minute,
-  Reading,
-  TextField,
-} from "@portalr/ui";
+import type { Button, callWords, Dialog, FailureAlert, Reading, TextField } from "@portalr/ui";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -45,23 +37,72 @@ export const PAUSE = 300;
 /** The most characters a search takes, as the server holds it. */
 export const LONGEST = 500;
 
+/** Paired emphasis (`*a*`, `**a**`, `_a_`, `__a__`) and code (`` `a` ``), opener and closer. */
+const PAIRED =
+  /(?<![\w*])(\*{1,3})(?=\S)([\s\S]+?)(?<=\S)\1(?!\*)|(?<![\w_])(_{1,3})(?=\S)([\s\S]+?)(?<=\S)\3(?![\w_])|(`+)([\s\S]+?)\5/gu;
+
+/** A heading's marks at the start of a line. */
+const HEADING = /^#{1,6}[ \t]+/gmu;
+
 /**
- * An extract in pieces, each said to be a match or not. The server counts code points, as Python
- * does, and a string here counts UTF-16 units: an emoji is one and two. A span that isn't within
- * the extract, or runs backwards, is left out; one that overlaps another is joined to it.
+ * Which UTF-16 units of an extract are Markdown's marks and not words: a heading's `#`s, and the
+ * marks of emphasis and code that come in pairs, however nested. A mark with no pair (`2 ** 3`, a
+ * lone `*`, one the extract's end cut off) is text, and stays. The text is still drawn as text.
+ */
+function marksOf(text: string): readonly boolean[] {
+  const marks = text.split("").map(() => false);
+  for (const heading of text.matchAll(HEADING)) {
+    marks.fill(true, heading.index, heading.index + heading[0].length);
+  }
+  const within = (from: number, to: number) => {
+    for (const pair of text.slice(from, to).matchAll(PAIRED)) {
+      const open = pair[1] ?? pair[3] ?? pair[5] ?? "";
+      const inner = pair[2] ?? pair[4] ?? pair[6] ?? "";
+      const at = from + pair.index;
+      marks.fill(true, at, at + open.length);
+      marks.fill(true, at + open.length + inner.length, at + 2 * open.length + inner.length);
+      // Code holds its marks as text; the rest is read again for pairs inside it.
+      if (pair[5] === undefined) {
+        within(at + open.length, at + open.length + inner.length);
+      }
+    }
+  };
+  within(0, text.length);
+  return marks;
+}
+
+/**
+ * An extract in pieces, each said to be a match or not, without Markdown's marks of emphasis, code
+ * and headings. The server counts code points, as Python does, and a string here counts UTF-16
+ * units: an emoji is one and two. A span that isn't within the extract, or runs backwards, is left
+ * out; one that overlaps another is joined to it. What is marked stays where it is in the words
+ * when marks around them are left out.
  */
 export function piecesOf(
-  extract: string,
+  source: string,
   matches: readonly (readonly number[])[],
 ): readonly { readonly text: string; readonly found: boolean }[] {
+  const marks = marksOf(source);
+  // Where each unit of the source is in what is left of it.
+  const left: number[] = [];
+  let kept = 0;
+  for (const mark of marks) {
+    left.push(kept);
+    kept += mark ? 0 : 1;
+  }
+  left.push(kept);
+  const extract = source
+    .split("")
+    .filter((_, at) => !marks[at])
+    .join("");
   // Where each code point starts, and then where the extract ends.
   const starts: number[] = [];
   let unit = 0;
-  for (const point of extract) {
-    starts.push(unit);
+  for (const point of source) {
+    starts.push(left[unit] ?? kept);
     unit += point.length;
   }
-  starts.push(unit);
+  starts.push(kept);
   const last = starts.length - 1;
   const spans = matches
     .map(([from = -1, to = -1]) => [from, to] as const)
@@ -93,11 +134,11 @@ export function piecesOf(
   return at < extract.length ? [...pieces, { text: extract.slice(at), found: false }] : pieces;
 }
 
-/** What kind of thing a hit is, in words; a result by the tool that returned it. */
-function kindOf(hit: Hit, words: typeof callWords): string {
+/** What kind of thing a hit is, in words, if it isn't a message; a result by the tool that returned it. */
+function kindOf(hit: Hit, words: typeof callWords): string | null {
   switch (hit.kind) {
     case "message":
-      return "Message";
+      return null;
     case "notice":
       return "Notice";
     case "answer":
@@ -208,7 +249,6 @@ export function SearchHost({
 interface SearchParts {
   readonly Button: typeof Button;
   readonly FailureAlert: typeof FailureAlert;
-  readonly Minute: typeof Minute;
   readonly Reading: typeof Reading;
   readonly TextField: typeof TextField;
   readonly callWords: typeof callWords;
@@ -313,7 +353,7 @@ function ChatSearch({
     <div ref={frame} className="flex flex-col gap-3">
       <parts.TextField
         ref={field}
-        label="Search this chat"
+        label={<span className="sr-only">Search this chat</span>}
         type="search"
         value={typed}
         maxLength={LONGEST}
@@ -378,9 +418,13 @@ function ChatSearch({
                   <span className="flex flex-wrap items-center gap-x-1.5 text-muted text-xs">
                     <span className="font-semibold text-fg">{author(whoOf(hit), me, names)}</span>
                     <span aria-hidden="true">·</span>
-                    <parts.Minute at={hit.ts} />
-                    <span aria-hidden="true">·</span>
-                    <span className="whitespace-nowrap">{kindOf(hit, parts.callWords)}</span>
+                    <When at={hit.ts} />
+                    {kindOf(hit, parts.callWords) !== null && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="whitespace-nowrap">{kindOf(hit, parts.callWords)}</span>
+                      </>
+                    )}
                   </span>
                   <span className="whitespace-pre-wrap break-words text-fg text-sm">
                     {piecesOf(hit.extract, hit.matches).map(({ text, found }, at) =>
@@ -418,6 +462,26 @@ function ChatSearch({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * When it was said, as the chat gives times: the time alone if it was today, the date before that.
+ * The whole moment is the title for a pointer, and the words for a screen reader.
+ */
+function When({ at }: { at: string }) {
+  const moment = new Date(at);
+  const today = moment.toDateString() === new Date().toDateString();
+  const whole = moment.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
+  return (
+    <time dateTime={at} title={whole}>
+      <span aria-hidden="true">
+        {today
+          ? moment.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+          : moment.toLocaleDateString(undefined, { dateStyle: "medium" })}
+      </span>
+      <span className="sr-only">{whole}</span>
+    </time>
   );
 }
 

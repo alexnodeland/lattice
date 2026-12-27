@@ -59,3 +59,38 @@ test("a search waits for a pause in the typing and takes at most what the server
   expect(PAUSE).toBeGreaterThanOrEqual(150);
   expect(LONGEST).toBe(500);
 });
+
+const drawn = (extract: string, matches: readonly (readonly number[])[] = []) =>
+  piecesOf(extract, matches)
+    .map((piece) => piece.text)
+    .join("");
+
+test("paired emphasis, code ticks and a heading's marks are left out, and the match stays on its words", () => {
+  const text = "**Ask the bank about the version of the transfer rules**";
+  // The server's offsets are into the text as it is, marks and all.
+  const at = text.indexOf("version");
+  expect(drawn(text)).toBe("Ask the bank about the version of the transfer rules");
+  expect(found(text, [[at, at + 7]])).toEqual(["version"]);
+  // A match that takes the marks with it takes only the words.
+  expect(found("a **bold** b", [[2, 10]])).toEqual(["bold"]);
+  expect(drawn("*a* and _b_ and __c__ and ***d***")).toBe("a and b and c and d");
+  expect(drawn("**a *b* c**")).toBe("a b c");
+  expect(drawn("run `rm -rf x` now")).toBe("run rm -rf x now");
+  // Code is code: what is in it is as it was written.
+  expect(drawn("`a*b*c`")).toBe("a*b*c");
+  expect(drawn("# One\ntext\n### Two\nmore")).toBe("One\ntext\nTwo\nmore");
+  expect(drawn("#hashtag and a # alone")).toBe("#hashtag and a # alone");
+  // Marks before an emoji don't shift it: offsets count code points.
+  const emoji = "**😀 moved the invoices**";
+  const from = [...emoji].indexOf("i");
+  expect(found(emoji, [[from, from + 8]])).toEqual(["invoices"]);
+});
+
+test("a mark with no pair is text: a sum, a lone star, a name, a pair the extract cut", () => {
+  expect(drawn("2 ** 3 = 8")).toBe("2 ** 3 = 8");
+  expect(drawn("a * b and c * d")).toBe("a * b and c * d");
+  expect(drawn("a lone * here")).toBe("a lone * here");
+  expect(drawn("snake_case_name and my_var_name")).toBe("snake_case_name and my_var_name");
+  expect(drawn("**Ask the bank about")).toBe("**Ask the bank about");
+  expect(drawn("a `tick")).toBe("a `tick");
+});

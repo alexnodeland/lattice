@@ -77,7 +77,8 @@ test("it searches as the words are typed, after a pause, and shows who, when, wh
   expect(seenSearch.map((url) => url.searchParams.get("q"))).toEqual(["invoice"]);
   const rows = dialog.getByRole("listitem");
   expect(rows.nth(0).element().textContent).toMatch(/You/);
-  expect(rows.nth(0).element().textContent).toMatch(/Message/);
+  // A message is not said to be one; only what isn't is named.
+  expect(rows.nth(0).element().textContent).not.toMatch(/Message/);
   expect(rows.nth(1).element().textContent).toMatch(/Assistant/);
   // A result is named by the tool that returned it, in the portal's words.
   expect(rows.nth(1).element().textContent).toMatch(/Result · Read a file/);
@@ -88,6 +89,36 @@ test("it searches as the words are typed, after a pause, and shows who, when, wh
   expect(getComputedStyle(mark).textDecorationLine).toBe("underline");
   expect(Number(getComputedStyle(mark).fontWeight)).toBeGreaterThanOrEqual(600);
   expect(await axeViolations(document.body)).toEqual([]);
+});
+
+test("when it was said is the time alone for today and the date before that, with the whole moment for a pointer and a screen reader", async () => {
+  await page.viewport(1280, 800);
+  const now = new Date();
+  const old = "2025-03-04T15:30:00Z";
+  const { dialog, field, fromMenu } = await chat({
+    says: () =>
+      Response.json({
+        hits: [
+          hit(2, "The invoice is new.", [[4, 11]], { ts: now.toISOString() }),
+          hit(3, "The invoice is old.", [[4, 11]], { ts: old }),
+        ],
+        next: null,
+      }),
+  });
+  await fromMenu();
+  await field.fill("invoice");
+  await expect.element(dialog.getByRole("list", { name: "What was found" })).toBeVisible();
+  const [today, before] = [...dialog.element().querySelectorAll("time")];
+  const shown = (time: Element | undefined) => time?.querySelector("[aria-hidden]")?.textContent;
+  expect(shown(today)).toBe(
+    now.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }),
+  );
+  expect(shown(before)).toBe(new Date(old).toLocaleDateString(undefined, { dateStyle: "medium" }));
+  // The whole moment, in a title and in words a screen reader reads.
+  const whole = new Date(old).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
+  expect(before?.getAttribute("title")).toBe(whole);
+  expect(before?.querySelector(".sr-only")?.textContent).toBe(whole);
+  expect(before?.getAttribute("datetime")).toBe(old);
 });
 
 test("a match after an emoji is marked where the server says, which counts code points", async () => {
@@ -113,7 +144,8 @@ test("what was found is text: markup in it is drawn as it was written, and nothi
   await field.fill("invoice");
   await expect.element(dialog.getByRole("list", { name: "What was found" })).toBeVisible();
   const row = dialog.getByRole("listitem").element();
-  expect(row.textContent).toContain(text);
+  // Paired emphasis loses its marks, and the rest is as it was written.
+  expect(row.textContent).toContain(text.replace("**bold**", "bold"));
   expect(row.querySelectorAll("img, a, strong, em").length).toBe(0);
 });
 
@@ -294,6 +326,33 @@ test("choosing a result takes the reader to it: a call's result opens what holds
     .not.toBeInTheDocument();
 });
 
+test.each([
+  { reduced: true, behavior: "auto" },
+  { reduced: false, behavior: "smooth" },
+])(
+  "going to a result scrolls $behavior when asked for less motion is $reduced",
+  async ({ reduced, behavior }) => {
+    await page.viewport(1280, 800);
+    const real = window.matchMedia.bind(window);
+    vi.stubGlobal("matchMedia", (query: string) =>
+      query === "(prefers-reduced-motion: reduce)"
+        ? { ...real(query), matches: reduced }
+        : real(query),
+    );
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    const { dialog, field, fromMenu } = await chat({
+      says: () => Response.json({ hits: [FILES], next: null }),
+    });
+    await fromMenu();
+    await field.fill("invoice");
+    await dialog.getByRole("list", { name: "What was found" }).getByRole("button").click();
+    await expect.poll(() => document.getElementById("said-2")?.dataset.found).toBe("");
+    const mine = scroll.mock.calls.filter(([options]) => typeof options === "object");
+    expect(mine.at(-1)?.[0]).toMatchObject({ behavior });
+    scroll.mockRestore();
+  },
+);
+
 test("a message past the fold of a long one opens whole, and a message is where it was said", async () => {
   await page.viewport(1280, 800);
   const { dialog, screen, field, fromMenu } = await chat({
@@ -361,11 +420,12 @@ test("the arrow keys move between the field and the results, and Tab reaches the
   await field.fill("invoice");
   await expect.element(dialog.getByRole("list", { name: "What was found" })).toBeVisible();
   await userEvent.keyboard("{ArrowDown}");
-  await expect.element(dialog.getByRole("button", { name: /Message/ })).toHaveFocus();
+  const rows = dialog.getByRole("listitem");
+  await expect.element(rows.nth(0).getByRole("button")).toHaveFocus();
   await userEvent.keyboard("{ArrowDown}");
-  await expect.element(dialog.getByRole("button", { name: /Result/ })).toHaveFocus();
+  await expect.element(rows.nth(1).getByRole("button")).toHaveFocus();
   await userEvent.keyboard("{ArrowDown}");
-  await expect.element(dialog.getByRole("button", { name: /Result/ })).toHaveFocus();
+  await expect.element(rows.nth(1).getByRole("button")).toHaveFocus();
   await userEvent.keyboard("{ArrowUp}{ArrowUp}");
   await expect.element(field).toHaveFocus();
   // Up from the field goes nowhere.

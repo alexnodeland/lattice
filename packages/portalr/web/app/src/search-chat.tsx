@@ -11,7 +11,6 @@ import {
   callWords,
   Dialog,
   FailureAlert,
-  Minute,
   Reading,
   retry,
   TextField,
@@ -24,7 +23,7 @@ import type { Entry } from "./thread-log";
 const loadSearch = () => import("./on-demand/search-chat");
 
 /** The kit's parts the search draws with: imported there, they would be a chunk every page names. */
-const PARTS = { Button, Dialog, FailureAlert, Minute, Reading, TextField, callWords };
+const PARTS = { Button, Dialog, FailureAlert, Reading, TextField, callWords };
 
 /** Where a search sent the reader: the place's `seq`, the part's id, and which visit it is. */
 interface Visit {

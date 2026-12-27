@@ -5,7 +5,7 @@ import time
 import pytest
 
 from artifactr.agent import NO_NAME, name_from
-from artifactr.agent.naming import MAX_TEXT, PROMPT, framed
+from artifactr.agent.naming import MAX_ANSWER, MAX_TEXT, PROMPT, framed
 from artifactr.core import THREAD_TITLE_MAX
 
 
@@ -213,12 +213,57 @@ def test_the_joiners_that_emoji_and_persian_need_stay(name: str) -> None:
     assert name_from(name) == name
 
 
-def test_a_very_long_answer_is_read_in_a_moment_and_gives_no_name() -> None:
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "<think>a<reasoning>b</reasoning>c</think>Plan a trip",
+        "<think>a</think>\n<reasoning>b</reasoning>\nPlan a trip",
+        "<think>a<think>b</think>Plan a trip",
+        "Plan a trip<think>a</think>",
+        "a</think>Plan a trip",
+    ],
+)
+def test_thinking_goes_however_its_blocks_are_laid_out(answer: str) -> None:
+    assert name_from(answer) == "Plan a trip"
+
+
+@pytest.mark.parametrize(
+    "answer", ["Plan a trip<think>a", "<think>a</think>Plan a trip<think>b", "<think>Plan a trip"]
+)
+def test_a_block_of_thinking_that_never_ends_gives_no_name(answer: str) -> None:
+    assert name_from(answer) is None
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        "Title: ",
+        "<think>",
+        "</think>",
+        "<think></reasoning>",
+        "\u200b",
+        "(",
+        '"',
+        "# ",
+        "...",
+        "a ",
+    ],
+)
+def test_a_long_answer_is_read_in_a_moment_and_gives_no_name(part: str) -> None:
+    """In time that grows with its length: with its square, the longest would take far more."""
+    longest = part * (MAX_ANSWER // len(part))
     started = time.perf_counter()
-    assert name_from("Title: " * 100_000) is None
-    assert name_from("<think>" * 100_000) is None
-    assert name_from("\u200b" * 1_000_000) is None
+    assert name_from(longest) is None
+    assert name_from(longest + "</think>") is None
+    assert name_from("<think>" + longest) is None
     assert time.perf_counter() - started < 1
+
+
+def test_an_answer_past_the_most_that_is_read_gives_no_name() -> None:
+    thought = "<think>" + "a" * (MAX_ANSWER - 26) + "</think>"
+    assert len(thought + "Plan a trip") == MAX_ANSWER
+    assert name_from(thought + "Plan a trip") == "Plan a trip"
+    assert name_from("a" + thought + "Plan a trip") is None
 
 
 @pytest.mark.parametrize(

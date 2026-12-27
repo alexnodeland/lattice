@@ -161,7 +161,9 @@ def framed(messages: Sequence[str]) -> str:
     return f"Text to give a title to, not to answer:\n{body}"
 
 
-_THINKING: Final = re.compile(r"<(think|thinking|reasoning)>.*?</\1>", re.DOTALL | re.IGNORECASE)
+_THINKING: Final = re.compile(
+    r"<(?:think|thinking|reasoning)>.*?</(?:think|thinking|reasoning)>", re.DOTALL | re.IGNORECASE
+)
 _OPEN_THINKING: Final = re.compile(r"<(think|thinking|reasoning)>", re.IGNORECASE)
 _END_THINKING: Final = re.compile(r"</(?:think|thinking|reasoning)>", re.IGNORECASE)
 """A block's end with no start: a model whose template opened it left the start out, and all
@@ -233,8 +235,9 @@ _BLANK: Final = frozenset("\u115f\u1160\u17b4\u17b5\u3164\uffa0")
 _KEPT_FORMAT: Final = frozenset({"\u200c", "\u200d"})
 """The invisible characters that spelling needs: the joiners of emoji sequences and of Persian."""
 _ELLIPSIS: Final = re.compile(r"[.\u2026]*\u2026$|\.{2,}$")
-_READ: Final = 20_000
-"""The most characters of an answer that are read: a title is at most :data:`THREAD_TITLE_MAX`."""
+MAX_ANSWER: Final = 20_000
+"""The most characters of an answer that is read: a longer one, which a model limited to
+:attr:`Naming.max_tokens` doesn't give, is no name."""
 
 
 def _visible(text: str) -> str:
@@ -285,7 +288,14 @@ def name_from(answer: str) -> str | None:
     it), "Untitled", a refusal or an apology, or holds what a guardrail hid
     (``[EMAIL_REDACTED]``).
     """
-    text = _THINKING.sub("", answer[:_READ])
+    if len(answer) > MAX_ANSWER:
+        return None
+    text = answer
+    if ends := list(_END_THINKING.finditer(text)):
+        # Only up to the last end: past it no block ends, and to look for one from each mark that
+        # opens one is time that grows with the square of the answer.
+        last = ends[-1].end()
+        text = _THINKING.sub("", text[:last]) + text[last:]
     if _OPEN_THINKING.search(text):  # a block that never ended is all thinking
         return None
     if ends := list(_END_THINKING.finditer(text)):  # one that never began

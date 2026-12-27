@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.27.0...lattice-core-v0.28.0) (2026-12-27)
+
+
+### Features
+
+* **artifactr:** a new chat is named by a small model beside its first turn ([#1938](https://github.com/alexnodeland/lattice/issues/1938)) ([3d99919](https://github.com/alexnodeland/lattice/commit/3d99919f89a50e7c9ddc67b32e5949b258d0bda7))
+
 ## [0.27.0](https://github.com/alexnodeland/lattice/compare/lattice-core-v0.26.0...lattice-core-v0.27.0) (2026-12-27)
 
 

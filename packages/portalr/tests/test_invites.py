@@ -57,3 +57,23 @@ def test_the_secret_key_is_not_in_its_repr() -> None:
     assert "sb_secret_key" not in repr(
         SupabaseInvite(url="http://auth", secret_key="sb_secret_key")
     )
+
+
+@pytest.mark.parametrize(
+    ("prefix", "invite", "link"),
+    [
+        ("", "/invite", "/admin/generate_link"),
+        ("/gotrue/", "/gotrue/invite", "/gotrue/admin/generate_link"),
+    ],
+)
+async def test_the_prefix_of_the_sign_in_services_address_is_a_setting(
+    prefix: str, invite: str, link: str
+) -> None:
+    tool = Tool(
+        {
+            invite: json({"error_code": "email_exists"}, status=422),
+            link: json({"id": "user-3", "action_link": "https://x"}),
+        }
+    )
+    sent = SupabaseInvite("http://gotrue:9999", "k", tool.client(), prefix=prefix)
+    assert await sent("cy@acme.com") == "user-3"

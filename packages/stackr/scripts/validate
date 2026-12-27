@@ -147,9 +147,16 @@ check_service "Loki" \
 step "Shell scripts"
 # OpenTofu's templates (*.tftpl) are scripts only once rendered, with their values in place:
 # deploy/aws/check renders the state host's user data and checks it.
+# The template's own .devcontainer is under template/. A folder that isn't there is a mistake, not
+# a folder with nothing in it: grep's complaint about it went to the log and the check went on.
+shell_roots=(scripts deploy template)
+for root in "${shell_roots[@]}"; do
+  [[ -d "$root" ]] || fail "shellcheck: $root isn't a folder"
+done
 shell_scripts=()
 while IFS= read -r file; do shell_scripts+=("$file"); done \
-  < <(grep -rlE --exclude='*.tftpl' '^#!/usr/bin/env (bash|sh)' scripts deploy .devcontainer template | sort)
+  < <(grep -rlE --exclude='*.tftpl' '^#!/usr/bin/env (bash|sh)' "${shell_roots[@]}" | sort)
+[[ ${#shell_scripts[@]} -gt 0 ]] || fail "shellcheck: no shell scripts found"
 if uv run shellcheck "${shell_scripts[@]}"; then
   echo "ok: ${shell_scripts[*]}"
 else

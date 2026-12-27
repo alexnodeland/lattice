@@ -32,7 +32,23 @@ RUN case "$TARGETARCH" in \
       "https://grafana.com/api/plugins/grafana-clickhouse-datasource/versions/4.22.1/download?os=linux&arch=$TARGETARCH" && \
     echo "$sha256  plugin.zip" | sha256sum -c -
 
-FROM grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+FROM grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7 AS grafana
+
+# The folders, with their modes made here and not by COPY --chmod=a=rX: BuildKit v0.20.2 reads
+# that symbolic mode without its capital X, so a folder inside a copied one loses its x bit and the
+# grafana user can't enter it (v0.16.0 refuses the mode, v0.23.2 and later apply it). These
+# folders have none inside them today; a dashboard in a folder of its own would. A chmod run
+# here is the same on every BuildKit. Files of a person's checkout may be 0600 under a umask of 077.
+FROM grafana AS files
+USER root
+COPY packages/stackr/deploy/grafana/provisioning/datasources /files/provisioning/datasources
+COPY packages/stackr/deploy/grafana/provisioning/dashboards /files/provisioning/dashboards
+COPY packages/stackr/deploy/grafana/dashboards/stackr /files/dashboards/stackr
+COPY packages/artifactr/deploy/grafana/dashboards /files/dashboards/artifactr
+COPY packages/reflexr/deploy/grafana/dashboards /files/dashboards/reflexr
+RUN chmod -R u=rwX,go=rX /files
+
+FROM grafana
 LABEL org.opencontainers.image.source="https://github.com/alexnodeland/lattice"
 
 ENV PROMETHEUS_ADDRESS=prometheus \
@@ -55,8 +71,8 @@ RUN --mount=type=bind,from=clickhouse-plugin,source=/tmp/plugin.zip,target=/tmp/
     chmod a+x /usr/share/grafana/plugins-baked/grafana-clickhouse-datasource/gpx_clickhouse_linux_*
 USER grafana
 # Not --link: that would make /var/lib/grafana, Grafana's own, root's.
-COPY --chmod=a=rX packages/stackr/deploy/grafana/provisioning/datasources /etc/grafana/provisioning/datasources
-COPY --chmod=a=rX packages/stackr/deploy/grafana/provisioning/dashboards /etc/grafana/provisioning/dashboards
-COPY --chmod=a=rX packages/stackr/deploy/grafana/dashboards/stackr /var/lib/grafana/dashboards/stackr
-COPY --chmod=a=rX packages/artifactr/deploy/grafana/dashboards /var/lib/grafana/dashboards/artifactr
-COPY --chmod=a=rX packages/reflexr/deploy/grafana/dashboards /var/lib/grafana/dashboards/reflexr
+COPY --from=files /files/provisioning /etc/grafana/provisioning
+COPY --from=files /files/dashboards /var/lib/grafana/dashboards
+# What Grafana reads, as the user it runs as: every file readable and every folder enterable by
+# others than root (this image's find is BusyBox's, which has no -readable).
+RUN test -z "$(find /etc/grafana/provisioning /var/lib/grafana/dashboards \( -type d ! -perm -o=x \) -o \( -type f ! -perm -o=r \) | head -5)"

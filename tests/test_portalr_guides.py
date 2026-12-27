@@ -438,7 +438,8 @@ def test_the_template_names_people_as_the_guides_say() -> None:
     portal = (template / "{% if use_portal %}portal.py{% endif %}.jinja").read_text()
     assert "people=people(self._settings, self._clients)" in portal
     assert "url, key = settings.portal.auth_url, settings.auth.service_role_key" in portal
-    assert 'SupabasePeople(url=url.rstrip("/"), secret_key=key, client=client)' in portal
+    assert "SupabasePeople(" in portal
+    assert "prefix=settings.portal.auth_prefix" in portal, "GoTrue alone has no /auth/v1"
     assert "doesn't pass yet" not in text("guides/privacy.md")
     assert "passes it whenever the application has the gateway's address" in text(
         "guides/privacy.md"

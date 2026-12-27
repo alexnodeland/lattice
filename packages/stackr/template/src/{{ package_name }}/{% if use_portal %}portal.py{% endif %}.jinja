@@ -225,7 +225,9 @@ def invitations(settings: Settings, clients: list[httpx.AsyncClient]) -> Invite:
         return unavailable
     client = httpx.AsyncClient()
     clients.append(client)
-    return SupabaseInvite(url=url.rstrip("/"), secret_key=key, client=client)
+    return SupabaseInvite(
+        url=url.rstrip("/"), secret_key=key, client=client, prefix=settings.portal.auth_prefix
+    )
 
 
 def people(settings: Settings, clients: list[httpx.AsyncClient]) -> People | None:
@@ -241,7 +243,9 @@ def people(settings: Settings, clients: list[httpx.AsyncClient]) -> People | Non
         return None
     client = httpx.AsyncClient()
     clients.append(client)
-    return SupabasePeople(url=url.rstrip("/"), secret_key=key, client=client)
+    return SupabasePeople(
+        url=url.rstrip("/"), secret_key=key, client=client, prefix=settings.portal.auth_prefix
+    )
 
 
 class Portal:

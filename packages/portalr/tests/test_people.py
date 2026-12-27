@@ -272,3 +272,27 @@ def test_the_secret_key_is_not_in_its_repr() -> None:
     assert "sb_secret_key" not in repr(
         SupabasePeople(url="http://auth", secret_key="sb_secret_key")
     )
+
+
+@pytest.mark.parametrize(
+    ("prefix", "path"),
+    [
+        ("", "/admin/users/u1"),
+        ("/gotrue", "/gotrue/admin/users/u1"),
+        ("/gotrue/", "/gotrue/admin/users/u1"),
+    ],
+)
+async def test_the_prefix_of_the_sign_in_services_address_is_a_setting(
+    prefix: str, path: str
+) -> None:
+    """GoTrue alone serves its API at its root, with no `/auth/v1` in front."""
+    seen: list[str] = []
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        return httpx.Response(200, json={"id": "u1", "email": "ada@acme.com"})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    people = SupabasePeople("http://gotrue:9999", "k", client, prefix=prefix)
+    assert await people(["u1"]) == {"u1": "ada@acme.com"}
+    assert seen == [path]

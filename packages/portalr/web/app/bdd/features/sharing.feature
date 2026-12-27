@@ -7,7 +7,7 @@ Feature: Sharing
     Given bob has signed in
     And they open the workspace "notes"
     And they start a chat of their own
-    And they may only rename it
+    And they may only search and rename it
     When they sign out
     And alice has signed in
     And they open the workspace "notes"
@@ -76,7 +76,7 @@ Feature: Sharing
     Then "bob" holds viewer on it
     And they close the dialog
 
-  Scenario: A viewer has no chat actions, and no composer
+  Scenario: A viewer may only search a chat, and has no composer
     Given bob has signed in
     And they open the workspace "notes"
     And they start a chat of their own
@@ -84,5 +84,5 @@ Feature: Sharing
     And vera has signed in
     And they open the workspace "notes"
     And they open the chat they started
-    Then they have no chat actions
+    Then they may only search it
     And they can read it, and not post in it

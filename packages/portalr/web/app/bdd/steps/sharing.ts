@@ -126,9 +126,11 @@ Then("they can read it, and not post in it", async ({ page, scenario }) => {
   await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
 });
 
-Then("they have no chat actions", async ({ page, scenario }) => {
+Then("they may only search it", async ({ page, scenario }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(started(scenario.thread));
-  await expect(title(page)).toHaveCount(0);
+  await title(page).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Search this chat"]);
+  await page.keyboard.press("Escape");
 });
 
 When("they try to post {string}", async ({ page }, message: string) => {

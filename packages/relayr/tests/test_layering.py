@@ -75,6 +75,7 @@ LAYERS: dict[str, tuple[set[str], set[str]]] = {
         {"relayr.ledger", "relayr.telemetry", "relayr.trackers", "relayr.fastapi"},
         {
             "fastapi",
+            "starlette",
             "lattice_core.commands",
             "lattice_core.refusals",
             "opentelemetry",

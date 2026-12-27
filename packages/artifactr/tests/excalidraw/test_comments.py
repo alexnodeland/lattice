@@ -19,7 +19,14 @@ from artifactr.excalidraw import (
     excalidraw_checks,
     excalidraw_key_of,
 )
-from artifactr.workspace import InMemoryStorage, Scope, Workspace, Workspaces, integration_gate
+from artifactr.workspace import (
+    InMemoryStorage,
+    Reader,
+    Scope,
+    Workspace,
+    Workspaces,
+    integration_gate,
+)
 from tests.artifact_types import Note
 from tests.excalidraw.scenes import data, element
 from tests.ui.people import ALICE
@@ -81,7 +88,7 @@ async def test_a_comment_on_an_element_the_version_doesnt_hold_live_is_refused(
 async def test_a_version_thinned_away_is_read_as_the_head(
     ws: Workspace, storage: InMemoryStorage
 ) -> None:
-    assert await storage.drop_revisions(Scope("tenant_a", "ws_1"), "d1", [1]) == 1
+    assert await storage.drop_revisions(Scope("tenant_a", "ws_1"), "d1", [1], reader=Reader()) == 1
     await ws.commit(_comment("b", 1))
     with pytest.raises(ValidationFailed, match="version 1 is no longer kept, and the head"):
         await ws.commit(_comment("a", 1))

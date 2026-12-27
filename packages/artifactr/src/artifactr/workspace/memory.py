@@ -37,10 +37,23 @@ from artifactr.core import (
     words_of,
 )
 from artifactr.core.actors import Actor
-from artifactr.workspace.storage import Heard, HistoryChunk, Match, Scope, dated, said_rows, seal
+from artifactr.workspace.marks import (
+    NOTHING_PRIVATE,
+    Marks,
+    Owners,
+    Privately,
+    derive,
+    refuse,
+    touched,
+)
+from artifactr.workspace.reader import Reader, Seen, lookup_needed, resolve
+from artifactr.workspace.storage import Heard, HistoryChunk, Match, Scope, dated, seal
 
 Clock = Callable[[], datetime]
 """Returns the current time; injectable so tests control expiry."""
+
+type Mark = tuple[str | None, str | None]
+"""What a row is private to, and whose private chat it came from."""
 
 
 def _utc_now() -> datetime:
@@ -55,67 +68,176 @@ class _Data:
     revisions: dict[ArtifactId, list[Revision]] = field(
         default_factory=dict[ArtifactId, list[Revision]]
     )
+    revision_marks: dict[ArtifactId, list[Mark]] = field(
+        default_factory=dict[ArtifactId, list[Mark]]
+    )
+    """What each of ``revisions`` is private to, and its origin, in the same order."""
     proposals: dict[ProposalId, Proposal] = field(default_factory=dict[ProposalId, Proposal])
     threads: dict[ThreadId, Thread] = field(default_factory=dict[ThreadId, Thread])
     runs: dict[RunId, Run] = field(default_factory=dict[RunId, Run])
     messages: set[MessageId] = field(default_factory=set[MessageId])
     log: list[Envelope] = field(default_factory=list[Envelope])
-    history: dict[ThreadId, list[HistoryChunk]] = field(
-        default_factory=dict[ThreadId, list[HistoryChunk]]
+    log_marks: list[Mark] = field(default_factory=list[Mark])
+    """What each envelope of ``log`` is private to, and its origin, in the same order."""
+    history: dict[ThreadId, list[tuple[HistoryChunk, str | None]]] = field(
+        default_factory=dict[ThreadId, list[tuple[HistoryChunk, str | None]]]
     )
-    said: dict[ThreadId, list[Heard]] = field(default_factory=dict[ThreadId, list[Heard]])
+    said: dict[ThreadId, list[tuple[Heard, str | None]]] = field(
+        default_factory=dict[ThreadId, list[tuple[Heard, str | None]]]
+    )
+    owners: Owners = field(default_factory=Owners)
+    """Whom each stored artifact, proposal, thread and run is private to."""
+    origins: dict[str, str | None] = field(default_factory=dict[str, str | None])
+    """Whose private chat changed an artifact, or made a proposal, by ``artifact:`` or
+    ``proposal:`` and the id."""
     leases: dict[str, tuple[str, datetime]] = field(default_factory=dict[str, tuple[str, datetime]])
     cursors: dict[str, int] = field(default_factory=dict[str, int])
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     appended: asyncio.Condition = field(default_factory=asyncio.Condition)
 
 
+def _seen_by(data: _Data, reader: Reader) -> Seen:
+    """What a reader reads of this workspace right now: its threads looked at as it is asked."""
+    privacy = (
+        {t: data.owners.threads.get(t) for t in reader.within} if lookup_needed(reader) else {}
+    )
+    return resolve(reader, privacy)
+
+
+@dataclass
+class _Saved:
+    """One save of a transaction: what it wrote, and how it marked it."""
+
+    result: CommitResult
+    marks: Marks
+    envelopes: list[Envelope]
+
+
 class _Transaction:
-    def __init__(self, data: _Data, scope: Scope, clock: Clock) -> None:
+    def __init__(self, data: _Data, scope: Scope, clock: Clock, reader: Reader) -> None:
         self._data = data
         self._scope = scope
         self._clock = clock
-        self._results: list[CommitResult] = []
-        self._envelopes: list[Envelope] = []
-        self._said: list[Heard] = []
+        self._seen = _seen_by(data, reader)
+        self._saved: list[_Saved] = []
         self._history: list[tuple[ThreadId, bytes]] = []
         self._cursors: dict[str, int] = {}
 
-    async def load(self, needs: Needs) -> State:
+    def _pending(self) -> _Data:
+        """What this transaction's saves have written so far, which later loads in it see."""
         pending = _Data()
-        for result in self._results:
-            _apply(pending, result)
+        for saved in self._saved:
+            _apply(pending, saved.result, saved.marks)
+        return pending
+
+    def _readable[K, V](
+        self,
+        pending: dict[K, V],
+        committed: dict[K, V],
+        owners: tuple[dict[K, str | None], dict[K, str | None]],
+        key: K,
+    ) -> V | None:
+        """The entity as this transaction reads it, or None if it may not, as for one not there.
+
+        What it wrote is read, else what is stored.
+        """
+        found = _latest(pending, committed, key)
+        if found is None:
+            return None
+        mark = owners[0][key] if key in pending else owners[1].get(key)
+        return found if self._seen.reads(mark) else None
+
+    async def load(self, needs: Needs) -> State:
+        pending = self._pending()
+        data = self._data
         # Earlier saves in this transaction are visible to later loads in it.
         return State(
             artifacts={
-                i: _latest(pending.artifacts, self._data.artifacts, i) for i in needs.artifacts
+                i: self._readable(
+                    pending.artifacts,
+                    data.artifacts,
+                    (pending.owners.artifacts, data.owners.artifacts),
+                    i,
+                )
+                for i in needs.artifacts
             },
             proposals={
-                i: _latest(pending.proposals, self._data.proposals, i) for i in needs.proposals
+                i: self._readable(
+                    pending.proposals,
+                    data.proposals,
+                    (pending.owners.proposals, data.owners.proposals),
+                    i,
+                )
+                for i in needs.proposals
             },
-            threads={i: _latest(pending.threads, self._data.threads, i) for i in needs.threads},
-            runs={i: _latest(pending.runs, self._data.runs, i) for i in needs.runs},
-            messages={i: i in pending.messages or i in self._data.messages for i in needs.messages},
+            threads={
+                i: self._readable(
+                    pending.threads,
+                    data.threads,
+                    (pending.owners.threads, data.owners.threads),
+                    i,
+                )
+                for i in needs.threads
+            },
+            runs={
+                i: self._readable(
+                    pending.runs, data.runs, (pending.owners.runs, data.owners.runs), i
+                )
+                for i in needs.runs
+            },
+            messages={i: i in pending.messages or i in data.messages for i in needs.messages},
         )
 
+    def _stored(self, result: CommitResult) -> Owners:
+        """Whom each stored entity that the result touches is private to, readable or not."""
+        pending = self._pending()
+        made = touched(result)
+        owners = Owners()
+        for ids, found, earlier, later in (
+            (
+                made.artifacts,
+                owners.artifacts,
+                pending.owners.artifacts,
+                self._data.owners.artifacts,
+            ),
+            (
+                made.proposals,
+                owners.proposals,
+                pending.owners.proposals,
+                self._data.owners.proposals,
+            ),
+            (made.threads, owners.threads, pending.owners.threads, self._data.owners.threads),
+            (made.runs, owners.runs, pending.owners.runs, self._data.owners.runs),
+        ):
+            for entity_id in ids:
+                if entity_id in earlier:
+                    found[entity_id] = earlier[entity_id]
+                elif entity_id in later:
+                    found[entity_id] = later[entity_id]
+        return owners
+
     async def save(
-        self, result: CommitResult, *, actor: Actor, traceparent: str | None = None
+        self,
+        result: CommitResult,
+        *,
+        actor: Actor,
+        traceparent: str | None = None,
+        privately: Privately = NOTHING_PRIVATE,
     ) -> list[Envelope]:
         ts = self._clock()
         result = dated(result, ts)
         envelopes = seal(
             result.events,
-            after_seq=len(self._data.log) + len(self._envelopes),
+            after_seq=len(self._data.log) + sum(len(s.envelopes) for s in self._saved),
             scope=self._scope,
             actor=actor,
             ts=ts,
             traceparent=traceparent,
         )
-        self._results.append(result)
-        self._envelopes.extend(envelopes)
-        self._said.extend(
-            Heard(envelope, said.kind, said.text) for envelope, said in said_rows(result, envelopes)
-        )
+        owners = self._stored(result)
+        refuse(result, owners, privately, self._seen)
+        marks = derive(result, envelopes, owners, privately)
+        self._saved.append(_Saved(result, marks, envelopes))
         return envelopes
 
     async def append_history(self, thread_id: ThreadId, messages: bytes) -> None:
@@ -129,35 +251,47 @@ class _Transaction:
         return lease is not None and lease[0] == holder
 
     def commit(self) -> None:
-        for result in self._results:
-            _apply(self._data, result)
-        self._data.log.extend(self._envelopes)
-        for heard in self._said:
-            assert heard.envelope.thread_id is not None, "what is said is said in a thread"
-            self._data.said.setdefault(heard.envelope.thread_id, []).append(heard)
-        head = len(self._data.log)
+        data = self._data
+        for saved in self._saved:
+            _apply(data, saved.result, saved.marks)
+            data.log.extend(saved.envelopes)
+            data.log_marks.extend(saved.marks.events)
+            for said, private in zip(saved.result.said, saved.marks.said, strict=True):
+                envelope = saved.envelopes[said.event]
+                assert envelope.thread_id is not None, "what is said is said in a thread"
+                heard = Heard(envelope, said.kind, said.text)
+                data.said.setdefault(envelope.thread_id, []).append((heard, private))
+        head = len(data.log)
         for thread_id, messages in self._history:
             chunk = HistoryChunk(seq=head, messages=messages)
-            self._data.history.setdefault(thread_id, []).append(chunk)
+            private = data.owners.threads.get(thread_id)
+            data.history.setdefault(thread_id, []).append((chunk, private))
         for name, seq in self._cursors.items():
-            self._data.cursors[name] = max(self._data.cursors.get(name, 0), seq)
+            data.cursors[name] = max(data.cursors.get(name, 0), seq)
 
 
 def _latest[K, V](pending: dict[K, V], committed: dict[K, V], key: K) -> V | None:
     return pending[key] if key in pending else committed.get(key)
 
 
-def _apply(data: _Data, result: CommitResult) -> None:
+def _apply(data: _Data, result: CommitResult, marks: Marks) -> None:
     for artifact in result.artifacts:
         data.artifacts[artifact.id] = artifact
-    for revision in result.revisions:
+        data.owners.artifacts[artifact.id] = marks.artifacts[artifact.id]
+        data.origins[f"artifact:{artifact.id}"] = marks.artifact_origin[artifact.id]
+    for revision, mark in zip(result.revisions, marks.revisions, strict=True):
         data.revisions.setdefault(revision.artifact_id, []).append(revision)
+        data.revision_marks.setdefault(revision.artifact_id, []).append(mark)
     for proposal in result.proposals:
         data.proposals[proposal.id] = proposal
+        data.owners.proposals[proposal.id] = marks.proposals[proposal.id]
+        data.origins[f"proposal:{proposal.id}"] = marks.proposal_origin[proposal.id]
     for thread in result.threads:
         data.threads[thread.id] = thread
+        data.owners.threads[thread.id] = marks.threads[thread.id]
     for run in result.runs:
         data.runs[run.id] = run
+        data.owners.runs[run.id] = marks.runs[run.id]
     data.messages.update(result.messages)
 
 
@@ -178,21 +312,31 @@ class InMemoryStorage:
     def _data(self, scope: Scope) -> _Data:
         return self._workspaces.setdefault(scope, _Data())
 
+    def _seen(self, scope: Scope, reader: Reader) -> tuple[_Data, Seen]:
+        data = self._data(scope)
+        return data, _seen_by(data, reader)
+
     @asynccontextmanager
-    async def transaction(self, scope: Scope) -> AsyncGenerator[_Transaction]:
+    async def transaction(self, scope: Scope, *, reader: Reader) -> AsyncGenerator[_Transaction]:
         """Begin a transaction; it holds the workspace's lock until it ends."""
         data = self._data(scope)
         async with data.lock:
-            transaction = _Transaction(data, scope, self._clock)
+            transaction = _Transaction(data, scope, self._clock, reader)
             yield transaction
             transaction.commit()
             async with data.appended:
                 data.appended.notify_all()
 
     async def workspaces(
-        self, tenant_id: TenantId, *, after: WorkspaceId | None = None, limit: int = 100
+        self,
+        tenant_id: TenantId,
+        *,
+        reader: Reader,
+        after: WorkspaceId | None = None,
+        limit: int = 100,
     ) -> list[WorkspaceId]:
         """Return a page of a tenant's workspaces with an event in their logs, by id."""
+        del reader  # a workspace is listed by its log's having an event: that someone is active
         found = sorted(
             scope.workspace_id
             for scope, data in self._workspaces.items()
@@ -202,89 +346,138 @@ class InMemoryStorage:
         )
         return found[:limit]
 
-    async def artifact(self, scope: Scope, artifact_id: ArtifactId) -> Versioned[Artifact] | None:
+    async def artifact(
+        self, scope: Scope, artifact_id: ArtifactId, *, reader: Reader
+    ) -> Versioned[Artifact] | None:
         """Return an artifact's current version, or None."""
-        return self._data(scope).artifacts.get(artifact_id)
+        data, seen = self._seen(scope, reader)
+        found = data.artifacts.get(artifact_id)
+        return found if seen.reads(data.owners.artifacts.get(artifact_id)) else None
 
     async def artifacts(
-        self, scope: Scope, *, kind: str | None = None, include_archived: bool = False
+        self,
+        scope: Scope,
+        *,
+        reader: Reader,
+        kind: str | None = None,
+        include_archived: bool = False,
     ) -> list[Versioned[Artifact]]:
         """Return current artifacts, optionally of one kind, oldest first."""
+        data, seen = self._seen(scope, reader)
         return [
             artifact
-            for artifact in self._data(scope).artifacts.values()
+            for artifact in data.artifacts.values()
             if (kind is None or artifact.kind == kind)
             and (include_archived or not artifact.archived)
+            and seen.reads(data.owners.artifacts[artifact.id])
         ]
 
-    async def revisions(self, scope: Scope, artifact_id: ArtifactId) -> list[Revision]:
+    async def revisions(
+        self, scope: Scope, artifact_id: ArtifactId, *, reader: Reader
+    ) -> list[Revision]:
         """Return an artifact's revisions, oldest first."""
-        return list(self._data(scope).revisions.get(artifact_id, []))
+        data, seen = self._seen(scope, reader)
+        marks = data.revision_marks.get(artifact_id, [])
+        held = data.revisions.get(artifact_id, [])
+        return [r for r, (private, _) in zip(held, marks, strict=True) if seen.reads(private)]
 
     async def drop_revisions(
-        self, scope: Scope, artifact_id: ArtifactId, versions: Collection[int]
+        self,
+        scope: Scope,
+        artifact_id: ArtifactId,
+        versions: Collection[int],
+        *,
+        reader: Reader,
     ) -> int:
-        """Forget some of an artifact's earlier revisions; never its current version."""
-        data = self._data(scope)
+        """Forget some of an artifact's earlier revisions; never its current version.
+
+        Only those the reader may read: what is private to someone else is left alone.
+        """
+        data, seen = self._seen(scope, reader)
         held = data.revisions.get(artifact_id)
         if not held:
             return 0
         current = data.artifacts.get(artifact_id)
         head = current.version if current is not None else None
+        marks = data.revision_marks[artifact_id]
         dropped = {v for v in versions if v != head}
-        kept = [revision for revision in held if revision.version not in dropped]
-        data.revisions[artifact_id] = kept
-        return len(held) - len(kept)
+        keep = [
+            (r, m)
+            for r, m in zip(held, marks, strict=True)
+            if r.version not in dropped or not seen.reads(m[0])
+        ]
+        data.revisions[artifact_id] = [r for r, _ in keep]
+        data.revision_marks[artifact_id] = [m for _, m in keep]
+        return len(held) - len(keep)
 
-    async def thread(self, scope: Scope, thread_id: ThreadId) -> Thread | None:
+    async def thread(self, scope: Scope, thread_id: ThreadId, *, reader: Reader) -> Thread | None:
         """Return a thread, or None."""
-        return self._data(scope).threads.get(thread_id)
+        data, seen = self._seen(scope, reader)
+        found = data.threads.get(thread_id)
+        return found if seen.reads(data.owners.threads.get(thread_id)) else None
 
-    async def threads(self, scope: Scope) -> list[Thread]:
+    async def threads(self, scope: Scope, *, reader: Reader) -> list[Thread]:
         """Return every thread, oldest first."""
-        return list(self._data(scope).threads.values())
+        data, seen = self._seen(scope, reader)
+        return [t for t in data.threads.values() if seen.reads(data.owners.threads[t.id])]
 
-    async def proposal(self, scope: Scope, proposal_id: ProposalId) -> Proposal | None:
+    async def proposal(
+        self, scope: Scope, proposal_id: ProposalId, *, reader: Reader
+    ) -> Proposal | None:
         """Return a proposal, or None."""
-        return self._data(scope).proposals.get(proposal_id)
+        data, seen = self._seen(scope, reader)
+        found = data.proposals.get(proposal_id)
+        return found if seen.reads(data.owners.proposals.get(proposal_id)) else None
 
     async def proposals(
         self,
         scope: Scope,
         *,
+        reader: Reader,
         status: Literal["pending", "accepted", "rejected"] | None = None,
     ) -> list[Proposal]:
         """Return proposals, optionally with one status, oldest first."""
-        proposals = self._data(scope).proposals.values()
-        return [p for p in proposals if status is None or p.status == status]
+        data, seen = self._seen(scope, reader)
+        return [
+            p
+            for p in data.proposals.values()
+            if (status is None or p.status == status) and seen.reads(data.owners.proposals[p.id])
+        ]
 
-    async def run(self, scope: Scope, run_id: RunId) -> Run | None:
+    async def run(self, scope: Scope, run_id: RunId, *, reader: Reader) -> Run | None:
         """Return a run, or None."""
-        return self._data(scope).runs.get(run_id)
+        data, seen = self._seen(scope, reader)
+        found = data.runs.get(run_id)
+        return found if seen.reads(data.owners.runs.get(run_id)) else None
 
     async def runs(
         self,
         scope: Scope,
         *,
+        reader: Reader,
         thread_id: ThreadId | None = None,
         status: RunStatus | None = None,
     ) -> list[Run]:
         """Return runs, optionally of one thread and with one status, oldest first."""
+        data, seen = self._seen(scope, reader)
         return [
             run
-            for run in self._data(scope).runs.values()
+            for run in data.runs.values()
             if (thread_id is None or run.thread_id == thread_id)
             and (status is None or run.status == status)
+            and seen.reads(data.owners.runs[run.id])
         ]
 
-    async def head_seq(self, scope: Scope) -> int:
+    async def head_seq(self, scope: Scope, *, reader: Reader) -> int:
         """Return the log's latest ``seq``, or 0 if it is empty."""
+        del reader  # the log's numbers go on, whoever reads (RFC-0020)
         return len(self._data(scope).log)
 
     async def read(
         self,
         scope: Scope,
         *,
+        reader: Reader,
         after_seq: int = 0,
         before_seq: int | None = None,
         threads: Collection[ThreadId] | None = None,
@@ -293,41 +486,70 @@ class InMemoryStorage:
     ) -> list[Envelope]:
         """Return logged envelopes in the window ``after_seq < seq < before_seq``, in order.
 
-        Of those delivered to ``threads``, if given: the first ``limit`` or the last ``last``.
+        Of those delivered to ``threads``, if given, and the reader may read: the first ``limit``
+        or the last ``last``.
         """
-        log = self._data(scope).log
-        window = log[after_seq : len(log) if before_seq is None else max(before_seq - 1, 0)]
-        found = [envelope for envelope in window if delivered_to(envelope, threads)]
+        data, seen = self._seen(scope, reader)
+        end = len(data.log) if before_seq is None else max(before_seq - 1, 0)
+        found = [
+            envelope
+            for envelope, (private, _) in zip(
+                data.log[after_seq:end], data.log_marks[after_seq:end], strict=True
+            )
+            if seen.reads(private) and delivered_to(envelope, threads)
+        ]
         if last is not None:
             return found[max(len(found) - last, 0) :]
         return found if limit is None else found[:limit]
 
-    async def subscribe(self, scope: Scope, *, after_seq: int = 0) -> AsyncGenerator[Envelope]:
-        """Yield stored envelopes after ``after_seq``, then each new one as it commits."""
+    async def subscribe(
+        self, scope: Scope, *, reader: Reader, after_seq: int = 0
+    ) -> AsyncGenerator[Envelope]:
+        """Yield stored envelopes after ``after_seq``, then each new one as it commits.
+
+        What it moves past is what it looked at, not the last it yielded: with the newest of the
+        log private to others it has nothing to yield, and must not look again until there is more.
+        """
         data = self._data(scope)
         cursor = after_seq
         while True:
-            batch = await self._next_batch(data, cursor)
+            batch, cursor = await self._next_batch(data, reader, cursor)
             for envelope in batch:
                 yield envelope
-            cursor = batch[-1].seq
 
     @staticmethod
-    async def _next_batch(data: _Data, cursor: int) -> list[Envelope]:
+    async def _next_batch(data: _Data, reader: Reader, cursor: int) -> tuple[list[Envelope], int]:
+        """The envelopes after the cursor that the reader may read, and where it looked to."""
         async with data.appended:
             await data.appended.wait_for(lambda: len(data.log) > cursor)
-            return data.log[cursor:]
+            seen = _seen_by(data, reader)
+            head = len(data.log)
+            batch = [
+                envelope
+                for envelope, (private, _) in zip(
+                    data.log[cursor:head], data.log_marks[cursor:head], strict=True
+                )
+                if seen.reads(private)
+            ]
+            return batch, head
 
-    async def history(self, scope: Scope, thread_id: ThreadId) -> Sequence[HistoryChunk]:
+    async def history(
+        self, scope: Scope, thread_id: ThreadId, *, reader: Reader
+    ) -> Sequence[HistoryChunk]:
         """Return a thread's history chunks, in the order they were appended."""
-        return list(self._data(scope).history.get(thread_id, []))
+        _, seen = self._seen(scope, reader)
+        held = self._data(scope).history.get(thread_id, [])
+        return [chunk for chunk, private in held if seen.reads(private)]
 
-    async def acquire_lease(self, scope: Scope, key: str, holder: str, ttl: timedelta) -> bool:
+    async def acquire_lease(
+        self, scope: Scope, key: str, holder: str, ttl: timedelta, *, reader: Reader
+    ) -> bool:
         """Take or renew an exclusive lease. Return False if another holder has it.
 
         It waits for the workspace's transaction, as SQL storage's waits for a lease's row
         that a transaction locked (:meth:`~artifactr.workspace.Transaction.holds_lease`).
         """
+        del reader  # a lease is named by its key, which no one lists
         data = self._data(scope)
         async with data.lock:
             now = self._clock()
@@ -337,8 +559,11 @@ class InMemoryStorage:
             data.leases[key] = (holder, now + ttl)
             return True
 
-    async def renew_lease(self, scope: Scope, key: str, holder: str, ttl: timedelta) -> bool:
+    async def renew_lease(
+        self, scope: Scope, key: str, holder: str, ttl: timedelta, *, reader: Reader
+    ) -> bool:
         """Renew a lease only if ``holder`` still has it, expired or not; never take one."""
+        del reader  # a lease is named by its key, which no one lists
         data = self._data(scope)
         async with data.lock:
             current = data.leases.get(key)
@@ -347,23 +572,27 @@ class InMemoryStorage:
             data.leases[key] = (holder, self._clock() + ttl)
             return True
 
-    async def release_lease(self, scope: Scope, key: str, holder: str) -> None:
+    async def release_lease(self, scope: Scope, key: str, holder: str, *, reader: Reader) -> None:
         """Release a lease if ``holder`` has it."""
+        del reader  # a lease is named by its key, which no one lists
         leases = self._data(scope).leases
         if key in leases and leases[key][0] == holder:
             del leases[key]
 
-    async def lease(self, scope: Scope, key: str) -> tuple[str, datetime] | None:
+    async def lease(self, scope: Scope, key: str, *, reader: Reader) -> tuple[str, datetime] | None:
         """Return who holds a lease and when it expires, or None if no one holds it now."""
+        del reader  # a lease is named by its key, which no one lists
         current = self._data(scope).leases.get(key)
         return current if current is not None and current[1] > self._clock() else None
 
-    async def cursor(self, scope: Scope, name: str) -> int:
+    async def cursor(self, scope: Scope, name: str, *, reader: Reader) -> int:
         """Return how far a named consumer of the log has got: the ``seq`` saved, or 0."""
+        del reader  # a cursor is named, which no one lists
         return self._data(scope).cursors.get(name, 0)
 
-    async def save_cursor(self, scope: Scope, name: str, seq: int) -> None:
+    async def save_cursor(self, scope: Scope, name: str, seq: int, *, reader: Reader) -> None:
         """Save how far a named consumer of the log has got; a cursor only moves forward."""
+        del reader  # a cursor is named, which no one lists
         cursors = self._data(scope).cursors
         cursors[name] = max(cursors.get(name, 0), seq)
 
@@ -373,6 +602,7 @@ class InMemoryStorage:
         thread_id: ThreadId,
         search: Search,
         *,
+        reader: Reader,
         limit: int,
         after: tuple[float, int] | None = None,
     ) -> list[Match]:
@@ -381,10 +611,11 @@ class InMemoryStorage:
         A text scores by the share of its words that match, so a short one that is all about the
         word beats a long one that has it once.
         """
+        data, seen = self._seen(scope, reader)
         found = [
             Match(heard, _score(heard.text, search))
-            for heard in self._data(scope).said.get(thread_id, [])
-            if _matches(heard.text, search)
+            for heard, private in data.said.get(thread_id, [])
+            if seen.reads(private) and _matches(heard.text, search)
         ]
         found.sort(key=lambda match: (-match.score, -match.heard.envelope.seq))
         if after is not None:
@@ -397,17 +628,20 @@ class InMemoryStorage:
         scope: Scope,
         thread_id: ThreadId,
         *,
+        reader: Reader,
         after_seq: int = 0,
         before_seq: int | None = None,
         limit: int,
         last: bool = False,
     ) -> list[Heard]:
         """Return what was said in a thread in the window ``after_seq < seq < before_seq``."""
+        data, seen = self._seen(scope, reader)
         window = [
             heard
-            for heard in self._data(scope).said.get(thread_id, [])
+            for heard, private in data.said.get(thread_id, [])
             if after_seq < heard.envelope.seq
             and (before_seq is None or heard.envelope.seq < before_seq)
+            and seen.reads(private)
         ]
         return window[max(len(window) - limit, 0) :] if last else window[:limit]
 

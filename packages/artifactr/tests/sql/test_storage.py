@@ -17,7 +17,7 @@ from artifactr.core import (
     commit,
 )
 from artifactr.sql import SqlStorage, migrate
-from artifactr.workspace import Scope, Workspace, Workspaces
+from artifactr.workspace import Reader, Scope, Workspace, Workspaces
 from tests.artifact_types import Checklist, Item, Note
 
 ALICE = UserActor(id="alice")
@@ -46,14 +46,14 @@ async def test_a_transaction_waits_for_the_one_before_it(
     began, release = asyncio.Event(), asyncio.Event()
 
     async def save_when_released() -> None:
-        async with first.transaction(SCOPE) as tx:
+        async with first.transaction(SCOPE, reader=Reader()) as tx:
             began.set()
             await release.wait()
             create = CreateThread(thread_id="t1")
             await tx.save(commit(create, State(threads={"t1": None}), actor=ALICE), actor=ALICE)
 
     async def load() -> Thread | None:
-        async with second.transaction(SCOPE) as tx:
+        async with second.transaction(SCOPE, reader=Reader()) as tx:
             return (await tx.load(Needs(threads=frozenset({"t1"})))).threads["t1"]
 
     saver = asyncio.create_task(save_when_released())
@@ -115,7 +115,7 @@ async def test_one_of_many_concurrent_holders_gets_a_lease(engine: AsyncEngine) 
     storages = [SqlStorage(engine) for _ in range(8)]
     taken = await asyncio.gather(
         *(
-            storage.acquire_lease(SCOPE, "k", f"holder {i}", timedelta(minutes=1))
+            storage.acquire_lease(SCOPE, "k", f"holder {i}", timedelta(minutes=1), reader=Reader())
             for i, storage in enumerate(storages)
         )
     )
@@ -126,9 +126,9 @@ async def test_one_of_many_concurrent_holders_gets_a_lease(engine: AsyncEngine) 
 async def test_leases_belong_to_their_workspace(engine: AsyncEngine) -> None:
     storage = SqlStorage(engine)
     ttl = timedelta(minutes=1)
-    assert await storage.acquire_lease(SCOPE, "k", "a", ttl)
-    assert await storage.acquire_lease(Scope("tenant_b", "ws_1"), "k", "b", ttl)
-    assert await storage.acquire_lease(Scope("tenant_a", "ws_2"), "k", "b", ttl)
+    assert await storage.acquire_lease(SCOPE, "k", "a", ttl, reader=Reader())
+    assert await storage.acquire_lease(Scope("tenant_b", "ws_1"), "k", "b", ttl, reader=Reader())
+    assert await storage.acquire_lease(Scope("tenant_a", "ws_2"), "k", "b", ttl, reader=Reader())
 
 
 @pytest.mark.usefixtures("schema")
@@ -137,11 +137,11 @@ async def test_lease_expiry_compares_instants_whatever_the_clocks_zone(
 ) -> None:
     now = datetime(2026, 9, 28, 12, tzinfo=UTC)
     storage = SqlStorage(engine, clock=lambda: now)
-    assert await storage.acquire_lease(SCOPE, "k", "a", timedelta(seconds=30))
+    assert await storage.acquire_lease(SCOPE, "k", "a", timedelta(seconds=30), reader=Reader())
     now = (now + timedelta(seconds=29)).astimezone(timezone(timedelta(hours=-7)))
-    assert not await storage.acquire_lease(SCOPE, "k", "b", timedelta(seconds=30))
+    assert not await storage.acquire_lease(SCOPE, "k", "b", timedelta(seconds=30), reader=Reader())
     now = (now + timedelta(seconds=2)).astimezone(timezone(timedelta(hours=5)))
-    assert await storage.acquire_lease(SCOPE, "k", "b", timedelta(seconds=30))
+    assert await storage.acquire_lease(SCOPE, "k", "b", timedelta(seconds=30), reader=Reader())
 
 
 @pytest.mark.usefixtures("schema")

@@ -19,7 +19,7 @@ from sqlalchemy.pool import QueuePool
 
 from artifactr.core import Envelope, UserActor
 from artifactr.sql import SqlStorage
-from artifactr.workspace import Scope, Workspaces
+from artifactr.workspace import Reader, Scope, Workspaces
 from tests.databases import Database
 
 ALICE = UserActor(id="alice")
@@ -86,13 +86,15 @@ async def test_a_cancelled_call_leaves_the_workspace_usable(
     await workspace.create_thread()  # so a subscription has a page to read
 
     async def first_page() -> Envelope:
-        async with contextlib.aclosing(storage.subscribe(SCOPE)) as envelopes:
+        async with contextlib.aclosing(storage.subscribe(SCOPE, reader=Reader())) as envelopes:
             return await anext(envelopes)
 
     operations: dict[str, Operation] = {
         "commit": workspace.create_thread,
-        "read": lambda: storage.read(SCOPE),
-        "acquire_lease": lambda: storage.acquire_lease(SCOPE, "thread:t1", "here", MINUTE),
+        "read": lambda: storage.read(SCOPE, reader=Reader()),
+        "acquire_lease": lambda: storage.acquire_lease(
+            SCOPE, "thread:t1", "here", MINUTE, reader=Reader()
+        ),
         "subscribe": first_page,
     }
     rng = random.Random(f"{operation} {cancel}")
@@ -104,5 +106,5 @@ async def test_a_cancelled_call_leaves_the_workspace_usable(
         # doubled the loop's database calls, which a loaded machine runs past the timeout.
         await elsewhere.create_thread()
     await workspace.create_thread()
-    log = await storage.read(SCOPE)
+    log = await storage.read(SCOPE, reader=Reader())
     assert [envelope.seq for envelope in log] == list(range(1, len(log) + 1))

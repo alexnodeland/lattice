@@ -6,6 +6,7 @@ from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from artifactr.sql.storage import SqlStorage, _postgres, _query, _sqlite, _sqlite_functions
+from artifactr.workspace.reader import Seen
 
 
 @pytest.mark.parametrize(
@@ -27,7 +28,7 @@ def test_a_query_is_its_words_quoted_with_the_last_as_a_beginning(
 def test_the_postgresql_page_is_ranked_in_the_thread_and_keyed_after_the_last_hit(
     *, after: bool
 ) -> None:
-    sql = str(_postgres(after).compile(dialect=postgresql.dialect()))
+    sql = str(_postgres(after, Seen()).compile(dialect=postgresql.dialect()))
     assert "ts_rank(words, to_tsquery('simple', %(query)s), 2)::float8" in sql
     assert "thread_id = %(thread)s" in sql
     assert "ORDER BY score DESC, seq DESC" in sql
@@ -38,8 +39,8 @@ def test_the_postgresql_page_is_ranked_in_the_thread_and_keyed_after_the_last_hi
 def test_the_sqlite_page_is_ranked_in_the_thread_and_keyed_after_the_last_hit(
     *, after: bool
 ) -> None:
-    sql = str(_sqlite(after).compile(dialect=sqlite.dialect()))
-    assert "artifactr_score(text, ?)" in sql
+    sql = str(_sqlite(after, Seen()).compile(dialect=sqlite.dialect()))
+    assert "artifactr_score(f.text, ?)" in sql
     assert "bm25" not in sql, "it depends on every row in the database"
     assert "ORDER BY score DESC, seq DESC" in sql
     assert ("score = ? AND seq < ?" in sql) is after

@@ -24,7 +24,7 @@ from artifactr.core import (
     UserActor,
 )
 from artifactr.scores import FeedbackMirror, sync_score_configs
-from artifactr.workspace import InMemoryStorage, Scope, Workspace, Workspaces
+from artifactr.workspace import InMemoryStorage, Reader, Scope, Workspace, Workspaces
 from evalr.core import Score
 from evalr.memory import InMemoryScoreSink
 from tests.agent.conftest import asking
@@ -145,7 +145,7 @@ async def test_feedback_on_a_version_thinning_forgot_has_nowhere_to_go(
         await ws.commit(note.edit_text(note.data.text, text))
     target = ArtifactTarget(artifact_id="n1", version=2)
     await ws.commit(GiveFeedback(feedback_type="accuracy", target=target, value={"correct": 1}))
-    assert await storage.drop_revisions(Scope("t1", "w1"), "n1", [2]) == 1
+    assert await storage.drop_revisions(Scope("t1", "w1"), "n1", [2], reader=Reader()) == 1
     assert await mirrored(ws, InMemoryScoreSink()) == []
 
 

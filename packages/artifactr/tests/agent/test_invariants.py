@@ -45,6 +45,7 @@ from artifactr.core import (
 from artifactr.sql import SqlStorage, create_schema
 from artifactr.workspace import (
     InMemoryStorage,
+    Reader,
     Scope,
     Storage,
     ThreadBusy,
@@ -96,7 +97,9 @@ def hold(
     async def held(*args: Any, **kwargs: Any) -> Any:
         if not armed[0] or (status is not None and kwargs.get("status") != status):
             return await original(*args, **kwargs)
-        if running and not await storage.runs(args[0], thread_id=args[1], status="running"):
+        if running and not await storage.runs(
+            args[0], thread_id=args[1], status="running", reader=Reader()
+        ):
             return await original(*args, **kwargs)
         armed[0] = every
         if after:
@@ -161,7 +164,7 @@ async def _entered(gate: Gate) -> None:
 
 async def _taken(storage: Storage, thread: Thread) -> int:
     """How far the thread's messages are consumed: ADR-0055's cursor."""
-    return await storage.cursor(SCOPE, f"artifactr.runner/{thread.id}/taken")
+    return await storage.cursor(SCOPE, f"artifactr.runner/{thread.id}/taken", reader=Reader())
 
 
 def _paused_agent(script: Script, **options: Any) -> Any:
@@ -900,7 +903,9 @@ async def test_i3_a_sweep_that_fails_on_one_thread_takes_the_others(
     failed, taken = await ws.create_thread("Launch"), await ws.create_thread("Budget")
     for asked in (failed, taken):  # each asked for, by a process that died before it claimed
         message = await ws.commit(PostMessage(thread_id=asked.id, content=asked.title))
-        await storage.save_cursor(SCOPE, f"artifactr.runner/{asked.id}/asked", message.seq or 0)
+        await storage.save_cursor(
+            SCOPE, f"artifactr.runner/{asked.id}/asked", message.seq or 0, reader=Reader()
+        )
     failing = hold(storage, "cursor", raises=RuntimeError("storage is down"))  # the first's
     failing.release.set()
     with caplog.at_level(logging.ERROR, logger="artifactr.agent"):

@@ -20,6 +20,7 @@ from artifactr.workspace import (
     ArtifactBusy,
     ArtifactLease,
     InMemoryStorage,
+    Reader,
     Scope,
     Storage,
     Workspace,
@@ -132,20 +133,24 @@ class Meanwhile(InMemoryStorage):
         self.then = then
 
     @override
-    async def acquire_lease(self, scope: Scope, key: str, holder: str, ttl: timedelta) -> bool:
-        acquired = await super().acquire_lease(scope, key, holder, ttl)
+    async def acquire_lease(
+        self, scope: Scope, key: str, holder: str, ttl: timedelta, *, reader: Reader
+    ) -> bool:
+        acquired = await super().acquire_lease(scope, key, holder, ttl, reader=reader)
         if self.then == "ends":
             self.clock.now += 2 * HOUR
         else:
             self.clock.now += ttl
-            assert await super().acquire_lease(scope, key, "someone else", HOUR)
+            assert await super().acquire_lease(scope, key, "someone else", HOUR, reader=reader)
         return acquired
 
 
 async def test_a_lease_that_ends_before_it_is_read_refuses_with_none(clock: Clock) -> None:
     storage = Meanwhile(clock, "ends")
     ws = await _workspace(storage)
-    assert await storage.acquire_lease(Scope("acme", "w1"), "artifact:a1", "a", HOUR)
+    assert await storage.acquire_lease(
+        Scope("acme", "w1"), "artifact:a1", "a", HOUR, reader=Reader()
+    )
     with pytest.raises(ArtifactBusy) as refused:
         await ws.lease_artifact("a1", holder="b", ttl=HOUR)
     assert refused.value.lease is None, "the agent may try again at once"

@@ -51,6 +51,7 @@ from artifactr.core import (
 from artifactr.workspace import (
     Access,
     InMemoryStorage,
+    Reader,
     Scope,
     Storage,
     ThreadBusy,
@@ -488,8 +489,8 @@ async def test_a_claim_cancelled_as_storage_grants_it_is_released(
     thread = await ws.create_thread()
     acquire = storage.acquire_lease
 
-    async def granted_then_cancelled(*args: Any) -> bool:
-        await acquire(*args)
+    async def granted_then_cancelled(*args: Any, **named: Any) -> bool:
+        await acquire(*args, **named)
         raise asyncio.CancelledError  # as SQL storage raises once its call has run to its end
 
     monkeypatch.setattr(storage, "acquire_lease", granted_then_cancelled)
@@ -510,8 +511,10 @@ async def test_a_claim_is_renewed_while_held(
     renewed = asyncio.Event()
     acquire = storage.acquire_lease
 
-    async def watched(scope: Scope, key: str, holder: str, ttl: timedelta) -> bool:
-        kept = await acquire(scope, key, holder, ttl)
+    async def watched(
+        scope: Scope, key: str, holder: str, ttl: timedelta, *, reader: Reader
+    ) -> bool:
+        kept = await acquire(scope, key, holder, ttl, reader=reader)
         acquired.append(holder)
         if acquired.count("run_1") == 2:  # the claim, then its first renewal
             renewed.set()

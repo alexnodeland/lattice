@@ -43,8 +43,8 @@ from artifactr.core import (
 )
 from artifactr.sql import SqlStorage, create_schema, migrate
 from artifactr.sql.schema import _alembic_config
-from artifactr.sql.tables import VERSION_TABLE, EventRow, MessageRow, metadata
-from artifactr.workspace import Scope, Workspaces
+from artifactr.sql.tables import PRIVATE_TABLES, VERSION_TABLE, EventRow, MessageRow, metadata
+from artifactr.workspace import Reader, Scope, Workspaces
 from tests.databases import empty_database, row_level_security
 
 
@@ -154,7 +154,9 @@ async def test_upgrading_fills_the_new_columns_from_the_stored_envelopes(
             (3, "app_event", None),
             (4, "thread_pinned", "t2"),
         ]
-    followers_of_t1 = await SqlStorage(engine).read(Scope("tenant_a", "ws_1"), threads={"t1"})
+    followers_of_t1 = await SqlStorage(engine).read(
+        Scope("tenant_a", "ws_1"), threads={"t1"}, reader=Reader()
+    )
     assert [envelope.seq for envelope in followers_of_t1] == [1, 2, 3]
     async with engine.begin() as connection:
         await connection.run_sync(lambda c: command.downgrade(_alembic_config(c), "0001"))
@@ -207,7 +209,9 @@ async def test_upgrading_keeps_the_ids_of_the_messages_already_posted(
             ("ws_1", "m2"),
             ("ws_2", "m1"),
         ], "each id once in its workspace"
-    async with SqlStorage(engine).transaction(Scope("tenant_a", "ws_1")) as transaction:
+    async with SqlStorage(engine).transaction(
+        Scope("tenant_a", "ws_1"), reader=Reader()
+    ) as transaction:
         loaded = await transaction.load(Needs(messages=frozenset({"m1", "m3"})))
     assert loaded.messages == {"m1": True, "m3": False}
     async with engine.begin() as connection:
@@ -219,19 +223,22 @@ async def test_upgrading_keeps_the_ids_of_the_messages_already_posted(
 async def test_upgrading_records_where_each_workspace_stood(engine: AsyncEngine) -> None:
     upgraded = "artifactr.runner/upgraded"
     storage = SqlStorage(engine)
-    async with engine.begin() as connection:
-        await connection.run_sync(lambda c: command.upgrade(_alembic_config(c), "0004"))
+    await migrate(engine)
     existing = await Workspaces(storage).open("tenant_a", "ws_1", actor=UserActor(id="alice"))
     for title in ("one", "two"):
         await existing.create_thread(title)
+    async with engine.begin() as connection:  # back to before the workspace was upgraded
+        await connection.run_sync(lambda c: command.downgrade(_alembic_config(c), "0004"))
     await migrate(engine)
-    assert await storage.cursor(Scope("tenant_a", "ws_1"), upgraded) == 2
+    assert await storage.cursor(Scope("tenant_a", "ws_1"), upgraded, reader=Reader()) == 2
     later = await Workspaces(storage).open("tenant_a", "ws_2", actor=UserActor(id="alice"))
     await later.create_thread("three")
-    assert await storage.cursor(Scope("tenant_a", "ws_2"), upgraded) == 0, "it is new"
+    assert await storage.cursor(Scope("tenant_a", "ws_2"), upgraded, reader=Reader()) == 0, (
+        "it is new"
+    )
     async with engine.begin() as connection:
         await connection.run_sync(lambda c: command.downgrade(_alembic_config(c), "0004"))
-    assert await storage.cursor(Scope("tenant_a", "ws_1"), upgraded) == 0
+    assert await storage.cursor(Scope("tenant_a", "ws_1"), upgraded, reader=Reader()) == 0
 
 
 ROW_SECURITY = text(
@@ -263,7 +270,9 @@ async def _policies(engine: AsyncEngine) -> list[tuple[Any, ...]]:
 @pytest.mark.postgres
 async def test_migrations_keep_tenants_apart_on_postgresql(postgres: AsyncEngine) -> None:
     await migrate(postgres)
-    assert len(await _policies(postgres)) == len(metadata.tables)
+    # A tenant's policy on every table, a private one on each that can hold a private row, and the
+    # revisions' keeper's alone to delete.
+    assert len(await _policies(postgres)) == len(metadata.tables) + len(PRIVATE_TABLES) + 1
     async with postgres.begin() as connection:
         await connection.run_sync(lambda c: command.downgrade(_alembic_config(c), "0005"))
     assert await _policies(postgres) == []
@@ -363,7 +372,7 @@ async def test_upgrading_finds_who_started_each_chat(engine: AsyncEngine) -> Non
     await _before_0007(engine)
     await migrate(engine)
     storage = SqlStorage(engine)
-    acmes = await storage.thread(Scope("acme", "ws_1"), "t1")
+    acmes = await storage.thread(Scope("acme", "ws_1"), "t1", reader=Reader())
     assert acmes == Thread(
         id="t1",
         title="acme's",
@@ -371,10 +380,10 @@ async def test_upgrading_finds_who_started_each_chat(engine: AsyncEngine) -> Non
         focus=("plan",),
         started_by=UserActor(id="alice", name="Alice"),
     )
-    bolts = await storage.thread(Scope("bolt", "ws_1"), "t1")
+    bolts = await storage.thread(Scope("bolt", "ws_1"), "t1", reader=Reader())
     assert bolts is not None
     assert bolts.started_by == UserActor(id="zoe"), "each tenant's own, though the ids are alike"
-    lost = await storage.thread(Scope("acme", "ws_1"), "lost")
+    lost = await storage.thread(Scope("acme", "ws_1"), "lost", reader=Reader())
     assert lost is not None
     assert lost.started_by is None, "it follows its workspace"
 
@@ -389,15 +398,18 @@ async def test_upgrading_finds_the_same_as_a_thread_keeps_when_it_is_created(
         "client": ExternalAgentActor(client_id="ide", on_behalf_of=person),
         "system": SystemActor(name="reflexr"),
     }
-    async with engine.begin() as connection:
-        await connection.run_sync(_to("0006"))
+    await migrate(engine)
     workspaces, scope = Workspaces(SqlStorage(engine)), Scope("tenant_a", "ws_1")
     for thread_id, actor in actors.items():
         ws = await workspaces.open(scope.tenant_id, scope.workspace_id, actor=actor)
         await ws.commit(CreateThread(thread_id=thread_id))
-    kept = {thread.id: thread.started_by for thread in await SqlStorage(engine).threads(scope)}
+    kept = {
+        thread.id: thread.started_by
+        for thread in await SqlStorage(engine).threads(scope, reader=Reader())
+    }
     assert kept == {"person": person, "agent": None, "client": None, "system": None}
     async with engine.begin() as connection:
+        await connection.run_sync(lambda c: command.downgrade(_alembic_config(c), "0006"))
         written = await connection.execute(select(THREADS.c.id, THREADS.c.body))
         for thread_id, body in written.all():
             older = {k: v for k, v in body.items() if k not in {"started_by", "settings"}}
@@ -405,7 +417,10 @@ async def test_upgrading_finds_the_same_as_a_thread_keeps_when_it_is_created(
                 update(THREADS).where(THREADS.c.id == thread_id).values(body=older)
             )
     await migrate(engine)
-    found = {thread.id: thread.started_by for thread in await SqlStorage(engine).threads(scope)}
+    found = {
+        thread.id: thread.started_by
+        for thread in await SqlStorage(engine).threads(scope, reader=Reader())
+    }
     assert found == kept
 
 
@@ -457,7 +472,7 @@ async def test_upgrading_past_the_policies_sees_every_tenants_chats(owned: Async
     await _before_0007(owned)
     await migrate(owned)
     for tenant, starter in (("acme", "alice"), ("bolt", "zoe")):
-        found = await SqlStorage(owned).thread(Scope(tenant, "ws_1"), "t1")
+        found = await SqlStorage(owned).thread(Scope(tenant, "ws_1"), "t1", reader=Reader())
         assert found is not None
         assert found.started_by is not None
         assert found.started_by.id == starter

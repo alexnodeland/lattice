@@ -4,6 +4,10 @@ artifactr ships two implementations: :class:`~artifactr.workspace.InMemoryStorag
 and examples, and ``artifactr.sql.SqlStorage`` for production. Applications with other needs
 implement :class:`Storage` themselves; the workspace behaviour suite in the test tree shows
 what an implementation must do.
+
+Every method that reads or writes takes the :class:`~artifactr.workspace.Reader` of the handle
+that asks, which can't be left out: a row that is private to someone (ADR-0123) is read only by a
+reader that may read it, and a storage that forgot the argument would read every row.
 """
 
 import dataclasses
@@ -39,6 +43,8 @@ from artifactr.core import (
     scope_of,
 )
 from artifactr.core.actors import Actor
+from artifactr.workspace.marks import NOTHING_PRIVATE, Privately
+from artifactr.workspace.reader import Reader
 
 
 @dataclass(frozen=True)
@@ -95,14 +101,27 @@ class Transaction(Protocol):
         ...
 
     async def save(
-        self, result: CommitResult, *, actor: Actor, traceparent: str | None = None
+        self,
+        result: CommitResult,
+        *,
+        actor: Actor,
+        traceparent: str | None = None,
+        privately: Privately = NOTHING_PRIVATE,
     ) -> list[Envelope]:
         """Persist a result's entities, revisions and used message ids, and log its events.
+
+        The rows it writes are marked as :mod:`artifactr.workspace.marks` says. It writes no row
+        that is private to someone else than the transaction's reader, whatever core decided: an
+        entity whose id is such a row's is refused with :class:`~artifactr.core.AlreadyExists`, as
+        any used id is, and what names such a thread, artifact or proposal with
+        :class:`~artifactr.core.NotFound`. A keeper's transaction is refused nothing.
 
         Args:
             result: What core decided.
             actor: Who the envelopes are attributed to.
             traceparent: The W3C trace context the envelopes record.
+            privately: Whom each entity it creates is private to. Nothing makes one private yet
+                but a caller of this method.
 
         Returns:
             The appended envelopes, with their ``seq`` numbers assigned.
@@ -145,12 +164,19 @@ class Storage(Protocol):
     cancels the storage's own tasks too, so stop runs with ``Runner.aclose`` first.
     """
 
-    def transaction(self, scope: Scope) -> AbstractAsyncContextManager[Transaction]:
+    def transaction(
+        self, scope: Scope, *, reader: Reader
+    ) -> AbstractAsyncContextManager[Transaction]:
         """Begin a transaction that commits when the block exits normally."""
         ...
 
     async def workspaces(
-        self, tenant_id: TenantId, *, after: WorkspaceId | None = None, limit: int = 100
+        self,
+        tenant_id: TenantId,
+        *,
+        reader: Reader,
+        after: WorkspaceId | None = None,
+        limit: int = 100,
     ) -> list[WorkspaceId]:
         """Return a page of a tenant's workspaces, in the order of their ids.
 
@@ -160,27 +186,42 @@ class Storage(Protocol):
 
         Args:
             tenant_id: The tenant whose workspaces to list.
+            reader: Ignored: that a workspace is active may show, as it does in the log's numbers.
             after: Only workspaces whose ids come after this one: the last of the previous page.
             limit: At most this many.
         """
         ...
 
-    async def artifact(self, scope: Scope, artifact_id: ArtifactId) -> Versioned[Artifact] | None:
+    async def artifact(
+        self, scope: Scope, artifact_id: ArtifactId, *, reader: Reader
+    ) -> Versioned[Artifact] | None:
         """Return an artifact's current version, or None."""
         ...
 
     async def artifacts(
-        self, scope: Scope, *, kind: str | None = None, include_archived: bool = False
+        self,
+        scope: Scope,
+        *,
+        reader: Reader,
+        kind: str | None = None,
+        include_archived: bool = False,
     ) -> list[Versioned[Artifact]]:
         """Return current artifacts, optionally of one kind, oldest first."""
         ...
 
-    async def revisions(self, scope: Scope, artifact_id: ArtifactId) -> list[Revision]:
+    async def revisions(
+        self, scope: Scope, artifact_id: ArtifactId, *, reader: Reader
+    ) -> list[Revision]:
         """Return an artifact's revisions, oldest first."""
         ...
 
     async def drop_revisions(
-        self, scope: Scope, artifact_id: ArtifactId, versions: Collection[int]
+        self,
+        scope: Scope,
+        artifact_id: ArtifactId,
+        versions: Collection[int],
+        *,
+        reader: Reader,
     ) -> int:
         """Forget some of an artifact's earlier revisions, as retention thins them; how many.
 
@@ -190,15 +231,17 @@ class Storage(Protocol):
         """
         ...
 
-    async def thread(self, scope: Scope, thread_id: ThreadId) -> Thread | None:
+    async def thread(self, scope: Scope, thread_id: ThreadId, *, reader: Reader) -> Thread | None:
         """Return a thread, or None."""
         ...
 
-    async def threads(self, scope: Scope) -> list[Thread]:
+    async def threads(self, scope: Scope, *, reader: Reader) -> list[Thread]:
         """Return every thread, oldest first."""
         ...
 
-    async def proposal(self, scope: Scope, proposal_id: ProposalId) -> Proposal | None:
+    async def proposal(
+        self, scope: Scope, proposal_id: ProposalId, *, reader: Reader
+    ) -> Proposal | None:
         """Return a proposal, or None."""
         ...
 
@@ -206,12 +249,13 @@ class Storage(Protocol):
         self,
         scope: Scope,
         *,
+        reader: Reader,
         status: Literal["pending", "accepted", "rejected"] | None = None,
     ) -> list[Proposal]:
         """Return proposals, optionally with one status, oldest first."""
         ...
 
-    async def run(self, scope: Scope, run_id: RunId) -> Run | None:
+    async def run(self, scope: Scope, run_id: RunId, *, reader: Reader) -> Run | None:
         """Return a run, or None."""
         ...
 
@@ -219,13 +263,14 @@ class Storage(Protocol):
         self,
         scope: Scope,
         *,
+        reader: Reader,
         thread_id: ThreadId | None = None,
         status: RunStatus | None = None,
     ) -> list[Run]:
         """Return runs, optionally of one thread and with one status, oldest first."""
         ...
 
-    async def head_seq(self, scope: Scope) -> int:
+    async def head_seq(self, scope: Scope, *, reader: Reader) -> int:
         """Return the log's latest ``seq``, or 0 if it is empty."""
         ...
 
@@ -233,6 +278,7 @@ class Storage(Protocol):
         self,
         scope: Scope,
         *,
+        reader: Reader,
         after_seq: int = 0,
         before_seq: int | None = None,
         threads: Collection[ThreadId] | None = None,
@@ -243,6 +289,8 @@ class Storage(Protocol):
 
         Args:
             scope: The workspace whose log to read.
+            reader: Whose private rows are read; the others are left out, and don't count towards
+                ``limit`` or ``last``.
             after_seq: Only envelopes after this ``seq``.
             before_seq: Only envelopes before this ``seq``; ``None`` reads to the head.
             threads: Only the envelopes a subscriber following these threads receives, by
@@ -256,7 +304,9 @@ class Storage(Protocol):
         """
         ...
 
-    def subscribe(self, scope: Scope, *, after_seq: int = 0) -> AsyncGenerator[Envelope]:
+    def subscribe(
+        self, scope: Scope, *, reader: Reader, after_seq: int = 0
+    ) -> AsyncGenerator[Envelope]:
         """Yield envelopes with ``seq`` greater than ``after_seq``.
 
         First the stored ones, then each new one as it is committed. The iterator runs until
@@ -264,7 +314,9 @@ class Storage(Protocol):
         """
         ...
 
-    async def history(self, scope: Scope, thread_id: ThreadId) -> Sequence[HistoryChunk]:
+    async def history(
+        self, scope: Scope, thread_id: ThreadId, *, reader: Reader
+    ) -> Sequence[HistoryChunk]:
         """Return a thread's history chunks, in the order they were appended."""
         ...
 
@@ -274,6 +326,7 @@ class Storage(Protocol):
         thread_id: ThreadId,
         search: Search,
         *,
+        reader: Reader,
         limit: int,
         after: tuple[float, int] | None = None,
     ) -> list[Match]:
@@ -287,6 +340,7 @@ class Storage(Protocol):
 
         Args:
             scope: The workspace.
+            reader: Whose private rows are read; the others are neither found nor ranked.
             thread_id: The thread. Only what was said in it is searched.
             search: What to find.
             limit: At most this many.
@@ -300,6 +354,7 @@ class Storage(Protocol):
         scope: Scope,
         thread_id: ThreadId,
         *,
+        reader: Reader,
         after_seq: int = 0,
         before_seq: int | None = None,
         limit: int,
@@ -311,11 +366,15 @@ class Storage(Protocol):
         """
         ...
 
-    async def acquire_lease(self, scope: Scope, key: str, holder: str, ttl: timedelta) -> bool:
+    async def acquire_lease(
+        self, scope: Scope, key: str, holder: str, ttl: timedelta, *, reader: Reader
+    ) -> bool:
         """Take or renew an exclusive lease. Return False if another holder has it."""
         ...
 
-    async def renew_lease(self, scope: Scope, key: str, holder: str, ttl: timedelta) -> bool:
+    async def renew_lease(
+        self, scope: Scope, key: str, holder: str, ttl: timedelta, *, reader: Reader
+    ) -> bool:
         """Renew a lease only if ``holder`` still has it, expired or not; never take one.
 
         Return False if the lease is another holder's, or no one's: a holder that took it after
@@ -326,11 +385,11 @@ class Storage(Protocol):
         """
         ...
 
-    async def release_lease(self, scope: Scope, key: str, holder: str) -> None:
+    async def release_lease(self, scope: Scope, key: str, holder: str, *, reader: Reader) -> None:
         """Release a lease if ``holder`` has it."""
         ...
 
-    async def lease(self, scope: Scope, key: str) -> tuple[str, datetime] | None:
+    async def lease(self, scope: Scope, key: str, *, reader: Reader) -> tuple[str, datetime] | None:
         """Return who holds a lease and when it expires, or None if no one holds it now.
 
         A lease whose expiry has passed, by the storage's clock, is held by no one, as
@@ -338,11 +397,11 @@ class Storage(Protocol):
         """
         ...
 
-    async def cursor(self, scope: Scope, name: str) -> int:
+    async def cursor(self, scope: Scope, name: str, *, reader: Reader) -> int:
         """Return how far a named consumer of the log has got: the ``seq`` saved, or 0."""
         ...
 
-    async def save_cursor(self, scope: Scope, name: str, seq: int) -> None:
+    async def save_cursor(self, scope: Scope, name: str, seq: int, *, reader: Reader) -> None:
         """Save how far a named consumer of the log has got, such as a feedback mirror.
 
         A cursor only moves forward: saving a ``seq`` below the saved one leaves it, so a

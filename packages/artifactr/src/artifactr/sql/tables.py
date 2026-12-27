@@ -30,6 +30,19 @@ metadata = Base.metadata
 """The schema the migrations build, and that :func:`artifactr.sql.create_schema` creates."""
 
 
+PRIVATE_TABLES: tuple[str, ...] = (
+    "artifactr_artifacts",
+    "artifactr_revisions",
+    "artifactr_proposals",
+    "artifactr_threads",
+    "artifactr_runs",
+    "artifactr_events",
+    "artifactr_history",
+    "artifactr_said",
+)
+"""The tables whose rows can be private to a person, in a ``private_to`` column (ADR-0123)."""
+
+
 class ScopedRow(Base):
     """A row that belongs to one tenant's workspace."""
 
@@ -39,6 +52,17 @@ class ScopedRow(Base):
     # workspace's rows are one range of its index.
     tenant_id: Mapped[str] = mapped_column(primary_key=True, sort_order=-3)
     workspace_id: Mapped[str] = mapped_column(primary_key=True, sort_order=-2)
+
+
+class PrivateRow(ScopedRow):
+    """A row that can be private to a person (ADR-0123)."""
+
+    __abstract__ = True
+
+    private_to: Mapped[str | None] = mapped_column(default=None)
+    """The person whose private row this is, or null where everyone in the workspace may read it.
+    What a row says of a thread or an artifact is as private as that is: a run's is its thread's,
+    a revision's its artifact's, an event's its subject's."""
 
 
 class WorkspaceRow(ScopedRow):
@@ -53,7 +77,7 @@ class WorkspaceRow(ScopedRow):
     """The position given to the most recently created row, or 0."""
 
 
-class EntityRow(ScopedRow):
+class EntityRow(PrivateRow):
     """An entity that is replaced as it changes, and listed in the order it was created."""
 
     __abstract__ = True
@@ -81,8 +105,12 @@ class ArtifactRow(EntityRow):
     updated_by: Mapped[Any] = mapped_column(JSON)
     """The actor as JSON, validated into an ``Actor`` by ``load_versioned``."""
 
+    origin_private_to: Mapped[str | None] = mapped_column(default=None)
+    """The person whose private chat last changed it, where it is not private itself: ``updated_by``
+    and what came with the change are left out for everyone else."""
 
-class RevisionRow(ScopedRow):
+
+class RevisionRow(PrivateRow):
     """One immutable version of an artifact."""
 
     __tablename__ = "artifactr_revisions"
@@ -90,6 +118,8 @@ class RevisionRow(ScopedRow):
     artifact_id: Mapped[str] = mapped_column(primary_key=True)
     version: Mapped[int] = mapped_column(primary_key=True)
     body: Mapped[dict[str, Any]] = mapped_column(JSON)
+    origin_private_to: Mapped[str | None] = mapped_column(default=None)
+    """The person whose private chat made the change, where the revision isn't private itself."""
 
 
 class ProposalRow(EntityRow):
@@ -99,6 +129,8 @@ class ProposalRow(EntityRow):
 
     status: Mapped[str]
     body: Mapped[dict[str, Any]] = mapped_column(JSON)
+    origin_private_to: Mapped[str | None] = mapped_column(default=None)
+    """The person whose private chat made the proposal, where it is not private itself."""
 
 
 class ThreadRow(EntityRow):
@@ -127,7 +159,7 @@ class MessageRow(ScopedRow):
     id: Mapped[str] = mapped_column(primary_key=True)
 
 
-class EventRow(ScopedRow):
+class EventRow(PrivateRow):
     """One envelope in a workspace's log, with the columns reads of some threads filter on."""
 
     __tablename__ = "artifactr_events"
@@ -141,8 +173,11 @@ class EventRow(ScopedRow):
 
     envelope: Mapped[dict[str, Any]] = mapped_column(JSON)
 
+    origin_private_to: Mapped[str | None] = mapped_column(default=None)
+    """The person whose private chat did it, where the event is not private itself."""
 
-class HistoryRow(ScopedRow):
+
+class HistoryRow(PrivateRow):
     """A chunk of a thread's serialized model messages."""
 
     __tablename__ = "artifactr_history"
@@ -177,7 +212,7 @@ class CursorRow(ScopedRow):
     """The ``seq`` of the last envelope the consumer is done with."""
 
 
-class SaidRow(ScopedRow):
+class SaidRow(PrivateRow):
     """What one envelope of a thread said, as text to search (ADR-0121).
 
     One row for each message, notice, tool result and answer to the agent's questions, written by

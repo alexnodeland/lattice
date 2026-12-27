@@ -22,7 +22,7 @@ from pydantic_ai import (
 
 from artifactr.agent import Runner, Session
 from artifactr.core import AnswerDeferred, Envelope, RunStatus, Thread, UserActor
-from artifactr.workspace import Scope, Workspace
+from artifactr.workspace import Reader, Scope, Workspace
 from tests.agent.conftest import (
     Gate,
     HeldStorage,
@@ -53,8 +53,8 @@ class Probe(HeldStorage):
         self.held_subscribe: Gate | None = None
 
     @override
-    async def save_cursor(self, scope: Scope, name: str, seq: int) -> None:
-        await super().save_cursor(scope, name, seq)
+    async def save_cursor(self, scope: Scope, name: str, seq: int, *, reader: Reader) -> None:
+        await super().save_cursor(scope, name, seq, reader=Reader())
         # SqlStorage's save is awaited to its end, and a cancellation that came meanwhile is
         # raised after it: this gate models that, the save done and then a cancellation point.
         if name.endswith("/taken") and (gate := self.held_taken) is not None:
@@ -63,26 +63,33 @@ class Probe(HeldStorage):
 
     @override
     async def runs(
-        self, scope: Scope, *, thread_id: Any = None, status: RunStatus | None = None
+        self,
+        scope: Scope,
+        *,
+        reader: Reader,
+        thread_id: Any = None,
+        status: RunStatus | None = None,
     ) -> Any:
         if status == "paused" and (gate := self.held_runs) is not None:
             self.held_runs = None
             await gate.wait()
-        return await super().runs(scope, thread_id=thread_id, status=status)
+        return await super().runs(scope, thread_id=thread_id, status=status, reader=reader)
 
     @override
-    async def head_seq(self, scope: Scope) -> int:
+    async def head_seq(self, scope: Scope, *, reader: Reader) -> int:
         if (gate := self.held_head) is not None:
             self.held_head = None
             await gate.wait()
-        return await super().head_seq(scope)
+        return await super().head_seq(scope, reader=reader)
 
     @override
-    async def subscribe(self, scope: Scope, *, after_seq: int = 0) -> AsyncGenerator[Envelope]:
+    async def subscribe(
+        self, scope: Scope, *, reader: Reader, after_seq: int = 0
+    ) -> AsyncGenerator[Envelope]:
         gate, self.held_subscribe = self.held_subscribe, None
         if gate is not None:
             await gate.wait()  # a watcher whose first read is slow, as SQL's can be
-        async for envelope in super().subscribe(scope, after_seq=after_seq):
+        async for envelope in super().subscribe(scope, after_seq=after_seq, reader=reader):
             yield envelope
 
 

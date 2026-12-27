@@ -1,0 +1,336 @@
+/**
+ * The ids of words sent and not known to be done, kept so that sending them again is the same
+ * command, which the server does once (portalr ADR-0080). They are kept only while the outcome is
+ * unknown: any answer lets them go, as the server remembers a refusal by its command's id. They
+ * are one chat's, and go as the message is seen in the chat.
+ */
+
+import { afterEach, expect, test, vi } from "vitest";
+import { type Answer, deliver, open, type Serve } from "./test/app";
+import { at, chat } from "./test/log";
+
+const serve: Serve = async (request, path) => {
+  if (path === "/grantr/v1/checks") {
+    const asked: unknown[] = await request.json();
+    return Response.json(asked.map(() => true));
+  }
+  return path.startsWith("/grantr/v1/tenants/acme/") ? Response.json([]) : undefined;
+};
+
+const LOG = [chat(1, "thr_1", "One"), chat(2, "thr_2", "Two")];
+const ONE = "/t/acme/w/notes/threads/thr_1";
+
+type Posted = { id: string | undefined; thread: unknown; message: unknown };
+
+/** The messages the page posts, as the server is asked, and what it answers to each, in turn. */
+function posting(...answers: (string | null)[]) {
+  const posts: Posted[] = [];
+  const answer = (command: { type: string }, id?: string) => {
+    if (command.type !== "post_message") {
+      return null;
+    }
+    const { thread_id, message_id } = command as { thread_id?: unknown; message_id?: unknown };
+    posts.push({ id, thread: thread_id, message: message_id });
+    return answers[posts.length - 1] ?? null;
+  };
+  return { posts, answer };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+test("a refusal gets a new command when the same words are sent again, as the server remembers a refusal by its id", async () => {
+  const { posts, answer } = posting("forbidden");
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  const box = screen.getByRole("textbox", { name: "Message" });
+  await box.fill("yes");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText("That wasn't done: the server refused it.")).toBeVisible();
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1]?.id).not.toBe(posts[0]?.id);
+  expect(posts[1]?.message).not.toBe(posts[0]?.message);
+  await expect.element(box).toHaveValue("");
+});
+
+test("ids kept for an unknown outcome are one chat's: the same words in another chat are a message of its own", async () => {
+  const { posts, answer } = posting("error");
+  const { screen, router } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await screen.getByRole("textbox", { name: "Message" }).fill("Hello?");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText(/don't know whether that was sent/)).toBeVisible();
+  await router.navigate({
+    to: "/t/$tenant/w/$workspace/threads/$thread",
+    params: { tenant: "acme", workspace: "notes", thread: "thr_2" },
+  });
+  await expect.poll(() => router.state.location.pathname).toBe("/t/acme/w/notes/threads/thr_2");
+  // What failed in the first chat is not shown in this one, or sent to it by its button.
+  expect(screen.getByRole("log", { name: "Messages" }).getByText("Hello?").elements()).toHaveLength(
+    0,
+  );
+  await screen.getByRole("textbox", { name: "Message" }).fill("Hello?");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1]?.thread).toBe("thr_2");
+  expect(posts[1]?.id).not.toBe(posts[0]?.id);
+  expect(posts[1]?.message).not.toBe(posts[0]?.message);
+});
+
+test("once the message is seen in the chat, its ids go with what said we didn't know, and the same words are a new message", async () => {
+  const { posts, answer } = posting("error");
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await screen.getByRole("textbox", { name: "Message" }).fill("yes");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText(/don't know whether that was sent/)).toBeVisible();
+  // It was posted after all, and the chat says so.
+  deliver(
+    at(3, {
+      type: "message_posted",
+      thread_id: "thr_1",
+      message_id: posts[0]?.message,
+      content: "yes",
+    }),
+  );
+  await expect
+    .poll(() => screen.getByText(/don't know whether that was sent/).elements().length)
+    .toBe(0);
+  await screen.getByRole("textbox", { name: "Message" }).fill("yes");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1]?.id).not.toBe(posts[0]?.id);
+  expect(posts[1]?.message).not.toBe(posts[0]?.message);
+});
+
+test("while the outcome is unknown, the same words sent again are the same message and command", async () => {
+  const { posts, answer } = posting("error");
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await screen.getByRole("textbox", { name: "Message" }).fill("yes");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText(/don't know whether that was sent/)).toBeVisible();
+  await screen.getByRole("textbox", { name: "Message" }).fill("yes");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1]).toEqual(posts[0]);
+});
+
+test("the start of a chat, refused after it was made, is asked again under a command of its own, and goes to that chat", async () => {
+  const sent: { type: string; id: string | undefined; thread: unknown }[] = [];
+  const { screen, router } = await open("/t/acme/w/notes", serve, (command, id) => {
+    const { thread_id } = command as { thread_id?: unknown };
+    sent.push({ type: command.type, id, thread: thread_id });
+    return command.type === "post_message" &&
+      sent.filter((s) => s.type === "post_message").length === 1
+      ? "forbidden"
+      : null;
+  });
+  const box = screen.getByRole("textbox", { name: "Message" });
+  await expect.element(box).toBeEnabled();
+  await box.fill("Plan the launch");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByRole("alert")).toBeVisible();
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => router.state.location.pathname).toMatch(/\/threads\/thr_/);
+  const posts = sent.filter((s) => s.type === "post_message");
+  expect(posts).toHaveLength(2);
+  expect(posts[1]?.id).not.toBe(posts[0]?.id);
+  expect(posts[1]?.thread).toBe(posts[0]?.thread);
+});
+
+test("words sent and done are done: the same words sent after are a new message", async () => {
+  const { posts, answer } = posting(null, null);
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  for (const _ of [1, 2]) {
+    await screen.getByRole("textbox", { name: "Message" }).fill("yes");
+    await screen.getByRole("button", { name: "Send" }).click();
+  }
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1]?.id).not.toBe(posts[0]?.id);
+  expect(posts[1]?.message).not.toBe(posts[0]?.message);
+});
+
+test("other words after an unknown outcome are another message, under ids of their own", async () => {
+  const { posts, answer } = posting("error");
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await screen.getByRole("textbox", { name: "Message" }).fill("yes");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText(/don't know whether that was sent/)).toBeVisible();
+  await screen.getByRole("textbox", { name: "Message" }).fill("no");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1]?.id).not.toBe(posts[0]?.id);
+  expect(posts[1]?.message).not.toBe(posts[0]?.message);
+});
+
+test("the start of a chat whose message's outcome is unknown sends it again under the same commands", async () => {
+  const sent: { type: string; id: string | undefined }[] = [];
+  const { screen } = await open("/t/acme/w/notes", serve, (command, id) => {
+    sent.push({ type: command.type, id });
+    return command.type === "post_message" &&
+      sent.filter((s) => s.type === "post_message").length === 1
+      ? "error"
+      : null;
+  });
+  const box = screen.getByRole("textbox", { name: "Message" });
+  await expect.element(box).toBeEnabled();
+  await box.fill("Plan the launch");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => sent.filter((s) => s.type === "post_message").length).toBe(1);
+  await expect.element(screen.getByRole("alert")).toBeVisible();
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => sent.filter((s) => s.type === "post_message").length).toBe(2);
+  const posts = sent.filter((s) => s.type === "post_message");
+  expect(posts[1]?.id).toBeDefined();
+  expect(posts[1]?.id).toBe(posts[0]?.id);
+});
+
+test("a command refused as too large is an answer: shortened, or the same words again, each goes under ids of its own", async () => {
+  const { posts, answer } = posting("too_large", null, null);
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  const box = screen.getByRole("textbox", { name: "Message" });
+  await box.fill("a very long message");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText(/it's too long/)).toBeVisible();
+  await box.fill("a short one");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  await box.fill("a very long message");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(3);
+  expect(new Set(posts.map((each) => each.id)).size).toBe(3);
+  expect(new Set(posts.map((each) => each.message)).size).toBe(3);
+  await expect.element(box).toHaveValue("");
+});
+
+test("the same words after a too large refusal are sent under a new command", async () => {
+  const { posts, answer } = posting("too_large", null);
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await screen.getByRole("textbox", { name: "Message" }).fill("a very long message");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText(/it's too long/)).toBeVisible();
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1]?.id).not.toBe(posts[0]?.id);
+});
+
+const DOUBT = /don't know whether that was sent/;
+
+test("an error after the message's event was seen: no alert is left, and the same words are a new message", async () => {
+  const { posts, answer } = posting("error-carried", null);
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  const log = screen.getByRole("log", { name: "Messages" });
+  await screen.getByRole("textbox", { name: "Message" }).fill("yes");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(log.getByText("yes")).toBeVisible();
+  // Whichever came first, the event or the error, the chat has the message, and says nothing of doubt.
+  await expect.poll(() => screen.getByText(DOUBT).elements().length).toBe(0);
+  expect(log.getByText("yes").elements()).toHaveLength(1);
+  await screen.getByRole("textbox", { name: "Message" }).fill("yes");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1]?.id).not.toBe(posts[0]?.id);
+  expect(posts[1]?.message).not.toBe(posts[0]?.message);
+});
+
+test("Send again whose result comes before its event: the alert goes, whichever way it is learned", async () => {
+  const { posts, answer } = posting("error", "result-first");
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  const log = screen.getByRole("log", { name: "Messages" });
+  await screen.getByRole("textbox", { name: "Message" }).fill("yes");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText(DOUBT)).toBeVisible();
+  await log.getByRole("button", { name: "Send again" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1]).toEqual(posts[0]);
+  await expect.poll(() => screen.getByText(DOUBT).elements().length).toBe(0);
+  await expect.element(log.getByText("yes")).toBeVisible();
+});
+
+test("Send again whose command the server refuses as made already is done, and the alert goes", async () => {
+  const { posts, answer: first } = posting("error");
+  // The server has it: an earlier try, from here or another tab, posted it.
+  const answer: Answer = (command, id) =>
+    posts.length === 0
+      ? first(command, id)
+      : first(command, id) === null && command.type === "post_message"
+        ? {
+            type: "invalid_state",
+            message: "already exists",
+            reason: "already_exists",
+            entity: "message",
+            id: posts[0]?.message,
+          }
+        : null;
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  const log = screen.getByRole("log", { name: "Messages" });
+  await screen.getByRole("textbox", { name: "Message" }).fill("yes");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText(DOUBT)).toBeVisible();
+  await log.getByRole("button", { name: "Send again" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  await expect.poll(() => screen.getByText(DOUBT).elements().length).toBe(0);
+});
+
+test("a late answer in one chat does not clear the ids of another's, and a send in one does not replace another's", async () => {
+  const { posts, answer } = posting("error", "error");
+  const { screen, router } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  await screen.getByRole("textbox", { name: "Message" }).fill("Hello?");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText(DOUBT)).toBeVisible();
+  await router.navigate({
+    to: "/t/$tenant/w/$workspace/threads/$thread",
+    params: { tenant: "acme", workspace: "notes", thread: "thr_2" },
+  });
+  await screen.getByRole("textbox", { name: "Message" }).fill("Hello?");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  // Back in the first, the same words are still the message whose outcome was unknown.
+  await router.navigate({
+    to: "/t/$tenant/w/$workspace/threads/$thread",
+    params: { tenant: "acme", workspace: "notes", thread: "thr_1" },
+  });
+  await screen.getByRole("textbox", { name: "Message" }).fill("Hello?");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(3);
+  expect(posts[2]?.id).toBe(posts[0]?.id);
+  expect(posts[2]?.message).toBe(posts[0]?.message);
+  expect(posts[1]?.thread).toBe("thr_2");
+});
+
+test("the start of a chat whose create was refused is asked again under a command of its own", async () => {
+  const sent: { type: string; id: string | undefined }[] = [];
+  const { screen, router } = await open("/t/acme/w/notes", serve, (command, id) => {
+    sent.push({ type: command.type, id });
+    return command.type === "create_thread" &&
+      sent.filter((s) => s.type === "create_thread").length === 1
+      ? "forbidden"
+      : null;
+  });
+  const box = screen.getByRole("textbox", { name: "Message" });
+  await expect.element(box).toBeEnabled();
+  await box.fill("Plan the launch");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByRole("alert")).toBeVisible();
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => router.state.location.pathname).toMatch(/\/threads\/thr_/);
+  const creates = sent.filter((s) => s.type === "create_thread");
+  expect(creates).toHaveLength(2);
+  expect(creates[1]?.id).toBeDefined();
+  expect(creates[1]?.id).not.toBe(creates[0]?.id);
+});
+
+test("Send again refused is an answer: sent again after that, it is the same message under a new command", async () => {
+  const { posts, answer } = posting("error", "forbidden", null);
+  const { screen } = await open(ONE, serve, answer, { artifactrLog: LOG });
+  const log = screen.getByRole("log", { name: "Messages" });
+  await screen.getByRole("textbox", { name: "Message" }).fill("yes");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText(DOUBT)).toBeVisible();
+  await log.getByRole("button", { name: "Send again" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  await expect.element(log.getByRole("button", { name: "Send again" })).toBeVisible();
+  await log.getByRole("button", { name: "Send again" }).click();
+  await expect.poll(() => posts.length).toBe(3);
+  expect(posts[2]?.message).toBe(posts[0]?.message);
+  expect(posts[2]?.id).not.toBe(posts[1]?.id);
+});

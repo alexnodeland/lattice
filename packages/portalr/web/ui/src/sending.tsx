@@ -13,6 +13,8 @@ import { isObject } from "./json";
  */
 export type Sent = Promise<{
   readonly outcome: "done" | "refused" | "closed";
+  /** The server's error that left a command unanswered: it may have been done. */
+  readonly unsure?: string;
   readonly result?: { readonly rejection?: unknown };
   /** The caller says why it wasn't done, in a place of its own: the part says nothing more. */
   readonly said?: boolean;
@@ -21,6 +23,9 @@ export type Sent = Promise<{
 const UNSENT = {
   refused: "That wasn't done: the server refused it.",
   closed: "That wasn't sent: the connection closed.",
+  // The server sent an error that named no command: this one may or may not have been done.
+  unsure:
+    "We don't know whether that was sent: the server reported an error. If it was, it will show up here; a message sent again from the same draft is not posted twice.",
   // An integration it needs is off here: said of the workspace, never of the reader's grants.
   not_enabled: "Not available in this workspace.",
   // The application defines no such feedback: said of the workspace, with the type left out.
@@ -32,7 +37,10 @@ const UNSENT = {
 } as const;
 
 /** Why a command wasn't done, in words, by how it ended and the server's rejection. */
-const unsentSaid = (outcome: "refused" | "closed", rejection: unknown) => {
+const unsentSaid = (outcome: "refused" | "closed", rejection: unknown, unsure?: string) => {
+  if (outcome === "closed" && unsure !== undefined) {
+    return UNSENT.unsure;
+  }
   if (outcome === "refused" && isObject(rejection)) {
     if (rejection.type === "not_enabled") {
       return UNSENT.not_enabled;
@@ -70,7 +78,7 @@ export function useSending() {
       return true;
     }
     if (!told?.(settled) && !settled.said) {
-      setUnsent(unsentSaid(settled.outcome, settled.result?.rejection));
+      setUnsent(unsentSaid(settled.outcome, settled.result?.rejection, settled.unsure));
     }
     return false;
   }

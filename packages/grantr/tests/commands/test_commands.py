@@ -232,6 +232,7 @@ async def test_a_person_lists_and_sets_only_their_own_settings_through_the_catal
     as_bob = _context(PersonCaller(id="bob"))
     listed = await _call(bound, "grantr.list_my_settings", as_bob)
     assert [s["key"] for s in listed["settings"]] == [
+        "chat:name",
         "compact:auto",
         "compact:at",
         "compact:how",
@@ -244,6 +245,7 @@ async def test_a_person_lists_and_sets_only_their_own_settings_through_the_catal
     assert off["person"]["value"] is False
     mine = await _call(bound, "grantr.list_my_settings", as_bob)
     assert [(s["key"], s["effective"]) for s in mine["settings"]] == [
+        ("chat:name", True),
         ("compact:auto", False),
         ("compact:at", 50),
         ("compact:how", "newest"),
@@ -252,6 +254,7 @@ async def test_a_person_lists_and_sets_only_their_own_settings_through_the_catal
     ]
     alices = await _call(bound, "grantr.list_my_settings")
     assert [(s["key"], s["person"]) for s in alices["settings"]] == [
+        ("chat:name", None),
         ("compact:auto", None),
         ("compact:at", None),
         ("compact:how", None),

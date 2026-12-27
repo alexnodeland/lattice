@@ -699,6 +699,11 @@ export interface components {
          * @description Create a thread.
          */
         CreateThread: {
+            /**
+             * Stand In
+             * @default false
+             */
+            stand_in: boolean;
             thread_id?: components["schemas"]["ThreadId"];
             /**
              * Title
@@ -1312,6 +1317,11 @@ export interface components {
          * @description Change a thread's name. Whoever may post in it may.
          */
         RenameThread: {
+            /**
+             * Only If Standing In
+             * @default false
+             */
+            only_if_standing_in: boolean;
             thread_id: components["schemas"]["ThreadId"];
             /** Title */
             title: string;
@@ -1836,6 +1846,11 @@ export interface components {
              *     }
              */
             settings: components["schemas"]["ThreadSettings"];
+            /**
+             * Stand In
+             * @default false
+             */
+            stand_in: boolean;
             started_by?: components["schemas"]["UserActor"] | null;
             /**
              * Title
@@ -1948,6 +1963,11 @@ export interface components {
          * @description A thread was created.
          */
         ThreadCreated: {
+            /**
+             * Stand In
+             * @default false
+             */
+            stand_in: boolean;
             thread_id: components["schemas"]["ThreadId"];
             /** Title */
             title: string;

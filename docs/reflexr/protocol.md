@@ -91,7 +91,7 @@ sequenceDiagram
 - `event`: an envelope, `{"type": "event", "seq", "id", "ts", "workspace_id", "actor", "causation", "correlation_id", "traceparent", "event": {...}}`. `traceparent` is the W3C trace context of the span that published the event, or `null`.
 - `command_result`: `{"type": "command_result", "command_id", "ok", "outcome" | "rejection"}`.
 - `replay_complete`: `{"type": "replay_complete", "up_to_seq"}`.
-- `error`: `{"type": "error", "message"}`, for a frame that is not a valid command. The connection stays open.
+- `error`: `{"type": "error", "message", "command_id?"}`, for a frame that is not a valid command, or a command that failed unexpectedly; `command_id` names the command where the frame had one the server could read, and a client then settles that command alone as one of unknown outcome, and otherwise every command sent and unanswered. The connection stays open.
 
 reflexr's own events, alongside the application's:
 

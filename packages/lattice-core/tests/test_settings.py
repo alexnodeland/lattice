@@ -8,6 +8,7 @@ from lattice_core.capabilities import TIERS as CAPABILITY_TIERS
 from lattice_core.settings import (
     APPROVE_TIERS,
     APPROVE_WITHIN,
+    CHAT_NAME,
     COMPACT_AT,
     COMPACT_AUTO,
     COMPACT_HOW,
@@ -23,6 +24,7 @@ from lattice_core.settings import (
     SettingsDefaults,
     Subset,
     Superset,
+    Switch,
     floor,
     operator_layer,
     registry,
@@ -45,6 +47,14 @@ ASKS = Setting(
 )
 
 
+def test_naming_new_chats_is_a_switch_that_is_on_and_that_a_person_may_turn_off() -> None:
+    naming = KNOWN_SETTINGS[CHAT_NAME]
+    assert (naming.kind, naming.default, naming.lowest) == (Switch(), True, "person")
+    assert (naming.fails_to, naming.rule) == ("floor", "narrows"), "off where it can't be read"
+    assert naming.narrow(True, False) is False
+    assert naming.narrow(False, True) is False, "never on again"
+
+
 def test_lattices_settings_are_each_apps_hourly_tries() -> None:
     assert list(KNOWN_SETTINGS) == [
         "connect-per-hour:freecad",
@@ -56,6 +66,7 @@ def test_lattices_settings_are_each_apps_hourly_tries() -> None:
         TAINT_ASK,
         TAINT_NARROW,
         TAINT_DENY,
+        CHAT_NAME,
         COMPACT_AUTO,
         COMPACT_AT,
         COMPACT_HOW,

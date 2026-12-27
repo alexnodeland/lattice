@@ -184,15 +184,16 @@ test("a thread shows its messages, the reader's on the wash, its calls and quest
   const failed = log.getByRole("alert");
   await expect.element(failed.getByText(/The model kept calling a tool/)).toBeVisible();
   await failed.getByRole("button", { name: "Try again" }).click();
-  await expect.element(failed.getByText("Details")).toBeVisible(); // the turn acted for alice
+  await expect.poll(() => sent.at(-1)?.type).toBe("post_message");
   expect(sent.at(-1)).toMatchObject({
     type: "post_message",
     content: "Draft a rule",
     message_id: "msg_again_run_2",
   });
-  const posting = log.getByRole("listitem", { name: "You" }).last();
-  await expect.element(posting.getByText("Draft a rule")).toBeVisible();
-  await expect.element(posting.getByText("Sending…")).toBeVisible();
+  // The server carried it out, and the log has it: no longer on its way.
+  const posted = log.getByRole("listitem", { name: "You" }).last();
+  await expect.element(posted.getByText("Draft a rule")).toBeVisible();
+  expect(posted.getByText("Sending…").elements()).toHaveLength(0);
 });
 
 test("a message posted shows at once, and goes if the server refuses it", async () => {
@@ -209,6 +210,32 @@ test("a message posted shows at once, and goes if the server refuses it", async 
   await expect.element(screen.getByText("That wasn't done: the server refused it.")).toBeVisible();
   expect(log.getByText("Hello?").elements()).toHaveLength(0);
   await expect.element(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Hello?");
+});
+
+test("words sent when the server's error named no command are unsure, and sent again are the same message and command", async () => {
+  const sent: { id: string | undefined; message: unknown }[] = [];
+  const { screen } = await open(
+    "/t/acme/w/notes/threads/thr_1",
+    serve,
+    (command, id) => {
+      if (command.type !== "post_message") {
+        return null;
+      }
+      sent.push({ id, message: (command as { message_id?: unknown }).message_id });
+      return sent.length === 1 ? "error" : null;
+    },
+    { artifactrLog: LOG.slice(0, 2) },
+  );
+  const box = screen.getByRole("textbox", { name: "Message" });
+  await box.fill("Hello?");
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText(/don't know whether that was sent/)).toBeVisible();
+  // The message shows as unsent, with its own way to try again: the same message, the same command.
+  const log = screen.getByRole("log", { name: "Messages" });
+  await log.getByRole("button", { name: "Send again" }).click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1]).toEqual(sent[0]);
+  expect(sent[0]?.message).toMatch(/^msg_/);
 });
 
 test("Try again refused as already posted, by another tab, says nothing went wrong", async () => {

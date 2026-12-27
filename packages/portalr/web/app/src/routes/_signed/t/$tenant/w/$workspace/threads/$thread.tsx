@@ -139,7 +139,7 @@ function Chat() {
   }, [snapshot.status, queryClient, checks.queryKey]);
   const { threads, runs, proposals, artifacts } = snapshot.state;
   const thread = threads[id];
-  const { posting, post } = usePosting(thread?.messages);
+  const { posting, post, known } = usePosting(thread?.messages, id);
   const wide = useSyncExternalStore(splitChanges, () => matchMedia(SPLIT).matches);
   const [paneOpen, setPaneOpen] = useStoredSetting(PANE);
   // The file someone put in the pane, and in which chat: another chat starts at its latest.
@@ -355,14 +355,17 @@ function Chat() {
     searching.dismiss();
     const sent = await post(
       content,
-      (message_id) =>
-        stream.send({
-          type: "post_message",
-          thread_id: id,
-          content,
-          message_id,
-          ...(model !== null && { model }),
-        }),
+      (message_id, commandId) =>
+        stream.send(
+          {
+            type: "post_message",
+            thread_id: id,
+            content,
+            message_id,
+            ...(model !== null && { model }),
+          },
+          commandId,
+        ),
       messageId,
     );
     if (sent.outcome === "refused") {
@@ -604,6 +607,7 @@ function Chat() {
           allowed.has("artifactr:post_message")
             ? {
                 name: thread.title,
+                standIn: thread.standIn,
                 send: (title) => stream.send({ type: "rename_thread", thread_id: id, title }),
               }
             : undefined
@@ -841,6 +845,7 @@ function Chat() {
             <div className="contents" ref={composer}>
               <Composer
                 onSend={send}
+                seen={known}
                 onFiles={setDropped}
                 commands={chatCommands({
                   compacting,

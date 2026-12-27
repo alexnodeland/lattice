@@ -623,6 +623,7 @@ export function Composer({
   commands = NO_COMMANDS,
   onFiles,
   keep = false,
+  seen = 0,
   draft,
 }: {
   /**
@@ -651,6 +652,11 @@ export function Composer({
    */
   keep?: boolean;
   /**
+   * A count that rises as a message that was not known to be sent is seen in the chat: what the
+   * box said of it ("we don't know whether that was sent") goes.
+   */
+  seen?: number;
+  /**
    * Where the unsent words are kept for this tab, such as the tenant, the person and the thread:
    * they come back after a reload, as the one a new version asks for, and go as the person signs
    * out (portalr ADR-0058).
@@ -661,7 +667,14 @@ export function Composer({
   const [text, setText] = useState(() => (kept && stored(kept)) || "");
   const hint = useId();
   const box = useRef<HTMLTextAreaElement>(null);
-  const { pending, unsent, send: sending } = useSending();
+  const { pending, unsent, send: sending, forget } = useSending();
+  const seenBefore = useRef(seen);
+  useEffect(() => {
+    if (seen !== seenBefore.current) {
+      seenBefore.current = seen;
+      forget();
+    }
+  }, [seen, forget]);
   // Whether the words have a row of their own: from when they first take more than their line, and
   // until they are shorter than they were then, as a row of their own is wider than that line.
   const [tall, setTall] = useState(false);

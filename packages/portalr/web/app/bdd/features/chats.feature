@@ -44,3 +44,12 @@ Feature: Every chat
     Then the list of chats has its new name
     When alice renames it from the list of chats in a window of her own, while they have the list open
     Then the list of chats has its new name
+
+  Scenario: A new chat gets a name from a small model, live, in its page and in the list
+    When they start a chat by writing "plan the quarterly review"
+    Then the chat is named by itself
+
+  Scenario: A chat a person named first keeps the name they gave it
+    When they start a chat of their own
+    And they post "name me: plan the quarterly review"
+    Then the chat keeps the name they gave it

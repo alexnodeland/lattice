@@ -1,6 +1,6 @@
 # ADR-0118: A chat is renamed by whoever may write in it, and its log keeps the name it had
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0123](0123-a-new-chat-is-named-by-a-small-model-beside-its-first-turn-and-never-over-a-persons-name.md)
 **Date:** 2026-12-26
 **Deciders:** Alex Nodeland
 

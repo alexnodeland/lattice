@@ -140,6 +140,11 @@ class CreateThread(_Command):
     type: Literal["create_thread"] = "create_thread"
     thread_id: Annotated[ThreadId, _NOT_EMPTY] = Field(default_factory=new_thread_id)
     title: str = ""
+    stand_in: bool = False
+    """Whether ``title`` only stands in until the chat is named (ADR-0123): the first line of what
+    started it, which a name the application works out from the message, or a person's own,
+    replaces. A chat with no title stands in too. A chat started with a name that someone chose,
+    by an automation, an incident or a connected app, is not."""
 
 
 class PostMessage(_Command):
@@ -205,6 +210,10 @@ class RenameThread(_Command):
     type: Literal["rename_thread"] = "rename_thread"
     thread_id: ThreadId
     title: ThreadTitle
+    only_if_standing_in: bool = False
+    """Rename it only if its name is still standing in for one (ADR-0123), decided where the
+    rename is carried out, so that a name a person gave meanwhile is never replaced. A thread that
+    is named records nothing. Every rename, this one's included, ends the standing in."""
 
 
 class SetThreadSetting(_Command):

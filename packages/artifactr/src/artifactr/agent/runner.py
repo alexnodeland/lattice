@@ -111,6 +111,7 @@ from artifactr.agent.compaction import (
 from artifactr.agent.full import Compactable, Fullness
 from artifactr.agent.live import FanoutChannel, forward_live
 from artifactr.agent.liveness import Liveness, watched
+from artifactr.agent.naming import ChatNamer, Naming, Why
 from artifactr.agent.results import CommandKey, CommandResults, InMemoryCommandResults
 from artifactr.agent.session import Session, Trigger, last_seen, load_history
 from artifactr.agent.shown import ties
@@ -467,6 +468,8 @@ class Runner[AppDepsT]:
             (ADR-0101). Without it, an answer to one is refused.
         surface: The surface the store records an answer sent with the Runner as given on:
             ``portalr``, whose thread shows the request, by default.
+        naming: How new chats are named by a small model beside the turn that starts them, as a
+            side effect the agent never sees (ADR-0123). Without it, no chat is named.
     """
 
     def __init__(
@@ -487,6 +490,7 @@ class Runner[AppDepsT]:
         model_for: ModelFor | None = None,
         approvals: Approvals | None = None,
         surface: str = "portalr",
+        naming: Naming | None = None,
     ) -> None:
         self._agent = agent
         self._approvals = approvals
@@ -508,6 +512,17 @@ class Runner[AppDepsT]:
         self._waiting: set[_ThreadKey] = set()
         self._closed = False
         self._telemetry = Telemetry(tracer_provider=tracer_provider, meter_provider=meter_provider)
+        self._namer = (
+            None
+            if naming is None
+            else ChatNamer[AppDepsT](
+                naming,
+                app=app,
+                agent_name=agent_name,
+                answers=partial(self._resolved, naming=True),
+                telemetry=self._telemetry,
+            )
+        )
 
     async def execute(
         self, workspace: Workspace, command: Command | StopRun, *, command_id: str
@@ -819,15 +834,20 @@ class Runner[AppDepsT]:
         return True
 
     async def drain(self) -> None:
-        """Wait until no run of this process is handing its thread over.
+        """Wait until no run of this process is handing its thread over, and no chat is being named.
 
         A run that ends hands its thread over in the background (ADR-0055): it starts the
         thread's next turn if a message or an answer asked for one meanwhile. This waits until
         none is pending, not for the turns they start. :meth:`aclose` cancels them instead; a
         hand-over it cancels ends this wait, rather than raising here. It does not wait for a
-        claimant that another holder's claim refused to look again, ``look_again_after`` on.
+        claimant that another holder's claim refused to look again, ``look_again_after`` on. A
+        job that names a new chat (ADR-0123) is waited for too, up to its deadline.
         """
-        while pending := [handover for handover in self._handovers if not handover.done()]:
+        while pending := [
+            task
+            for task in (*self._handovers, *(self._namer.pending() if self._namer else ()))
+            if not task.done()
+        ]:
             await asyncio.gather(*pending, return_exceptions=True)
 
     async def aclose(self) -> None:
@@ -840,6 +860,8 @@ class Runner[AppDepsT]:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        if self._namer is not None:
+            await self._namer.aclose()
 
     def watch(self, run_id: RunId) -> AsyncIterator[LiveFrame]:
         """Yield a run's live frames from now until it ends."""
@@ -1486,8 +1508,14 @@ class Runner[AppDepsT]:
             caller = parse_traceparent(turn.traceparent) or INVALID_SPAN_CONTEXT
         # Started eagerly, the task holds the claim before anything can cancel it, so a run
         # stopped at once still releases the thread.
+        # A new chat is named beside its first turn, or once that turn's answer has ended where
+        # the application says one server answers both (ADR-0123).
+        naming = self._naming_of(workspace, thread_id, turn, caller)
+        after = naming is not None and self._namer_after()
+        if naming is not None and not after:
+            naming()
         task = asyncio.Task(
-            self._run(held, lost, session, turn, caller),
+            self._run(held, lost, session, turn, caller, naming, after),
             loop=asyncio.get_running_loop(),
             eager_start=True,
         )
@@ -1688,24 +1716,58 @@ class Runner[AppDepsT]:
 
         No model is the agent's own: with no notice, because none was asked for.
         """
+        model, why = await self._resolved(runner, agent, name)
+        if why is None:
+            return model, None
+        notices = {
+            "not chosen": model_not_chosen,
+            "not allowed": model_not_allowed,
+            "unknown": model_unknown,
+            "unavailable": model_unavailable,
+        }
+        assert name is not None, "a model is missing only where one was asked for"
+        return None, notices[why](name, inherited=inherited)
+
+    async def _resolved(
+        self, runner: Workspace, agent: AgentActor, name: str | None, *, naming: bool = False
+    ) -> tuple[Model | None, Why | None]:
+        """The model for ``name`` and why there is none: the check and the host's lookup.
+
+        A turn's host failure is logged as an error with its text and traceback, and with the
+        thread's id and the model's name: it is the operator's to fix. The naming job's is logged
+        by its type alone, as the job's own failures are, since a chat may be private and the
+        host's text, built where a chat is read, is not known to hold none of it.
+        """
         if name is None:
             return None, None
         if self._model_for is None:
-            return None, model_not_chosen(name, inherited=inherited)
+            return None, "not chosen"
         use = Access(action=USE_MODEL, thread_id=agent.thread_id, model=name)
         try:
             await runner.acting_in(agent, agent.thread_id).check(use)
         except Forbidden:
-            return None, model_not_allowed(name, inherited=inherited)
+            return None, "not allowed"
         try:
             return self._model_for(name), None
         except LookupError:
-            return None, model_unknown(name, inherited=inherited)
-        except Exception:
+            return None, "unknown"
+        except Exception as error:
             # A host's failure falls back too: raised here, before the turn takes its
             # message, it would plan the same turn again on every claim.
-            logger.exception("thread %s: setting up model %r failed", agent.thread_id, name)
-            return None, model_unavailable(name, inherited=inherited)
+            if naming:
+                logger.warning(
+                    "thread %s: setting up the naming model %r failed with %s",
+                    agent.thread_id,
+                    name,
+                    type(error).__name__,
+                )
+                return None, "unavailable"
+            # What the host's own code says, as a turn's always did: its configuration, such as a
+            # missing key, and not what a person wrote (a name is one the host listed).
+            logger.error(
+                "thread %s: setting up model %r failed", agent.thread_id, name, exc_info=error
+            )
+            return None, "unavailable"
 
     @staticmethod
     async def _refused(
@@ -1721,6 +1783,30 @@ class Runner[AppDepsT]:
         await workspace.save_cursor(_taken(thread_id), through)
         await _notify(workspace, thread_id, NOT_TAKEN)
 
+    def _namer_after(self) -> bool:
+        """Whether naming waits for the turn's answer to end (``Naming.after_answer``)."""
+        assert self._namer is not None, "only asked of a Runner that names"
+        return self._namer.naming.after_answer
+
+    def _naming_of(
+        self, workspace: Workspace, thread_id: ThreadId, turn: "_Turn", caller: SpanContext
+    ) -> Callable[[], None] | None:
+        """What starts naming the chat, if this turn may: a message's turn, and not a resume.
+
+        The agent is told nothing, and the turn waits for nothing: it is a job beside the turn,
+        which asks the chat whether it is still unnamed (ADR-0123).
+        """
+        namer = self._namer
+        if namer is None or turn.trigger != "message":
+            return None
+        author = turn.on_behalf_of
+        runner = _runner(workspace, thread_id)
+
+        def start() -> None:
+            namer.start(runner, thread_id, author, caller)
+
+        return start
+
     async def _run(
         self,
         claim: contextlib.AsyncExitStack,
@@ -1728,6 +1814,8 @@ class Runner[AppDepsT]:
         session: Session[AppDepsT],
         turn: "_Turn",
         caller: SpanContext,
+        named: Callable[[], None] | None = None,
+        after: bool = False,
     ) -> AgentRunResult[Any]:
         run = asyncio.current_task()
         assert run is not None, "a run is a task"
@@ -1742,6 +1830,11 @@ class Runner[AppDepsT]:
                     stopping.cancel()
                     await asyncio.gather(stopping, return_exceptions=True)
         finally:
+            # Once the answer has ended, however it ended, where it waited for it. Where it began
+            # with the turn, again if a message joined the turn meanwhile, which the job that
+            # began may not have read: "hi", and then what the chat is about.
+            if named is not None and (after or session.delivered.joined):
+                named()
             self._hand_over(
                 _runner(session.workspace, session.thread_id),
                 session.thread_id,

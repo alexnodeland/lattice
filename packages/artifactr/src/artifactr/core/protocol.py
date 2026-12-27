@@ -293,6 +293,10 @@ class ErrorFrame(BaseModel):
 
     type: Literal["error"] = "error"
     message: str
+    command_id: str | None = None
+    """The command the failure is of, where the server could read its id: that command alone is
+    then not answered. Without it, which is how a server that predates it answers, the failure is
+    of no command the client can name, and every command it has sent and not heard of is unsure."""
 
 
 ServerFrame = Annotated[

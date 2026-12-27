@@ -63,6 +63,22 @@ def gateway_model(settings: GatewaySettings) -> Model:
 {%- if use_artifactr %}
 
 
+def naming_settings(settings: GatewaySettings) -> ModelSettings | None:
+    """What the request that names a chat adds to its own settings, or ``None``.
+
+    pydantic-ai sends "thinking off" only to a model whose profile it knows, and a model group
+    the gateway calls ``fast`` is none of them, so a local model that reasons would spend the
+    tokens of the name on it. A model served on the operator's own hardware (``is_local_model``,
+    ``LITELLM_LOCAL_MODELS``) is told so in the request's body, which LiteLLM passes on; a
+    hosted model behind the gateway is not, since a provider may refuse the field.
+    """
+    assert settings.naming_model is not None, "only asked where a model names chats"
+    local = is_local_model(
+        settings.naming_model, local=settings.served_locally, hosted=settings.hosted_models
+    )
+    return ModelSettings(extra_body={"reasoning_effort": "none"}) if local else None
+
+
 MODELS_ALLOWED: Final = "models:allowed"
 """The setting that says which of the offered models a tenant's, or a workspace's, people may
 choose."""

@@ -19,6 +19,7 @@ export const unsaved = ({ outcome }: Awaited<Sent>) =>
 export function RenameForm({
   id,
   name,
+  standIn,
   onRename,
   onDone,
   onPending,
@@ -28,6 +29,8 @@ export function RenameForm({
   id: string;
   /** The chat's name now: what the field holds first. */
   name: string;
+  /** Whether the name only stands in for one: then it is sent as it is, and the chat is named. */
+  standIn: boolean;
   /** Give the chat the name, as one line. */
   onRename: (title: string) => Sent;
   /** The name is saved, or is the one it has: the dialog closes. */
@@ -45,8 +48,9 @@ export function RenameForm({
       setError("Give the chat a name.");
       return;
     }
-    // A name it has already is nothing to save.
-    if (title === name) {
+    // A name it has already is nothing to save, unless it only stands in: it is then the person's
+    // choice, which the application's own naming must not replace.
+    if (title === name && !standIn) {
       onDone();
       return;
     }

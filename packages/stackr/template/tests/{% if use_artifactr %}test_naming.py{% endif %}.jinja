@@ -1,0 +1,305 @@
+"""A new chat is named by a small model beside its first turn (artifactr ADR-0123).
+
+The naming model is scripted: no test calls a model API. The request it gets is the one the
+gateway would get, with the tenant's key and the guardrails, tagged as naming.
+"""
+
+import time
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from artifactr import new_id
+{%- if access == 'grantr' %}
+from grantr import User
+{%- endif %}
+
+from {{ package_name }} import gateway as gateway_module
+from {{ package_name }}.gateway import naming_settings
+from {{ package_name }}.settings import ALWAYS, GatewaySettings, ModelInfo, Settings
+
+from conftest import (
+{%- if access == 'grantr' %}
+    TENANT,
+{%- endif %}
+    TENANT_KEY,
+    Script,
+    app,
+    bearer,
+{%- if access == 'grantr' %}
+    in_thread,
+{%- endif %}
+    say,
+{%- if access == 'grantr' %}
+    seeded,
+{%- endif %}
+    settings,
+    wait_for,
+)
+
+BASE = "/artifactr/v1/workspaces/main"
+FIRST_LINE = "plan the launch of our product"
+
+
+def command(client: TestClient, **body: Any) -> dict[str, Any]:
+    frame = {"type": "command", "command_id": new_id("cmd"), "command": body}
+    return client.post(f"{BASE}/commands", json=frame).json()
+
+
+def events(client: TestClient, event_type: str) -> list[dict[str, Any]]:
+    return [e for e in client.get(f"{BASE}/events").json() if e["event"]["type"] == event_type]
+
+
+def title(client: TestClient) -> str:
+    return client.get(f"{BASE}/threads/t1").json()["title"]
+
+
+def start(client: TestClient, content: str = f"{FIRST_LINE}, please") -> None:
+    """A chat the portal starts: its first line stands in for a name, and its first message."""
+    assert command(client, type="create_thread", thread_id="t1", title=FIRST_LINE, stand_in=True)[
+        "ok"
+    ]
+    assert command(client, type="post_message", thread_id="t1", content=content)["ok"]
+
+
+@pytest.fixture
+def names(monkeypatch: pytest.MonkeyPatch) -> Script:
+    """The naming model: whatever builds a model for a listed name gets this one."""
+    script = Script()
+    monkeypatch.setattr(gateway_module, "gateway_model", lambda _settings: script.model)
+    return script
+
+
+def test_a_new_chat_is_named_by_the_application_beside_its_turn(
+    script: Script, names: Script
+) -> None:
+    script.steps += [say("Here is a plan.")]
+    names.steps += [say("Product launch plan")]
+    with TestClient(app(script), headers=bearer()) as client:
+        start(client)
+        wait_for(lambda: events(client, "thread_renamed"))
+        wait_for(lambda: events(client, "run_ended"))
+        [renamed] = events(client, "thread_renamed")
+        assert renamed["actor"]["kind"] == "system", "the log says the application named it"
+        assert (renamed["event"]["previous"], renamed["event"]["title"]) == (
+            FIRST_LINE,
+            "Product launch plan",
+        )
+        assert title(client) == "Product launch plan"
+    assert names.tools == [[]], "its request offers no tool"
+    assert len(script.requests) == 1, "and the agent's turn is the one request it made"
+
+
+def test_its_request_takes_the_turns_own_way_out_and_is_tagged_apart(
+    script: Script, names: Script
+) -> None:
+    script.steps += [say("Here is a plan.")]
+    names.steps += [say("Product launch plan")]
+    with TestClient(app(script), headers=bearer()) as client:
+        start(client)
+        wait_for(lambda: events(client, "thread_renamed"))
+        wait_for(lambda: events(client, "run_ended"))
+    [sent] = names.settings
+    assert sent["extra_headers"]["Authorization"] == f"Bearer {TENANT_KEY}"
+    assert sent["extra_body"]["guardrails"] == ["pii-mask", "prompt-injection"]
+    metadata = sent["extra_body"]["metadata"]
+    assert metadata["tenant_id"] == "acme"
+    assert metadata["thread_id"] == "t1"
+    assert "naming" in metadata["tags"]
+    [turn] = script.settings
+    assert "naming" not in turn["extra_body"]["metadata"]["tags"], "the turn's tokens are its own"
+    assert turn["extra_headers"]["Authorization"] == f"Bearer {TENANT_KEY}"
+
+
+def _stamping(order: list[str], who: str, answer: Any) -> Any:
+    """A step that says when it was asked for, then answers."""
+
+    async def step() -> Any:
+        order.append(who)
+        return answer
+
+    return step
+
+
+@pytest.mark.parametrize(
+    ("gateway", "first"),
+    [
+        ({}, "name"),
+        ({"naming_after_answer": True}, "turn"),
+        ({"naming_model": "default"}, "turn"),
+    ],
+    ids=["beside the turn", "after the answer, when asked", "after the answer, on one model"],
+)
+def test_the_name_is_asked_for_beside_the_turn_or_after_its_answer(
+    script: Script, names: Script, gateway: dict[str, Any], first: str
+) -> None:
+    order: list[str] = []
+    script.delay = 0.3  # the turn takes a while to answer; the name does not
+    script.steps += [_stamping(order, "turn", say("Here is a plan."))]
+    names.steps += [_stamping(order, "name", say("Product launch plan"))]
+    with TestClient(app(script, settings(**gateway)), headers=bearer()) as client:
+        start(client)
+        wait_for(lambda: events(client, "thread_renamed"))
+        wait_for(lambda: events(client, "run_ended"))
+    assert order[0] == first, order
+
+
+@pytest.mark.parametrize(
+    ("gateway", "sent"),
+    [
+        ({}, False),
+        ({"local_models": ("fast",)}, True),
+        ({"local_models": ("fast",), "hosted_models": ("fast",)}, False),
+    ],
+    ids=["a hosted model", "a local one", "one the operator says is hosted"],
+)
+def test_thinking_is_asked_off_in_the_body_of_a_local_models_naming_request_alone(
+    script: Script, names: Script, gateway: dict[str, Any], sent: bool
+) -> None:
+    script.steps += [say("Here is a plan.")]
+    names.steps += [say("Product launch plan")]
+    with TestClient(app(script, settings(**gateway)), headers=bearer()) as client:
+        start(client)
+        wait_for(lambda: events(client, "thread_renamed"))
+    [request] = names.settings
+    assert ("reasoning_effort" in request["extra_body"]) is sent
+    [turn] = script.settings
+    assert "reasoning_effort" not in turn["extra_body"], "the turn's request is its own"
+
+
+def test_a_chat_that_names_no_model_is_not_named(script: Script, names: Script) -> None:
+    script.steps += [say("Here is a plan.")]
+    with TestClient(app(script, settings(naming_model=None)), headers=bearer()) as client:
+        start(client)
+        wait_for(lambda: events(client, "run_ended"))
+        time.sleep(0.2)
+        assert title(client) == FIRST_LINE
+    assert names.requests == []
+
+
+def test_a_failing_model_leaves_the_first_line_and_the_turn_answers(
+    script: Script, names: Script
+) -> None:
+    async def down() -> Any:
+        raise RuntimeError("the model is down")
+
+    script.steps += [say("Here is a plan.")]
+    names.steps += [down]
+    with TestClient(app(script), headers=bearer()) as client:
+        start(client)
+        wait_for(lambda: events(client, "run_ended"))
+        wait_for(lambda: names.requests)
+        time.sleep(0.2)
+        assert title(client) == FIRST_LINE
+        [ended] = events(client, "run_ended")
+        assert ended["event"]["status"] == "completed"
+
+
+def test_a_chat_given_a_name_when_it_began_keeps_it(script: Script, names: Script) -> None:
+    script.steps += [say("Here is a plan.")]
+    with TestClient(app(script), headers=bearer()) as client:
+        command(client, type="create_thread", thread_id="t1", title="Incident 7")
+        command(client, type="post_message", thread_id="t1", content="what happened?")
+        wait_for(lambda: events(client, "run_ended"))
+        time.sleep(0.2)
+        assert title(client) == "Incident 7"
+    assert names.requests == []
+
+
+@pytest.mark.parametrize(
+    ("environ", "model"),
+    [
+        ({}, "fast"),
+        ({"LITELLM_NAMING_MODEL": ""}, "fast"),  # Compose passes a variable it has no value for
+        ({"LITELLM_NAMING_MODEL": "  "}, "fast"),
+        ({"LITELLM_NAMING_MODEL": "none"}, None),
+        ({"LITELLM_NAMING_MODEL": " None "}, None),
+        ({"LITELLM_NAMING_MODEL": "default"}, "default"),
+    ],
+)
+def test_the_naming_model_is_read_from_the_environment(
+    environ: dict[str, str], model: str | None
+) -> None:
+    assert Settings.from_environ(environ).gateway.naming_model == model
+
+
+@pytest.mark.parametrize(
+    ("environ", "after"),
+    [
+        ({}, False),
+        ({"LITELLM_NAMING_AFTER_ANSWER": ""}, False),
+        ({"LITELLM_NAMING_AFTER_ANSWER": "false"}, False),
+        ({"LITELLM_NAMING_AFTER_ANSWER": "true"}, True),
+        ({"LITELLM_NAMING_MODEL": "default"}, True),  # the agent's own model: one server
+        ({"LITELLM_NAMING_MODEL": "none"}, False),
+    ],
+)
+def test_naming_waits_for_the_answer_where_asked_or_where_one_model_answers_both(
+    environ: dict[str, str], after: bool
+) -> None:
+    assert Settings.from_environ(environ).gateway.names_after_answer is after
+
+
+def test_a_model_served_locally_is_told_to_leave_thinking_off_and_a_hosted_one_is_not() -> None:
+    assert naming_settings(GatewaySettings()) is None
+    local = GatewaySettings(local_models=("fast",))
+    assert naming_settings(local) == {"extra_body": {"reasoning_effort": "none"}}
+    hosted = GatewaySettings(local_models=("fast",), hosted_models=("fast",))
+    assert naming_settings(hosted) is None
+
+
+def test_the_naming_model_must_be_a_listed_one() -> None:
+    with pytest.raises(ValueError, match="LITELLM_NAMING_MODEL names an unlisted model: deep"):
+        GatewaySettings(naming_model="deep")
+    deep = ModelInfo(id="deep", label="Deep")
+    assert GatewaySettings(models=(*ALWAYS, deep), naming_model="deep").naming_model == "deep"
+{%- if access == 'grantr' %}
+
+
+def test_a_workspace_that_leaves_the_model_out_never_has_its_words_sent_to_it(
+    script: Script, names: Script
+) -> None:
+    grants = seeded()
+    in_thread(
+        grants.set_setting(
+            TENANT, "models:allowed", ["default"], workspace="main", by=User(id="alice")
+        )
+    )
+    script.steps += [say("Here is a plan.")]
+    with TestClient(app(script, grants=grants), headers=bearer()) as client:
+        start(client)
+        wait_for(lambda: events(client, "run_ended"))
+        time.sleep(0.2)
+        assert title(client) == FIRST_LINE
+        assert not [
+            e for e in events(client, "message_posted") if e["event"].get("kind") == "notice"
+        ], "and nobody is told: it is no one's turn"
+    assert names.requests == [], "no other model is asked either"
+
+
+def test_a_person_who_turned_naming_off_has_their_chats_keep_their_first_line(
+    script: Script, names: Script
+) -> None:
+    grants = seeded()
+    in_thread(grants.set_person_setting(TENANT, "chat:name", False, by=User(id="alice")))
+    script.steps += [say("Here is a plan.")]
+    with TestClient(app(script, grants=grants), headers=bearer()) as client:
+        start(client)
+        wait_for(lambda: events(client, "run_ended"))
+        time.sleep(0.2)
+        assert title(client) == FIRST_LINE
+    assert names.requests == []
+
+
+def test_a_tenant_that_turned_naming_off_has_no_chat_named(script: Script, names: Script) -> None:
+    grants = seeded()
+    in_thread(grants.set_setting(TENANT, "chat:name", False, by=User(id="alice")))
+    script.steps += [say("Here is a plan.")]
+    with TestClient(app(script, grants=grants), headers=bearer()) as client:
+        start(client)
+        wait_for(lambda: events(client, "run_ended"))
+        time.sleep(0.2)
+        assert title(client) == FIRST_LINE
+    assert names.requests == []
+{%- endif %}

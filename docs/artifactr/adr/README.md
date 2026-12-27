@@ -121,11 +121,12 @@ Each record captures one decision: the context that forced it, the options consi
 | [0115](0115-a-full-chat-refuses-a-message-before-it-is-posted-and-says-which-ways-out-work.md) | A full chat refuses a message before it is posted, and says which ways out work | Accepted |
 | [0116](0116-a-chat-is-compacted-in-one-of-three-ways-and-peoples-own-words-stay-in-each.md) | A chat is compacted in one of three ways, and people's own words stay in each | Accepted, amended by 0117 |
 | [0117](0117-people-take-lines-out-of-a-summary-and-add-their-own-and-every-version-can-be-put-back.md) | People take lines out of a summary and add their own, and every version can be put back | Accepted, amended 2026-12-26 |
-| [0118](0118-a-chat-is-renamed-by-whoever-may-write-in-it-and-its-log-keeps-the-name-it-had.md) | A chat is renamed by whoever may write in it, and its log keeps the name it had | Accepted |
+| [0118](0118-a-chat-is-renamed-by-whoever-may-write-in-it-and-its-log-keeps-the-name-it-had.md) | A chat is renamed by whoever may write in it, and its log keeps the name it had | Accepted, amended by 0123 |
 | [0119](0119-a-turn-that-reaches-its-limit-of-requests-stops-keeps-its-work-and-says-so.md) | A turn that reaches its limit of requests stops, keeps its work and says so | Accepted |
 | [0120](0120-a-request-its-provider-didnt-count-leaves-a-chats-size-unknown-and-the-chat-says-so.md) | A request its provider didn't count leaves a chat's size unknown, and the chat says so | Accepted |
 | [0121](0121-what-was-said-in-a-chat-is-kept-as-rows-searched-by-its-words-and-the-agent-looks-it-up-once-compacted.md) | What was said in a chat is kept as rows, searched by its words, and the agent looks it up once the chat is compacted | Accepted |
 | [0122](0122-a-handle-says-whose-private-chats-it-reads-apart-from-whom-it-acts-as.md) | A handle says whose private chats it reads, apart from whom it acts as | Accepted |
+| [0123](0123-a-new-chat-is-named-by-a-small-model-beside-its-first-turn-and-never-over-a-persons-name.md) | A new chat is named by a small model beside its first turn, and never over a person's name | Accepted |
 | [0124](0124-storage-keeps-each-private-row-to-its-person-in-its-reads-and-in-a-policy-of-its-own.md) | Storage keeps each private row to its person, in its reads and in a policy of its own | Accepted |
 
 To add a record, copy lattice's [ADR template](../../adr/template.md) to the next number and add a row above.

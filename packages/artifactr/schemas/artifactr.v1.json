@@ -973,6 +973,11 @@
       "additionalProperties": false,
       "description": "Create a thread.",
       "properties": {
+        "stand_in": {
+          "default": false,
+          "title": "Stand In",
+          "type": "boolean"
+        },
         "thread_id": {
           "$ref": "#/$defs/ThreadId"
         },
@@ -1319,6 +1324,18 @@
     "ErrorFrame": {
       "description": "A frame the server could not understand, or a failure it could not attribute.",
       "properties": {
+        "command_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command Id"
+        },
         "message": {
           "title": "Message",
           "type": "string"
@@ -2786,6 +2803,11 @@
       "additionalProperties": false,
       "description": "Change a thread's name. Whoever may post in it may.",
       "properties": {
+        "only_if_standing_in": {
+          "default": false,
+          "title": "Only If Standing In",
+          "type": "boolean"
+        },
         "thread_id": {
           "$ref": "#/$defs/ThreadId"
         },
@@ -3875,6 +3897,11 @@
     "ThreadCreated": {
       "description": "A thread was created.",
       "properties": {
+        "stand_in": {
+          "default": false,
+          "title": "Stand In",
+          "type": "boolean"
+        },
         "thread_id": {
           "$ref": "#/$defs/ThreadId"
         },

@@ -286,6 +286,7 @@ export type Rejection = {
   [k: string]: JsonValue;
 } | null;
 export type Type20 = "command_result";
+export type CommandId2 = string | null;
 export type Message = string;
 export type Type21 = "error";
 
@@ -1133,6 +1134,7 @@ export interface RuleVersionOutcome {
  * via the `definition` "ErrorFrame".
  */
 export interface ErrorFrame {
+  command_id?: CommandId2;
   message: Message;
   type: Type21;
 }

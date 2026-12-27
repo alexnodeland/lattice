@@ -52,7 +52,7 @@ from artifactr import (
     UserActor,
     Workspaces,
 )
-from artifactr.agent import function_model
+from artifactr.agent import NO_NAME, Naming, function_model
 from artifactr.core import Actor, Command
 from artifactr.excalidraw import (
     Diagram,
@@ -341,6 +341,18 @@ def publish(note: str) -> str:
     return f"Published {note}"
 
 
+def named_for(prompt: str) -> str | None:
+    """What the scripted small model calls a chat whose first message is ``name me: <what>``."""
+    _, found, what = prompt.partition("name me:")
+    what = what.partition(">>>")[0].strip()  # the framed text ends there
+    return f"Named {what}" if found and what else None
+
+
+async def naming_answer(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+    """The scripted small model: a name for a first message that asks for one, else none."""
+    return ModelResponse(parts=[TextPart(named_for(first_prompt(messages).lower()) or NO_NAME)])
+
+
 def build_agent(
     workspaces: Workspaces, files: NativeFiles, integrations: Integrations
 ) -> Agent[Session[None], str | DeferredToolRequests]:
@@ -436,5 +448,11 @@ def collaboration(grants: Grants, blobs: Blobs) -> tuple[Workspaces, Runner[None
             context_max=context_max([MODEL, "fast"], high=READS),
         ),
     )
-    runner = Runner[None](build_agent(workspaces, files, grants), app=None, agent_name="assistant")
+    runner = Runner[None](
+        build_agent(workspaces, files, grants),
+        app=None,
+        agent_name="assistant",
+        model_for=lambda _name: function_model(naming_answer),
+        naming=Naming(model="fast"),
+    )
     return workspaces, runner, files

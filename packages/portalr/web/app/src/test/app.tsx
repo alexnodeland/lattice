@@ -47,12 +47,15 @@ export type Serve = (request: Request, path: string) => Promise<Response | undef
 
 /**
  * What the stream says of a command: its rejection's type, or its type, message and fields, or
- * null to carry it out; "close" closes the connection for good instead of answering, and "wait"
+ * null to carry it out (a message posted is then in the log, its event before its result; "result-first"
+ * sends it after, and "error-carried" carries it out and then sends an error that names no command,
+ * as one that comes after the work); "close" closes the connection for good instead of answering, and "wait"
  * leaves it without an answer, as a server that is still at it does.
  */
-export type Answer = (command: {
-  type: string;
-}) =>
+export type Answer = (
+  command: { type: string },
+  commandId?: string,
+) =>
   | string
   | ({ readonly type: string; readonly message: string } & Readonly<Record<string, unknown>>)
   | null;
@@ -74,6 +77,11 @@ function socketAnswering(
   /** A stream whose replay never completes, as one still catching up on its history. */
   replaying?: "artifactr" | "reflexr",
 ) {
+  /** What the server has answered, by command id, across the connections the page makes. */
+  const results = new Map<string, unknown>();
+  /** The messages it has posted, by id, which it takes once whatever command posts them. */
+  const posted = new Set<string>();
+  let seq = 1000;
   return class {
     onopen: (() => void) | null = null;
     onmessage: ((message: { data: string }) => void) | null = null;
@@ -107,7 +115,14 @@ function socketAnswering(
         }
         return;
       }
-      const refused = answer(frame.command ?? { type: "" });
+      const refused = answer(frame.command ?? { type: "" }, frame.command_id);
+      // As the server does, a refusal is remembered by its command's id: the same id sent again
+      // gets the same answer, whatever `answer` would say now.
+      const remembered = frame.command_id === undefined ? undefined : results.get(frame.command_id);
+      if (remembered !== undefined) {
+        this.#emit(remembered);
+        return;
+      }
       if (refused === "close") {
         // The connection ends for good, as the server refusing the session would end it.
         this.onclose?.({ code: 4403 });
@@ -116,13 +131,70 @@ function socketAnswering(
       if (refused === "wait") {
         return;
       }
-      const rejection = typeof refused === "string" ? { type: refused, message: refused } : refused;
-      this.#emit({
+      if (refused === "error") {
+        // An error that names no command, as a server sends for a failure it can't attribute.
+        this.#emit({ type: "error", message: "command failed on the server" });
+        return;
+      }
+      const post = frame.command as
+        | { type: string; thread_id?: string; message_id?: string; content?: string }
+        | undefined;
+      const message = post?.type === "post_message" ? post.message_id : undefined;
+      const again = message !== undefined && posted.has(message);
+      const carried = refused === null || refused === "result-first" || refused === "error-carried";
+      if (message !== undefined && carried && !again) {
+        posted.add(message);
+      }
+      const event = () =>
+        this.#emit({
+          type: "event",
+          seq: ++seq,
+          id: `evt_${seq}`,
+          ts: "2026-10-20T00:00:00Z",
+          workspace_id: "notes",
+          actor: { kind: "user", id: "alice" },
+          event: {
+            type: "message_posted",
+            thread_id: post?.thread_id,
+            message_id: message,
+            content: post?.content,
+          },
+        });
+      const stand = (reason: unknown) =>
+        reason === "result-first" || reason === "error-carried" ? null : reason;
+      const rejection = again
+        ? {
+            type: "invalid_state",
+            message: "already exists",
+            reason: "already_exists",
+            entity: "message",
+            id: message,
+          }
+        : (() => {
+            const left = stand(refused);
+            return typeof left === "string" ? { type: left, message: left } : left;
+          })();
+      const result = {
         type: "command_result",
         command_id: frame.command_id,
         ok: rejection === null,
         ...(rejection !== null && { rejection }),
-      });
+      };
+      if (frame.command_id !== undefined && rejection !== null) {
+        results.set(frame.command_id, result); // as the server does, a refusal alone
+      }
+      if (rejection === null && message !== undefined && refused === null) {
+        event();
+      }
+      if (refused === "error-carried") {
+        event();
+        this.#emit({ type: "error", message: "command failed on the server" });
+        return;
+      }
+      this.#emit(result);
+      if (rejection === null && message !== undefined && refused === "result-first") {
+        event();
+      }
     }
 
     close() {}

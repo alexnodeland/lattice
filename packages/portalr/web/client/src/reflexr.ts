@@ -271,7 +271,7 @@ function classify(frame: v1.ServerFrame): Classified<v1.ServerFrame, v1.CommandR
     case "command_result":
       return { kind: "result", result: frame };
     case "error":
-      return { kind: "error", message: frame.message };
+      return { kind: "error", message: frame.message, commandId: frame.command_id };
     default:
       return frame satisfies never;
   }

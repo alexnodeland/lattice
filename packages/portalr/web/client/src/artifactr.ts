@@ -67,6 +67,11 @@ export interface Compacted {
 export interface Thread {
   readonly id: v1.ThreadId;
   readonly title: string;
+  /**
+   * Whether the title is one nobody chose, standing in until the chat is named (artifactr
+   * ADR-0123): the first line of what began it. A rename, by anyone, ends it.
+   */
+  readonly standIn: boolean;
   readonly mode: "edit" | "suggest";
   readonly focus: readonly v1.ArtifactId[];
   readonly messages: readonly Message[];
@@ -295,6 +300,7 @@ function thread(state: Workspace, id: v1.ThreadId): Thread {
     state.threads[id] ?? {
       id,
       title: "",
+      standIn: false,
       mode: "edit",
       focus: [],
       messages: [],
@@ -463,11 +469,13 @@ const handlers: Handlers = {
   thread_created: (state, event, envelope) =>
     withThread(state, event.thread_id, {
       title: event.title,
+      standIn: event.stand_in ?? false,
       active: envelope.seq,
       activeAt: envelope.ts,
     }),
   thread_mode_changed: (state, event) => withThread(state, event.thread_id, { mode: event.mode }),
-  thread_renamed: (state, event) => withThread(state, event.thread_id, { title: event.title }),
+  thread_renamed: (state, event) =>
+    withThread(state, event.thread_id, { title: event.title, standIn: false }),
   focus_changed: (state, event) =>
     withThread(state, event.thread_id, { focus: event.artifact_ids }),
   message_posted: (state, event, envelope) => {
@@ -912,7 +920,7 @@ function classify(frame: v1.Server): Classified<v1.Server, v1.CommandResult> {
     case "command_result":
       return { kind: "result", result: frame };
     case "error":
-      return { kind: "error", message: frame.message };
+      return { kind: "error", message: frame.message, commandId: frame.command_id };
     default:
       // A run's live frames; presence, which only a canvas's own connection asks for (portalr
       // ADR-0078); and any frame a later server adds, which an older app passes over.

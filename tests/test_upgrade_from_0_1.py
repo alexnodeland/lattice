@@ -165,8 +165,17 @@ def unguarded(connection: Connection, tables: list[str]) -> list[str]:
 def schema_differences(connection: Connection, models: list[MetaData]) -> list[Any]:
     """How the database's tables differ from the models', its migrations' versions aside."""
 
-    def ours(name: str | None, kind: str, _: Mapping[str, Any]) -> bool:
-        return not (kind == "table" and name is not None and name.endswith("alembic_version"))
+    def ours(name: str | None, kind: str, parents: Mapping[str, Any]) -> bool:
+        # What finds the words of a chat (artifactr ADR-0121) is made with its table: SQLite's
+        # FTS5 table and its shadow tables, and PostgreSQL's generated column. No model has them.
+        searching = (
+            kind == "table" and name is not None and name.startswith("artifactr_said_fts")
+        ) or (
+            kind == "column" and name == "words" and parents.get("table_name") == "artifactr_said"
+        )
+        return not (
+            searching or (kind == "table" and name is not None and name.endswith("alembic_version"))
+        )
 
     together = MetaData()  # alembic compares one MetaData: the models' tables, all in one
     for metadata in models:

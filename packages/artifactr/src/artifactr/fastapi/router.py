@@ -20,6 +20,7 @@ from artifactr.core import (
     Rejection,
     Revision,
     Run,
+    Searched,
     TenantId,
     Thread,
     ThreadContext,
@@ -248,6 +249,27 @@ def artifactr_router(
     async def get_thread(thread_id: PathId, workspace: Workspace = current_workspace) -> Thread:
         """Return a thread, with its mode and focus."""
         return await _or_http(workspace.thread(thread_id))
+
+    @router.get(
+        "/workspaces/{workspace_id}/threads/{thread_id}/search",
+        openapi_extra=calls("artifactr.search_thread"),
+    )
+    async def search_thread(
+        thread_id: PathId,
+        q: Annotated[str, Query(min_length=1, max_length=500)],
+        limit: Annotated[int, Query(ge=1, le=50)] = 10,
+        before: Annotated[str | None, Query(max_length=200)] = None,
+        workspace: Workspace = current_workspace,
+    ) -> Searched:
+        """Find what was said in a thread by words, best match first, newer first among equals.
+
+        ``q`` is text and never syntax: its words in any case, the last also as a beginning;
+        where no one said the words, it is looked for as typed. Each hit says who said it and
+        when, with an extract of up to 300 characters and where the matches are in it. What the
+        caller may not read is left out, and nothing says how many. Pass a page's ``next`` as
+        ``before`` for the page after it.
+        """
+        return await _or_http(workspace.search(thread_id, q, limit=limit, before=before))
 
     @router.get(
         "/workspaces/{workspace_id}/threads/{thread_id}/context",

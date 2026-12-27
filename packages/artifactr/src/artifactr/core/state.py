@@ -38,6 +38,7 @@ from artifactr.core.ids import (
 )
 from artifactr.core.limits import ThreadSettings
 from artifactr.core.patches import Patch
+from artifactr.core.said import Said
 from artifactr.core.tagged import tag_required
 
 # ─── entities ─────────────────────────────────────────────────────────────────
@@ -364,7 +365,8 @@ class CommitResult:
 
     ``artifacts``, ``proposals``, ``threads`` and ``runs`` are entities to insert or replace;
     ``revisions`` are appended; ``messages`` are message ids to record as used; ``events`` are
-    appended to the log in order.
+    appended to the log in order; ``said`` is the text of those that say something, kept for search
+    in the same transaction (ADR-0121).
     """
 
     outcome: Applied | Proposed | Resolved | Recorded
@@ -375,3 +377,4 @@ class CommitResult:
     threads: tuple[Thread, ...] = ()
     runs: tuple[Run, ...] = ()
     messages: tuple[MessageId, ...] = ()
+    said: tuple[Said, ...] = ()

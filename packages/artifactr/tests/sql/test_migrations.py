@@ -48,13 +48,35 @@ from artifactr.workspace import Scope, Workspaces
 from tests.databases import empty_database, row_level_security
 
 
+def _apart(name: str | None, type_: str) -> bool:
+    """Whether the models leave a table or column of the database to the database: what finds words.
+
+    SQLite's FTS5 table and the tables it keeps its index in, and PostgreSQL's generated ``words``
+    column, are made with the table of what was said and are no part of its model.
+    """
+    return not (
+        (type_ == "table" and name is not None and name.startswith("artifactr_said_fts"))
+        or (type_ == "column" and name == "words")
+    )
+
+
 def _differences(connection: Connection) -> list[Any]:
-    context = MigrationContext.configure(connection, opts={"version_table": VERSION_TABLE})
+    context = MigrationContext.configure(
+        connection,
+        opts={
+            "version_table": VERSION_TABLE,
+            "include_object": lambda _, name, type_, *rest: _apart(name, type_),
+        },
+    )
     return compare_metadata(context, metadata)
 
 
 def _tables(connection: Connection) -> set[str]:
-    return set(inspect(connection).get_table_names())
+    return {
+        name
+        for name in inspect(connection).get_table_names()
+        if not name.startswith("artifactr_said_fts")
+    }
 
 
 async def test_migrations_build_the_models_schema(engine: AsyncEngine) -> None:

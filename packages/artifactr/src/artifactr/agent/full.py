@@ -115,7 +115,7 @@ class Compactable:
             return None
         limits, room = context.limits, None
         flat = [message for chunk in self.chunks for message in chunk]
-        size = message_tokens(view(flat, self._in_effect))
+        size = message_tokens(view(flat, self._in_effect, search=True))
         start, most = limits.compact_at.tokens, limits.context_max.value
         if start is not None and most is not None:
             beside = max((context.counted_tokens or 0) - size, 0) + self._again + AROUND

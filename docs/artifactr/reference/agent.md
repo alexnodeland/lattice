@@ -106,6 +106,8 @@ See [lattice ADR-0050](../../adr/0050-an-agents-own-tools-go-through-the-enforce
 
 ::: artifactr.agent.ASK_USER
 
+::: artifactr.agent.SEARCH_CAPABILITIES
+
 ::: artifactr.agent.own_capability
 
 ::: artifactr.agent.thread_caller

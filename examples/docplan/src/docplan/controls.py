@@ -24,7 +24,13 @@ from pydantic_ai import RunContext
 from uvicorn.config import LOGGING_CONFIG
 
 from artifactr import Session
-from artifactr.agent import ARTIFACT_TOOLS, ASK_USER, thread_caller, thread_taint
+from artifactr.agent import (
+    ARTIFACT_TOOLS,
+    ASK_USER,
+    SEARCH_CAPABILITIES,
+    thread_caller,
+    thread_taint,
+)
 from artifactr.capabilities import ArtifactrProvider
 from artifactr.core import Artifact
 from artifactr.workspace import Workspaces
@@ -97,7 +103,8 @@ def enforced(workspaces: Workspaces, types: Sequence[type[Artifact]]) -> Enforce
     settings = SettingsDefaults(KNOWN_SETTINGS)
     enforcer = Enforcer(
         Registry(
-            ArtifactrProvider(workspaces, types=types), OwnTools(ASK_USER, *PLAN_CAPABILITIES)
+            ArtifactrProvider(workspaces, types=types),
+            OwnTools(ASK_USER, *SEARCH_CAPABILITIES, *PLAN_CAPABILITIES),
         ),
         integrations=Defaults(),
         authorize=_everyone,

@@ -11,7 +11,17 @@ from artifactr.workspace.gate import KeyOf, integration_gate
 from artifactr.workspace.limits import Limits, WindowOf
 from artifactr.workspace.memory import InMemoryStorage
 from artifactr.workspace.reader import Reader
-from artifactr.workspace.storage import HistoryChunk, Scope, Storage, Transaction, dated, seal
+from artifactr.workspace.storage import (
+    Heard,
+    HistoryChunk,
+    Match,
+    Scope,
+    Storage,
+    Transaction,
+    dated,
+    said_rows,
+    seal,
+)
 from artifactr.workspace.workspace import (
     ACTIONS,
     MAX_COUNT,
@@ -43,11 +53,13 @@ __all__ = [
     "Check",
     "DirectWrites",
     "Gate",
+    "Heard",
     "Hidden",
     "HistoryChunk",
     "InMemoryStorage",
     "KeyOf",
     "Limits",
+    "Match",
     "OnOpen",
     "Reader",
     "Scope",
@@ -61,5 +73,6 @@ __all__ = [
     "direct_writes",
     "direct_writes_from",
     "integration_gate",
+    "said_rows",
     "seal",
 ]

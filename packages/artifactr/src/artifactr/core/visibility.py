@@ -35,6 +35,7 @@ from artifactr.core.events import (
 )
 from artifactr.core.feedback import ArtifactTarget
 from artifactr.core.ids import ArtifactId, ThreadId
+from artifactr.core.said import SEARCH_TOOLS
 from artifactr.core.state import Compaction, Proposal, Revision, Run, Thread
 from lattice_core.text import names
 
@@ -124,6 +125,12 @@ def _seen_event(event: Event, hidden: Hides) -> Event:
             update["change"] = change.model_copy(update={"thread_id": None})
         case ProposalResolved(proposed_by=proposer):
             update["proposed_by"] = seen_actor(proposer, hidden)
+        case ToolCalled(tool_name=tool) if tool in SEARCH_TOOLS and hidden.artifacts:
+            # What a lookup of the chat found may be of what is hidden, whatever the text says:
+            # it is left out for anyone who has something hidden (artifactr ADR-0121).
+            update |= {"args_summary": "", "args_truncated": True}
+        case ToolReturned(tool_name=tool) if tool in SEARCH_TOOLS and hidden.artifacts:
+            update |= {"summary": "", "truncated": True}
         case ToolCalled(args_summary=args) if names(args, hidden.artifacts):
             update |= {"args_summary": "", "args_truncated": True}
         case ToolReturned(summary=summary) if names(summary, hidden.artifacts):
@@ -214,7 +221,7 @@ def _seen_summary(of: Compaction | ThreadCompacted, hidden: Hides) -> dict[str, 
 
 def _unsaid[L: (SummaryLine, DroppedLine)](line: L, hidden: Hides) -> L:
     """A line without its model's words, where the model had read a hidden artifact."""
-    if hidden.artifacts.isdisjoint(line.read):
+    if hidden.artifacts.isdisjoint(line.read) and not (line.looked_up and hidden.artifacts):
         return line
     return line.model_copy(update={"text": "", "read": _shown_of(line.read, hidden)})
 

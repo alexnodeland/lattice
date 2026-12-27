@@ -78,7 +78,13 @@ from tests.agent.conftest import (
     settle,
     started,
 )
-from tests.agent.test_shown import FAILS, LEFT_OUT, Step, chunks
+from tests.agent.test_shown import (
+    FAILS,
+    LEFT_OUT,
+    Step,
+    chunks,
+    tools_change_once_to_gain_the_lookup,
+)
 from tests.artifact_types import Checklist, Note
 from tests.databases import SQL_BACKENDS, empty_database
 
@@ -566,7 +572,7 @@ async def test_one_requests_start_changes_and_the_summarys_is_the_last_ones(
     [asked] = room.asked
     assert room.extends(asked - 1, asked), "a cache holds all of it but the instruction"
     assert room.starts_afresh() == [asked + 1], "the turn's first request, and no other"
-    assert all(body["tools"] == room.sent[0]["tools"] for body in room.sent)
+    assert tools_change_once_to_gain_the_lookup(room.sent)
 
 
 async def test_a_clearing_now_and_a_summary_later_are_a_tenth_apart(make: MakeRoom) -> None:

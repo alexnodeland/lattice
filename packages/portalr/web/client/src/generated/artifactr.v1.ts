@@ -308,6 +308,7 @@ export type TakesOut = LineId[];
 export type Type13 = "edit_summary";
 export type Type14 = "undo_compaction";
 export type Approved = boolean | null;
+export type ByMessage = boolean;
 /**
  * This interface was referenced by `ArtifactrV1`'s JSON-Schema
  * via the `definition` "RunId".
@@ -431,6 +432,7 @@ export type Tool1 = string | null;
 export type Carries = Carried[];
 export type Change1 = ("edited" | "redone" | "undone") | null;
 export type ClearsTo = string;
+export type LookedUp = boolean;
 export type Read = ArtifactId[];
 export type Reason1 = string;
 export type Text1 = string;
@@ -440,6 +442,7 @@ export type How = string | null;
 export type LeftOut = ArtifactId[];
 export type Artifacts1 = ArtifactId[];
 export type Faded = boolean;
+export type LookedUp1 = boolean;
 export type Origin = "person" | "agent" | "tool";
 export type Quote = string;
 export type Read1 = ArtifactId[];
@@ -530,6 +533,7 @@ export type ReasoningTokens1 = number;
 export type Requests1 = number;
 export type Steps = StepUsage[];
 export type Approved1 = boolean | null;
+export type ByMessage1 = boolean;
 export type ToolCallId4 = string;
 export type ToolName3 = string | null;
 export type Type40 = "deferred_answered";
@@ -968,6 +972,7 @@ export interface UndoCompaction {
 export interface AnswerDeferred {
   answer?: JsonValue;
   approved?: Approved;
+  by_message?: ByMessage;
   run_id: RunId;
   tool_call_id: ToolCallId;
   type: Type15;
@@ -1349,6 +1354,7 @@ export interface Carried {
  * via the `definition` "DroppedLine".
  */
 export interface DroppedLine {
+  looked_up?: LookedUp;
   read?: Read;
   reason: Reason1;
   text: Text1;
@@ -1368,6 +1374,7 @@ export interface SummaryLine {
   artifacts?: Artifacts1;
   faded?: Faded;
   id?: LineId;
+  looked_up?: LookedUp1;
   origin: Origin;
   quote: Quote;
   read?: Read1;
@@ -1625,6 +1632,7 @@ export interface RunUsage {
 export interface DeferredAnswered {
   answer?: JsonValue;
   approved?: Approved1;
+  by_message?: ByMessage1;
   run_id: RunId;
   thread_id: ThreadId;
   tool_call_id: ToolCallId4;

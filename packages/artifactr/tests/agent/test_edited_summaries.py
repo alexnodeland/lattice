@@ -190,7 +190,9 @@ async def test_a_later_compaction_neither_drops_what_was_added_nor_brings_back_w
     kept = (await chat.ws.thread(chat.thread.id)).compaction
     history = await load_history(chat.ws, chat.thread.id)
     before = history[: -len((await history_chunks(chat.ws, chat.thread.id))[-1])]
-    assert latest.tokens_after == message_tokens(view(before, kept)), "what was added counts"
+    assert latest.tokens_after == message_tokens(view(before, kept, search=True)), (
+        "what was added counts, and the line that says it can be looked up"
+    )
 
 
 async def test_a_version_someone_else_replaced_is_not_edited(chat: Chat) -> None:

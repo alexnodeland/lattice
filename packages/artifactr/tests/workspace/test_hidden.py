@@ -80,6 +80,7 @@ async def bob(storage: Storage, hider: Hider) -> Workspace:
     alice = await workspaces.open("acme", "w1", actor=ALICE)
     for thread in (OPEN, CLOSED):
         await alice.commit(CreateThread(thread_id=thread))
+    await alice.post_message(CLOSED, "the closed thread's text")
     await alice.create(Note(text="shared"), artifact_id=SHARED)
     await alice.create(Note(text="restricted"), artifact_id=RESTRICTED)
     await alice.create(
@@ -135,6 +136,8 @@ AS_MISSING: dict[str, tuple[Call, str, str]] = {
     "run": (lambda ws, r: ws.run(r), CLOSED_RUN, "run_none"),
     "runs": (lambda ws, t: ws.runs(thread_id=t), CLOSED, "thr_none"),
     "history": (lambda ws, t: ws.history(t), CLOSED, "thr_none"),
+    "search": (lambda ws, t: ws.search(t, "text"), CLOSED, "thr_none"),
+    "said": (lambda ws, t: ws.said(t, around=1), CLOSED, "thr_none"),
     "commit": (lambda ws, t: ws.post_message(t, "hello?"), CLOSED, "thr_none"),
     "respond_to_proposal": (
         lambda ws, p: ws.commit(RespondToProposal(proposal_id=p, decision="reject")),
@@ -370,6 +373,33 @@ async def test_an_open_stream_learns_of_a_restriction_at_its_refresh(
     hider.from_bob = Visibility()
     await alice.post_message(CLOSED, "now Bob may read this")
     assert (await anext(stream)).thread_id == CLOSED
+
+
+@pytest.mark.parametrize("tool", ["search_conversation", "read_conversation", "read_summaries"])
+async def test_what_a_lookup_of_the_chat_found_is_left_out_for_anyone_with_something_hidden(
+    bob: Workspace, tool: str
+) -> None:
+    """The result names no artifact, and its text may be all of one's: the tool is what is known."""
+    alice = bob.as_actor(ALICE)
+    agent = alice.as_actor(AgentActor(thread_id=OPEN, run_id=OPEN_RUN, on_behalf_of=ALICE))
+    named = {"run_id": OPEN_RUN, "thread_id": OPEN, "tool_call_id": f"c_{tool}", "tool_name": tool}
+    await agent.record(ToolCalled.model_validate({**named, "args_summary": "salaries"}))
+    await agent.record(
+        ToolReturned.model_validate({**named, "status": "ok", "summary": "Salaries: 100"})
+    )
+
+    async def of(ws: Workspace) -> tuple[ToolCalled, ToolReturned]:
+        events = [e.event for e in await ws.read(threads=[OPEN])]
+        [called] = [e for e in events if isinstance(e, ToolCalled) and e.tool_name == tool]
+        [returned] = [e for e in events if isinstance(e, ToolReturned) and e.tool_name == tool]
+        return called, returned
+
+    called, returned = await of(alice)
+    assert (called.args_summary, returned.summary) == ("salaries", "Salaries: 100")
+    called, returned = await of(bob)
+    assert (called.args_summary, called.args_truncated) == ("", True)
+    assert (returned.summary, returned.truncated) == ("", True)
+    assert not (await bob.search(OPEN, "salaries")).hits, "and no row of it is kept"
 
 
 COMMANDS = {

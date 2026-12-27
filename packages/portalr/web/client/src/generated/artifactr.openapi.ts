@@ -234,6 +234,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace_id}/threads/{thread_id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Thread
+         * @description Find what was said in a thread by words, best match first, newer first among equals.
+         *
+         *     ``q`` is text and never syntax: its words in any case, the last also as a beginning;
+         *     where no one said the words, it is looked for as typed. Each hit says who said it and
+         *     when, with an extract of up to 300 characters and where the matches are in it. What the
+         *     caller may not read is left out, and nothing says how many. Pass a page's ``next`` as
+         *     ``before`` for the page after it.
+         */
+        get: operations["search_thread_workspaces__workspace_id__threads__thread_id__search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -287,6 +313,11 @@ export interface components {
             answer?: components["schemas"]["JsonValue"];
             /** Approved */
             approved?: boolean | null;
+            /**
+             * By Message
+             * @default false
+             */
+            by_message: boolean;
             run_id: components["schemas"]["RunId"];
             /** Tool Call Id */
             tool_call_id: string;
@@ -697,6 +728,11 @@ export interface components {
             answer?: components["schemas"]["JsonValue"];
             /** Approved */
             approved?: boolean | null;
+            /**
+             * By Message
+             * @default false
+             */
+            by_message: boolean;
             run_id: components["schemas"]["RunId"];
             thread_id: components["schemas"]["ThreadId"];
             /** Tool Call Id */
@@ -756,6 +792,11 @@ export interface components {
          * @description A line of a summary that was not kept, and why.
          */
         DroppedLine: {
+            /**
+             * Looked Up
+             * @default false
+             */
+            looked_up: boolean;
             /**
              * Read
              * @default []
@@ -955,6 +996,46 @@ export interface components {
             value: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+        };
+        /**
+         * Hit
+         * @description One thing said that a search found, with where the words are in it.
+         */
+        Hit: {
+            /** Actor */
+            actor: components["schemas"]["UserActor"] | components["schemas"]["AgentActor"] | components["schemas"]["ExternalAgentActor"] | components["schemas"]["SystemActor"] | components["schemas"]["EvaluatorActor"];
+            /** Extract */
+            extract: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "message" | "notice" | "result" | "answer";
+            /**
+             * Length
+             * @default 0
+             */
+            length: number;
+            /**
+             * Matches
+             * @default []
+             */
+            matches: components["schemas"]["Span"][];
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            run_id?: components["schemas"]["RunId"] | null;
+            /** Seq */
+            seq: number;
+            /** Tool */
+            tool?: string | null;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
         };
         /**
          * JsonPatch
@@ -1465,6 +1546,19 @@ export interface components {
             steps: components["schemas"]["StepUsage"][];
         };
         /**
+         * Searched
+         * @description A page of a search: its hits, best first, and where the next page starts.
+         */
+        Searched: {
+            /**
+             * Hits
+             * @default []
+             */
+            hits: components["schemas"]["Hit"][];
+            /** Next */
+            next?: string | null;
+        };
+        /**
          * SetFocus
          * @description Set the artifacts a thread is focused on.
          */
@@ -1536,6 +1630,10 @@ export interface components {
             /** Workspace */
             workspace: number;
         };
+        Span: [
+            number,
+            number
+        ];
         /**
          * StepUsage
          * @description Token counts of one model request, a step of a run, as the provider reported them.
@@ -1626,6 +1724,11 @@ export interface components {
             faded: boolean;
             /** @default  */
             id: components["schemas"]["LineId"];
+            /**
+             * Looked Up
+             * @default false
+             */
+            looked_up: boolean;
             /**
              * Origin
              * @enum {string}
@@ -2964,6 +3067,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThreadContext"];
+                };
+            };
+            /** @description Refused */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+            /** @description Refused */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refused"];
+                };
+            };
+        };
+    };
+    search_thread_workspaces__workspace_id__threads__thread_id__search_get: {
+        parameters: {
+            query: {
+                q: string;
+                limit?: number;
+                before?: string | null;
+            };
+            header?: never;
+            path: {
+                thread_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Searched"];
                 };
             };
             /** @description Refused */

@@ -6,7 +6,7 @@
   "packages/stackr": "0.24.0",
   "packages/relayr": "0.13.1",
   "packages/grantr": "0.25.0",
-  "packages/portalr": "0.59.0",
+  "packages/portalr": "0.59.1",
   "packages/portr": "0.3.0",
   "packages/codr": "0.1.0"
 }

@@ -3,12 +3,12 @@
 # proto also needs its digests in .github/actions/toolchain/proto.sha256.
 proto = "0.65.0"
 bun = "1.5.0"
-moon = "2.5.6"
-uv = "0.12.12"
+moon = "2.6.10"
+uv = "0.14.0"
 # stackr's AWS recipe (RFC-0004), from plugins of lattice's own, which proto loads once you trust
 # this file: `proto trust .prototools`. Renovate moves these two by its custom managers.
 tofu = "1.13.13"
-tflint = "0.64.0"
+tflint = "0.66.0"
 
 [plugins.tools]
 tofu = "file://./packages/stackr/deploy/aws/tools/tofu.toml"

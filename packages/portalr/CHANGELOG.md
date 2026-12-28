@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.59.1](https://github.com/alexnodeland/lattice/compare/portalr-v0.59.0...portalr-v0.59.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **deps:** update tanstack router ([#1981](https://github.com/alexnodeland/lattice/issues/1981)) ([dcb98ab](https://github.com/alexnodeland/lattice/commit/dcb98abe5c404a6b9701da14374c65b6dab9b65f))
+
 ## [0.59.0](https://github.com/alexnodeland/lattice/compare/portalr-v0.58.0...portalr-v0.59.0) (2026-12-27)
 
 

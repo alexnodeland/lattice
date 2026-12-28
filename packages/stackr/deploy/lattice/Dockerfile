@@ -18,7 +18,7 @@
 # template takes one `tracker` answer, and native files' workers are images of their own.
 #
 # Python 3.12 is the version lattice's own tests run on (.python-version).
-ARG PYTHON=python:3.12.16-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+ARG PYTHON=python:3.15.3-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 
 # ── the application, rendered from the template ────────────────────────────────────────────────
 FROM ${PYTHON} AS render

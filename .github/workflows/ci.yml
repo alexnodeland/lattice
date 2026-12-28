@@ -534,7 +534,7 @@ jobs:
       contents: read
     services:
       registry:
-        image: registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e
+        image: registry:3.1.5@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586
         ports:
           - 127.0.0.1:5000:5000
     steps:

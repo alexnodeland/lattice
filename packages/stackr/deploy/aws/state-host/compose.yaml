@@ -61,7 +61,7 @@ services:
       retries: 30
 
   prom-label-proxy:
-    image: quay.io/prometheuscommunity/prom-label-proxy:v0.15.1@sha256:186f9fe791158ef25d6f810109746ac0acdb35cb8401b554526c77c065483373
+    image: quay.io/prometheuscommunity/prom-label-proxy:v0.16.2@sha256:9812cce38fa78c39250c9c59c78bbe75895ef9126952a098cd44adef2e21dbc5
     restart: unless-stopped
     command:
       - -label=tenant_id

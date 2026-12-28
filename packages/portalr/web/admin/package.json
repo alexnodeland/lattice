@@ -11,7 +11,7 @@
     "react-dom": "19.3.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.0",
+    "@playwright/test": "1.66.1",
     "@portalr/notices": "workspace:*",
     "@tailwindcss/vite": "4.3.3",
     "@tanstack/router-generator": "1.167.40",
@@ -20,7 +20,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.2",
     "@vitest/browser-playwright": "5.0.5",
-    "playwright": "1.64.0",
+    "playwright": "1.66.1",
     "playwright-bdd": "9.2.1",
     "vite": "8.3.7",
     "vitest-browser-react": "2.3.0"

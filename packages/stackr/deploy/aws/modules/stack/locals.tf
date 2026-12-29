@@ -5,7 +5,7 @@ data "aws_region" "current" {}
 
 locals {
   upstream = {
-    gotrue           = "supabase/gotrue:v2.200.0@sha256:d802683e59043f37d2e08be01cdbdc496f0003d971b0baff6963060180cc601e"
+    gotrue           = "supabase/gotrue:v2.201.0@sha256:49df576762d43ec091612436171f39c22afc7f890252405f040541fbeaa3de0b"
     langfuse_web     = "langfuse/langfuse:4.105.0@sha256:e624f3c74093c8c3824adae1e2aca9e671f4a570fd77a514b83702ae8322a2b7"
     langfuse_worker  = "langfuse/langfuse-worker:4.105.0@sha256:7f25047285bf1dc7f3e76bcf58cf96f8875543499595a4440819983f0d09823a"
     curl             = "curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777"

@@ -7,7 +7,7 @@ moon = "2.6.10"
 uv = "0.14.0"
 # stackr's AWS recipe (RFC-0004), from plugins of lattice's own, which proto loads once you trust
 # this file: `proto trust .prototools`. Renovate moves these two by its custom managers.
-tofu = "1.13.13"
+tofu = "1.13.14"
 tflint = "0.66.0"
 
 [plugins.tools]

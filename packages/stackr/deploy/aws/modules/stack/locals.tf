@@ -6,8 +6,8 @@ data "aws_region" "current" {}
 locals {
   upstream = {
     gotrue           = "supabase/gotrue:v2.200.0@sha256:d802683e59043f37d2e08be01cdbdc496f0003d971b0baff6963060180cc601e"
-    langfuse_web     = "langfuse/langfuse:4.105.0@sha256:e624f3c74093c8c3824adae1e2aca9e671f4a570fd77a514b83702ae8322a2b7"
-    langfuse_worker  = "langfuse/langfuse-worker:4.105.0@sha256:7f25047285bf1dc7f3e76bcf58cf96f8875543499595a4440819983f0d09823a"
+    langfuse_web     = "langfuse/langfuse:4.108.0@sha256:0ae6de26017759d5e1fdb1733ecf6f52b07662aa2e54aaf3629586f6569413eb"
+    langfuse_worker  = "langfuse/langfuse-worker:4.108.0@sha256:eac0b45afe9c5ed410aac1b4f4e18737100dac7be3bf44037945356a272980de"
     curl             = "curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777"
     clickhouse       = "clickhouse/clickhouse-server:26.12.5.12-ubuntu@sha256:9fefcc273504e6d1837fcd9e5ca9a9ad37cda9cbfa533f9a0c9b6f21667acccc"
     prometheus       = "prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c"

@@ -190,7 +190,7 @@ services:
       - prometheus
 
   loki:
-    image: grafana/loki:3.7.8@sha256:1107dd5274e0ada47e42472b7a7e71f3b2a2fe878878108f3e2f9e51528f0193
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     profiles: [observability]
     restart: unless-stopped
     command: ["-config.file=/etc/loki/loki.yaml", "-config.expand-env=true"]
@@ -408,7 +408,7 @@ services:
   clickhouse:
     # The -ubuntu image: the default one no longer has the shell and wget that the health check and
     # clickhouse-init run.
-    image: clickhouse/clickhouse-server:26.12.5.12-ubuntu@sha256:9fefcc273504e6d1837fcd9e5ca9a9ad37cda9cbfa533f9a0c9b6f21667acccc
+    image: clickhouse/clickhouse-server:26.12.15.4-ubuntu@sha256:2ab496365d6a02709c5db1e1cb0ce8626c8e26e1dc864149e81511be44b82de9
     # Its own profile, which Langfuse's and portalr's analytics both pull in (ADR-0044), and
     # clickhouse-init's, which `make up` runs after it.
     profiles: [clickhouse, langfuse, analytics, analytics-init]
@@ -449,7 +449,7 @@ services:
   # once ClickHouse is up, with `docker compose run`, so `up --wait` waits on no container that
   # exits; its profile is never started on its own.
   clickhouse-init:
-    image: clickhouse/clickhouse-server:26.12.5.12-ubuntu@sha256:9fefcc273504e6d1837fcd9e5ca9a9ad37cda9cbfa533f9a0c9b6f21667acccc
+    image: clickhouse/clickhouse-server:26.12.15.4-ubuntu@sha256:2ab496365d6a02709c5db1e1cb0ce8626c8e26e1dc864149e81511be44b82de9
     profiles: [analytics-init]
     restart: "no"
     network_mode: service:clickhouse
@@ -641,7 +641,7 @@ services:
   # The LLM gateway port: an OpenAI-compatible API in front of the providers
   # and local model servers in deploy/litellm/config.yaml (ADR-0010).
   litellm:
-    image: ghcr.io/berriai/litellm-non_root:v1.108.35@sha256:2228ae9b62c1fdf4119e7d5819480be93466bc51b3884e81e6c57b1aa9bab15a
+    image: ghcr.io/berriai/litellm-non_root:v1.108.36@sha256:dbce13b4d48070bb90823b42ad8658dd3338af25839994583dd8f8925e92f927
     profiles: [gateway]
     restart: unless-stopped
     command: ["--config", "/etc/litellm/config.yaml", "--port", "4000"]

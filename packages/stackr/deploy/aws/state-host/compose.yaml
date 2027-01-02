@@ -13,7 +13,7 @@ name: stackr-state
 
 services:
   clickhouse:
-    image: clickhouse/clickhouse-server:26.12.5.12-ubuntu@sha256:9fefcc273504e6d1837fcd9e5ca9a9ad37cda9cbfa533f9a0c9b6f21667acccc
+    image: clickhouse/clickhouse-server:26.12.15.4-ubuntu@sha256:2ab496365d6a02709c5db1e1cb0ce8626c8e26e1dc864149e81511be44b82de9
     restart: unless-stopped
     user: "101:101"
     environment:

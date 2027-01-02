@@ -892,7 +892,7 @@ def application(project: Project) -> None:
 
 
 MAIL_CATCHER = """
-axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+axllent/mailpit:v1.35.2@sha256:6193f8a6c9c055a0534a217790bfd6249f03d8ae08c3a12b92f6816c66459b88
 """.strip()
 """A mail server that keeps what it is sent and shows it over HTTP. Its pin is on one line, as
 Nightly's image check and Renovate read it."""
